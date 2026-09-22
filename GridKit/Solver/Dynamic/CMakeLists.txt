@@ -64,6 +64,20 @@ endif()
 
 if(GRIDKIT_ENABLE_RESOLVE)
   gridkit_add_library(
+    implicit_trapezoidal
+    SOURCES ImplicitTrapezoidal.cpp
+    HEADERS ImplicitTrapezoidal.hpp
+    LINK_LIBRARIES
+      PRIVATE
+      ReSolve::ReSolve
+      PUBLIC
+      GridKit::dense_vector
+      PUBLIC
+      GridKit::definitions
+      PUBLIC
+      GridKit::sparse_matrix)
+
+  gridkit_add_library(
     rosenbrock
     SOURCES Rosenbrock.cpp RosenbrockTableaus.cpp
     HEADERS Rosenbrock.hpp
