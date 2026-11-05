@@ -119,9 +119,9 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../C
 
 ```math
 \begin{aligned}
-0 &= -\dot{x}_k+x_{k+1}, && 1\le k<n \\
+0 &= -\dot{x}_k+x_{k+1}, && 1\le k < n \\
 0 &= -a_n\dot{x}_n-\sum_{j=0}^{n-1}a_jx_{j+1}+u, && n>0 \\
-0 &= -\dot{x}_k, && n<k\le4 \\
+0 &= -\dot{x}_k, && n < k\le4 \\
 0 &= \begin{cases}
 -\dot{x}_5+(v_4-x_5)/T_2 & T_2\ne0 \\
 -x_5+v_4 & T_2=0
@@ -130,7 +130,10 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../C
 -\dot{x}_6+(v_5-x_6)/T_4 & T_4\ne0 \\
 -x_6+v_5 & T_4=0
 \end{cases} \\
-0 &= -T_6\dot{x}_7-x_7+v_6
+0 &= \begin{cases}
+-\dot{x}_7+(v_6-x_7)/T_6 & T_6\ne0 \\
+-x_7+v_6 & T_6=0
+\end{cases}
 \end{aligned}
 ```
 
