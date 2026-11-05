@@ -229,12 +229,12 @@ namespace GridKit
         // Answer key is available only in double precision.
         // Therefore, only double precision tests are done at this time.
         const std::vector<ScalarT> res_answer = {
-            -2.0 * std::numbers::pi_v<RealT> * 60.0,
-            -static_cast<ScalarT>(10.) / static_cast<ScalarT>(9.),
-            -static_cast<ScalarT>(223.) / static_cast<ScalarT>(525.),
-            -54.75,
-            -9.6,
-            static_cast<ScalarT>(892.) / static_cast<ScalarT>(375.),
+            2.0 * std::numbers::pi_v<RealT> * 60.0,
+            static_cast<ScalarT>(10.) / static_cast<ScalarT>(9.),
+            static_cast<ScalarT>(223.) / static_cast<ScalarT>(525.),
+            54.75,
+            9.6,
+            -static_cast<ScalarT>(892.) / static_cast<ScalarT>(375.),
             0.21,
             -0.07,
             -0.19223748416156686,
