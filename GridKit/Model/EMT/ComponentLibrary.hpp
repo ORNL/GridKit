@@ -15,6 +15,8 @@
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
+#include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
+#include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Signal/Signal.hpp>
 
 namespace GridKit
@@ -31,6 +33,8 @@ namespace GridKit
         visit(std::type_identity<Bus<ScalarT, IdxT>>{}, BUS_MANIFEST);
         visit(std::type_identity<LineLumped<ScalarT, IdxT>>{}, LINELUMPED_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
+        visit(std::type_identity<Pll<ScalarT, IdxT>>{});
+        visit(std::type_identity<Pmu<ScalarT, IdxT>>{});
         visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
         visit(std::type_identity<VectorFit<ScalarT, IdxT>>{}, VECTORFIT_MANIFEST);
         visit(std::type_identity<VoltageSource<ScalarT, IdxT>>{}, VOLTAGESOURCE_MANIFEST);
