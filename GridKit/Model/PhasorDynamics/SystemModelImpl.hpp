@@ -902,6 +902,9 @@ namespace GridKit
      * evaluated with alpha = 0. The system's yp() is still the solver's yp.
      * allocate() passes the setting to subsystems.
      *
+     * @todo Skip the df/dyp evaluation in components. With alpha = 0, the
+     *       Enzyme DfDyp passes still run and store only zeros.
+     *
      * @pre Called on a top-level system before allocate().
      *
      * @return int 0 if successful, non-zero otherwise.
