@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <string>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
@@ -20,6 +21,7 @@
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Utilities/CliArgs/CliArgs.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 using scalar_type = double;
@@ -61,7 +63,7 @@ GridKit::PhasorDynamics::BranchData<real_type, index_type> branchData(const real
   return data;
 }
 
-int main()
+int main(int argc, const char* argv[])
 {
   using namespace GridKit::PhasorDynamics;
   using namespace AnalysisManager::Sundials;
@@ -72,6 +74,19 @@ int main()
   Log::raiseVerbosity(Log::SUMMARY);
 
   GridKit::Testing::TestStatus success = true;
+
+  GridKit::Utilities::CliArgs args{{.name = {"--hessenberg"},
+                                    .help = "Let IDA form f - M yp from the model's f, against the same reference",
+                                    .flag = true}};
+  args.parseArgs(argc, argv);
+
+  const bool hessenberg_form = args["hessenberg"].as<bool>();
+
+  std::string results_file = "TenGenGenrou_Results.csv";
+  if (hessenberg_form)
+  {
+    results_file = "TenGenGenrouHessenberg_Results.csv";
+  }
 
   /* Create model parts */
   BusInfinite<scalar_type, index_type> bus1(1, 0);
@@ -188,7 +203,7 @@ int main()
 
   // Uncomment code below to print output to a file:
   std::ofstream fileout;
-  fileout.open("TenGenGenrou_Results.csv");
+  fileout.open(results_file);
   std::ostream& out = fileout;
 
   // Create header for the CSV output file
@@ -230,6 +245,7 @@ int main()
 
   // Set up simulation
   Ida<scalar_type, index_type> ida(&sys);
+  ida.setHessenbergForm(hessenberg_form);
   ida.configureSimulation();
 
   // Run simulation, output each `dt` interval
@@ -274,7 +290,7 @@ int main()
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
 
   auto error_set = GridKit::Testing::compareCSV(
-      "TenGenGenrou_Results.csv",
+      results_file,
       "reference/TenGenGenrou.ref.csv",
       GridKit::Testing::ErrorType::ABSOLUTE);
   error_set->display();
