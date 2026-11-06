@@ -80,7 +80,14 @@ namespace AnalysisManager
       const RealT t0 = 0.0;
 
       // Allocate and initialize IDA workspace
-      retval = IDAInit(solver_, this->Residual, t0, yy_, yp_);
+      if (hessenberg_form_)
+      {
+        retval = IDAInit(solver_, this->ResidualHessenberg, t0, yy_, yp_);
+      }
+      else
+      {
+        retval = IDAInit(solver_, this->Residual, t0, yy_, yp_);
+      }
       checkOutput(retval, "IDAInit");
 
       // Set pointer to model data
@@ -173,7 +180,14 @@ namespace AnalysisManager
       retval = IDASetLinearSolver(solver_, linearSolver_, JacobianMat_);
       checkOutput(retval, "IDASetLinearSolver");
 
-      retval = IDASetJacFn(solver_, this->Jac);
+      if (hessenberg_form_)
+      {
+        retval = IDASetJacFn(solver_, this->JacHessenberg);
+      }
+      else
+      {
+        retval = IDASetJacFn(solver_, this->Jac);
+      }
       checkOutput(retval, "IDASetJacFn");
 
       return retval;
@@ -797,6 +811,107 @@ namespace AnalysisManager
     }
 
     /**
+     * @brief Residual evaluation F = f - M yp from the model's f
+     *
+     * @tparam ScalarT
+     * @tparam IdxT
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::ResidualHessenberg(RealT tres, N_Vector yy, N_Vector yp, N_Vector rr, void* user_data)
+    {
+      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+
+      copyVec(yy, model->y());
+      model->yp().setToZero();
+      model->updateTime(tres, 0.0);
+
+      model->evaluateResidual();
+      copyVec(model->getResidual(), rr);
+
+      const std::vector<bool>& tag     = model->tag();
+      const ScalarT*           yp_data = N_VGetArrayPointer(yp);
+      ScalarT*                 rr_data = N_VGetArrayPointer(rr);
+      for (IdxT row = 0; row < model->size(); ++row)
+      {
+        if (tag[static_cast<size_t>(row)])
+        {
+          rr_data[row] -= yp_data[row];
+        }
+      }
+
+      return 0;
+    }
+
+    /**
+     * @brief Jacobian evaluation df/dy - cj M from the model's df/dy
+     *
+     * @note The model Jacobian is stored in CSR format.
+     *
+     * @tparam ScalarT
+     * @tparam IdxT
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::JacHessenberg(RealT t, RealT cj, N_Vector yy, N_Vector, N_Vector, SUNMatrix J, void* user_data, N_Vector, N_Vector, N_Vector)
+    {
+      GridKit::Model::Evaluator<ScalarT, IdxT>* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+
+      copyVec(yy, model->y());
+      model->yp().setToZero();
+      model->updateTime(t, 0.0);
+
+      model->evaluateJacobian();
+
+      using CsrMatrixT = GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>;
+      CsrMatrixT* Jac  = model->getCsrJacobian();
+
+      SUNMatZero(J);
+
+      sunindextype* sun_row_ptrs = SUNSparseMatrix_IndexPointers(J);
+      sunindextype* sun_cols     = SUNSparseMatrix_IndexValues(J);
+      RealT*        sun_vals     = SUNSparseMatrix_Data(J);
+
+      IdxT n   = Jac->getNumRows();
+      IdxT nnz = Jac->getNnz();
+
+      // Get reference to the jacobian entries
+      IdxT*  row_ptrs = Jac->getRowData();
+      IdxT*  cols     = Jac->getColData();
+      RealT* vals     = Jac->getValues();
+
+      // Copy data from model jac to sundials
+      std::copy(row_ptrs, row_ptrs + n + 1, sun_row_ptrs);
+      std::copy(cols, cols + nnz, sun_cols);
+      std::copy(vals, vals + nnz, sun_vals);
+
+      // Subtract cj from the diagonal entries of the differential rows
+      const std::vector<bool>& tag    = model->tag();
+      int                      retval = 0;
+      for (IdxT row = 0; row < n; ++row)
+      {
+        if (tag[static_cast<size_t>(row)])
+        {
+          bool has_diagonal = false;
+          for (IdxT entry = row_ptrs[row]; entry < row_ptrs[row + 1]; ++entry)
+          {
+            if (cols[entry] == row)
+            {
+              sun_vals[entry] -= cj;
+              has_diagonal     = true;
+            }
+          }
+          if (!has_diagonal)
+          {
+            GridKit::Utilities::Logger::error()
+                << "Ida: differential row " << row << " has no diagonal Jacobian entry.\n";
+            retval = -1;
+          }
+        }
+      }
+
+      return retval;
+    }
+
+    /**
      * @brief Integrand evaluation
      *
      * @tparam ScalarT
@@ -1206,6 +1321,26 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::setSuppressAlgebraicErrors(bool suppress)
     {
       suppress_alg_ = suppress;
+    }
+
+    /**
+     * @brief Set whether IDA forms the residual F = f - M yp from the model's f
+     *
+     * The model is evaluated with yp = 0 and alpha = 0, which gives f and
+     * df/dy when its residual has the form f - M yp with M the 0/1 diagonal
+     * from tag(). Call before configureSimulation(). Forward simulation only.
+     *
+     * @todo Replace yp = 0 and alpha = 0 with an Evaluator method that
+     *       evaluates f and df/dy.
+     *
+     * @param hessenberg_form If true, IDA subtracts M yp and cj M itself
+     * @tparam ScalarT Scalar data type
+     * @tparam IdxT Index data type
+     */
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setHessenbergForm(bool hessenberg_form)
+    {
+      hessenberg_form_ = hessenberg_form;
     }
 
     /**
