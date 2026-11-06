@@ -42,6 +42,7 @@ TestStatus runStudy(StudyData study_data)
   ida.setMaxSteps(study_data.max_steps);
   ida.setMaxOrder(study_data.max_order);
   ida.setConsistentICType(study_data.consistent_ic_type);
+  ida.setHessenbergForm(study_data.hessenberg_form);
   ida.configureSimulation();
 
   using EventType = SystemEvent::Type;
