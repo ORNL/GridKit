@@ -358,6 +358,12 @@ namespace GridKit
 
         nnz_ = 0;
         this->allocateVectors(size_);
+
+        if (hessenberg_form_)
+        {
+          zero_yp_.resize(size_);
+          zero_yp_.setToZero();
+        }
       }
 
       if (y_.getSize() != size_
@@ -467,11 +473,18 @@ namespace GridKit
         this->setResidualIndex(j, global_offset + j);
       }
 
+      // In Hessenberg form, children read yp = 0 and give f.
+      VectorT* child_yp = &yp_;
+      if (hessenberg_form_)
+      {
+        child_yp = &zero_yp_;
+      }
+
       IdxT offset = 0;
 
       for (const auto& bus : buses_)
       {
-        const int bind_status = bus->bind(y_, yp_, f_, abs_tol_, offset);
+        const int bind_status = bus->bind(y_, *child_yp, f_, abs_tol_, offset);
         if (bind_status != 0)
         {
           Log::error() << "Failed to bind bus vectors to system storage\n";
@@ -495,7 +508,7 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
+        const int bind_status = component->bind(y_, *child_yp, f_, abs_tol_, offset);
         if (bind_status != 0)
         {
           Log::error() << "Failed to bind component vectors to system storage\n";
@@ -519,7 +532,7 @@ namespace GridKit
 
       for (const auto& subsystem : subsystems_)
       {
-        const int bind_status = subsystem->bind(y_, yp_, f_, abs_tol_, offset);
+        const int bind_status = subsystem->bind(y_, *child_yp, f_, abs_tol_, offset);
         if (bind_status != 0)
         {
           Log::error() << "Failed to bind subsystem vectors to system storage\n";
@@ -651,6 +664,13 @@ namespace GridKit
       for (const auto& subsystem : subsystems_)
       {
         status += subsystem->initialize();
+      }
+
+      // Pass the children's initial yp to the solver and keep their yp zero.
+      if (hessenberg_form_)
+      {
+        yp_.copyFromExternal(zero_yp_);
+        zero_yp_.setToZero();
       }
 
       y_.setDataUpdated();
@@ -851,15 +871,49 @@ namespace GridKit
     {
       time_  = t;
       alpha_ = a;
+
+      // In Hessenberg form, children give df/dy.
+      RealT child_alpha = a;
+      if (hessenberg_form_)
+      {
+        child_alpha = 0.0;
+      }
+
       for (const auto& component : components_)
       {
-        component->updateTime(t, a);
+        component->updateTime(t, child_alpha);
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        subsystem->updateTime(t, a);
+        subsystem->updateTime(t, child_alpha);
       }
+    }
+
+    /**
+     * @brief Set whether the system evaluates f and df/dy instead of F
+     *
+     * Buses, components and subsystems are bound to a zero yp vector and
+     * evaluated with alpha = 0. The system's yp() is still the solver's yp.
+     *
+     * @pre Called on a top-level system before allocate().
+     *
+     * @return int 0 if successful, non-zero otherwise.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::setHessenbergForm(bool hessenberg_form)
+    {
+      int retval = 0;
+      if (allocated_ || is_subsystem_)
+      {
+        Log::error() << "Hessenberg form is set on a top-level system before allocate()\n";
+        retval = 1;
+      }
+      else
+      {
+        hessenberg_form_ = hessenberg_form;
+      }
+      return retval;
     }
 
     /**
@@ -924,6 +978,12 @@ namespace GridKit
       if (subsystem == nullptr || subsystem == this || subsystem->is_subsystem_)
       {
         Log::error() << "Invalid subsystem or subsystem already in a system\n";
+        throw std::runtime_error("SystemModel::addSubsystem failed");
+      }
+
+      if (subsystem->hessenberg_form_)
+      {
+        Log::error() << "Hessenberg form is set on the top-level system only\n";
         throw std::runtime_error("SystemModel::addSubsystem failed");
       }
 

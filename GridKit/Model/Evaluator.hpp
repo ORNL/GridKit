@@ -79,6 +79,24 @@ namespace GridKit
       virtual int evaluateJacobian()  = 0;
       virtual int evaluateIntegrand() = 0;
 
+      /**
+       * @brief Set whether the model evaluates f and df/dy instead of F
+       *
+       * In Hessenberg form, \ref evaluateResidual() gives \f(f(t,y)\f) and
+       * \ref evaluateJacobian() gives \f(\partial f / \partial y\f) of
+       * \f(F = f - M \dot{y}\f), ignoring \f(\dot{y}\f) and the alpha passed
+       * to \ref updateTime(). The solver applies \f(M\f) from \ref tag().
+       *
+       * @pre Called before \ref allocate().
+       *
+       * @return int 0 if successful, non-zero otherwise. Models that don't
+       *         support it return 1 without logging.
+       */
+      virtual int setHessenbergForm(bool /* hessenberg_form */)
+      {
+        return 1;
+      }
+
       virtual int initializeAdjoint()        = 0;
       virtual int evaluateAdjointResidual()  = 0;
       // virtual int evaluateAdjointJacobian() = 0;

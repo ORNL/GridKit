@@ -3,6 +3,21 @@
 This directory contains an implementation of a system model using phasor
 dynamics.
 
+## Residual form
+
+The native implementation is the fully implicit form
+$F(t, y, \dot{y}) = 0$. All efforts are made to keep models Hessenberg
+compliant, with $F = f(t, y) - M \dot{y}$ and $M$ the 0/1 diagonal given by
+`tag()`. Differential equations are written as `-x_dot + rhs`, and algebraic
+equations don't depend on $\dot{y}$. `HessenbergFormTests.hpp` checks this for
+each component, so new models should add a case there.
+
+Solvers based on the Hessenberg form call `setHessenbergForm(true)` on the
+system model before `allocate()`. The system then evaluates $f$ and
+$\partial f / \partial y$, and the solver applies $M$. IDA can also form $F$
+from $f$ itself, with `Ida::setHessenbergForm(true)` (the `hessenberg_form`
+study option).
+
 ## Modeling checklist
 
 In current GridKit architecture each component model is implemented in six
