@@ -62,6 +62,7 @@ int runApplication(int argc, const char* argv[])
   ida.setMaxSteps(study.max_steps);
   ida.setMaxOrder(study.max_order);
   ida.setConsistentICType(study.consistent_ic_type);
+  ida.setHessenbergForm(study.hessenberg_form);
   ida.configureSimulation();
 
   // Start timer
