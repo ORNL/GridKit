@@ -24,6 +24,8 @@ int main()
   result += test.hygov();
   result += test.sexsPti();
   result += test.ieeest();
+  result += test.hierarchicalSystem();
+  result += test.invalidHessenbergForm();
 
   return result.summary();
 }
