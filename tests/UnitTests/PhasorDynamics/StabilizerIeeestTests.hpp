@@ -141,7 +141,7 @@ namespace GridKit
             1.0975, // f[3]:  -x4_dot + (-a0*x1 - a1*x2 - a2*x3 - a3*x4 + u) / a4
             0.10,   // f[4]:  -x5_dot + (v4 - x5) / T2
             0.54,   // f[5]:  -x6_dot + (v5 - x6) / T4
-            -0.05,  // f[6]:  -T6*x7_dot - x7 + v6
+            -0.01,  // f[6]:  -x7_dot + (v6 - x7) / T6
             -0.42,  // f[7]:  -v4 + x1 + A5*x2 + A6*x3
             -0.325, // f[8]:  -v5 + leadlag(v4, x5, T1, T2)
             -0.22,  // f[9]:  -v6 + leadlag(v5, x6, T3, T4)

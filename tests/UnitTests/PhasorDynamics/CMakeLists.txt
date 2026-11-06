@@ -231,6 +231,13 @@ target_link_libraries(
   GridKit::phasor_dynamics_systemmodel_dependency_tracking
   GridKit::testing)
 
+add_executable(test_phasor_hessenberg_form runHessenbergFormTests.cpp)
+target_link_libraries(
+  test_phasor_hessenberg_form
+  GridKit::phasor_dynamics_systemmodel
+  GridKit::phasor_dynamics_systemmodel_dependency_tracking
+  GridKit::testing)
+
 add_executable(test_phasor_component_connection runComponentConnectionTests.cpp)
 target_link_libraries(
   test_phasor_component_connection
@@ -272,6 +279,7 @@ add_test(
   COMMAND test_phasor_partition
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 add_test(NAME PhasorDynamicsSystemSingleComponentTest COMMAND test_phasor_system_single_component)
+add_test(NAME PhasorDynamicsHessenbergFormTest COMMAND test_phasor_hessenberg_form)
 add_test(NAME PhasorDynamicsComponentConnectionTest COMMAND test_phasor_component_connection)
 add_test(NAME PhasorDynamicsComponentManifestTest COMMAND test_phasor_component_manifest)
 
@@ -299,6 +307,7 @@ install(
           test_phasor_subsystem_model
           test_phasor_partition
           test_phasor_system_single_component
+          test_phasor_hessenberg_form
           test_phasor_component_connection
           test_phasor_component_manifest
   RUNTIME DESTINATION bin)

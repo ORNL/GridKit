@@ -130,7 +130,10 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../C
 -\dot{x}_6+(v_5-x_6)/T_4 & T_4\ne0 \\
 -x_6+v_5 & T_4=0
 \end{cases} \\
-0 &= -T_6\dot{x}_7-x_7+v_6
+0 &= \begin{cases}
+-\dot{x}_7+(v_6-x_7)/T_6 & T_6\ne0 \\
+-x_7+v_6 & T_6=0
+\end{cases}
 \end{aligned}
 ```
 

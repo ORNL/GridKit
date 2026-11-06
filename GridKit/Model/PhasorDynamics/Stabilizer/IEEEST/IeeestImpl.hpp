@@ -83,12 +83,15 @@ namespace GridKit
 
         use_T2_block_    = static_cast<RealT>(T2_ != 0.0);
         bypass_T2_block_ = 1.0 - use_T2_block_;
+        safe_inv_T2_     = use_T2_block_ / (T2_ + bypass_T2_block_);
 
         use_T4_block_    = static_cast<RealT>(T4_ != 0.0);
         bypass_T4_block_ = 1.0 - use_T4_block_;
+        safe_inv_T4_     = use_T4_block_ / (T4_ + bypass_T4_block_);
 
         use_T6_block_    = static_cast<RealT>(T6_ != 0.0);
         bypass_T6_block_ = 1.0 - use_T6_block_;
+        safe_inv_T6_     = use_T6_block_ / (T6_ + bypass_T6_block_);
       }
 
       template <typename scalar_type, typename index_type>
@@ -275,6 +278,7 @@ namespace GridKit
 
         const RealT t2 = T2_ + bypass_T2_block_;
         const RealT t4 = T4_ + bypass_T4_block_;
+        const RealT t6 = T6_ + bypass_T6_block_;
 
         f[0] = -x1_dot + use_notch_ * x2;
         f[1] = -x2_dot + x2_rhs;
@@ -283,7 +287,7 @@ namespace GridKit
         f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
         f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
         f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
-        f[6]  = -T6_ * x7_dot - x7 + v6;
+        f[6]  = -use_T6_block_ * x7_dot + (v6 - x7) / t6;
         f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
         f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
         f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
