@@ -167,7 +167,7 @@ namespace GridKit
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
 
-      bool    hessenberg_form_{false}; ///< Evaluate f and df/dy, top-level system only
+      bool    hessenberg_form_{false}; ///< Evaluate f and df/dy, set on the top-level system
       VectorT zero_yp_;                ///< yp bound to the children in Hessenberg form
 
       /// Variable monitor

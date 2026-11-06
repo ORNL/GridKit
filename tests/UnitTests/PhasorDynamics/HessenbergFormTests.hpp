@@ -515,6 +515,26 @@ namespace GridKit
 
         success *= hessenbergSystemMatches(data, __func__);
 
+#ifdef GRIDKIT_ENABLE_ENZYME
+        // The Jacobian of a subsystem evaluated directly doesn't depend on alpha.
+        PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+        success *= system.setHessenbergForm(true) == 0;
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* subsystem = system.getSubsystem(static_cast<IdxT>(0));
+
+        subsystem->updateTime(static_cast<RealT>(0.0), static_cast<RealT>(0.5));
+        success                                        *= subsystem->evaluateJacobian() == 0;
+        const std::vector<DependencyMapT> jacobian_low  = MapFromCsr(subsystem->getCsrJacobian());
+
+        subsystem->updateTime(static_cast<RealT>(0.0), static_cast<RealT>(2.5));
+        success                                         *= subsystem->evaluateJacobian() == 0;
+        const std::vector<DependencyMapT> jacobian_high  = MapFromCsr(subsystem->getCsrJacobian());
+
+        success *= jacobian_low == jacobian_high;
+#endif
+
         return success.report(__func__);
       }
 
@@ -527,7 +547,7 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus;
         system->addBus(&bus);
 
-        // Components don't support Hessenberg form on their own.
+        // Hessenberg form is set on systems, not on single components.
         success *= bus.setHessenbergForm(true) != 0;
 
         success *= system->allocate() == 0;
