@@ -473,9 +473,10 @@ namespace GridKit
         this->setResidualIndex(j, global_offset + j);
       }
 
-      // In Hessenberg form, children read yp = 0 and give f.
+      // In Hessenberg form, children read a zero yp and give f. A
+      // subsystem's yp already points into the top-level zero yp.
       VectorT* child_yp = &yp_;
-      if (hessenberg_form_)
+      if (hessenberg_form_ && !is_subsystem_)
       {
         child_yp = &zero_yp_;
       }
@@ -532,6 +533,10 @@ namespace GridKit
 
       for (const auto& subsystem : subsystems_)
       {
+        // Subsystems then pass alpha = 0 to their components, also when
+        // evaluated directly.
+        subsystem->hessenberg_form_ = hessenberg_form_;
+
         const int bind_status = subsystem->bind(y_, *child_yp, f_, abs_tol_, offset);
         if (bind_status != 0)
         {
@@ -667,7 +672,7 @@ namespace GridKit
       }
 
       // Pass the children's initial yp to the solver and keep their yp zero.
-      if (hessenberg_form_)
+      if (hessenberg_form_ && !is_subsystem_)
       {
         yp_.copyFromExternal(zero_yp_);
         zero_yp_.setToZero();
@@ -872,7 +877,7 @@ namespace GridKit
       time_  = t;
       alpha_ = a;
 
-      // In Hessenberg form, children give df/dy.
+      // Children evaluated with alpha = 0 give df/dy.
       RealT child_alpha = a;
       if (hessenberg_form_)
       {
@@ -895,6 +900,7 @@ namespace GridKit
      *
      * Buses, components and subsystems are bound to a zero yp vector and
      * evaluated with alpha = 0. The system's yp() is still the solver's yp.
+     * allocate() passes the setting to subsystems.
      *
      * @pre Called on a top-level system before allocate().
      *
