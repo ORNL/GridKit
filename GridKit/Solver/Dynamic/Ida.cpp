@@ -353,7 +353,11 @@ namespace AnalysisManager
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
       RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      if (stop_at_output_times_)
+      {
+        checkOutput(IDASetStopTime(solver_, tout), "IDASetStopTime");
+      }
+      auto retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
       checkOutput(retval, "IDASolve");
 
       if (callback.has_value() || model_->monitoring())
