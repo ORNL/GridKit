@@ -45,6 +45,7 @@
 - Added the EMT `Switch` model.
 - Added the `TransientSimulation` application with events that set state values, and the ThreeBusBasic EMT example.
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models, and the ACTIVSg200 EMT case with fault examples.
+- Added the EMT `Regca` model and the `Park` operator.
 
 ## v0.2
 

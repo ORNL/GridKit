@@ -1,4 +1,5 @@
 if(GRIDKIT_ENABLE_ENZYME)
+  add_subdirectory(Park)
   add_subdirectory(Pll)
   add_subdirectory(Pmu)
 endif()
