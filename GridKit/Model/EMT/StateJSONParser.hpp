@@ -37,7 +37,7 @@ namespace GridKit
      */
     template <typename ScalarT, typename IdxT, typename ModelT>
     void applyEntries(const json&                                          entries,
-                      const SystemModel<ScalarT, IdxT>&                    system,
+                      SystemModel<ScalarT, IdxT>&                          system,
                       ModelT&                                              model,
                       std::optional<typename ScalarTraits<ScalarT>::RealT> omega)
     {
@@ -64,14 +64,13 @@ namespace GridKit
         const auto input = Utilities::enum_cast<typename ModelT::InputsT>(name);
         if (input.has_value())
         {
-          const auto s       = system.input(model, input.value());
           const auto numbers = std::ranges::all_of(value, [](const json& entry)
                                                    { return entry.is_number(); });
-          if (value.size() != s.size() || !numbers)
+          if (!numbers)
           {
-            throw std::invalid_argument(std::format("{}: input '{}' needs {} numbers", model.id(), name, s.size()));
+            throw std::invalid_argument(std::format("{}: input '{}' needs numbers", model.id(), name));
           }
-          std::ranges::copy(value.template get<std::vector<RealT>>(), s.begin());
+          system.set(model, input.value(), value.template get<std::vector<RealT>>());
           continue;
         }
 
