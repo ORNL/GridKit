@@ -47,6 +47,7 @@
 - Added the EMT `LoadRLC`, `Transformer` and `Machine` models, and the ACTIVSg200 EMT case with fault examples.
 - Added the EMT `Regca` model and the `Park` operator.
 - Added the `Esdc1a`, `GastPti`, `Hygov`, `Ieeest`, `Ieeet1`, `Reecb`, `Repca`, `SexsPti` and `Tgov1` controller models in `GridKit/Model/Controller`, and their EMT components.
+- Added the Hawaii and WECC240 EMT cases, governors and exciters in the ACTIVSg200 EMT case, EMT examples of faults, a generator trip and reference steps, and a reference comparison in `TransientSimulation`.
 
 ## v0.2
 
