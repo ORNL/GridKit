@@ -38,11 +38,23 @@ gridkit_add_library(
 # IDA and IDAS export the same IDA* symbols but have incompatible memory layouts.
 # Keep their dependencies separate so partition calls bind to the IDA backend.
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
+  set(_partitioned_solver_libraries)
+  if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+    list(
+      APPEND
+      _partitioned_solver_libraries
+      PUBLIC
+      SUNDIALS::kinsol
+      PUBLIC
+      SUNDIALS::sunlinsolklu)
+  endif()
+
   gridkit_add_library(
     solvers_partitioned
     SOURCES Partitioned.cpp
     HEADERS Partitioned.hpp
     LINK_LIBRARIES
+      ${_partitioned_solver_libraries}
       PUBLIC
       SUNDIALS::ida
       PUBLIC
@@ -53,6 +65,8 @@ if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
       SUNDIALS::nvecmanyvector
       PUBLIC
       SUNDIALS::sunlinsolspgmr
+      PUBLIC
+      SUNDIALS::sunmatrixsparse
       PUBLIC
       GridKit::definitions
       PUBLIC

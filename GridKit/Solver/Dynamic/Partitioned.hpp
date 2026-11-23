@@ -9,6 +9,7 @@
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
 #include <sundials/sundials_linearsolver.h>
+#include <sundials/sundials_matrix.h>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/DynamicSolver.hpp>
@@ -133,12 +134,54 @@ namespace AnalysisManager
                             N_Vector w,
                             N_Vector v,
                             N_Vector Jv);
+      int componentJacobian(int       partition,
+                            RealT     t,
+                            RealT     cj,
+                            N_Vector  y,
+                            N_Vector  w,
+                            N_Vector  yp,
+                            SUNMatrix jacobian);
+      int algebraicJacobian(RealT     t,
+                            N_Vector  y,
+                            N_Vector  w,
+                            SUNMatrix jacobian);
+      int consistentResidual(N_Vector u, N_Vector residual);
+      int consistentJacobian(N_Vector u, SUNMatrix jacobian);
 
-      void validateAndBuildIndices();
-      void allocateStateVectors();
-      void createSolver(RealT t0);
-      void configurePartitionSolvers();
-      void configureTolerances();
+      void      validateAndBuildIndices();
+      void      allocateStateVectors();
+      void      createSolver(RealT t0);
+      void      freeSolver();
+      void      configurePartitionSolvers(RealT t0, bool use_direct);
+      void      configureTolerances();
+      void      solveConsistentState(RealT t0);
+      int       evaluateJacobianIfChanged(RealT t, RealT cj);
+      SUNMatrix createBlockMatrix(const std::vector<IdxT>& block_indices, size_t block, RealT t0);
+      void      fillBlockJacobian(size_t block, SUNMatrix jacobian);
+
+      static int ComponentJacobian(int       partition,
+                                   RealT     t,
+                                   RealT     cj,
+                                   N_Vector  y,
+                                   N_Vector  w,
+                                   N_Vector  yp,
+                                   N_Vector  residual,
+                                   SUNMatrix jacobian,
+                                   void*     user_data);
+      static int AlgebraicJacobian(RealT     t,
+                                   N_Vector  y,
+                                   N_Vector  w,
+                                   SUNMatrix jacobian,
+                                   void*     user_data);
+
+      static int ConsistentResidual(N_Vector u, N_Vector residual, void* user_data);
+      static int ConsistentJacobian(N_Vector  u,
+                                    N_Vector  residual,
+                                    SUNMatrix jacobian,
+                                    void*     user_data,
+                                    N_Vector  tmp1,
+                                    N_Vector  tmp2);
+
       void updateModelState(RealT t);
       void scatterFullState(N_Vector y);
       void scatterAlgebraicState(N_Vector y, N_Vector w);
@@ -164,13 +207,22 @@ namespace AnalysisManager
                                  int   step,
                                  int   steps) const;
 
-      std::vector<Mask>              component_masks_;
-      Mask                           coupling_mask_;
-      std::vector<std::vector<IdxT>> differential_indices_;
-      std::vector<std::vector<IdxT>> algebraic_indices_;
-      std::vector<std::vector<IdxT>> component_indices_;
-      std::vector<IdxT>              coupling_indices_;
-      std::vector<IdxT>              all_algebraic_indices_;
+      std::vector<Mask>                      component_masks_;
+      Mask                                   coupling_mask_;
+      std::vector<std::vector<IdxT>>         differential_indices_;
+      std::vector<std::vector<IdxT>>         algebraic_indices_;
+      std::vector<std::vector<IdxT>>         component_indices_;
+      std::vector<IdxT>                      coupling_indices_;
+      std::vector<IdxT>                      all_algebraic_indices_;
+      RealT                                  consistent_time_{};
+      bool                                   jacobian_is_current_{false};
+      RealT                                  jacobian_time_{};
+      RealT                                  jacobian_cj_{};
+      std::vector<RealT>                     jacobian_y_;
+      std::vector<RealT>                     jacobian_yp_;
+      std::vector<std::vector<sunindextype>> block_pointers_;
+      std::vector<std::vector<sunindextype>> block_columns_;
+      std::vector<std::vector<IdxT>>         block_entries_;
 
       SUNContext                   context_{};
       void*                        solver_{};
@@ -184,6 +236,8 @@ namespace AnalysisManager
       N_Vector                     yp_{};
       SUNLinearSolver              algebraic_linear_solver_{};
       std::vector<SUNLinearSolver> component_linear_solvers_;
+      SUNMatrix                    algebraic_matrix_{};
+      std::vector<SUNMatrix>       component_matrices_;
 
       RealT t_init_{};
       RealT time_step_{};

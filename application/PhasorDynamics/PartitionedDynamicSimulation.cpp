@@ -94,11 +94,6 @@ int runApplication(int argc, const char* argv[])
     }
 
     Log::warning() << "The partitioned integrator ignores max_order and consistent_ic_type\n";
-    if (!study.events.empty())
-    {
-      Log::warning() << "The partitioned integrator restarts at events"
-                     << " without recomputing consistent algebraic variables\n";
-    }
 
     // Set up simulation
     Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask);
