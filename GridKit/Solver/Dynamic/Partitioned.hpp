@@ -58,9 +58,10 @@ namespace AnalysisManager
       using VectorT    = typename EvaluatorT::VectorT;
 
     public:
-      Partitioned(EvaluatorT*       model,
-                  std::vector<Mask> component_masks,
-                  Mask              coupling_mask);
+      Partitioned(EvaluatorT*              model,
+                  std::vector<Mask>        component_masks,
+                  Mask                     coupling_mask,
+                  std::vector<EvaluatorT*> partition_models = {});
       ~Partitioned() override;
 
       int configureSimulation();
@@ -212,6 +213,8 @@ namespace AnalysisManager
                                  int   steps) const;
 
       std::vector<Mask>                      component_masks_;
+      // Evaluate each partition's own equations (the full model does when empty)
+      std::vector<EvaluatorT*>               partition_models_;
       Mask                                   coupling_mask_;
       std::vector<std::vector<IdxT>>         differential_indices_;
       std::vector<std::vector<IdxT>>         algebraic_indices_;

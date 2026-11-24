@@ -163,11 +163,13 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
-    Partitioned<ScalarT, IdxT>::Partitioned(EvaluatorT*       model,
-                                            std::vector<Mask> component_masks,
-                                            Mask              coupling_mask)
+    Partitioned<ScalarT, IdxT>::Partitioned(EvaluatorT*              model,
+                                            std::vector<Mask>        component_masks,
+                                            Mask                     coupling_mask,
+                                            std::vector<EvaluatorT*> partition_models)
       : DynamicSolver<ScalarT, IdxT>(model),
         component_masks_(std::move(component_masks)),
+        partition_models_(std::move(partition_models)),
         coupling_mask_(std::move(coupling_mask))
     {
       checkOutput(SUNContext_Create(SUN_COMM_NULL, &context_),
@@ -259,12 +261,18 @@ namespace AnalysisManager
     int Partitioned<ScalarT, IdxT>::componentJacobian(
         int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, SUNMatrix jacobian)
     {
+      const auto  part      = static_cast<size_t>(partition);
+      EvaluatorT* evaluator = model_;
+      if (!partition_models_.empty())
+      {
+        evaluator = partition_models_[part];
+      }
       scatterComponentState(partition, y, w, yp);
-      model_->updateTime(t, cj);
-      const int retval = model_->evaluateJacobian();
+      evaluator->updateTime(t, cj);
+      const int retval = evaluator->evaluateJacobian();
       if (retval == 0)
       {
-        fillBlockJacobian(static_cast<size_t>(partition), jacobian);
+        fillBlockJacobian(part, jacobian);
       }
       return retval;
     }
@@ -287,15 +295,21 @@ namespace AnalysisManager
      * @brief Copies one block of the model Jacobian into a sparse matrix.
      *
      * Blocks 0 to P - 1 are the partitions and block P holds all algebraic variables.
+     * A partition block comes from the partition model's Jacobian when one is given.
      */
     // TODO: replace with block accessors once the model supports partitioning
     template <class ScalarT, typename IdxT>
     void Partitioned<ScalarT, IdxT>::fillBlockJacobian(size_t block, SUNMatrix jacobian)
     {
+      EvaluatorT* evaluator = model_;
+      if (block < partition_models_.size())
+      {
+        evaluator = partition_models_[block];
+      }
       const std::vector<sunindextype>& block_pointers = block_pointers_[block];
       const std::vector<sunindextype>& block_columns  = block_columns_[block];
       const std::vector<IdxT>&         block_entries  = block_entries_[block];
-      const RealT*                     values         = model_->getCsrJacobian()->getValues();
+      const RealT*                     values         = evaluator->getCsrJacobian()->getValues();
       sunindextype*                    pointers       = SUNSparseMatrix_IndexPointers(jacobian);
       sunindextype*                    indices        = SUNSparseMatrix_IndexValues(jacobian);
       sunrealtype*                     data           = SUNSparseMatrix_Data(jacobian);
@@ -315,14 +329,20 @@ namespace AnalysisManager
     /**
      * @brief Allocates a sparse matrix for one block of the model Jacobian.
      *
-     * Also records where each block entry sits in the model Jacobian.
+     * Also records where each block entry sits in the model Jacobian. A
+     * partition model's Jacobian uses global indices, so the same maps apply.
      */
     template <class ScalarT, typename IdxT>
     SUNMatrix Partitioned<ScalarT, IdxT>::createBlockMatrix(
         const std::vector<IdxT>& block_indices, size_t block, RealT t0)
     {
-      model_->updateTime(t0, 1.0);
-      checkOutput(model_->evaluateJacobian(), "Evaluator::evaluateJacobian");
+      EvaluatorT* evaluator = model_;
+      if (block < partition_models_.size())
+      {
+        evaluator = partition_models_[block];
+      }
+      evaluator->updateTime(t0, 1.0);
+      checkOutput(evaluator->evaluateJacobian(), "Evaluator::evaluateJacobian");
       jacobian_is_current_ = false;
 
       std::vector<sunindextype> local_column(static_cast<size_t>(model_->size()), -1);
@@ -339,7 +359,7 @@ namespace AnalysisManager
       block_columns.clear();
       block_entries.clear();
 
-      auto*       csr  = model_->getCsrJacobian();
+      auto*       csr  = evaluator->getCsrJacobian();
       const IdxT* rows = csr->getRowData();
       const IdxT* cols = csr->getColData();
       for (size_t local_row = 0; local_row < block_indices.size(); local_row++)
@@ -608,6 +628,10 @@ namespace AnalysisManager
       if (coupling_mask_.size() != size)
       {
         throw PartitionedException("Partitioned coupling mask size does not match the model");
+      }
+      if (!partition_models_.empty() && partition_models_.size() != component_masks_.size())
+      {
+        throw PartitionedException("Partitioned requires one partition model per component mask");
       }
       const auto& tags = model_->tag();
       if (tags.size() != size)
@@ -987,15 +1011,21 @@ namespace AnalysisManager
     int Partitioned<ScalarT, IdxT>::componentResidual(
         int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector residual)
     {
-      const auto part = static_cast<size_t>(partition);
+      const auto  part      = static_cast<size_t>(partition);
+      EvaluatorT* evaluator = model_;
+      if (!partition_models_.empty())
+      {
+        evaluator = partition_models_[part];
+      }
       // TODO: remove scattering
       scatterComponentState(partition, y, w, yp);
-      model_->updateTime(t, 0.0);
-      const int retval = model_->evaluateResidual();
+      evaluator->updateTime(t, 0.0);
+      const int retval = evaluator->evaluateResidual();
       if (retval != 0)
       {
         return retval;
       }
+      // A partition model writes its rows into the full model's residual storage
       gather(model_->getResidual(), differential_indices_[part], N_VGetSubvector_ManyVector(residual, 0));
       gather(model_->getResidual(), algebraic_indices_[part], N_VGetSubvector_ManyVector(residual, 1));
       return 0;
