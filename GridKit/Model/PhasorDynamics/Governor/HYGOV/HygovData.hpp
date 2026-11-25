@@ -82,6 +82,7 @@ namespace GridKit
       /// Initial values for the HYGOV governor model.
       enum class HygovInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

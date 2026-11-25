@@ -55,6 +55,7 @@ namespace GridKit
       /// Initial values for the SEXS-PTI exciter model.
       enum class SexsPtiInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       template <typename real_type, typename index_type>

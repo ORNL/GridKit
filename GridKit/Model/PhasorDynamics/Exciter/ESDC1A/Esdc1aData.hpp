@@ -73,6 +73,7 @@ namespace GridKit
       /// Initial values for the ESDC1A exciter model.
       enum class Esdc1aInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

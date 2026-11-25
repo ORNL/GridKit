@@ -352,6 +352,14 @@ namespace GridKit
 
         success *= applyThrows(unknown_bus, R"({ "name": "root", "internal": [0, 1, 2] })");
 
+        // Place the open branch and omit the offline load.
+        unknown_bus.loadz[0].initial_values[PhasorDynamics::LoadZInitialValues::in_service]   = false;
+        unknown_bus.branch[0].initial_values[PhasorDynamics::BranchInitialValues::in_service] = false;
+
+        const DataT placed  = apply(unknown_bus, R"({ "name": "root", "internal": [0, 1, 2] })");
+        success            *= placed.loadz.empty();
+        success            *= placed.branch.size() == unknown_bus.branch.size() && !PhasorDynamics::isInService(placed.branch.front());
+
         // A case that already has subsystems
         DataT hierarchical = flat_data;
         hierarchical.subsystems.emplace_back();

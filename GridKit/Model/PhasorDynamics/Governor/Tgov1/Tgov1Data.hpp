@@ -68,6 +68,7 @@ namespace GridKit
        */
       enum class Tgov1InitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

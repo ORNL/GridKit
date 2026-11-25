@@ -84,6 +84,7 @@ namespace GridKit
       /// Initial values for the REECB electrical-control model.
       enum class ReecbInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

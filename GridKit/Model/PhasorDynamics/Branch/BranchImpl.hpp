@@ -38,7 +38,7 @@ namespace GridKit
       initializeMonitor();
 
       size_ = 0;
-      setDerivedParams();
+      setInService(isInService(data));
     }
 
     /**

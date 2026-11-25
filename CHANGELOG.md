@@ -36,6 +36,7 @@
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
+- PhasorDynamics now honors the state `in_service` setting for branches, injection devices, and controls.
 
 ## v0.2
 

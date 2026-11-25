@@ -90,6 +90,7 @@ namespace GridKit
       /// Initial values for `Repca`.
       enum class RepcaInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

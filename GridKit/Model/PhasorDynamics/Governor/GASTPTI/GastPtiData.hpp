@@ -61,6 +61,7 @@ namespace GridKit
       /// Initial values for the GASTPTI governor model.
       enum class GastPtiInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**

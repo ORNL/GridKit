@@ -59,9 +59,10 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 
 Device entries give initial outputs and settings such as `in_service`, `tap`, and `phase`.
 
-`in_service` is an optional Boolean operating setting for branches and
-injection devices. It defaults to `true`. An out-of-service device
-contributes no terminal current to its connected buses.
+`in_service` is an optional Boolean for branches, injection devices, and controls.
+It defaults to `true`. Signal sources ignore this setting. The system omits
+out-of-service devices during construction, except branches. An out-of-service
+branch has zero admittance and can be switched back into service.
 
 Use `ir`/`ii` for one terminal and `ir1`/`ii1`, `ir2`/`ii2` for multiple terminals. Numbers follow the model's terminal numbering. Currents are positive into each connected bus. Phasor currents use the system base. EMT uses the model's phase output names and units.
 

@@ -75,6 +75,7 @@ namespace GridKit
        */
       enum class IeeestInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
