@@ -280,7 +280,7 @@ namespace GridKit
             const auto key = Utilities::enum_cast<InitialValues>(entry.key());
             if (key.has_value())
             {
-              if (entry.value().is_boolean())
+              if (entry.key() == "in_service" || entry.value().is_boolean())
               {
                 data.initial_values[key.value()] = entry.value().template get<bool>();
               }

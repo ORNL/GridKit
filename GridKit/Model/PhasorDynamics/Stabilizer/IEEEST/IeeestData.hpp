@@ -75,6 +75,7 @@ namespace GridKit
        */
       enum class IeeestInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -136,7 +137,9 @@ namespace GridKit
           .monitors       = {{
               {IeeestMonitorableVariables::vss, "p.u.", "Limited stabilizer signal"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {IeeestInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(IEEEST_MANIFEST.complete());

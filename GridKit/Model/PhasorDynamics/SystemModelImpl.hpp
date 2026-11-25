@@ -1,6 +1,7 @@
 #include <cassert>
 #include <format>
 #include <iostream>
+#include <ranges>
 #include <set>
 
 #include <GridKit/Definitions.hpp>
@@ -36,8 +37,7 @@ namespace GridKit
      * @pre SystemModelData contains consistent connectivity information
      * and physically meaningful model parameters.
      *
-     * @post All component models in SystemModelData, including its
-     * subsystems, are created, and correctly connected into the system model.
+     * @post All in-service devices and all branches are constructed and connected.
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
@@ -97,8 +97,11 @@ namespace GridKit
       const auto lookup_bus = [this](IdxT bus_id)
       { return getBus(bus_id); };
 
+      const auto in_service = std::views::filter([](const auto& device)
+                                                 { return isInService(device); });
+
       // Add REGCA converters
-      for (const auto& regcadata : data.regca)
+      for (const auto& regcadata : data.regca | in_service)
       {
         auto* regca = new Regca<ScalarT, IdxT>(regcadata);
         addComponent(regca, regcadata.label());
@@ -117,7 +120,7 @@ namespace GridKit
 
       // Add loads
       /// @todo Add loads to JSON parser
-      for (const auto& loaddata : data.loadz)
+      for (const auto& loaddata : data.loadz | in_service)
       {
         auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
         addComponent(load, loaddata.label());
@@ -126,7 +129,7 @@ namespace GridKit
 
       // Add zip loads
       /// @todo Add zip loads to JSON parser
-      for (const auto& loadzipdata : data.loadzip)
+      for (const auto& loadzipdata : data.loadzip | in_service)
       {
         auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
         addComponent(loadzip, loadzipdata.label());
@@ -134,7 +137,7 @@ namespace GridKit
       }
 
       // Add GENROU generators
-      for (const auto& gendata : data.genrou)
+      for (const auto& gendata : data.genrou | in_service)
       {
         auto* gen = new Genrou<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
@@ -143,7 +146,7 @@ namespace GridKit
       }
 
       // Add GENSAL generators
-      for (const auto& gendata : data.gensal)
+      for (const auto& gendata : data.gensal | in_service)
       {
         auto* gen = new Gensal<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
@@ -152,7 +155,7 @@ namespace GridKit
       }
 
       // Add classical generators
-      for (const auto& gendata : data.genclassical)
+      for (const auto& gendata : data.genclassical | in_service)
       {
         auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
@@ -162,7 +165,7 @@ namespace GridKit
 
       // Add REECB after its current-command and feedback producers because
       // components initialize in insertion order.
-      for (const auto& reecbdata : data.reecb)
+      for (const auto& reecbdata : data.reecb | in_service)
       {
         auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
         addComponent(reecb, reecbdata.label());
@@ -172,7 +175,7 @@ namespace GridKit
       }
 
       // Add Tgov1 governors
-      for (const auto& govdata : data.gov)
+      for (const auto& govdata : data.gov | in_service)
       {
         auto* gov = new Tgov1<ScalarT, IdxT>(govdata);
         addComponent(gov, govdata.label());
@@ -181,7 +184,7 @@ namespace GridKit
       }
 
       // Add GASTPTI governors
-      for (const auto& gastptidata : data.gastpti)
+      for (const auto& gastptidata : data.gastpti | in_service)
       {
         auto* gastpti = new GastPti<ScalarT, IdxT>(gastptidata);
         addComponent(gastpti, gastptidata.label());
@@ -190,7 +193,7 @@ namespace GridKit
       }
 
       // Add HYGOV governors
-      for (const auto& hygovdata : data.hygov)
+      for (const auto& hygovdata : data.hygov | in_service)
       {
         auto* hygov = new Hygov<ScalarT, IdxT>(hygovdata);
         addComponent(hygov, hygovdata.label());
@@ -200,14 +203,14 @@ namespace GridKit
 
       // Add IEEEST stabilizers before exciters that consume their output during
       // initialization.
-      for (const auto& stabdata : data.stabilizer)
+      for (const auto& stabdata : data.stabilizer | in_service)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
         addComponent(stabilizer, stabdata.label());
         stabilizer->getPorts().connect(stabdata, signal_nodes_);
       }
 
-      for (const auto& excitedata : data.exciter)
+      for (const auto& excitedata : data.exciter | in_service)
       {
         auto* exciter = new Ieeet1<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
@@ -216,7 +219,7 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
-      for (const auto& excitedata : data.esdc1a)
+      for (const auto& excitedata : data.esdc1a | in_service)
       {
         auto* exciter = new Esdc1a<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
@@ -225,7 +228,7 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
-      for (const auto& excitedata : data.sexspti)
+      for (const auto& excitedata : data.sexspti | in_service)
       {
         auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
@@ -236,7 +239,7 @@ namespace GridKit
 
       // Add REPCA plant controllers after the signal producers they read at
       // initialization
-      for (const auto& repcadata : data.repca)
+      for (const auto& repcadata : data.repca | in_service)
       {
         auto* repca = new Repca<ScalarT, IdxT>(repcadata);
         addComponent(repca, repcadata.label());

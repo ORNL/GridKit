@@ -90,6 +90,7 @@ namespace GridKit
       /// Initial values for `Repca`.
       enum class RepcaInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -181,7 +182,9 @@ namespace GridKit
               {RepcaMonitorableVariables::qmeas, "p.u.", "Filtered reactive-power signal, component base"},
               {RepcaMonitorableVariables::pmeas, "p.u.", "Filtered active-power signal, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {RepcaInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(REPCA_MANIFEST.complete());

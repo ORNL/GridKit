@@ -68,6 +68,7 @@ namespace GridKit
        */
       enum class Tgov1InitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -118,7 +119,9 @@ namespace GridKit
               {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
           }},
           .monitors       = {},
-          .initial_values = {},
+          .initial_values = {{
+              {Tgov1InitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(TGOV1_MANIFEST.complete());

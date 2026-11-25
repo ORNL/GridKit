@@ -82,6 +82,7 @@ namespace GridKit
       /// Initial values for the HYGOV governor model.
       enum class HygovInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -165,7 +166,9 @@ namespace GridKit
               {HygovMonitorableVariables::flow, "p.u.", "Turbine flow, component base"},
               {HygovMonitorableVariables::head, "p.u.", "Turbine head, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {HygovInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(HYGOV_MANIFEST.complete());

@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <variant>
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
@@ -227,5 +228,18 @@ namespace GridKit
         return device_label;
       }
     };
+
+    /// A device is in service by default when its initial status is omitted.
+    template <typename DataT>
+    bool isInService(const DataT& data)
+    {
+      using InitialValues = typename DataT::InitialValues;
+      if constexpr (requires { InitialValues::in_service; })
+      {
+        const Model::InitialValueReader initial_values(data, data.device_class.c_str());
+        return initial_values.readBool(InitialValues::in_service).value_or(true);
+      }
+      return true;
+    }
   } // namespace PhasorDynamics
 } // namespace GridKit
