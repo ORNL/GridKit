@@ -55,6 +55,7 @@ namespace GridKit
       /// Initial values for the SEXS-PTI exciter model.
       enum class SexsPtiInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       template <typename real_type, typename index_type>
@@ -103,7 +104,9 @@ namespace GridKit
           .monitors       = {{
               {SexsPtiMonitorableVariables::efd, "p.u.", "Field-voltage output"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {SexsPtiInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(SEXSPTI_MANIFEST.complete());

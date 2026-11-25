@@ -183,8 +183,15 @@ namespace GridKit
         data.branch[0].parameters[BranchParameters::G] = 0.2;
         data.branch[0].parameters[BranchParameters::B] = 1.2;
 
-        // Create an empty system model
-        system = new PhasorDynamics::SystemModel<ScalarT, IdxT>(data);
+        // An open parallel branch contributes no current, and an offline load is omitted.
+        data.branch.push_back(data.branch.front());
+        data.branch.back().initial_values[PhasorDynamics::BranchInitialValues::in_service] = false;
+        data.loadz.push_back(loadZData(1.0, 1.0));
+        data.loadz[0].buses[PhasorDynamics::LoadZBuses::bus]                         = data.bus[1].bus_id;
+        data.loadz[0].initial_values[PhasorDynamics::LoadZInitialValues::in_service] = false;
+
+        system   = new PhasorDynamics::SystemModel<ScalarT, IdxT>(data);
+        success *= system->numComponents() == 2;
         system->allocate();
         system->initialize();
         system->evaluateResidual();

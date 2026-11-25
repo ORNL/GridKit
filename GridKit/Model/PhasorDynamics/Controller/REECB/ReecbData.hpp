@@ -84,6 +84,7 @@ namespace GridKit
       /// Initial values for the REECB electrical-control model.
       enum class ReecbInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -169,7 +170,9 @@ namespace GridKit
               {ReecbMonitorableVariables::vmeas, "p.u.", "Filtered terminal voltage"},
               {ReecbMonitorableVariables::pmeas, "p.u.", "Filtered electrical power, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {ReecbInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(REECB_MANIFEST.complete());

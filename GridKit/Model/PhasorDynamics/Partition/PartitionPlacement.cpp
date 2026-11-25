@@ -7,6 +7,7 @@
 
 #include <format>
 #include <stdexcept>
+#include <type_traits>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -142,6 +143,11 @@ namespace GridKit
     {
       for (const auto& device_data : devices)
       {
+        if (!std::is_same_v<DeviceDataT, typename DataT::BranchDataT> && !isInService(device_data))
+        {
+          continue;
+        }
+
         const IdxT device = device_labels_.size();
         device_labels_.push_back(device_data.label());
         device_buses_.emplace_back();
@@ -459,6 +465,11 @@ namespace GridKit
     {
       for (const auto& device_data : devices)
       {
+        if (!std::is_same_v<DeviceDataT, typename DataT::BranchDataT> && !isInService(device_data))
+        {
+          continue;
+        }
+
         // Device types listed in another order than in addAllDevices() would
         // give devices the groups of others.
         if (device >= device_labels_.size() || device_labels_[device] != device_data.label())

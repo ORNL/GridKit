@@ -66,6 +66,7 @@ namespace GridKit
       /// Initial values for a IEEET1 Exciter model
       enum class Ieeet1InitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -132,7 +133,9 @@ namespace GridKit
               {Ieeet1MonitorableVariables::efd, "p.u.", "Field winding voltage"},
               {Ieeet1MonitorableVariables::ksat, "p.u.", "Scaled-quadratic saturation contribution"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {Ieeet1InitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(IEEET1_MANIFEST.complete());

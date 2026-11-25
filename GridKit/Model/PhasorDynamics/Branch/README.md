@@ -230,7 +230,8 @@ None.
 
 ```math
 \begin{aligned}
-  \tau, \theta &\leftarrow \text{state tap and phase}
+  \tau, \theta &\leftarrow \text{state tap and phase} \\
+  u &\leftarrow \text{state service status}
 \end{aligned}
 ```
 

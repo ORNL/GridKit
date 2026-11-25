@@ -73,6 +73,7 @@ namespace GridKit
       /// Initial values for the ESDC1A exciter model.
       enum class Esdc1aInitialValues : size_t
       {
+        in_service, ///< Initial service status; defaults to true
       };
 
       /**
@@ -147,7 +148,9 @@ namespace GridKit
               {Esdc1aMonitorableVariables::se, "p.u.", "Scaled-quadratic saturation contribution"},
               {Esdc1aMonitorableVariables::vfe, "p.u.", "Exciter feedback drive"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {Esdc1aInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
       };
 
       static_assert(ESDC1A_MANIFEST.complete());

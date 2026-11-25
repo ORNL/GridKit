@@ -312,6 +312,11 @@ namespace GridKit
         success *= data.subsystems[0].bus[0].initial_values == BusValues{{BusInitialValues::Vr, RealT{0.75}}, {BusInitialValues::Vi, RealT{-0.125}}};
         success *= data.subsystems[0].branch[0].initial_values == line;
 
+        auto invalid                              = state;
+        invalid["devices"]["line"]["in_service"]  = 1;
+        success                                  *= throws<json::type_error>([&]()
+                                            { applyState(invalid, data); });
+
         for (const auto* number : {"2", "3"})
         {
           auto incomplete = state;
