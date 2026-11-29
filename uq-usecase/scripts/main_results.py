@@ -106,6 +106,41 @@ def greenwood(times, events, thresh=THRESH):
     return 1.0 - S, S * np.sqrt(var)
 
 
+def greenwood_steps(times, events):
+    """Event times, S(t) and Greenwood Var(S(t)) at each event time."""
+    t = np.asarray(times, float)
+    e = np.asarray(events, bool)
+    steps, S, var = [], [], []
+    s, v = 1.0, 0.0
+    for u in np.unique(t[e]):
+        d = np.sum((t == u) & e)
+        n = np.sum(t >= u)
+        assert n > d, f"Greenwood undefined: all at risk fail at {u}"
+        s *= 1.0 - d / n
+        v += d / (n * (n - d))
+        steps.append(u)
+        S.append(s)
+        var.append(s * s * v)
+    return np.array(steps), np.array(S), np.array(var)
+
+
+def km_band(ax, times, events, color):
+    """Shaded pointwise 95% Greenwood band around the KM curve, clipped to [0, 1]."""
+    steps, S, var = greenwood_steps(times, events)
+    x = np.concatenate([[0.0], steps, [CAP]])
+    s = np.concatenate([[1.0], S, [S[-1]]])
+    se = np.concatenate([[0.0], np.sqrt(var), [np.sqrt(var[-1])]])
+    ax.fill_between(
+        x,
+        np.clip(s - 1.96 * se, 0, 1),
+        np.clip(s + 1.96 * se, 0, 1),
+        step="post",
+        color=color,
+        alpha=0.2,
+        lw=0,
+    )
+
+
 def km_median(times, events):
     g, s = km(times, events)
     idx = np.where(s <= 0.5)[0]
@@ -297,8 +332,8 @@ def pool_108(name):
     return dc, base
 
 
-def km_37_vs_171_block():
-    """Figure 7.2b: matched KM curves at 37 conditions (aleatoric1) and 171 (aleatoric2)."""
+def km_37_vs_171_block(ci=False):
+    """Figure 7.3 (Figure 7.3b with ci=True): matched KM curves at 37 conditions (aleatoric1) and 171 (aleatoric2)."""
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     for ax, name in zip(axes, ["aleatoric1_ap08_qlim", "aleatoric2_ap08_qlim"]):
         dc, base = pool_108(name)
@@ -311,13 +346,64 @@ def km_37_vs_171_block():
             )
         plot_km(ax, base.cct_s, base.cens, "C0", f"baseline, n={len(base)}")
         plot_km(ax, dc.cct_s, dc.cens, "C1", f"bus 108, 200 MW, n={len(dc)}")
+        if ci:
+            for R, color in [(base, "C0"), (dc, "C1")]:
+                km_band(ax, R.cct_s, ~R.cens, color)
+                p, se = greenwood(R.cct_s, ~R.cens)
+                ax.errorbar(
+                    [THRESH],
+                    [1 - p],
+                    yerr=[[1.96 * se], [1.96 * se]],
+                    fmt="o",
+                    color=color,
+                    capsize=4,
+                    ms=4,
+                )
         ax.axvline(THRESH, ls=":", color="grey")
         ax.set_xlabel("CCT (s)")
         ax.set_title(f"{DISPLAY[name]}, fault 66")
         ax.legend(fontsize=8, loc="upper right")
     axes[0].set_ylabel("P(CCT > t)")
     fig.tight_layout()
-    fig.savefig(FIG / "main_km_37_vs_171.png", dpi=150)
+    fig.savefig(FIG / ("main_km_37_vs_171_ci.png" if ci else "main_km_37_vs_171.png"), dpi=150)
+    plt.close(fig)
+
+
+def simple_km_ci_block():
+    """Figure 7.2b: the Figure 7.2 comparison with 95% Greenwood bands and intervals at 0.25 s."""
+    A = load("aleatoric1_ap08_qlim")
+    okb = A[(A.dc_bus == 108) & (A.dc_mw == 200) & (A.status == "ok")]
+    key = ["hour", "n_commit"]
+    bm = A[A.dc_bus.isna()].merge(okb[key].drop_duplicates(), on=key)
+    fig, ax = plt.subplots(figsize=(6, 4))
+    arms = [
+        (bm, "C0", f"baseline, same conditions, n={len(bm)}"),
+        (okb, "C1", f"bus 108, 200 MW, n={len(okb)}"),
+    ]
+    for R, color, label in arms:
+        plot_km(ax, R.cct_s, R.cens, color, label)
+        km_band(ax, R.cct_s, ~R.cens, color)
+        p, se = greenwood(R.cct_s, ~R.cens)
+        print(
+            f"{label}: P(CCT<{THRESH})={p:.3f} Greenwood 95% "
+            f"[{p - 1.96 * se:.3f}, {p + 1.96 * se:.3f}]"
+        )
+        ax.errorbar(
+            [THRESH],
+            [1 - p],
+            yerr=[[1.96 * se], [1.96 * se]],
+            fmt="o",
+            color=color,
+            capsize=4,
+            ms=4,
+        )
+    ax.axvline(THRESH, ls=":", color="grey")
+    ax.set_xlabel("CCT (s)")
+    ax.set_ylabel("P(CCT > t)")
+    ax.set_title(f"{DISPLAY['aleatoric1_ap08_qlim']}, fault 66")
+    ax.legend(fontsize=8, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(FIG / "main_aleatoric_km_simple_ci.png", dpi=150)
     plt.close(fig)
 
 
@@ -409,7 +495,9 @@ def inflation(name):
 if __name__ == "__main__":
     FIG.mkdir(parents=True, exist_ok=True)
     aleatoric_block()
+    simple_km_ci_block()
     km_37_vs_171_block()
+    km_37_vs_171_block(ci=True)
     convergence_block()
     faultscreen_block()
     print()

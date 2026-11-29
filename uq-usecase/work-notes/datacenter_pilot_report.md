@@ -516,6 +516,10 @@ with $d_i$ and $n_i$ as in §7.1. We report the standard error $\mathrm{SE}=\sqr
 
 *Figure 7.2. Kaplan–Meier P(CCT > t) on the same 37 operating conditions, without the datacenter (blue) and with the 200 MW datacenter at bus 108 (orange), fault at bus 66. Curves run to the 0.5 s cap. A censored run is still stable at the cap, so its curve holds at that value, and the tick at 0.5 s marks the censored share.*
 
+![KM with 95% Greenwood bands, baseline vs bus 108](figures/main_aleatoric_km_simple_ci.png)
+
+*Figure 7.2b. Figure 7.2 with a shaded pointwise 95% Greenwood band around each curve, using the same plain interval as the table above, and the 95% interval for P(CCT < 0.25 s) at 0.25 s (dots with bars). Same 37 conditions and fault as Figure 7.2.*
+
 Across the 37 matched conditions where both arms solve, the datacenter raises the share of runs with CCT under 0.25 s from 0.49 (18 of 37) to 0.73 (27 of 37). Three conditions did not solve with the datacenter, so we dropped the same three from the baseline.
 
 **Why the datacenter may shorten CCT (working hypothesis).** The datacenter adds 200 MW to bus 108, beside the unchanged constant-impedance load already there, and 80% of that added load does not fall with voltage. During the fault the added load keeps drawing its power, where a constant-impedance load of the same size would fall, which pushes the generators harder.
@@ -535,6 +539,10 @@ Below, tables and figures show replication of the §7.2 comparison across two in
 ![KM curves at 37 and 171 conditions](figures/main_km_37_vs_171.png)
 
 *Figure 7.3. Kaplan–Meier P(CCT > t) at bus 108, 200 MW (orange) against the matched baseline (blue), fault at bus 66. Left: 37 conditions (aleatoric-1). Right: 171 conditions (aleatoric-2). Same axes in both panels, curves run to the 0.5 s cap, and the tick at 0.5 s marks the censored share. With 171 conditions the curve has about 4.6 times as many conditions behind each step, so it resolves finer structure and the interval at 0.25 s is narrower.*
+
+![KM curves with 95% Greenwood bands at 37 and 171 conditions](figures/main_km_37_vs_171_ci.png)
+
+*Figure 7.3b. Figure 7.3 with a shaded pointwise 95% Greenwood band around each curve and the 95% interval for P(CCT < 0.25 s) at 0.25 s (dots with bars). Same conditions, axes and panels as Figure 7.3. At 171 conditions the bands do not overlap, while at 37 they do. The reason is precision, not a larger effect: Greenwood's standard error shrinks with the number of conditions, so the 171-condition bands are about 2.15 times narrower (the square root of 171/37), while the gap between the arms stays at about 0.22 to 0.24. The bands are separate intervals, not a paired test; the paired interval in the text is the test.*
 
 Both campaigns show the same shift. At 171 conditions, P(CCT < 0.25 s) rises from 0.515 to 0.731, and at 37 it rises from 0.49 to 0.73. Nine of the 180 conditions have no outcome with the datacenter, so they are dropped from both arms, leaving 171. The datacenter's 95% Greenwood interval narrows from 0.29 to 0.13 wide as conditions are added. That interval is a property of the method, not of this one study: across repeated studies, about 95% of intervals built this way would contain the true value. Because the arms are matched, the direct test is paired by condition: at 171 conditions the datacenter raises P(CCT < 0.25 s) by 0.22 (95% CI 0.15 to 0.28), and no condition moves the other way.
 

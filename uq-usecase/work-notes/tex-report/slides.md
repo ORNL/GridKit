@@ -188,6 +188,14 @@ $$P(\text{CCT}<t) \pm 1.96 \cdot \text{SE}$$
 
 *Caption: Kaplan–Meier P(CCT > t) on the same 37 operating conditions, without the datacenter (blue) and with 200 MW at bus 108 (orange). [main_aleatoric_km_simple.png]*
 
+![KM curves with 95% Greenwood bands: baseline (blue) vs 200 MW at bus 108 (orange), 37 conditions.](uq-subsections/figs/uq-pilot/main_aleatoric_km_simple_ci.png)
+
+*Caption: Kaplan–Meier P(CCT > t) on the same 37 operating conditions with shaded 95% Greenwood bands and the 95% interval at 0.25 s (dots with bars), without the datacenter (blue) and with 200 MW at bus 108 (orange). [main_aleatoric_km_simple_ci.png]*
+
+![KM curves with 95% Greenwood bands: 37 conditions (left) and 171 conditions (right).](uq-subsections/figs/uq-pilot/main_km_37_vs_171_ci.png)
+
+*Caption: Kaplan–Meier P(CCT > t) at bus 108, 200 MW (orange) against the matched baseline (blue), with shaded 95% Greenwood bands. Left: 37 conditions (aleatoric-1). Right: 171 conditions (aleatoric-2). The 171-condition bands do not overlap; the 37-condition bands do. [main_km_37_vs_171_ci.png]*
+
 ---
 
 ## Slide 8: Risk by Net Load
