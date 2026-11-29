@@ -63,7 +63,7 @@ How much large constant-power datacenter load can be safely added to a meshed gr
 **Grid Characteristics:**
 - **200 buses, 246 branches, 49 generators** (43 thermal: 25 coal, 17 gas, 1 nuclear; 6 wind IBR)
 - **40 synchronous machines** (34 thermal with dynamic models online, 6 wind units, 9 offline thermal units can be committed)
-- **109 loads** across the network
+- **109 loads:** 108 real loads + 1 shunt device across the network; **all default loads modeled as constant-impedance (Z=1)**, meaning they shed during voltage sags and aid system recovery
 - Hourly load and wind are synthetic one-year series (TAMU repository)
 
 **One-Time Seed Building:**
@@ -140,7 +140,7 @@ DCOPF (lossless) ──> ACPF (solve V, Q, losses) ──> loss correction
 - **20% constant-current (I):** Motor-based cooling (chillers, pumps, fans) with voltage-dependent draw
 - **0% constant-impedance (Z):** Pure datacenter IT portion
 
-**Why this matters:** Constant-impedance load sheds itself during faults and helps recovery. Constant-power load keeps drawing, depressing voltage further → destabilizing.
+**Why this matters:** Default grid loads (Z=1) shed during voltage sags and help system recovery. Constant-power datacenter load (80% P component) keeps drawing, depressing voltage further → destabilizing. This contrast—where datacenter actively harms recovery while default loads passively help—drives the CCT degradation observed across campaigns.
 
 **Placement:** Campaign faultscreen-2 at bus 108 (100 MW). Campaigns aleatoric-1 and aleatoric-2 at buses 6, 108, 120, 148 (50–400 MW).
 

@@ -78,7 +78,7 @@ How much large constant-power datacenter load can be safely added to a meshed gr
 **Grid Characteristics:**
 - **200 buses, 246 branches, 49 generators** (43 thermal: 25 coal, 17 gas, 1 nuclear; 6 wind IBR)
 - **40 synchronous machines** (34 thermal with dynamic models online, 6 wind units, 9 offline thermal units can be committed) — from GridKit's default case.json
-- **109 loads** across the network
+- **109 loads:** 108 real loads + 1 shunt device; all default loads modeled as constant-impedance (Z=1)
 - Hourly load and wind are synthetic one-year series (TAMU repository)
 
 **Base case:** One-time build from TAMU files (topology, dispatch, dynamics); dispatch overwritten per condition; six wind units become negative load stand-ins (no inertia).
@@ -112,11 +112,13 @@ How much large constant-power datacenter load can be safely added to a meshed gr
 **• The Datacenter ZIP**
 - Datacenter is represented as **additional electrical load placed at one bus**.
 - We use ZIP model: 80% constant-power (IT), 20% constant-current (motor-based cooling).
+- Default grid loads are modeled as constant-impedance (Z=1).
 
 **Notes:**
 - Left as synchronous machines, these 6 wind units would add a fixed **2,766 MW·s** of inertia.
 - Feasible band per hour: lower bound is capacity to cover net load + 10% reserve; upper bound is committed minimums ≤ net load.
 - At identical load and wind, inertia varies 1.56× across the band.
+- Default grid loads (Z=1) shed during voltage sags and aid system recovery. Constant-power datacenter load (80% P component) keeps drawing, depressing voltage further and destabilizing recovery. This contrast—where datacenter actively harms recovery while default loads passively help—drives the CCT degradation observed across campaigns.
 
 ---
 
