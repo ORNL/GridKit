@@ -19,6 +19,7 @@ Where, and how much, large datacenter load can be added to the Illinois grid bef
 - **Method:** Sampling-based aleatoric uncertainty quantification
 - **Key Metric:** Critical Clearing Time (CCT) — longest fault system survives before generator loss of synchronism
 - **Finding:** Constant-power datacenter load shifts CCT distribution significantly; 100 MW placement raises failure risk from ~50% to ~73%
+- **GridKit version:** Stable release v0.2.0 used throughout the study
 
 **Outcomes:**
 - Demonstrated GridKit as end-user tool on new application
