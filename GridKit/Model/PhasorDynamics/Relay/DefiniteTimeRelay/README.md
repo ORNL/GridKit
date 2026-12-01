@@ -6,20 +6,24 @@ A definite-time relay with optional lockout. Each relay models one
 ## Notes
 
 - The relay measures current, voltage, or frequency. Its `trip` output can drive
-  either `trip1` or `trip2` on a [Branch](../../Branch/README.md).
+  either `trip1` or `trip2` on a [Branch](../../Branch/README.md), which opens the
+  terminal as $s$ rises through $1/2$.
 - The element operates above $M_\mathrm{pickup}$ if
   $M_\mathrm{pickup} > M_\mathrm{ref}$ and below it otherwise.
-- With lockout, the relay commits to trip once $x$ passes $1/2$, so it may
-  measure the current it interrupts.
+- If pickup clears before trip, accumulated travel decays with time constant $T_r$.
+  With lockout, the trip holds until reinitialized. Without lockout, the
+  trip clears when pickup drops out.
 
 ## Model Parameters
 
-Symbol              | Units     | JSON      | Description      | Typical Value | Note
---------------------|-----------|-----------|------------------|---------------|-----------------------------------------------------
-$M_\mathrm{pickup}$ | [p.u.]    | `Mpickup` | Pickup level     |               | Required
-$M_\mathrm{ref}$    | [p.u.]    | `Mref`    | Reference level  |               | Required; 0 for current, 1 for voltage and frequency
-$T_\mathrm{trip}$   | [s]       | `Ttrip`   | Trip time        |               | Required; time to $x = 3/4$ for $p = 1$
-$s_\mathrm{lock}$   | [boolean] | `Lockout` | Lockout selector | `true`        | `true` = lockout, `false` = self-reset
+| Symbol | Units | JSON | Description |
+|---|---|---|---|
+| $M_\mathrm{pickup}$ | [p.u.] | `Mpickup` | Pickup level |
+| $M_\mathrm{ref}$ | [p.u.] | `Mref` | Reference level (0 for current, 1 for voltage and frequency) |
+| $T_\mathrm{trip}$ | [s] | `Ttrip` | Nominal time from $x=0$ to $x=1$ at full pickup |
+| $T_r$ | [s] | `Tr` | Travel reset time constant |
+| $T_s$ | [s] | `Ts` | Trip latch response time |
+| $s_\mathrm{lock}$ | [boolean] | `Lockout` | `true` (default) for lockout, `false` for self-reset |
 
 ### Parameter Validation
 
@@ -28,21 +32,13 @@ $s_\mathrm{lock}$   | [boolean] | `Lockout` | Lockout selector | `true`        |
   M_\mathrm{pickup} &> 0 \\
   M_\mathrm{ref} &\ge 0 \\
   M_\mathrm{pickup} &\ne M_\mathrm{ref} \\
-  T_\mathrm{trip} &\ge 0
+  T_\mathrm{trip} &> 0 \\
+  T_r &> 0 \\
+  T_s &> 0
 \end{aligned}
 ```
 
-All real parameters must be finite.
-
-### Model Derived Parameters
-
-```math
-\begin{aligned}
-  \epsilon_T &= 10^{-3}\ \mathrm{s} \\
-  T_\mathrm{trip} &\leftarrow \max(T_\mathrm{trip}, \epsilon_T) \\
-  T_\mathrm{latch} &= \dfrac{T_\mathrm{trip}}{\ln 4}
-\end{aligned}
-```
+All real parameters are required and must be finite.
 
 ## Model Ports
 
@@ -60,15 +56,14 @@ Unattached `mi` defaults to zero, so absolute frequency uses `mr` alone.
 
 #### Differential
 
-Symbol | Units | Description | Note
--------|-------|-------------|-----
-$x$    | [-]   | Relay latch |
+Symbol | Units | Description             | Note
+-------|-------|-------------------------|---------------------
+$x$    | [-]   | Normalized relay travel | Nominal limits $[0,1]$
+$s$    | [-]   | Trip command            | `trip`
 
 #### Algebraic
 
-Symbol | Units | Description  | Note
--------|-------|--------------|-------
-$s$    | [-]   | Trip command | `trip`
+None.
 
 ### External Variables
 
@@ -85,15 +80,17 @@ $m_i$  | [p.u.] | Measured quantity, imaginary component | `mi`
 
 ## Model Equations
 
-Smooth functions: [`above`](../../../../CommonMath.md#above),
-[`latch`](../../../../CommonMath.md#latch),
-[`logistic`](../../../../CommonMath.md#logistic-function) ($\sigma$).
+Smooth functions: [`sigmoid`](../../../../CommonMath.md#logistic-function) ($\sigma$),
+[`antiwindup`](../../../../CommonMath.md#antiwindup),
+[`latch`](../../../../CommonMath.md#latch).
 
 For readability, define:
 
 ```math
 \begin{aligned}
-  p &= \sigma\left(\dfrac{m_r^2 + m_i^2 - M_\mathrm{pickup}^2}{M_\mathrm{pickup}^2 - M_\mathrm{ref}^2}\right)
+  d &= \dfrac{m_r^2 + m_i^2 - M_\mathrm{pickup}^2}{M_\mathrm{pickup}^2 - M_\mathrm{ref}^2} \\
+  p &= \sigma(d) \\
+  f_x &= \dfrac{p}{T_\mathrm{trip}} - \dfrac{(1 - p)x}{T_r}
 \end{aligned}
 ```
 
@@ -103,17 +100,14 @@ For readability, define:
 
 ```math
 \begin{aligned}
-  0 &= -\dot{x} + \dfrac{1}{T_\mathrm{latch}}\text{latch}(x, p, (1 - s_\mathrm{lock})(1 - p))
+  0 &= -\dot{x} + (1 - s_\mathrm{lock} s)\,\text{antiwindup}(x, f_x; 0, 1) \\
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 1), (1 - s_\mathrm{lock})(1 - p))
 \end{aligned}
 ```
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -s + \text{above}(x; 3/4)
-\end{aligned}
-```
+None.
 
 ### External Equations
 
@@ -124,16 +118,16 @@ None.
 ```math
 \begin{aligned}
   x &\leftarrow 0 \\
-  s &\leftarrow \text{above}(x; 3/4)
+  s &\leftarrow 0
 \end{aligned}
 ```
 
-All internal derivatives initialize to zero.
+Initialize $\dot{x}$ and $\dot{s}$ from the differential equations.
 
 ## Monitors
 
 Monitor | Units  | Description                 | Note
 --------|--------|-----------------------------|-----------------------
 `m`     | [p.u.] | Measured quantity magnitude | $\sqrt{m_r^2 + m_i^2}$
-`x`     | [-]    | Relay latch                 | $x$
+`x`     | [-]    | Normalized relay travel     | $x$
 `trip`  | [-]    | Trip command                | $s$
