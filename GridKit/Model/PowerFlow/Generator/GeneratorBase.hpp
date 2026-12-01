@@ -17,7 +17,7 @@ namespace GridKit
    * @brief Generator base class template
    *
    * @tparam scalar_type - Scalar type
-   * @tparam index_type    - Matrix and vector index type
+   * @tparam index_type  - Matrix and vector index type
    */
   template <typename scalar_type, typename index_type>
   class GeneratorBase : public ModelEvaluatorImpl<scalar_type, index_type>
@@ -38,12 +38,14 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::gB_;
     using ModelEvaluatorImpl<scalar_type, index_type>::param_;
 
-  public:
+    using RealT = typename ModelEvaluatorImpl<scalar_type, index_type>::RealT;
+
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
-    using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusT    = BaseBus<ScalarT, IdxT>;
 
+  public:
     GeneratorBase()
     {
     }

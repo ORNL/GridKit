@@ -15,7 +15,7 @@ namespace GridKit
   private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
-    using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
+    using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
     using BusData = GridKit::PowerFlowData::BusData<RealT, IdxT>;
 
   public:

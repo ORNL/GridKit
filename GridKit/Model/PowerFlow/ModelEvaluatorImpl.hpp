@@ -15,12 +15,16 @@ namespace GridKit
   template <typename scalar_type, typename index_type>
   class ModelEvaluatorImpl : public Model::Evaluator<scalar_type, index_type>
   {
-  public:
+  protected:
+    // Read by derived classes as `ModelEvaluatorImpl<...>::RealT`, etc.
+    using RealT   = typename Model::Evaluator<scalar_type, index_type>::RealT;
+    using VectorT = typename Model::Evaluator<scalar_type, index_type>::VectorT;
+
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
-    using RealT   = typename Model::Evaluator<ScalarT, IdxT>::RealT;
-    using VectorT = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+  public:
     ModelEvaluatorImpl()
       : size_(0),
         size_quad_(0),

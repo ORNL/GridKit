@@ -35,7 +35,7 @@ namespace GridKit
       template <typename>
       friend class VariableMonitorController;
 
-    public:
+    private:
       /// Underlying scalar value type
       using ScalarT      = scalar_type;
       /// Index type
@@ -46,13 +46,11 @@ namespace GridKit
       using ObjData      = model_data_type<RealT, IdxT>;
       /// Enum of valid monitorable variables
       using VariableEnum = typename ObjData::MonitorableVariables;
-      ///@{
-      /// @brief Alias
       using Csv          = VariableMonitorBase::Csv;
       using Json         = VariableMonitorBase::Json;
       using Yaml         = VariableMonitorBase::Yaml;
-      ///@}
 
+    public:
       VariableMonitor() = default;
 
       /**
@@ -112,8 +110,10 @@ namespace GridKit
       template <typename func_type, typename RetT>
       struct ValueFormatterImpl
       {
+      private:
         using FuncT = func_type;
 
+      public:
         FuncT f;
 
         std::string operator()() const

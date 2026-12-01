@@ -14,12 +14,16 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class NullEvaluator : public Model::Evaluator<scalar_type, index_type>
     {
-    public:
+    protected:
+      // Read by derived test evaluators as `NullEvaluator<...>::RealT`
+      using RealT = typename Model::Evaluator<scalar_type, index_type>::RealT;
+
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using VectorT = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+    public:
       NullEvaluator()
       {
       }
@@ -313,11 +317,12 @@ namespace GridKit
       using NullEvaluator<scalar_type, index_type>::tag_;
       using NullEvaluator<scalar_type, index_type>::f_;
 
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename NullEvaluator<ScalarT, IdxT>::RealT;
 
+    public:
       int initialize() override
       {
         if (!allocated_)
@@ -380,10 +385,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class IdaTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       TestOutcome callback()
       {
         const unsigned n_steps = 100;
