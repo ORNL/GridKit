@@ -570,28 +570,21 @@ namespace GridKit
         AnalysisManager::NativeDynamicSolver::AdaptiveStep<RealT>                      step_controller(step_params);
 
         std::vector<RealT> out_times;
-
-        // Output vectors to keep track of data used to calculate empirical order.
-        // Each simulation will record its step size and final error.
         std::vector<RealT> errors;
 
         out_times.push_back(t1);
 
-        // An output callback to populate step_sizes and errors. Each simulation will call this callback
-        // at the end of the simulation (final_time). It will then calculate the final error by comparing the
-        // solution of the simulation to the true answer.
         auto out_cb = [&]([[maybe_unused]] RealT t) {};
 
+        // Step callback to populate errors at every step the integrator takes.
         auto step_cb = [&]([[maybe_unused]] AnalysisManager::NativeDynamicSolver::Rosenbrock<double, int>::StepInfo step_info)
         {
           const auto* y = model.y().getData();
 
-          // The final solution of the simulation
           const RealT y0_exact = std::sinh(step_info.sim_time_);
           const RealT y1_exact = std::tanh(step_info.sim_time_);
-
-          const RealT error = std::sqrt(std::pow(y[0] - y0_exact, 2) + std::pow(y[1] - y1_exact, 2))
-                              / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
+          const RealT error    = std::sqrt(std::pow(y[0] - y0_exact, 2) + std::pow(y[1] - y1_exact, 2))
+                                 / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
 
           errors.push_back(error);
         };
