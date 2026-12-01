@@ -52,8 +52,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const DataT flat_data =
-            PhasorDynamics::parseSystemModelData(std::string("ThreeBusBasic.case.json"));
+        DataT flat_data = PhasorDynamics::parseSystemModelData("ThreeBusBasic.case.json");
+        PhasorDynamics::applyState("ThreeBusBasic.state.json", flat_data);
         const DataT top_data = apply(flat_data, R"({
           "name": "root",
           "partitions": [
@@ -105,8 +105,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const DataT flat_data =
-            PhasorDynamics::parseSystemModelData(std::string("ThreeBusBasic.case.json"));
+        DataT flat_data = PhasorDynamics::parseSystemModelData("ThreeBusBasic.case.json");
+        PhasorDynamics::applyState("ThreeBusBasic.state.json", flat_data);
         const DataT top_data = apply(flat_data, R"({
           "name": "root",
           "partitions": [
@@ -369,8 +369,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const DataT flat_data =
-            PhasorDynamics::parseSystemModelData(std::string("WECC240.case.json"));
+        DataT flat_data = PhasorDynamics::parseSystemModelData("WECC240.case.json");
+        PhasorDynamics::applyState("WECC240.state.json", flat_data);
         const PhasorDynamics::PartitionData<IdxT> partition =
             PhasorDynamics::parsePartitionData(std::filesystem::path("WECC240.partition.json"));
         const DataT top_data = PlacementT::apply(flat_data, partition);

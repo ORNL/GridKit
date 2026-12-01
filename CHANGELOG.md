@@ -33,6 +33,8 @@
 - Removed the GENROU, GENSAL and REGCA `p0`/`q0` and LoadZIP `Pnom`/`Qnom` parameters in favor of the state `ir`/`ii`.
 - Added the `partition_file` solver option, which splits a flat PhasorDynamics case into subsystems with a partition file.
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
+- Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
+- Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
 
 ## v0.2
 

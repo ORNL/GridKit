@@ -207,14 +207,20 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/SubsystemFlat.json
                ${CMAKE_CURRENT_BINARY_DIR}/SubsystemFlat.json COPYONLY)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/SubsystemHierarchical.json
                ${CMAKE_CURRENT_BINARY_DIR}/SubsystemHierarchical.json COPYONLY)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/Subsystem.state.json
+               ${CMAKE_CURRENT_BINARY_DIR}/Subsystem.state.json COPYONLY)
 
 add_executable(test_phasor_partition runPartitionTests.cpp)
 target_link_libraries(
   test_phasor_partition GridKit::phasor_dynamics_partition GridKit::testing)
 configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/ThreeBusBasic.case.json
                ${CMAKE_CURRENT_BINARY_DIR}/ThreeBusBasic.case.json COPYONLY)
+configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/ThreeBusBasic.state.json
+               ${CMAKE_CURRENT_BINARY_DIR}/ThreeBusBasic.state.json COPYONLY)
 configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/WECC240/WECC240.case.json
                ${CMAKE_CURRENT_BINARY_DIR}/WECC240.case.json COPYONLY)
+configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/WECC240/WECC240.state.json
+               ${CMAKE_CURRENT_BINARY_DIR}/WECC240.state.json COPYONLY)
 configure_file(${CMAKE_SOURCE_DIR}/examples/PhasorDynamics/Partitions/WECC240/WECC240.partition.json
                ${CMAKE_CURRENT_BINARY_DIR}/WECC240.partition.json COPYONLY)
 

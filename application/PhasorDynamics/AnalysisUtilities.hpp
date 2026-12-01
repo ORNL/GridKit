@@ -302,6 +302,12 @@ namespace GridKit
       {
         applyState(data.state_file, data.model_data);
       }
+      else
+      {
+        Log::summary() << "No state_file supplied. Using model defaults for initialization "
+                          "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+      }
+
       std::string model_output_file;
       // Find output file (CSV) specified in model input file
       for (const auto& sink : data.model_data.monitor_sink)

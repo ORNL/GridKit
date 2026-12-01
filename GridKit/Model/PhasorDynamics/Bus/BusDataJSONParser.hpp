@@ -43,23 +43,10 @@ namespace GridKit
 
       if (j.contains("init"))
       {
-        for (auto& raw_parameter : j.at("init").items())
-        {
-          if (raw_parameter.key() == "Vi")
-          {
-            raw_parameter.value().get_to(bd.Vi0);
-          }
-          else if (raw_parameter.key() == "Vr")
-          {
-            raw_parameter.value().get_to(bd.Vr0);
-          }
-          else
-          {
-            Log::error() << "\n\tInvalid initial parameter \""
-                         << raw_parameter.key() << "\" in \"init\" section."
-                         << error_context.str() << std::endl;
-          }
-        }
+        Log::error() << "\n\tBus \"init\" is no longer supported. Move Vr and Vi "
+                        "to the state file's \"buses\" entry for this bus."
+                     << error_context.str() << std::endl;
+        throw std::runtime_error("JSON parser failed");
       }
 
       auto string_class = j.at("class").get<std::string>();
