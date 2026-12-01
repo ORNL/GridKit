@@ -10,7 +10,6 @@ add_test(
 
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
   gridkit_example_add_file(WECC240.integrator.solver.json)
-  # Two steps keep the test short. TenGen_partitioned_integrator covers events.
   add_test(
     NAME WECC240_partitioned_integrator
     COMMAND PartitionedDynamicSimulation WECC240.integrator.solver.json
