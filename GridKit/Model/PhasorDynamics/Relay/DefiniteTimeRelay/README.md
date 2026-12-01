@@ -94,7 +94,7 @@ For readability, define:
 
 ```math
 \begin{aligned}
-  p &= \text{logistic}\left(\dfrac{m_r^2 + m_i^2 - M_\mathrm{pickup}^2}{M_\mathrm{pickup}^2 - M_\mathrm{ref}^2}\right)
+  p &= \sigma\left(\dfrac{m_r^2 + m_i^2 - M_\mathrm{pickup}^2}{M_\mathrm{pickup}^2 - M_\mathrm{ref}^2}\right)
 \end{aligned}
 ```
 
