@@ -8,8 +8,10 @@ add_test(
   COMMAND DynamicSimulation TenGen.solver.json
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
-# The fault study needs consistent restarts, which need KLU
-if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE AND GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+# The fault study needs consistent restarts, which need KLU and Enzyme Jacobians
+if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE
+   AND GRIDKIT_ENABLE_SUNDIALS_SPARSE
+   AND GRIDKIT_ENABLE_ENZYME)
   gridkit_example_add_file(TenGen.integrator.solver.json)
   add_test(
     NAME TenGen_partitioned_integrator
