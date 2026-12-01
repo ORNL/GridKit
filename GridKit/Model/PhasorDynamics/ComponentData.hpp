@@ -72,21 +72,14 @@ namespace GridKit
       }
     };
 
-    /// True when every enumeration value has exactly one described entry, false otherwise
+    /// True when every enumeration value has a described entry in enumeration order, false otherwise
     template <typename EntryT, std::size_t N>
     consteval bool entriesComplete(const std::array<EntryT, N>& entries)
     {
-      for (std::size_t value = 0; value < N; ++value)
+      for (std::size_t i = 0; i < N; ++i)
       {
-        std::size_t described = 0;
-        for (const auto& entry : entries)
-        {
-          if (static_cast<std::size_t>(entry.key) == value && !entry.description.empty())
-          {
-            ++described;
-          }
-        }
-        if (described != 1)
+        const auto& entry = entries[i];
+        if (static_cast<std::size_t>(entry.key) != i || entry.description.empty())
         {
           return false;
         }

@@ -4,6 +4,7 @@
 #include <set>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
@@ -73,6 +74,14 @@ namespace GridKit
         }},
     };
     static_assert(EXAMPLE_MANIFEST.complete());
+
+    inline constexpr ExampleManifest OUT_OF_ORDER_MANIFEST = []
+    {
+      auto manifest = EXAMPLE_MANIFEST;
+      std::swap(manifest.parameters[0], manifest.parameters[1]);
+      return manifest;
+    }();
+    static_assert(!OUT_OF_ORDER_MANIFEST.complete());
 
     /// Single-entry bus table left out, so its entry is value-initialized and undescribed
     inline constexpr ExampleManifest INCOMPLETE_MANIFEST{
