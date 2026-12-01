@@ -96,6 +96,14 @@ namespace GridKit
                          << "\")." << error_context.str() << std::endl;
           }
         }
+        else if (c.device_class == "Branch"
+                 && (raw_parameter.key() == "tap" || raw_parameter.key() == "phase"))
+        {
+          Log::error() << "\n\tMove Branch parameter \"" << raw_parameter.key()
+                       << "\" to the state file's \"devices\" entry for this branch."
+                       << error_context.str() << std::endl;
+          throw std::runtime_error("JSON parser failed");
+        }
         else
         {
           Log::error() << "\n\tInitial parameter \"" << raw_parameter.key()

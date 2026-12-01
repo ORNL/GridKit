@@ -41,6 +41,14 @@ namespace GridKit
         throw std::runtime_error("JSON parser failed");
       }
 
+      if (j.contains("init"))
+      {
+        Log::error() << "\n\tBus \"init\" is no longer supported. Move Vr and Vi "
+                        "to the state file's \"buses\" entry for this bus."
+                     << error_context.str() << std::endl;
+        throw std::runtime_error("JSON parser failed");
+      }
+
       auto string_class = j.at("class").get<std::string>();
       if (string_class == "Bus")
       {

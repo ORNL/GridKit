@@ -91,7 +91,7 @@ a bus and has the following fields:
   `class`            | A string indicating the class of node. See the table below for more information
   `name`             | String containing the name of the node. This may be empty or non-unique. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`           | Object mapping bus parameter names to values. Supported parameter: `kv`, the bus voltage base in kV.
-  `mon`              | Optional field, which is an array specifying variables to monitor the value of in an output channel. Available variables include all the initialization variables, along with others as determined by the node class. See the table below for more information
+  `mon`              | Optional array of variables to monitor. See the bus classes below.
   `extension`        | Optional field containing an object with implementation-defined keys
 
 #### Bus classes
@@ -99,12 +99,13 @@ a bus and has the following fields:
 As of the current version and revision, the following bus classes are
 specified:
 
-  Bus class          | Description                                                | Initialization variables | Other variables available to monitor
-  -------------------|------------------------------------------------------------|------------------------- | -------------------------
-  `Bus`              | Positive-sequence, AC phasor domain bus                    | `Vr`, `Vi`               | `Vm`, `Va`
-  `BusInfinite`      | Positive-sequence, AC phasor domain bus with fixed voltage | `Vr`, `Vi`               | `Vm`, `Va`
+  Bus class          | Description                                                | Monitor variables
+  -------------------|------------------------------------------------------------|-------------------------
+  `Bus`              | Positive-sequence, AC phasor domain bus                    | `Vr`, `Vi`, `Vm`, `Va`
+  `BusInfinite`      | Positive-sequence, AC phasor domain bus with fixed voltage | `Vr`, `Vi`, `Vm`, `Va`
 
-`Vr` defaults to `1.0`, and `Vi` defaults to `0.0`.
+Set initial bus voltages in the [state file](STATE.md#bus).
+Without a state file, these buses start at `Vr = 1.0`, `Vi = 0.0`.
 
 ### Signals
 
