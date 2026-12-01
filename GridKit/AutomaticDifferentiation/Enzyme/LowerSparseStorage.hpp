@@ -191,11 +191,15 @@ namespace GridKit
        *
        * @details This takes in a row, column and value and stores them in buffers
        *
+       * @note `row` is a byte offset supplied by Enzyme and `col` is the
+       * `size_t` passed to `__enzyme_todense`. Both must be 64-bit integers
+       * regardless of `IdxT`; e.g., `long int` is 32-bit on Windows.
+       *
        * @tparam ScalarT - scalar data type
        * @tparam IdxT - matrix index data type
        *
        * @param[in] val - value to be stored
-       * @param[in] row - row to be stored
+       * @param[in] row - row to be stored (byte offset)
        * @param[in] col - column to be stored
        * @param[in] scaling - scaling factor for values
        * @param[in] res_indices - Global residual indices
@@ -208,8 +212,8 @@ namespace GridKit
       template <typename ScalarT, typename IdxT>
       __attribute__((always_inline)) static void sparse_store(
           ScalarT     val,
-          IdxT        row,
-          IdxT        col,
+          size_t      row,
+          size_t      col,
           ScalarT     scaling,
           const IdxT* row_indices,
           const IdxT* col_indices,
@@ -233,10 +237,30 @@ namespace GridKit
         }
         else if constexpr (std::is_same<IdxT, long int>::value)
         {
+          const auto r = static_cast<IdxT>(row);
+          const auto c = static_cast<IdxT>(col);
           if constexpr (std::is_same<IdxT, double>::value)
-            inner_store_float_long_int(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, nnz);
+            inner_store_float_long_int(r,
+                                       c,
+                                       val,
+                                       scaling,
+                                       row_indices,
+                                       col_indices,
+                                       rows,
+                                       cols,
+                                       vals,
+                                       nnz);
           else
-            inner_store_double_long_int(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, nnz);
+            inner_store_double_long_int(r,
+                                        c,
+                                        val,
+                                        scaling,
+                                        row_indices,
+                                        col_indices,
+                                        rows,
+                                        cols,
+                                        vals,
+                                        nnz);
         }
         else
         {
@@ -245,13 +269,23 @@ namespace GridKit
       }
 
       /**
-       * @brief Enzyme sparse load
+       * @brief Enzyme sparse load, with the arguments of `sparse_store`
+       *
+       * Returns zero, so an accumulation stores its increment.
        *
        * @tparam ScalarT - scalar data type
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static ScalarT sparse_load(IdxT, IdxT, IdxT*, IdxT*, ScalarT*)
+      __attribute__((always_inline)) static ScalarT sparse_load(size_t,
+                                                                size_t,
+                                                                ScalarT,
+                                                                const IdxT*,
+                                                                const IdxT*,
+                                                                IdxT*,
+                                                                IdxT*,
+                                                                ScalarT*,
+                                                                IdxT*)
       {
         return 0.0;
       }
@@ -263,7 +297,9 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static void ident_store(ScalarT, IdxT, IdxT)
+      __attribute__((always_inline)) static void ident_store(ScalarT,
+                                                             size_t,
+                                                             size_t)
       {
         assert(0 && "should never store");
       }
@@ -275,7 +311,8 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static ScalarT ident_load(IdxT row, IdxT col)
+      __attribute__((always_inline)) static ScalarT ident_load(size_t row,
+                                                               size_t col)
       {
         row /= sizeof(ScalarT);
         return (ScalarT) (row == col);

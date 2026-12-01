@@ -11,3 +11,5 @@ docs/api/reference/
 docs/xml/
 __pycache__
 .direnv/
+build-msvc/
+build-clang64/

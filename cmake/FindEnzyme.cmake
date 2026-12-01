@@ -29,6 +29,24 @@ find_package(
   ${ENZYME_DIR}/lib/cmake/Enzyme)
 message(STATUS "Enzyme configuration found: ${Enzyme_CONFIG}")
 
+# Prefer plugin locations from the imported targets exported by Enzyme.
+# find_library cannot locate them on Windows, where plugins are .dll files
+# rather than link libraries. The find_library calls below are skipped when
+# these variables are already set.
+foreach(_plugin LLVM Clang)
+  string(TOUPPER ${_plugin} _plugin_upper)
+  set(_plugin_var ENZYME_${_plugin_upper}_PLUGIN_LIBRARY)
+  set(_plugin_target ${_plugin}Enzyme-${Enzyme_LLVM_VERSION_MAJOR})
+  if(TARGET ${_plugin_target} AND NOT ${_plugin_var})
+    get_target_property(_plugin_location ${_plugin_target} LOCATION)
+    if(_plugin_location AND EXISTS "${_plugin_location}")
+      set(${_plugin_var}
+          "${_plugin_location}"
+          CACHE FILEPATH "Enzyme ${_plugin} plugin library")
+    endif()
+  endif()
+endforeach()
+
 find_library(
   ENZYME_LLVM_PLUGIN_LIBRARY
   NAMES LLVMEnzyme-${Enzyme_LLVM_VERSION_MAJOR}.so LLVMEnzyme-${Enzyme_LLVM_VERSION_MAJOR}.dylib
