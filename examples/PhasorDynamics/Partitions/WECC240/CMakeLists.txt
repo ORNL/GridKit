@@ -8,7 +8,8 @@ add_test(
   COMMAND DynamicSimulation WECC240.solver.json
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
-if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
+# The fault study needs consistent restarts, which need KLU
+if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE AND GRIDKIT_ENABLE_SUNDIALS_SPARSE)
   gridkit_example_add_file(WECC240.integrator.solver.json)
   add_test(
     NAME WECC240_partitioned_integrator
