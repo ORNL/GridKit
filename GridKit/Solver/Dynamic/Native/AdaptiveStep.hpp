@@ -48,7 +48,7 @@ namespace AnalysisManager
          *
          */
         RealT fac_scale_ = 0.9;
-      } params_;
+      };
 
       AdaptiveStep(const Parameters& params)
         : params_(params)
@@ -67,6 +67,13 @@ namespace AnalysisManager
       {
         return true;
       }
+
+    private:
+      /**
+       * @brief Contains error control parameters
+       *
+       */
+      Parameters params_;
     };
   } // namespace NativeDynamicSolver
 } // namespace AnalysisManager
