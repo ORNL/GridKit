@@ -48,6 +48,13 @@ namespace AnalysisManager
       }
     };
 
+    /**
+     * @brief Partitioned DAE integrator on the SUNDIALS partitioned stepper
+     *
+     * With GRIDKIT_ENABLE_SUNDIALS_SPARSE and a model Jacobian, partitions are
+     * solved with KLU and restarts recompute consistent algebraic variables.
+     * Otherwise partitions use GMRES and restarts keep the algebraic variables.
+     */
     template <class ScalarT, typename IdxT>
     class Partitioned : public DynamicSolver<ScalarT, IdxT>
     {
