@@ -30,12 +30,10 @@ namespace GridKit
    *
    * @author Slaven Peles <peless@ornl.gov>
    */
-  template <typename policy>
+  template <typename Policy>
   class MemoryUtils
   {
   public:
-    using Policy = policy;
-
     MemoryUtils()  = default;
     ~MemoryUtils() = default;
 
