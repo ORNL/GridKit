@@ -5,9 +5,8 @@ A definite-time relay with optional lockout. Each relay models one
 
 ## Notes
 
-- Designed to measure a [BranchBreakers](../../Branch/BranchBreakers/README.md)
-  terminal current, a bus voltage, or a frequency, and to drive a BranchBreakers
-  `trip1` or `trip2` input.
+- The relay measures current, voltage, or frequency. Its `trip` output can drive
+  either `trip1` or `trip2` on a [Branch](../../Branch/README.md).
 - The element operates above $M_\mathrm{pickup}$ if
   $M_\mathrm{pickup} > M_\mathrm{ref}$ and below it otherwise.
 - With lockout, the relay commits to trip once $x$ passes $1/2$, so it may
