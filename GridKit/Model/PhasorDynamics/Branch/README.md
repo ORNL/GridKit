@@ -50,6 +50,9 @@ A valid Branch parameter set must satisfy the following conditions:
 \end{aligned}
 ```
 
+For each attached trip input at terminal $k$, the in-service admittance must
+satisfy $Y_{kk} \ne 0$.
+
 ### Model Derived Parameters
 
 The series, magnetizing shunt, and line shunt admittances are:
@@ -124,14 +127,28 @@ service status $u$ scales the whole branch:
 \end{aligned}
 ```
 
-For the equations below, write each entry as $Y_{mn}=G_{mn}+jB_{mn}$.
+Write each entry as $Y_{mn} = G_{mn} + jB_{mn}$. The admittance seen at
+terminal $k$ with the opposite end open is $Y_k^\mathrm{o} = G_k^\mathrm{o} + jB_k^\mathrm{o}$.
+Compute $Y_k^\mathrm{o}$ only when the branch is in service and the opposite
+terminal has a trip input. Otherwise, use $Y_k^\mathrm{o} = 0$.
+
+```math
+\begin{aligned}
+  Y_1^\mathrm{o} &= Y_{11} - \dfrac{Y_{12} Y_{21}}{Y_{22}} \\
+  Y_2^\mathrm{o} &= Y_{22} - \dfrac{Y_{21} Y_{12}}{Y_{11}}
+\end{aligned}
+```
 
 ## Model Ports
 
-Name   | Port | Init  | Description
--------|------|-------|-----------------------------------------
-`bus1` | Bus  | Known | Required bus-1 terminal; the tapped side
-`bus2` | Bus  | Known | Required bus-2 terminal
+Name    | Port  | Init  | Description
+--------|-------|-------|-----------------------------------------
+`bus1`  | Bus   | Known | Required bus-1 terminal; the tapped side
+`bus2`  | Bus   | Known | Required bus-2 terminal
+`trip1` | Input | Known | Optional bus-1 breaker trip command
+`trip2` | Input | Known | Optional bus-2 breaker trip command
+
+Trip commands range from 0 (closed) to 1 (open).
 
 ## Model Variables
 
@@ -159,8 +176,36 @@ $V_{r1}$ | [p.u.] | Terminal voltage, real component, bus 1      | Owned by bus 
 $V_{i1}$ | [p.u.] | Terminal voltage, imaginary component, bus 1 | Owned by bus object
 $V_{r2}$ | [p.u.] | Terminal voltage, real component, bus 2      | Owned by bus object
 $V_{i2}$ | [p.u.] | Terminal voltage, imaginary component, bus 2 | Owned by bus object
+$s_1$    | [-]    | Bus-1 breaker trip command                   | `trip1`
+$s_2$    | [-]    | Bus-2 breaker trip command                   | `trip2`
 
 ## Model Equations
+
+Smooth function: [`below`](../../../CommonMath.md#below).
+
+For readability, define the closed weights for $k \in \{1,2\}$:
+
+```math
+\begin{aligned}
+  u_k &= \text{below}(s_k; 1/2) \\
+  u_{12} &= u_1 u_2
+\end{aligned}
+```
+
+Use $u_k = 1$ for an unattached input.
+At a closed terminal, $\mathrm{c}$ and $\mathrm{o}$ indicate whether the
+opposite end is closed or open.
+
+```math
+\begin{aligned}
+  I_{r1}^\mathrm{c} &= G_{11} V_{r1} - B_{11} V_{i1} + G_{12} V_{r2} - B_{12} V_{i2} \\
+  I_{i1}^\mathrm{c} &= B_{11} V_{r1} + G_{11} V_{i1} + B_{12} V_{r2} + G_{12} V_{i2} \\
+  I_{r2}^\mathrm{c} &= G_{21} V_{r1} - B_{21} V_{i1} + G_{22} V_{r2} - B_{22} V_{i2} \\
+  I_{i2}^\mathrm{c} &= B_{21} V_{r1} + G_{21} V_{i1} + B_{22} V_{r2} + G_{22} V_{i2} \\
+  I_{rk}^\mathrm{o} &= G_k^\mathrm{o} V_{rk} - B_k^\mathrm{o} V_{ik} \\
+  I_{ik}^\mathrm{o} &= B_k^\mathrm{o} V_{rk} + G_k^\mathrm{o} V_{ik}
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -174,31 +219,22 @@ None.
 
 ### External Equations
 
-The branch current relation is $0 = -\mathbf{I} + \mathbf{Y}\mathbf{V}$.
-
 ```math
 \begin{aligned}
-  I_{r1} &= G_{11} V_{r1} - B_{11} V_{i1}
-         + G_{12} V_{r2} - B_{12} V_{i2} \\
-  I_{i1} &= B_{11} V_{r1} + G_{11} V_{i1}
-         + B_{12} V_{r2} + G_{12} V_{i2} \\
-  I_{r2} &= G_{21} V_{r1} - B_{21} V_{i1}
-         + G_{22} V_{r2} - B_{22} V_{i2} \\
-  I_{i2} &= B_{21} V_{r1} + G_{21} V_{i1}
-         + B_{22} V_{r2} + G_{22} V_{i2}
+  \Delta I^\text{bus}_{r1} &+= u_{12} I_{r1}^\mathrm{c} + u_1 (1 - u_2) I_{r1}^\mathrm{o} \\
+  \Delta I^\text{bus}_{i1} &+= u_{12} I_{i1}^\mathrm{c} + u_1 (1 - u_2) I_{i1}^\mathrm{o} \\
+  \Delta I^\text{bus}_{r2} &+= u_{12} I_{r2}^\mathrm{c} + u_2 (1 - u_1) I_{r2}^\mathrm{o} \\
+  \Delta I^\text{bus}_{i2} &+= u_{12} I_{i2}^\mathrm{c} + u_2 (1 - u_1) I_{i2}^\mathrm{o}
 \end{aligned}
 ```
-
-These current contributions are added to the connected bus residuals with
-positive sign because branch current is oriented entering the bus.
 
 ## Initialization
 
 The Branch model has no internal state to initialize. During construction or
 parameter updates, the component computes $\mathbf{Y}$ from the current
 parameter values. Terminal current and power monitor values are evaluated
-from the connected bus voltages when read. Parameter verification enforces the
-conditions in [Parameter Validation](#parameter-validation).
+from the connected bus voltages and trip inputs when read. Parameter verification
+enforces the conditions in [Parameter Validation](#parameter-validation).
 
 ## Monitors
 

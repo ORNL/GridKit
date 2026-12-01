@@ -144,6 +144,7 @@ We implement an approximation to $\text{ReQU}$ using the logistic function.
 | Inside | `inside` | Interior pulse indicator |
 | Outside | `outside` | Outside-band indicator |
 | Antiwindup | `antiwindup` | Anti-windup limited derivative |
+| Latch | `latch` | Set-reset memory rate |
 
 ### Maximum
 
@@ -364,3 +365,24 @@ The limits satisfy $\ell\le u$.
     &\approx \phi(x,f)\,f
 \end{aligned}
 ```
+
+### Latch
+
+The domain of the function is $x,a,b\in[0,1]$ and the range is $[-1,1]$.
+
+```math
+\begin{aligned}
+  \text{latch}(x,a,b)
+    &= (1-b)\left[a+(1-a)H(x-1/2)\right]-x \\[0pt]
+    &\approx (1-b)\left[a+(1-a)\sigma(x-1/2)\right]-x
+\end{aligned}
+```
+
+![Piecewise latch for all four set and reset combinations](../docs/Figures/CommonMath/latch.svg)
+
+![Smooth latch for all four set and reset combinations](../docs/Figures/CommonMath/latch-smooth.svg)
+
+- For $a=1$ and $b=0$, the output is $1-x$. 
+- For $b=1$, the output is $-x$
+regardless of $a$.
+- For $a=b=0$, the piecewise function is zero at $x=\{0,1\}$. The zeros of the smooth approximation approaches $x=\{0,0.5,1\}$ as $\mu\to\infty$.
