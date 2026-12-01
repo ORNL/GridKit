@@ -17,9 +17,13 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /// Manifest entry describing one parameter
-    template <Utilities::SizedEnum EnumT>
+    template <Utilities::SizedEnum enum_type>
     struct ParameterEntry
     {
+    private:
+      using EnumT = enum_type;
+
+    public:
       EnumT            key;
       std::string_view units;
       std::string_view symbol;
@@ -32,9 +36,13 @@ namespace GridKit
     };
 
     /// Manifest entry describing one bus or signal port
-    template <Utilities::SizedEnum EnumT>
+    template <Utilities::SizedEnum enum_type>
     struct PortEntry
     {
+    private:
+      using EnumT = enum_type;
+
+    public:
       EnumT            key;
       std::string_view description;
 
@@ -45,9 +53,13 @@ namespace GridKit
     };
 
     /// Manifest entry describing one monitored variable
-    template <Utilities::SizedEnum EnumT>
+    template <Utilities::SizedEnum enum_type>
     struct MonitorEntry
     {
+    private:
+      using EnumT = enum_type;
+
+    public:
       EnumT            key;
       std::string_view units;
       std::string_view description;
@@ -59,9 +71,13 @@ namespace GridKit
     };
 
     /// Manifest entry describing one initial value
-    template <Utilities::SizedEnum EnumT>
+    template <Utilities::SizedEnum enum_type>
     struct InitialValueEntry
     {
+    private:
+      using EnumT = enum_type;
+
+    public:
       EnumT            key;
       std::string_view units;
       std::string_view description;
@@ -73,8 +89,8 @@ namespace GridKit
     };
 
     /// True when every enumeration value has a described entry in enumeration order, false otherwise
-    template <typename EntryT, std::size_t N>
-    consteval bool entriesComplete(const std::array<EntryT, N>& entries)
+    template <typename entry_type, std::size_t N>
+    consteval bool entriesComplete(const std::array<entry_type, N>& entries)
     {
       for (std::size_t i = 0; i < N; ++i)
       {
@@ -88,25 +104,34 @@ namespace GridKit
     }
 
     /// Units, symbols and descriptions of a component class, one entry per enumeration value
-    template <Utilities::SizedEnum ParametersT,
-              Utilities::SizedEnum BusesT,
-              Utilities::SizedEnum InputsT,
-              Utilities::SizedEnum OutputsT,
-              Utilities::SizedEnum MonitorsT,
-              Utilities::SizedEnum InitialValuesT>
+    template <Utilities::SizedEnum parameters_type,
+              Utilities::SizedEnum buses_type,
+              Utilities::SizedEnum inputs_type,
+              Utilities::SizedEnum outputs_type,
+              Utilities::SizedEnum monitors_type,
+              Utilities::SizedEnum initial_values_type>
     struct ComponentManifest
     {
-      template <typename EntryT, typename EnumT>
-      using Table = std::array<EntryT, Utilities::enum_size<EnumT>()>;
+    private:
+      using ParametersT    = parameters_type;
+      using BusesT         = buses_type;
+      using InputsT        = inputs_type;
+      using OutputsT       = outputs_type;
+      using MonitorsT      = monitors_type;
+      using InitialValuesT = initial_values_type;
 
-      std::string_view                                         class_name;
-      std::string_view                                         description;
-      Table<ParameterEntry<ParametersT>, ParametersT>          parameters;
-      Table<PortEntry<BusesT>, BusesT>                         buses;
-      Table<PortEntry<InputsT>, InputsT>                       inputs;
-      Table<PortEntry<OutputsT>, OutputsT>                     outputs;
-      Table<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
-      Table<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
+      template <typename entry_type, typename enum_type>
+      using TableT = std::array<entry_type, Utilities::enum_size<enum_type>()>;
+
+    public:
+      std::string_view                                          class_name;
+      std::string_view                                          description;
+      TableT<ParameterEntry<ParametersT>, ParametersT>          parameters;
+      TableT<PortEntry<BusesT>, BusesT>                         buses;
+      TableT<PortEntry<InputsT>, InputsT>                       inputs;
+      TableT<PortEntry<OutputsT>, OutputsT>                     outputs;
+      TableT<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
+      TableT<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
 
       /// True when the class and description are set and every table is complete, false otherwise
       consteval bool complete() const

@@ -145,9 +145,9 @@ namespace GridKit
         std::size_t                visited = 0;
         std::set<std::string_view> class_names;
         PhasorDynamics::ComponentLibrary<>::forEach(
-            [&]<typename ModelT, typename DataT>(std::type_identity<ModelT>,
-                                                 std::type_identity<DataT>,
-                                                 const auto& model_manifest)
+            [&]<typename model_type, typename data_type>(std::type_identity<model_type>,
+                                                         std::type_identity<data_type>,
+                                                         const auto& model_manifest)
             {
               class_names.insert(model_manifest.class_name);
               ++visited;

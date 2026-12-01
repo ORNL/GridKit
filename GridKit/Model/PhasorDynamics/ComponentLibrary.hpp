@@ -33,14 +33,17 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /// Component models with a manifest, in `SystemModel` construction order
-    template <typename ScalarT = double, typename IdxT = size_t>
+    template <typename scalar_type = double, typename index_type = size_t>
     struct ComponentLibrary
     {
       /// Calls `visit` with each model type, its data type and its manifest, in construction order
-      template <typename Visitor>
-      static constexpr void forEach(Visitor&& visit)
+      template <typename visitor_type>
+      static constexpr void forEach(visitor_type&& visit)
       {
-        using RealT = typename ScalarTraits<ScalarT>::RealT;
+        using ScalarT = scalar_type;
+        using IdxT    = index_type;
+        using RealT   = typename ScalarTraits<ScalarT>::RealT;
+
         visit(std::type_identity<Genrou<ScalarT, IdxT>>{},
               std::type_identity<GenrouData<RealT, IdxT>>{},
               GENROU_MANIFEST);
