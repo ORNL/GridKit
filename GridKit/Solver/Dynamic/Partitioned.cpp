@@ -116,7 +116,12 @@ namespace AnalysisManager
           throw PartitionedException("SUNLinSol_KLU failed");
         }
 
-        SUNLinearSolver solver  = SUNLinSolNewEmpty(context);
+        SUNLinearSolver solver = SUNLinSolNewEmpty(context);
+        if (solver == nullptr)
+        {
+          GridKit::Utilities::Logger::error() << "SUNLinSolNewEmpty returned a null pointer.\n";
+          throw PartitionedException("SUNLinSolNewEmpty failed");
+        }
         solver->content         = content;
         solver->ops->gettype    = manyVectorKluType;
         solver->ops->initialize = manyVectorKluInitialize;
@@ -403,41 +408,78 @@ namespace AnalysisManager
       const sunindextype unknowns  = static_cast<sunindextype>(all_algebraic_indices_.size());
       const size_t       full_size = static_cast<size_t>(model_->size());
 
-      N_Vector u = N_VNew_Serial(unknowns, context_);
-      checkAllocation(u, "N_VNew_Serial");
-      gather(model_->y(), all_algebraic_indices_, u);
-      N_Vector scale = N_VClone(u);
-      checkAllocation(scale, "N_VClone");
-      N_VConst(1.0, scale);
+      N_Vector        u                 = nullptr;
+      N_Vector        scale             = nullptr;
+      SUNMatrix       jacobian          = nullptr;
+      SUNLinearSolver linear_solver     = nullptr;
+      void*           kinsol            = nullptr;
+      long int        newton_iterations = 0;
+      bool            solved            = false;
 
-      SUNMatrix       jacobian      = createBlockMatrix(all_algebraic_indices_, component_masks_.size(), t0);
-      SUNLinearSolver linear_solver = SUNLinSol_KLU(u, jacobian, context_);
-      checkAllocation(linear_solver, "SUNLinSol_KLU");
-
-      void* kinsol = KINCreate(context_);
-      checkAllocation(kinsol, "KINCreate");
-      checkOutput(KINInit(kinsol, ConsistentResidual, u), "KINInit");
-      checkOutput(KINSetUserData(kinsol, this), "KINSetUserData");
-      checkOutput(KINSetLinearSolver(kinsol, linear_solver, jacobian), "KINSetLinearSolver");
-      checkOutput(KINSetJacFn(kinsol, ConsistentJacobian), "KINSetJacFn");
-      checkOutput(KINSetMaxSetupCalls(kinsol, consistent_max_setup_calls_), "KINSetMaxSetupCalls");
-      checkOutput(KINSetFuncNormTol(kinsol, consistent_tolerance_), "KINSetFuncNormTol");
-      int strategy = KIN_NONE;
-      if (consistent_line_search_)
+      // The solver objects are freed below whether or not the solve succeeds
+      try
       {
-        strategy = KIN_LINESEARCH;
+        u = N_VNew_Serial(unknowns, context_);
+        checkAllocation(u, "N_VNew_Serial");
+        gather(model_->y(), all_algebraic_indices_, u);
+        scale = N_VClone(u);
+        checkAllocation(scale, "N_VClone");
+        N_VConst(1.0, scale);
+
+        jacobian      = createBlockMatrix(all_algebraic_indices_, component_masks_.size(), t0);
+        linear_solver = SUNLinSol_KLU(u, jacobian, context_);
+        checkAllocation(linear_solver, "SUNLinSol_KLU");
+
+        kinsol = KINCreate(context_);
+        checkAllocation(kinsol, "KINCreate");
+        checkOutput(KINInit(kinsol, ConsistentResidual, u), "KINInit");
+        checkOutput(KINSetUserData(kinsol, this), "KINSetUserData");
+        checkOutput(KINSetLinearSolver(kinsol, linear_solver, jacobian), "KINSetLinearSolver");
+        checkOutput(KINSetJacFn(kinsol, ConsistentJacobian), "KINSetJacFn");
+        checkOutput(KINSetMaxSetupCalls(kinsol, consistent_max_setup_calls_), "KINSetMaxSetupCalls");
+        checkOutput(KINSetFuncNormTol(kinsol, consistent_tolerance_), "KINSetFuncNormTol");
+        int strategy = KIN_NONE;
+        if (consistent_line_search_)
+        {
+          strategy = KIN_LINESEARCH;
+        }
+        checkOutput(KINSol(kinsol, u, strategy, scale, scale), "KINSol");
+
+        checkOutput(KINGetNumNonlinSolvIters(kinsol, &newton_iterations), "KINGetNumNonlinSolvIters");
+        scatter(u, all_algebraic_indices_, model_->y());
+        solved = true;
       }
-      checkOutput(KINSol(kinsol, u, strategy, scale, scale), "KINSol");
+      catch (const PartitionedException&)
+      {
+        // checkOutput and checkAllocation have logged the error
+      }
 
-      long int newton_iterations = 0;
-      checkOutput(KINGetNumNonlinSolvIters(kinsol, &newton_iterations), "KINGetNumNonlinSolvIters");
-      scatter(u, all_algebraic_indices_, model_->y());
-
-      KINFree(&kinsol);
-      SUNLinSolFree(linear_solver);
-      SUNMatDestroy(jacobian);
-      N_VDestroy(scale);
-      N_VDestroy(u);
+      if (kinsol != nullptr)
+      {
+        KINFree(&kinsol);
+      }
+      if (linear_solver != nullptr)
+      {
+        SUNLinSolFree(linear_solver);
+      }
+      if (jacobian != nullptr)
+      {
+        SUNMatDestroy(jacobian);
+      }
+      if (scale != nullptr)
+      {
+        N_VDestroy(scale);
+      }
+      if (u != nullptr)
+      {
+        N_VDestroy(u);
+      }
+      if (!solved)
+      {
+        GridKit::Utilities::Logger::error()
+            << "The consistent state solve at t = " << t0 << " failed.\n";
+        throw PartitionedException("Partitioned cannot compute consistent algebraic variables");
+      }
 
       // The differential equations are linear in the derivative of their own variable
       auto* yp = model_->yp().getData();
@@ -679,6 +721,20 @@ namespace AnalysisManager
         component_indices_[partition].insert(component_indices_[partition].end(),
                                              algebraic_indices_[partition].begin(),
                                              algebraic_indices_[partition].end());
+        // Partition models cannot report their offsets yet, so only sizes are checked
+        if (!partition_models_.empty())
+        {
+          EvaluatorT* partition_model = partition_models_[partition];
+          if (partition_model == nullptr)
+          {
+            throw PartitionedException("Partitioned partition models may not be null");
+          }
+          const size_t model_size = static_cast<size_t>(partition_model->size());
+          if (model_size != component_indices_[partition].size())
+          {
+            throw PartitionedException("Partitioned partition model sizes must match the component masks");
+          }
+        }
         all_algebraic_indices_.insert(all_algebraic_indices_.end(),
                                       algebraic_indices_[partition].begin(),
                                       algebraic_indices_[partition].end());
@@ -948,6 +1004,7 @@ namespace AnalysisManager
       }
       catch (...)
       {
+        GridKit::Utilities::Logger::error() << "Partitioned::ComponentJacobian caught an exception.\n";
         return -1;
       }
     }
@@ -962,6 +1019,7 @@ namespace AnalysisManager
       }
       catch (...)
       {
+        GridKit::Utilities::Logger::error() << "Partitioned::AlgebraicJacobian caught an exception.\n";
         return -1;
       }
     }
@@ -975,6 +1033,7 @@ namespace AnalysisManager
       }
       catch (...)
       {
+        GridKit::Utilities::Logger::error() << "Partitioned::ConsistentResidual caught an exception.\n";
         return -1;
       }
     }
@@ -989,6 +1048,7 @@ namespace AnalysisManager
       }
       catch (...)
       {
+        GridKit::Utilities::Logger::error() << "Partitioned::ConsistentJacobian caught an exception.\n";
         return -1;
       }
     }
