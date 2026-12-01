@@ -1,7 +1,7 @@
 
 #include "Inductor.hpp"
 
-#include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace GridKit
@@ -117,7 +117,6 @@ namespace GridKit
     int Inductor<ScalarT, IdxT>::allocate()
     {
       Component<ScalarT, IdxT>::allocate();
-
       this->setExternalConnectionNodes(0, node1_->getNodeConnection(0));
       this->setExternalConnectionNodes(1, node2_->getNodeConnection(0));
 
