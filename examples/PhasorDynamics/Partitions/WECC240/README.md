@@ -12,6 +12,6 @@ The study has no reference file. Monitor columns of a partitioned system are in
 a different order, and the reference comparison goes by column position.
 
 When SUNDIALS provides the partitioned DAE integrator,
-`WECC240.integrator.solver.json` runs two steps without events through
+`WECC240.integrator.solver.json` runs the same fault study through
 `PartitionedDynamicSimulation`, with one partition per subsystem. The study only
 checks that the run completes.
