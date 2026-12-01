@@ -18,8 +18,6 @@ Figure 1: REGCA generator/converter model. Figure courtesy of the
 
 Symbol                 | Units    | JSON     | Description                                   | Typical Value | Note
 -----------------------|----------|----------|-----------------------------------------------|---------------|--------------------------------------------------------
-$P_0$                            | [p.u.]   | `p0`     | Initial active power injection                   | 1.0           | System base; initialization source
-$Q_0$                            | [p.u.]   | `q0`     | Initial reactive power injection                 | 0.0           | System base; initialization source
 $S^\mathrm{base}$      | [MVA]    | `mva`    | REGCA component power base                    | 100.0         |
 $T_\mathrm{g}$         | [s]      | `Tg`     | Converter current-control lag time constant   | 0.02          |
 $T_M$                  | [s]      | `TM`     | Terminal voltage sensor time constant         | 0.02          | Source label: `Tfltr`
@@ -38,9 +36,6 @@ $K_\mathrm{hv}$        | [p.u.]   | `Khv`    | Case-file compatibility field    
 $X_\mathrm{e}$         | [p.u.]   | `Xe`     | Case-file compatibility field                 |               | Optional; accepted but unused
 
 Omitted parameters default to 0 unless noted.
-
-`Qmin`, `Khv`, and `Xe` are retained for compatibility with existing case
-files and do not affect this model's equations.
 
 ### Parameter Validation
 
@@ -139,52 +134,45 @@ $I_q^\mathrm{cmd}$ | [p.u.] | Reactive-current command in the terminal-voltage r
 
 ## Model Equations
 
-Smooth functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [$\rho$](../../../../CommonMath.md#ramp).
+Smooth functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp).
 
-Define the pre-limit current derivatives:
+Define the current rates before limiting and the active-current rate after
+[`rrpwr`](#appendix-a-rrpwr).
 
 ```math
 \begin{aligned}
-  f_\mathrm{q} &= \dfrac{1}{T_\mathrm{g}} (k_\mathrm{base} I_q^\mathrm{cmd} - I_q) \\
-  f_\mathrm{p} &= \dfrac{1}{T_\mathrm{g}} (k_\mathrm{base} I_p^\mathrm{cmd} - I_p)
+  f_q &= \dfrac{k_\mathrm{base} I_q^\mathrm{cmd} - I_q}{T_\mathrm{g}} \\
+  f_p &= \dfrac{k_\mathrm{base} I_p^\mathrm{cmd} - I_p}{T_\mathrm{g}} \\
+  f_p^{\lim} &= \text{rrpwr}(I_p, f_p; R_p^{\max})
 \end{aligned}
 ```
 
-Figure 1 places LVPL on the active-current integrator ceiling, realized by
-the `awmax` gate in the differential equations. The ceiling moves with the
-sensed voltage, and a pinned $I_p$ tracks it as a non-windup limit. `rrpwr`
-applies the active-current recovery rule according to the sign of $I_p$.
+With LVPL enabled, the filtered voltage $V_M$ sets the upper limit $I_L$ on
+active current $I_p$. When $I_p$ reaches that limit, [`awmax`](#appendix-b-awmax)
+caps $\dot I_p$ at $\dot I_L$.
 
-The limited active-current integrator drive applies the recovery rate rule
-of [Appendix A](#appendix-a-rrpwr):
-
-```math
-f_\mathrm{p}^{\lim}
-  = \text{rrpwr}(I_p, f_\mathrm{p}; R_p^{\max})
-```
+The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values within tolerance of zero leave the rate unrestricted.
 
 ### Internal Equations
 
-#### Differential
 
-The $I_q$ limiter branch is selected by the configured reactive power $Q_0$ and
-the sign that enables the corresponding limit.
+#### Differential
 
 ```math
 \begin{aligned}
   0 &= -\dot V_M + \dfrac{1}{T_M} (V_T - V_M) \\
   0 &= -\dot I_q +
     \begin{cases}
-      \text{min}(f_\mathrm{q}, R_q^{\max})
-        & Q_0 > 0 \land R_q^{\max} > 0 \\
-      \text{max}(f_\mathrm{q}, R_q^{\min})
-        & Q_0 < 0 \land R_q^{\min} < 0 \\
-      f_\mathrm{q} & \text{otherwise}
+      \text{min}(f_q, R_q^{\max})
+        & Q^\mathrm{br} > 0 \land R_q^{\max} > 0 \\
+      \text{max}(f_q, R_q^{\min})
+        & Q^\mathrm{br} < 0 \land R_q^{\min} < 0 \\
+      f_q & \text{otherwise}
     \end{cases} \\
   0 &= -\dot I_p +
     \begin{cases}
-      f_\mathrm{p}^{\lim} & s_L = 0 \\
-      \text{awmax}(I_p, f_\mathrm{p}^{\lim}; I_L, \dot I_L) & s_L = 1
+      f_p^{\lim} & s_L = 0 \\
+      \text{awmax}(I_p, f_p^{\lim}; I_L, \dot I_L) & s_L = 1
     \end{cases}
 \end{aligned}
 ```
@@ -215,8 +203,8 @@ the sign that enables the corresponding limit.
 
 ```math
 \begin{aligned}
-  I_r^\mathrm{inj} &:= I_r \\
-  I_i^\mathrm{inj} &:= I_i
+  \Delta I_r^\mathrm{bus} &+= I_r \\
+  \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
 ```
 
@@ -227,9 +215,11 @@ the sign that enables the corresponding limit.
 ```math
 \begin{aligned}
   V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  P_0,Q_0 &\leftarrow \text{power-flow injection on system base}
+  I_r,I_i &\leftarrow \text{state terminal current on system base}
 \end{aligned}
 ```
+
+The state `ir` and `ii` default to zero.
 
 ### Internal Initialization
 
@@ -239,16 +229,14 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
 ```math
 \begin{aligned}
   V_T &\leftarrow \sqrt{V_r^2+V_i^2} \\
+  P^\mathrm{br} &\leftarrow V_rI_r+V_iI_i \\
+  Q^\mathrm{br} &\leftarrow V_iI_r-V_rI_i \\
   V_M &\leftarrow V_T \\
   I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})
     +K_L\,\text{ramp}(V_T-V_{L1}) \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base}P_0}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
+  I_p &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
   I_q^\mathrm{extra} &\leftarrow V_\mathrm{hv}^{\max}-V_T-\text{iramp}(V_\mathrm{hv}^{\max}-V_T) \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base}Q_0}{V_T}+I_q^\mathrm{extra} \\
-  I_r &\leftarrow \dfrac{V_rP_0+V_iQ_0}{V_T^2} \\
-  I_i &\leftarrow \dfrac{V_iP_0-V_rQ_0}{V_T^2} \\
-  P^\mathrm{br} &\leftarrow P_0 \\
-  Q^\mathrm{br} &\leftarrow Q_0
+  I_q &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}+I_q^\mathrm{extra}
 \end{aligned}
 ```
 
