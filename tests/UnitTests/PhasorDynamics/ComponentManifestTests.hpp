@@ -79,6 +79,8 @@ namespace GridKit
         }},
     };
     static_assert(EXAMPLE_MANIFEST.complete());
+    static_assert(EXAMPLE_MANIFEST.inputs.empty());
+    static_assert(PhasorDynamics::PortEntry<ExampleSignalInputs>{}.name().empty());
 
     consteval bool rejectsSwap(auto manifest, auto member)
     {
@@ -127,13 +129,6 @@ namespace GridKit
         success *= (manifest.outputs[0].name() == "output");
         success *= (manifest.monitors[0].name() == "state");
         success *= (manifest.initial_values[0].name() == "state");
-
-        // Compiles the empty-enumeration path of name(), the loop body never runs
-        success *= manifest.inputs.empty();
-        for (const auto& entry : manifest.inputs)
-        {
-          success *= !entry.name().empty();
-        }
 
         return success.report(__func__);
       }

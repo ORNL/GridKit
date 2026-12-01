@@ -78,9 +78,9 @@ We recommend developers follow these steps when adding new component models:
     5. Combined initialization and residual evaluation test (initialization
        should ensure residual evaluates to zero within prescribed tolerance).
 5. Once model is tested, add it to the system composer. This requires following steps:
-    1. Add header file `MyModel.hpp` to `ComponentLibrary.hpp`, so that
-       `MyModel` declaration is visible to the `SystemModel` class, and add
-       `MyModel` to `ComponentLibrary` in construction order.
+    1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
+       `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`, following
+       the order in which `SystemModel` constructs models in `SystemModelImpl.hpp`.
     2. Modify `SystemModelDataJSONParser.hpp` so that `MyModel` is recognized by the
        parser.
     3. Modify `SystemModelData.hpp` so that `MyModelData` is visible to the system
