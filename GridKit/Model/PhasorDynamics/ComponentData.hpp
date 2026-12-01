@@ -171,14 +171,6 @@ namespace GridKit
       /// Enumeration over initial values.
       using InitialValues = initial_values_enum;
 
-      /// Units, symbols and descriptions of this component class
-      using Manifest = ComponentManifest<Parameters,
-                                         Buses,
-                                         SignalInputs,
-                                         SignalOutputs,
-                                         MonitorableVariables,
-                                         InitialValues>;
-
       /// Class of device this is for
       std::string device_class;
 

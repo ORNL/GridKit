@@ -12,7 +12,7 @@ files:
 - `MyModel.hpp`: Component model declaration.
 - `MyModelData.hpp`: Definitions of model data including model parameters,
                      model connection ports and model outputs (monitored
-                     variables), and its `MANIFEST` holding their units,
+                     variables), and its `MYMODEL_MANIFEST` holding their units,
                      symbols and descriptions.
 - `MyModelDependencyTracking.cpp`: Compilation unit for Jacobian evaluation
                                    using dependency tracking data type (a.k.a
