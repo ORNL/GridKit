@@ -37,9 +37,6 @@ $X_\mathrm{e}$         | [p.u.]   | `Xe`     | Case-file compatibility field    
 
 Omitted parameters default to 0 unless noted.
 
-`Qmin`, `Khv`, and `Xe` are retained for compatibility with existing case
-files and do not affect this model's equations.
-
 ### Parameter Validation
 
 A valid REGCA parameter set must satisfy the following conditions:
@@ -137,31 +134,27 @@ $I_q^\mathrm{cmd}$ | [p.u.] | Reactive-current command in the terminal-voltage r
 
 ## Model Equations
 
-Smooth functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [$\rho$](../../../../CommonMath.md#ramp).
+Smooth functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`min`](../../../../CommonMath.md#minimum), [`ramp`](../../../../CommonMath.md#ramp).
 
-Define the pre-limit current derivatives:
+Define the current rates before limiting and the active-current rate after
+[`rrpwr`](#appendix-a-rrpwr).
 
 ```math
 \begin{aligned}
-  f_\mathrm{q} &= \dfrac{1}{T_\mathrm{g}} (k_\mathrm{base} I_q^\mathrm{cmd} - I_q) \\
-  f_\mathrm{p} &= \dfrac{1}{T_\mathrm{g}} (k_\mathrm{base} I_p^\mathrm{cmd} - I_p)
+  f_q &= \dfrac{k_\mathrm{base} I_q^\mathrm{cmd} - I_q}{T_\mathrm{g}} \\
+  f_p &= \dfrac{k_\mathrm{base} I_p^\mathrm{cmd} - I_p}{T_\mathrm{g}} \\
+  f_p^{\lim} &= \text{rrpwr}(I_p, f_p; R_p^{\max})
 \end{aligned}
 ```
 
-Figure 1 places LVPL on the active-current integrator ceiling, realized by
-the `awmax` gate in the differential equations. The ceiling moves with the
-sensed voltage, and a pinned $I_p$ tracks it as a non-windup limit. `rrpwr`
-applies the active-current recovery rule according to the sign of $I_p$.
+With LVPL enabled, the filtered voltage $V_M$ sets the upper limit $I_L$ on
+active current $I_p$. When $I_p$ reaches that limit, [`awmax`](#appendix-b-awmax)
+caps $\dot I_p$ at $\dot I_L$.
 
-The limited active-current integrator drive applies the recovery rate rule
-of [Appendix A](#appendix-a-rrpwr):
-
-```math
-f_\mathrm{p}^{\lim}
-  = \text{rrpwr}(I_p, f_\mathrm{p}; R_p^{\max})
-```
+The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values within tolerance of zero leave the rate unrestricted.
 
 ### Internal Equations
+
 
 #### Differential
 
@@ -170,16 +163,16 @@ f_\mathrm{p}^{\lim}
   0 &= -\dot V_M + \dfrac{1}{T_M} (V_T - V_M) \\
   0 &= -\dot I_q +
     \begin{cases}
-      \text{min}(f_\mathrm{q}, R_q^{\max})
-        & Q_0 > 0 \land R_q^{\max} > 0 \\
-      \text{max}(f_\mathrm{q}, R_q^{\min})
-        & Q_0 < 0 \land R_q^{\min} < 0 \\
-      f_\mathrm{q} & \text{otherwise}
+      \text{min}(f_q, R_q^{\max})
+        & Q^\mathrm{br} > 0 \land R_q^{\max} > 0 \\
+      \text{max}(f_q, R_q^{\min})
+        & Q^\mathrm{br} < 0 \land R_q^{\min} < 0 \\
+      f_q & \text{otherwise}
     \end{cases} \\
   0 &= -\dot I_p +
     \begin{cases}
-      f_\mathrm{p}^{\lim} & s_L = 0 \\
-      \text{awmax}(I_p, f_\mathrm{p}^{\lim}; I_L, \dot I_L) & s_L = 1
+      f_p^{\lim} & s_L = 0 \\
+      \text{awmax}(I_p, f_p^{\lim}; I_L, \dot I_L) & s_L = 1
     \end{cases}
 \end{aligned}
 ```
@@ -210,8 +203,8 @@ f_\mathrm{p}^{\lim}
 
 ```math
 \begin{aligned}
-  I_r^\mathrm{inj} &:= I_r \\
-  I_i^\mathrm{inj} &:= I_i
+  \Delta I_r^\mathrm{bus} &+= I_r \\
+  \Delta I_i^\mathrm{bus} &+= I_i
 \end{aligned}
 ```
 
