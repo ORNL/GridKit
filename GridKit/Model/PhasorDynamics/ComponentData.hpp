@@ -72,7 +72,7 @@ namespace GridKit
       }
     };
 
-    /// True when every enumeration value has exactly one described entry
+    /// True when every enumeration value has exactly one described entry, false otherwise
     template <typename EntryT, std::size_t N>
     consteval bool entriesComplete(const std::array<EntryT, N>& entries)
     {
