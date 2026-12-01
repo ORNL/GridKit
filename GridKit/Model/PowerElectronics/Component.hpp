@@ -259,7 +259,7 @@ namespace GridKit
        */
       int setExternalConnectionNodes(size_t local_index, ExternalConnection<ScalarT, IdxT> connection)
       {
-        assert(extern_indices_.contains(local_index));
+        assert(extern_indices_.contains(static_cast<IdxT>(local_index)));
         y_ext_[local_index]  = connection.y_;
         yp_ext_[local_index] = connection.yp_;
         f_ext_[local_index]  = connection.f_;

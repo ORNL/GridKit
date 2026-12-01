@@ -1,7 +1,6 @@
 
 #include "MicrogridBusDQ.hpp"
 
-#include <cmath>
 #include <iostream>
 #include <vector>
 
