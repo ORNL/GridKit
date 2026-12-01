@@ -18,7 +18,7 @@ Figure 1: BranchBreakers model.
 
 ## Model Parameters
 
-Symbol           | Units  | JSON    | Description                            | Typical Value | Note
+Symbol           | Units  | JSON    | Description                            | Default Value | Note
 -----------------|--------|---------|----------------------------------------|---------------|----------------------------
 $R$              | [p.u.] | `R`     | Branch series resistance               |               |
 $X$              | [p.u.] | `X`     | Branch series reactance                |               |
