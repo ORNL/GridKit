@@ -45,8 +45,8 @@ All parameters must be finite real values.
 
 ### Model Derived Parameters
 
-$Y_{mn}$ are entries of the closed-branch admittance matrix $\mathbf{Y}$.
-$Y_k^\mathrm{o}$ is the admittance seen at terminal $k$ with the opposite breaker open.
+$Y_{mn} = G_{mn} + jB_{mn}$ are the entries of the closed-branch admittance matrix $\mathbf{Y}$.
+$Y_k^\mathrm{o} = G_k^\mathrm{o} + jB_k^\mathrm{o}$ is the admittance seen at terminal $k$ with the opposite breaker open.
 
 ```math
 \begin{aligned}
@@ -173,10 +173,10 @@ None.
 
 ```math
 \begin{aligned}
-  I_1 &= u_1\left[u_2(Y_{11} V_1 + Y_{12} V_2)
-         + \bar{u}_2 Y_1^\mathrm{o} V_1\right] \\
-  I_2 &= u_2\left[u_1(Y_{21} V_1 + Y_{22} V_2)
-         + \bar{u}_1 Y_2^\mathrm{o} V_2\right]
+  \Delta I^\text{bus}_{r1} &+= u_1\left[u_2(G_{11} V_{r1} - B_{11} V_{i1} + G_{12} V_{r2} - B_{12} V_{i2}) + \bar{u}_2(G_1^\mathrm{o} V_{r1} - B_1^\mathrm{o} V_{i1})\right] \\
+  \Delta I^\text{bus}_{i1} &+= u_1\left[u_2(B_{11} V_{r1} + G_{11} V_{i1} + B_{12} V_{r2} + G_{12} V_{i2}) + \bar{u}_2(B_1^\mathrm{o} V_{r1} + G_1^\mathrm{o} V_{i1})\right] \\
+  \Delta I^\text{bus}_{r2} &+= u_2\left[u_1(G_{21} V_{r1} - B_{21} V_{i1} + G_{22} V_{r2} - B_{22} V_{i2}) + \bar{u}_1(G_2^\mathrm{o} V_{r2} - B_2^\mathrm{o} V_{i2})\right] \\
+  \Delta I^\text{bus}_{i2} &+= u_2\left[u_1(B_{21} V_{r1} + G_{21} V_{i1} + B_{22} V_{r2} + G_{22} V_{i2}) + \bar{u}_1(B_2^\mathrm{o} V_{r2} + G_2^\mathrm{o} V_{i2})\right]
 \end{aligned}
 ```
 
