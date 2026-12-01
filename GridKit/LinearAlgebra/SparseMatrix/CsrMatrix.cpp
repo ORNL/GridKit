@@ -682,7 +682,7 @@ namespace GridKit
     }
 
     template <typename real_type, typename index_type>
-    int CsrMatrix<real_type, IdxT>::allocateMatrixData(memory::MemorySpace memspace)
+    int CsrMatrix<real_type, index_type>::allocateMatrixData(memory::MemorySpace memspace)
     {
       IdxT nnz_current = nnz_;
       destroyMatrixData(memspace); // just in case
