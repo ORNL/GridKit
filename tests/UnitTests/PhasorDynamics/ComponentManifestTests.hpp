@@ -44,51 +44,46 @@ namespace GridKit
       state,
     };
 
-    template <typename RealT, typename IdxT>
-    struct ExampleData : PhasorDynamics::ComponentData<RealT,
-                                                       IdxT,
-                                                       ExampleParameters,
-                                                       ExampleBuses,
-                                                       ExampleSignalInputs,
-                                                       ExampleSignalOutputs,
-                                                       ExampleMonitorableVariables,
-                                                       ExampleInitialValues>
-    {
-      static constexpr typename ExampleData::Manifest MANIFEST{
-          .class_name     = "Example",
-          .description    = "Example component",
-          .parameters     = {{
-              {ExampleParameters::gain, "p.u.", "K", "Gain"},
-              {ExampleParameters::time_constant, "s", "T", "Time constant"},
-          }},
-          .buses          = {{
-              {ExampleBuses::bus, "Terminal bus"},
-          }},
-          .inputs         = {},
-          .outputs        = {{
-              {ExampleSignalOutputs::output, "Output signal"},
-          }},
-          .monitors       = {{
-              {ExampleMonitorableVariables::state, "p.u.", "State"},
-          }},
-          .initial_values = {{
-              {ExampleInitialValues::state, "p.u.", "Initial state"},
-          }},
-      };
+    using ExampleManifest = PhasorDynamics::ComponentManifest<ExampleParameters,
+                                                              ExampleBuses,
+                                                              ExampleSignalInputs,
+                                                              ExampleSignalOutputs,
+                                                              ExampleMonitorableVariables,
+                                                              ExampleInitialValues>;
 
-      static_assert(MANIFEST.complete());
-    };
-
-    using ExampleDataT = ExampleData<double, size_t>;
-
-    /// Single-entry bus table left out, so its entry is value-initialized and undescribed
-    inline constexpr ExampleDataT::Manifest INCOMPLETE_MANIFEST{
+    inline constexpr ExampleManifest EXAMPLE_MANIFEST{
         .class_name     = "Example",
         .description    = "Example component",
-        .parameters     = ExampleDataT::MANIFEST.parameters,
-        .outputs        = ExampleDataT::MANIFEST.outputs,
-        .monitors       = ExampleDataT::MANIFEST.monitors,
-        .initial_values = ExampleDataT::MANIFEST.initial_values,
+        .parameters     = {{
+            {ExampleParameters::gain, "p.u.", "K", "Gain"},
+            {ExampleParameters::time_constant, "s", "T", "Time constant"},
+        }},
+        .buses          = {{
+            {ExampleBuses::bus, "Terminal bus"},
+        }},
+        .inputs         = {},
+        .outputs        = {{
+            {ExampleSignalOutputs::output, "Output signal"},
+        }},
+        .monitors       = {{
+            {ExampleMonitorableVariables::state, "p.u.", "State"},
+        }},
+        .initial_values = {{
+            {ExampleInitialValues::state, "p.u.", "Initial state"},
+        }},
+    };
+    static_assert(EXAMPLE_MANIFEST.complete());
+
+    /// Single-entry bus table left out, so its entry is value-initialized and undescribed
+    inline constexpr ExampleManifest INCOMPLETE_MANIFEST{
+        .class_name     = "Example",
+        .description    = "Example component",
+        .parameters     = EXAMPLE_MANIFEST.parameters,
+        .buses          = {},
+        .inputs         = {},
+        .outputs        = EXAMPLE_MANIFEST.outputs,
+        .monitors       = EXAMPLE_MANIFEST.monitors,
+        .initial_values = EXAMPLE_MANIFEST.initial_values,
     };
     static_assert(!INCOMPLETE_MANIFEST.complete());
 
@@ -100,7 +95,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto& manifest = ExampleDataT::MANIFEST;
+        const auto& manifest = EXAMPLE_MANIFEST;
 
         success *= (manifest.parameters.size() == Utilities::enum_size<ExampleParameters>());
         success *= (manifest.parameters[1].name() == "time_constant");
@@ -126,9 +121,11 @@ namespace GridKit
         std::size_t                visited = 0;
         std::set<std::string_view> class_names;
         PhasorDynamics::ComponentLibrary<>::forEach(
-            [&]<typename ModelT, typename DataT>(std::type_identity<ModelT>, std::type_identity<DataT>)
+            [&]<typename ModelT, typename DataT>(std::type_identity<ModelT>,
+                                                 std::type_identity<DataT>,
+                                                 const auto& model_manifest)
             {
-              class_names.insert(DataT::MANIFEST.class_name);
+              class_names.insert(model_manifest.class_name);
               ++visited;
             });
 
