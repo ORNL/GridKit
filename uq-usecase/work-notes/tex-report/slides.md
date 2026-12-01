@@ -168,6 +168,8 @@ $$\max_{i,t} |\delta_i(t) - \delta_{COI}(t)| > \pi$$
 - UC is fixed based on baseline net load; not re-committed for added datacenter. This enables matched-pair comparison across datacenter sizes and operating conditions, isolating the datacenter effect from UC variability. Larger loads may exceed committed capacity (dispatch failures recorded as "no outcome").
 - Mean net load in highest quintile (q4) is ~1,660 MW; 400 MW is ~24% of that.
 - Results are conditional on this UC sampling strategy. Applying real UC distributions is future work.
+- **Dispatch vs. simulation:** 300 and 400 MW rarely reach simulation because dispatch fails. The runs that do reach simulation and fail are at 200 MW.
+- Above a critical datacenter MW at a given bus, the fault leaves no steady state on the upper branch (the fold, or saddle-node, of the power-flow equations), so IDA has no consistent start point. This is likely a physical no-outcome, not a solver bug.
 
 ---
 
