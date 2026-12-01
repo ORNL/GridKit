@@ -21,21 +21,16 @@ namespace GridKit
     template <typename scalar_type>
     class VariableMonitorController : public VariableMonitorBase
     {
-    public:
+    private:
       /// Underlying scalar value type
       using ScalarT  = scalar_type;
       /// Underlying real value type
       using RealT    = typename GridKit::ScalarTraits<ScalarT>::RealT;
-      ///@{
-      /// @brief Alias
       using Format   = VariableMonitorFormat;
       using SinkSpec = VariableMonitorBase::SinkSpec;
-      ///@}
-
-    private:
-      using Csv  = VariableMonitorBase::Csv;
-      using Json = VariableMonitorBase::Json;
-      using Yaml = VariableMonitorBase::Yaml;
+      using Csv      = VariableMonitorBase::Csv;
+      using Json     = VariableMonitorBase::Json;
+      using Yaml     = VariableMonitorBase::Yaml;
 
     public:
       /// Default to empty monitor

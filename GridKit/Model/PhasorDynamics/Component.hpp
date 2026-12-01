@@ -20,7 +20,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Component : public Model::Evaluator<scalar_type, index_type>
     {
-    public:
+    protected:
+      // Read by derived classes as `Component<...>::RealT`, etc.
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename Model::Evaluator<ScalarT, IdxT>::RealT;
@@ -28,6 +29,7 @@ namespace GridKit
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+    public:
       Component() = default;
 
       virtual ~Component()
@@ -370,6 +372,7 @@ namespace GridKit
       RealT freq_system_base_{60.0};
       RealT va_system_base_{100.0e6};
 
+    private:
       using NotImplementedError = GridKit::Utilities::NotImplementedError;
 
     public:

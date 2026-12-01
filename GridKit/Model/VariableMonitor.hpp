@@ -94,9 +94,11 @@ namespace GridKit
       {
       };
 
+    private:
       /// Short alias for local use
       using Format = VariableMonitorFormat;
 
+    public:
       /**
        * @brief Defines information necessary to create a monitor sink
        */

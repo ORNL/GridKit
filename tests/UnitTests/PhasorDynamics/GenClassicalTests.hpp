@@ -33,7 +33,7 @@ namespace GridKit
     private:
       using ScalarT                 = scalar_type;
       using IdxT                    = index_type;
-      using RealT                   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT                   = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using GenClassicalDataT       = PhasorDynamics::GenClassicalData<RealT, IdxT>;
       static constexpr ScalarT tol_ = 10 * std::numeric_limits<ScalarT>::epsilon();
 

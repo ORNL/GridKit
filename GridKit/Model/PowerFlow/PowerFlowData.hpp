@@ -216,16 +216,15 @@ namespace GridKit
     struct SystemModelData
     {
     private:
-      using RealT = real_type;
-      using IdxT  = index_type;
-
-    public:
+      using RealT        = real_type;
+      using IdxT         = index_type;
       using BusDataT     = BusData<RealT, IdxT>;
       using GenDataT     = GenData<RealT, IdxT>;
       using BranchDataT  = BranchData<RealT, IdxT>;
       using GenCostDataT = GenCostData<RealT, IdxT>;
       using LoadDataT    = LoadData<RealT, IdxT>;
 
+    public:
       std::string               version;
       RealT                     baseMVA;
       std::vector<BusDataT>     bus;

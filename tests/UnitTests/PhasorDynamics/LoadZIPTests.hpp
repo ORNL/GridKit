@@ -25,7 +25,7 @@ namespace GridKit
     private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
-      using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using DataT   = PhasorDynamics::LoadZIPData<RealT, IdxT>;
 
     public:

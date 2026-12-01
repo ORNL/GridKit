@@ -25,9 +25,9 @@ namespace GridKit
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
-    public:
       using SparseMatrix = GridKit::LinearAlgebra::CooMatrix<ScalarT, IdxT>;
 
+    public:
       EnzymeTests()  = default;
       ~EnzymeTests() = default;
 
