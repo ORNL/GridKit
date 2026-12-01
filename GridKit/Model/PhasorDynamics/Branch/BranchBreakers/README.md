@@ -192,7 +192,7 @@ the buses.
 \end{aligned}
 ```
 
-All internal derivatives initialize to zero.
+All internal derivatives are initialized to 0.
 
 ## Monitors
 
