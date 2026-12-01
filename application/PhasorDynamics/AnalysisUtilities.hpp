@@ -304,7 +304,10 @@ namespace GridKit
         if (!data.output_file.empty())
         {
           // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
+          data.model_data.monitor_sink.emplace_back(csv,
+                                                    data.output_file.string(),
+                                                    ",",
+                                                    data.output_layout);
         }
       }
       else
@@ -326,7 +329,18 @@ namespace GridKit
           }
           else
           {
-            fs::create_symlink(model_output_file, data.output_file);
+            // Symlinks may be unavailable (e.g., Windows without developer
+            // mode); in that case, read the model output file directly.
+            std::error_code ec;
+            fs::create_symlink(model_output_file, data.output_file, ec);
+            if (ec)
+            {
+              Log::warning() << "Could not create symlink "
+                             << data.output_file << " (" << ec.message()
+                             << "); using " << model_output_file
+                             << " directly\n";
+              data.output_file = model_output_file;
+            }
           }
         }
       }
@@ -363,8 +377,8 @@ namespace GridKit
       const auto& ref_file = study_data.reference_file;
       if (!out_file.empty() && !ref_file.empty())
       {
-        auto errorSet = Testing::compareCSV(out_file,
-                                            ref_file,
+        auto errorSet = Testing::compareCSV(out_file.string(),
+                                            ref_file.string(),
                                             study_data.error_type,
                                             study_data.abs_err_threshold);
 
