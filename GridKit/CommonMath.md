@@ -368,7 +368,7 @@ The limits satisfy $\ell\le u$.
 
 ### Latch
 
-The drives satisfy $a,b\in[0,1]$, and the scale satisfies $\mu\gt 4$.
+The domain of the function is $x,a,b\in[0,1]$ and the range is $[-1,1]$.
 
 ```math
 \begin{aligned}
@@ -378,8 +378,11 @@ The drives satisfy $a,b\in[0,1]$, and the scale satisfies $\mu\gt 4$.
 \end{aligned}
 ```
 
-![](../docs/Figures/CommonMath/latch.svg)
+![Piecewise latch for all four set and reset combinations](../docs/Figures/CommonMath/latch.svg)
 
-Here $x$ is the stored state, $a$ the set drive, and $b$ the reset drive.
-Full reset has priority. With both drives zero, as plotted, the stable states
-lie on either side of $1/2$ and approach zero and one as $\mu$ increases.
+![Smooth latch for all four set and reset combinations](../docs/Figures/CommonMath/latch-smooth.svg)
+
+- For $a=1$ and $b=0$, the output is $1-x$. 
+- For $b=1$, the output is $-x$
+regardless of $a$.
+- For $a=b=0$, the piecewise function is zero at $x=\{0,1\}$. The zeros of the smooth approximation approaches $x=\{0,0.5,1\}$ as $\mu\to\infty$.

@@ -1,27 +1,59 @@
 \documentclass[tikz,border=4pt]{standalone}
 \usepackage{commonmath}
 
-\begin{document}
+\newcommand{\latchgrid}[4]{%
 \begin{tikzpicture}
 \begin{groupplot}[
     cmbase,
+    group style={group size=2 by 2, horizontal sep=0.75cm, vertical sep=0.3cm},
+    title style={at={(0.96,0.93)}, anchor=north east, yshift=0pt,
+                 font=\scriptsize, align=right, inner sep=1pt},
     x=3.2cm, y=2.2cm,
-    xmin=-0.12, xmax=1.22, ymin=-0.7, ymax=0.7,
-    xtick={0.5,1}, xticklabels={,},
-    ytick={-0.5,0.5}, yticklabels={$-1/2$,$1/2$},
-    domain=0:1,
+    xmin=-0.12, xmax=1.22, ymin=-1.1, ymax=1.1,
+    xtick={0.5,1}, xticklabels={$1/2$,$1$},
+    ytick={-1,-0.5,0.5,1}, yticklabels={$-1$,$-1/2$,$1/2$,$1$},
+    domain=0:1, samples=2, cycle list={{#2}},
 ]
-\exactpanel
-  \addplot[domain=0:0.5] {-x};
-  \addplot[domain=0.5:1] {1-x};
+#3
+\nextgroupplot[title={Reset\\$(a,b)=(0,1)$}]
+  \addplot {-x};
+\nextgroupplot[title={Set\\$(a,b)=(1,0)$}]
+  \addplot {1-x};
+\nextgroupplot[title={Set and reset\\$(a,b)=(1,1)$}]
+  \addplot {-x};
+\end{groupplot}
+\node[anchor=south west, inner xsep=0pt, yshift=2pt] at (group c1r1.north west) {#1};
+#4
+\end{tikzpicture}%
+}
+
+\begin{document}
+\latchgrid{Piecewise latch}{black}{
+  \nextgroupplot[title={Hold\\$(a,b)=(0,0)$}]
+  \addplot+[domain=0:0.5] {-x};
+  \addplot+[domain=0.5:1] {1-x};
   \cmclosedpoints{(0.5,-0.5)}
   \cmopenpoints{(0.5,0.5)}
-  \node[font=\scriptsize, anchor=south east, yshift=1.5pt] at (axis cs:0.5,0) {$1/2$};
-  \node[font=\scriptsize, anchor=south, yshift=1.5pt] at (axis cs:1,0) {$1$};
-
-\smoothpanel{sigmaS(x-0.5,\cmu) - x}
-  \node[font=\scriptsize, anchor=south east, yshift=1.5pt] at (axis cs:0.5,0) {$1/2$};
-  \node[font=\scriptsize, anchor=south, yshift=1.5pt] at (axis cs:1,0) {$1$};
-\end{groupplot}
-\end{tikzpicture}
+}{}
+\latchgrid{Smooth latch}{Blues-K}{
+  \nextgroupplot[title={Hold\\$(a,b)=(0,0)$}, cmsmooth, colorbar=false,
+    xticklabels={,$1$}]
+  \pgfplotsinvokeforeach{0,...,\cmMuIntervals}{
+    \pgfmathsetmacro{\cmu}{5*pow(20,#1/\cmMuIntervals)}
+    \addplot {sigmaS(x-0.5,\cmu) - x};
+  }
+  \node[font=\scriptsize, anchor=south east] at (axis cs:0.5,0) {$1/2$};
+}{
+  \path (group c1r2.south west) -- (group c2r2.south east)
+    coordinate[midway] (grid bottom);
+  \pgfplotscolorbardrawstandalone[
+    colormap name=cmblues, point meta min=0.69897, point meta max=2,
+    colorbar horizontal, colorbar shift/.style={}, colorbar sampled={surf, shader=flat, samples=256},
+    colorbar style={
+      at={(grid bottom)}, anchor=north, yshift=-4pt, width=4cm, height=0.16cm,
+      xtick={0.69897,1,2}, xticklabels={$5$,$10$,$100$},
+      xticklabel style={font=\scriptsize}, xlabel={$\mu$},
+      xlabel style={at={(axis description cs:1,0.5)}, anchor=west, font=\small},
+    }]
+}
 \end{document}
