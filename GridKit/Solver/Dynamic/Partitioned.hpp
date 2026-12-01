@@ -215,6 +215,8 @@ namespace AnalysisManager
       std::vector<IdxT>                      coupling_indices_;
       std::vector<IdxT>                      all_algebraic_indices_;
       RealT                                  consistent_time_{};
+      // Point of the cached Jacobian for Jacobian-vector products. The direct
+      // solvers bypass the cache, which is safe because a run never mixes the two.
       bool                                   jacobian_is_current_{false};
       RealT                                  jacobian_time_{};
       RealT                                  jacobian_cj_{};

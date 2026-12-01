@@ -421,6 +421,8 @@ namespace AnalysisManager
       checkOutput(model_->evaluateResidual(), "Evaluator::evaluateResidual");
       const RealT*       residual_data = model_->getResidual().getData();
       std::vector<RealT> base_residual(residual_data, residual_data + full_size);
+
+      // Raising each derivative by one gives its coefficient in its own residual
       for (size_t partition = 0; partition < differential_indices_.size(); partition++)
       {
         for (size_t local = 0; local < differential_indices_[partition].size(); local++)
