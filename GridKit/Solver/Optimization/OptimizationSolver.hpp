@@ -12,10 +12,11 @@ namespace AnalysisManager
   template <typename scalar_type, typename index_type>
   class OptimizationSolver
   {
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
 
+  public:
     OptimizationSolver()
     {
     }

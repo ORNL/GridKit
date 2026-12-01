@@ -51,7 +51,7 @@ namespace GridKit
                && EnumHasMaximumValueAndIsSizeT<external_variables>
     class ComponentSignals
     {
-    public:
+    private:
       /// Scalar value type
       using ScalarT           = scalar_type;
       /// Index type
@@ -61,6 +61,7 @@ namespace GridKit
       /// External variables
       using ExternalVariables = external_variables;
 
+    public:
       /// Attaches a signal node to an external variable on this component
       ///
       /// @tparam variable The external variable to attach the provided

@@ -24,10 +24,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class VectorHandler
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       VectorHandler()  = default;
       ~VectorHandler() = default;
 

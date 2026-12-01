@@ -14,10 +14,11 @@ namespace GridKit
     template <typename real_type, typename index_type>
     class CooMatrix
     {
-    public:
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       CooMatrix();
 
       CooMatrix(IdxT n, IdxT m, IdxT nnz);

@@ -29,12 +29,13 @@ namespace AnalysisManager
     {
       using SteadyStateSolver<scalar_type, index_type>::model_;
 
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using VectorT = typename GridKit::Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+    public:
       static_assert(std::is_same_v<RealT, sunrealtype>, "RealT must be the same type as sunrealtype");
 
       Kinsol(GridKit::Model::Evaluator<ScalarT, IdxT>* model);

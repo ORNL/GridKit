@@ -13,8 +13,10 @@ namespace GridKit
   template <typename real_type, typename index_type>
   struct DistributedGeneratorParameters
   {
+  private:
     using RealT = real_type;
 
+  public:
     RealT wb_;
     RealT wc_;
     RealT mp_;
@@ -66,12 +68,13 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::n_extern_;
     using CircuitComponent<scalar_type, index_type>::n_intern_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename CircuitComponent<ScalarT, IdxT>::RealT;
     using NodeT   = typename PowerElectronics::NodeBase<ScalarT, IdxT>;
 
+  public:
     DistributedGenerator(IdxT                                        id,
                          DistributedGeneratorParameters<RealT, IdxT> parm,
                          bool                                        reference_frame,

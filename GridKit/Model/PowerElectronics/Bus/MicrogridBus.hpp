@@ -9,10 +9,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class MicrogridBus : public NodeBase<scalar_type, index_type>
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       MicrogridBus()
         : NodeBase<ScalarT, IdxT>(2, 0)
       {

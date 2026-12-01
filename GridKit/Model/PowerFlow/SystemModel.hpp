@@ -44,7 +44,7 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::param_up_;
     using ModelEvaluatorImpl<scalar_type, index_type>::param_lo_;
 
-  public:
+  private:
     using ScalarT    = scalar_type;
     using IdxT       = index_type;
     using RealT      = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
@@ -52,6 +52,7 @@ namespace GridKit
     using ComponentT = Model::Evaluator<ScalarT, IdxT>;
     using VectorT    = typename ModelEvaluatorImpl<ScalarT, IdxT>::VectorT;
 
+  public:
     /**
      * @brief Constructor for the system model
      */

@@ -24,10 +24,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class VectorTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       VectorTests(memory::MemorySpace memspace = memory::HOST)
         : memspace_(memspace)
       {

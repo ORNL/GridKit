@@ -36,11 +36,12 @@ namespace AnalysisManager
       using IpoptCalculatedQuantities = Ipopt::IpoptCalculatedQuantities;
       using IpoptData                 = Ipopt::IpoptData;
 
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
+    public:
       DynamicConstraint(Sundials::Ida<ScalarT, IdxT>* integrator,
                         RealT                         t_init,
                         RealT                         t_final,

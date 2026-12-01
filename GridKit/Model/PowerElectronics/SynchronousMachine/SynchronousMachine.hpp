@@ -44,11 +44,12 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::n_extern_;
     using CircuitComponent<scalar_type, index_type>::n_intern_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename CircuitComponent<ScalarT, IdxT>::RealT;
 
+  public:
     SynchronousMachine(IdxT id, RealT Lls, std::tuple<RealT, RealT> Llkq, RealT Llfd, RealT Llkd, RealT Lmq, RealT Lmd, RealT Rs, std::tuple<RealT, RealT> Rkq, RealT Rfd, RealT Rkd, RealT RJ, RealT P, RealT mub);
     virtual ~SynchronousMachine();
 

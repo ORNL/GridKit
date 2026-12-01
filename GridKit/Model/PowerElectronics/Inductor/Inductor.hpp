@@ -44,12 +44,13 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::n_extern_;
     using CircuitComponent<scalar_type, index_type>::n_intern_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename CircuitComponent<ScalarT, IdxT>::RealT;
     using NodeT   = typename PowerElectronics::NodeBase<ScalarT, IdxT>;
 
+  public:
     Inductor(IdxT id, RealT L, NodeT* node1, NodeT* node2);
     virtual ~Inductor();
 

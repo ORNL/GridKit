@@ -12,10 +12,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class SparsityPatternTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       SparsityPatternTests()  = default;
       ~SparsityPatternTests() = default;
 

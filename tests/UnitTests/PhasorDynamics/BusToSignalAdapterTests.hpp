@@ -15,7 +15,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class BusToSignalAdapterTests
     {
-    public:
+    private:
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using AdapterT   = PhasorDynamics::BusToSignalAdapter<ScalarT, IdxT>;
@@ -24,6 +24,7 @@ namespace GridKit
       using ComponentT = PhasorDynamics::Component<ScalarT, IdxT>;
       using SignalT    = PhasorDynamics::SignalNode<ScalarT, IdxT>;
 
+    public:
       BusToSignalAdapterTests()  = default;
       ~BusToSignalAdapterTests() = default;
 

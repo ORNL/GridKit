@@ -9,10 +9,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class Bus : public NodeBase<scalar_type, index_type>
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       Bus()
         : NodeBase<ScalarT, IdxT>(1, 0)
       {

@@ -21,9 +21,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class EnzymeTests
     {
+    private:
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+
     public:
-      using ScalarT      = scalar_type;
-      using IdxT         = index_type;
       using SparseMatrix = GridKit::LinearAlgebra::CooMatrix<ScalarT, IdxT>;
 
       EnzymeTests()  = default;

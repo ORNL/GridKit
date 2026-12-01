@@ -23,9 +23,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct BusData
     {
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       IdxT  bus_i;  ///< Bus ID
       IdxT  type;   ///< Bus type: 1 = PQ, 2 = PV, 3 = ref, 4 = isolated
       RealT Gs;     ///< Shunt conductance (MW demanded at V = 1.0 p.u.)
@@ -60,9 +62,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct LoadData
     {
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       IdxT  bus_i; ///< Bus ID
       RealT Pd;    ///< Active power demand [MW]
       RealT Qd;    ///< Reactive power demand [MVAr]
@@ -81,9 +85,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct GenData
     {
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       IdxT  bus;      ///< Bus ID
       RealT Pg;       ///< Active power output [MW]
       RealT Qg;       ///< Reactive power output [MVAr]
@@ -138,9 +144,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct BranchData
     {
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       IdxT  fbus;   ///< "From" bus ID
       IdxT  tbus;   ///< "To" bus ID
       RealT r;      ///< Resistance (p.u.)
@@ -179,9 +187,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct GenCostData
     {
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       IdxT               kind;
       IdxT               startup;
       IdxT               shutdown;
@@ -205,8 +215,11 @@ namespace GridKit
     template <typename real_type = double, typename index_type = int>
     struct SystemModelData
     {
-      using RealT        = real_type;
-      using IdxT         = index_type;
+    private:
+      using RealT = real_type;
+      using IdxT  = index_type;
+
+    public:
       using BusDataT     = BusData<RealT, IdxT>;
       using GenDataT     = GenData<RealT, IdxT>;
       using BranchDataT  = BranchData<RealT, IdxT>;

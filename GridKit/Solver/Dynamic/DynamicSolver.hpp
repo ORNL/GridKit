@@ -8,10 +8,11 @@ namespace AnalysisManager
   template <typename scalar_type, typename index_type>
   class DynamicSolver
   {
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
 
+  public:
     DynamicSolver(GridKit::Model::Evaluator<ScalarT, IdxT>* model)
       : model_(model)
     {

@@ -17,9 +17,10 @@ namespace AnalysisManager
     template <typename real_type>
     class StepController
     {
-    public:
+    private:
       using RealT = real_type;
 
+    public:
       /**
        * @brief Decide the control flow for the next step, based on information gathered by the integrator about the current step.
        *

@@ -15,11 +15,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class SystemSingleComponentTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
 
+    public:
       SystemSingleComponentTests()  = default;
       ~SystemSingleComponentTests() = default;
 

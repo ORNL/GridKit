@@ -34,13 +34,14 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::gB_;
     using ModelEvaluatorImpl<scalar_type, index_type>::param_;
 
-  public:
+  private:
     using ScalarT  = scalar_type;
     using IdxT     = index_type;
     using RealT    = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusT     = BaseBus<ScalarT, IdxT>;
     using LoadData = GridKit::PowerFlowData::LoadData<RealT, IdxT>;
 
+  public:
     Load(BusT* bus, ScalarT P, ScalarT Q);
     Load(BusT* bus, LoadData& data);
     virtual ~Load();

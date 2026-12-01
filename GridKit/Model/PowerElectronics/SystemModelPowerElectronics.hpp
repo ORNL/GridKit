@@ -35,7 +35,7 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::allocated_;
     using CircuitComponent<scalar_type, index_type>::allocateVectors;
 
-  public:
+  private:
     using ScalarT        = scalar_type;
     using IdxT           = index_type;
     using RealT          = typename CircuitComponent<ScalarT, IdxT>::RealT;
@@ -43,6 +43,7 @@ namespace GridKit
     using component_type = CircuitComponent<ScalarT, IdxT>;
     using node_type      = PowerElectronics::NodeBase<ScalarT, IdxT>;
 
+  public:
     /**
      * @brief Default constructor for the system model
      *

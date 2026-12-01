@@ -11,10 +11,11 @@ namespace GridKit
     {
       using NodeBase<scalar_type, index_type>::y;
 
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       GroundedBus(ScalarT voltage)
         : NodeBase<ScalarT, IdxT>(0, 1), voltage_(voltage)
       {

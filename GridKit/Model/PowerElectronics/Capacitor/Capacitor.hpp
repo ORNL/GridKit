@@ -42,11 +42,12 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::n_extern_;
     using CircuitComponent<scalar_type, index_type>::n_intern_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename CircuitComponent<ScalarT, IdxT>::RealT;
 
+  public:
     Capacitor(IdxT id, RealT C);
     virtual ~Capacitor();
 

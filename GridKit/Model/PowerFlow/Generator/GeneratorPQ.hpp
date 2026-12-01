@@ -37,13 +37,14 @@ namespace GridKit
     using GeneratorBase<scalar_type, index_type>::gB_;
     using GeneratorBase<scalar_type, index_type>::param_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusT    = BaseBus<ScalarT, IdxT>;
     using GenData = GridKit::PowerFlowData::GenData<RealT, IdxT>;
 
+  public:
     GeneratorPQ(BusT* bus, GenData& data);
     virtual ~GeneratorPQ();
 

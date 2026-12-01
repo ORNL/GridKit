@@ -11,8 +11,10 @@ namespace AnalysisManager
     template <typename real_type>
     struct StepControl
     {
+    private:
       using RealT = real_type;
 
+    public:
       /**
        * @brief Whether or not the step is accepted. A rejected step will cause the time step controller to discard
        *        the next state and re-step with the new `step_size`.

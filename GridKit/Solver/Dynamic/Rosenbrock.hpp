@@ -31,12 +31,13 @@ namespace AnalysisManager
     template <typename scalar_type, typename index_type>
     class Rosenbrock
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using State   = GridKit::LinearAlgebra::Vector<ScalarT, IdxT>;
 
+    public:
       /**
        * @brief Keeps track of a variety of notable properties of a single step.
        *

@@ -42,11 +42,12 @@ namespace GridKit
     using CircuitComponent<scalar_type, index_type>::n_extern_;
     using CircuitComponent<scalar_type, index_type>::n_intern_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename CircuitComponent<ScalarT, IdxT>::RealT;
 
+  public:
     InductionMotor(IdxT id, RealT Lls, RealT Rs, RealT Llr, RealT Rr, RealT Lms, RealT RJ, RealT P);
     virtual ~InductionMotor();
 

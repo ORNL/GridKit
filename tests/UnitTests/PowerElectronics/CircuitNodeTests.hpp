@@ -13,10 +13,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class NodeTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       NodeTests()  = default;
       ~NodeTests() = default;
 

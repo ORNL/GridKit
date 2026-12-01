@@ -40,13 +40,14 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::gB_;
     using ModelEvaluatorImpl<scalar_type, index_type>::param_;
 
-  public:
+  private:
     using ScalarT    = scalar_type;
     using IdxT       = index_type;
     using RealT      = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusT       = BaseBus<ScalarT, IdxT>;
     using BranchData = GridKit::PowerFlowData::BranchData<RealT, IdxT>;
 
+  public:
     Branch(BusT* bus1, BusT* bus2);
     Branch(RealT R, RealT X, RealT G, RealT B, BusT* bus1, BusT* bus2);
     Branch(BusT* bus1, BusT* bus2, BranchData& data);

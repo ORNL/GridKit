@@ -15,7 +15,7 @@ namespace AnalysisManager
     template <typename real_type>
     class AdaptiveStep : public StepController<real_type>
     {
-    public:
+    private:
       using RealT = real_type;
 
     private:

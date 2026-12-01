@@ -30,11 +30,14 @@ namespace GridKit
       /// @brief Alias
       using Format   = VariableMonitorFormat;
       using SinkSpec = VariableMonitorBase::SinkSpec;
-      using Csv      = VariableMonitorBase::Csv;
-      using Json     = VariableMonitorBase::Json;
-      using Yaml     = VariableMonitorBase::Yaml;
       ///@}
 
+    private:
+      using Csv  = VariableMonitorBase::Csv;
+      using Json = VariableMonitorBase::Json;
+      using Yaml = VariableMonitorBase::Yaml;
+
+    public:
       /// Default to empty monitor
       VariableMonitorController() = default;
 
@@ -354,8 +357,10 @@ namespace GridKit
       template <typename format_type>
       struct Sink
       {
+      private:
         using FormatT = format_type;
 
+      public:
         Sink() = delete;
 
         /**

@@ -24,10 +24,11 @@ namespace GridKit
     template <typename real_type, typename index_type>
     class CaseFormatTests
     {
-    public:
+    private:
       using RealT = real_type;
       using IdxT  = index_type;
 
+    public:
       CaseFormatTests()  = default;
       ~CaseFormatTests() = default;
 

@@ -19,11 +19,12 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::y_;
     using ModelEvaluatorImpl<scalar_type, index_type>::f_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
 
+  public:
     MiniGrid();
     virtual ~MiniGrid();
 

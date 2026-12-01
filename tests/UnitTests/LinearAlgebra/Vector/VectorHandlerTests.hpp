@@ -20,10 +20,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class VectorHandlerTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
+    public:
       VectorHandlerTests(VectorHandler<ScalarT, IdxT>& handler, memory::MemorySpace memspace = memory::HOST)
         : handler_(handler),
           memspace_(memspace)
