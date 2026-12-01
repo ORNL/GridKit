@@ -1,5 +1,6 @@
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
   gridkit_example_add_file(TenGen.case.json)
+  gridkit_example_add_file(TenGen.state.json)
   gridkit_example_add_file(TenGen.partition.json)
   gridkit_example_add_file(TenGen.integrator.solver.json)
   add_test(
