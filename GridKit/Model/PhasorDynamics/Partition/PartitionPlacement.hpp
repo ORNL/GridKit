@@ -20,6 +20,7 @@ namespace GridKit
     /**
      * @brief Generates hierarchical system model data from flat data and a partition
      * specification.
+     *
      * The system tree follows the partition tree. Each partition becomes a
      * subsystem, and each leaf gets its internal buses and the devices placed
      * in it. External buses go to the top system. Case metadata and monitor
