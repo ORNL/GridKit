@@ -115,7 +115,7 @@ namespace GridKit
       Table<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
       Table<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
 
-      /// True when the class and description are set and every table is complete
+      /// True when the class and description are set and every table is complete, false otherwise
       consteval bool complete() const
       {
         return !class_name.empty() && !description.empty() && entriesComplete(parameters)
