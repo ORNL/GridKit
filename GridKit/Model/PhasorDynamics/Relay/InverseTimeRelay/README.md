@@ -25,7 +25,7 @@ $s_\mathrm{lock}$   | [boolean] | `Lockout` | Lockout selector  | `true`        
 
 IEEE C37.112 curves:
 
-Curve              | `A`    | `B`    | `alpha` | `tr`
+Curve              | `A`    | `B`    | `$\alpha$` | `tr`
 -------------------|--------|--------|---------|-----
 Moderately inverse | 0.0515 | 0.1140 | 0.02    | 4.85
 Very inverse       | 19.61  | 0.491  | 2.0     | 21.6
