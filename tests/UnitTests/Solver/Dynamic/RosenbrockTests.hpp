@@ -577,7 +577,7 @@ namespace GridKit
         auto out_cb = [&]([[maybe_unused]] RealT t) {};
 
         // Step callback to populate errors at every step the integrator takes.
-        auto step_cb = [&]([[maybe_unused]] AnalysisManager::NativeDynamicSolver::Rosenbrock<double, int>::StepInfo step_info)
+        auto step_cb = [&](AnalysisManager::NativeDynamicSolver::Rosenbrock<double, int>::StepInfo step_info)
         {
           const auto* y = model.y().getData();
 
