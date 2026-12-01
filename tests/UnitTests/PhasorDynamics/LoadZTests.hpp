@@ -21,12 +21,13 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class LoadZTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
       using DataT   = PhasorDynamics::LoadZData<RealT, IdxT>;
 
+    public:
       LoadZTests()  = default;
       ~LoadZTests() = default;
 

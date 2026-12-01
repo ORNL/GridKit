@@ -12,12 +12,13 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class NodeBase : public Model::Evaluator<scalar_type, index_type>
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using VectorT = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
+    public:
       NodeBase(size_t n_intern, size_t n_extern)
         : n_intern_(n_intern), n_extern_(n_extern)
       {

@@ -13,12 +13,13 @@ namespace GridKit
   template <typename scalar_type = double, typename index_type = int>
   class GeneratorFactory
   {
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using GenData = GridKit::PowerFlowData::GenData<RealT, IdxT>;
 
+  public:
     GeneratorFactory() = delete;
 
     static GeneratorBase<ScalarT, IdxT>* create(BaseBus<ScalarT, IdxT>* bus, GenData& data)

@@ -37,12 +37,13 @@ namespace GridKit
     using ModelEvaluatorImpl<scalar_type, index_type>::param_up_;
     using ModelEvaluatorImpl<scalar_type, index_type>::param_lo_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusT    = BaseBus<ScalarT, IdxT>;
 
+  public:
     Generator4Governor(BusT* bus, ScalarT P0, ScalarT Q0);
     virtual ~Generator4Governor();
 

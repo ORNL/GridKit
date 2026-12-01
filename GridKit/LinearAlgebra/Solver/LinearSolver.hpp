@@ -17,11 +17,12 @@ namespace GridKit
     template <class scalar_type, typename index_type>
     class LinearSolver
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = GridKit::ScalarTraits<ScalarT>::RealT;
 
+    public:
       /**
        * @brief Configure the solver by analyzing the given matrix. The sparsity pattern of the given matrix must be set, and future calls
        * to other methods will use this sparsity pattern, as well as the data pointer of the given matrix.

@@ -26,11 +26,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class ExciterSexsPtiTests
     {
-    public:
+    private:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using RealT   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
 
+    public:
       ExciterSexsPtiTests()  = default;
       ~ExciterSexsPtiTests() = default;
 

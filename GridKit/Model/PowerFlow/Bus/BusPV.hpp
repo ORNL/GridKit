@@ -29,12 +29,13 @@ namespace GridKit
     using BaseBus<scalar_type, index_type>::tag_;
     using BaseBus<scalar_type, index_type>::abs_tol_;
 
-  public:
+  private:
     using ScalarT = scalar_type;
     using IdxT    = index_type;
     using RealT   = typename ModelEvaluatorImpl<ScalarT, IdxT>::RealT;
     using BusData = GridKit::PowerFlowData::BusData<RealT, IdxT>;
 
+  public:
     BusPV();
     BusPV(ScalarT V, ScalarT theta0);
     BusPV(BusData& data);
