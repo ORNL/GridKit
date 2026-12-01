@@ -8,6 +8,7 @@
 
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -24,6 +25,7 @@ namespace GridKit
     enum class ExampleBuses : size_t
     {
       bus,
+      remote_bus,
     };
 
     enum class ExampleSignalInputs : size_t
@@ -33,6 +35,7 @@ namespace GridKit
     enum class ExampleSignalOutputs : size_t
     {
       output,
+      status,
     };
 
     enum class ExampleMonitorableVariables : size_t
@@ -61,10 +64,12 @@ namespace GridKit
         }},
         .buses          = {{
             {ExampleBuses::bus, "Terminal bus"},
+            {ExampleBuses::remote_bus, "Remote bus"},
         }},
         .inputs         = {},
         .outputs        = {{
             {ExampleSignalOutputs::output, "Output signal"},
+            {ExampleSignalOutputs::status, "Status signal"},
         }},
         .monitors       = {{
             {ExampleMonitorableVariables::state, "p.u.", "State"},
@@ -75,23 +80,33 @@ namespace GridKit
     };
     static_assert(EXAMPLE_MANIFEST.complete());
 
-    inline constexpr ExampleManifest OUT_OF_ORDER_MANIFEST = []
+    consteval bool rejectsSwap(auto manifest, auto member)
     {
-      auto manifest = EXAMPLE_MANIFEST;
-      std::swap(manifest.parameters[0], manifest.parameters[1]);
-      return manifest;
-    }();
-    static_assert(!OUT_OF_ORDER_MANIFEST.complete());
+      auto& entries = manifest.*member;
+      std::swap(entries[0], entries[1]);
+      return !manifest.complete();
+    }
 
-    /// Single-entry bus table left out, so its entry is value-initialized and undescribed
+    static_assert(rejectsSwap(EXAMPLE_MANIFEST, &ExampleManifest::parameters));
+    static_assert(rejectsSwap(EXAMPLE_MANIFEST, &ExampleManifest::buses));
+    static_assert(rejectsSwap(EXAMPLE_MANIFEST, &ExampleManifest::outputs));
+
+    using PhasorDynamics::GENROU_MANIFEST;
+    using PhasorDynamics::GenrouManifest;
+
+    static_assert(rejectsSwap(GENROU_MANIFEST, &GenrouManifest::inputs));
+    static_assert(rejectsSwap(GENROU_MANIFEST, &GenrouManifest::monitors));
+    static_assert(rejectsSwap(GENROU_MANIFEST, &GenrouManifest::initial_values));
+
+    /// Single-entry monitor table left out, so its entry is value-initialized and undescribed
     inline constexpr ExampleManifest INCOMPLETE_MANIFEST{
         .class_name     = "Example",
         .description    = "Example component",
         .parameters     = EXAMPLE_MANIFEST.parameters,
-        .buses          = {},
+        .buses          = EXAMPLE_MANIFEST.buses,
         .inputs         = {},
         .outputs        = EXAMPLE_MANIFEST.outputs,
-        .monitors       = EXAMPLE_MANIFEST.monitors,
+        .monitors       = {},
         .initial_values = EXAMPLE_MANIFEST.initial_values,
     };
     static_assert(!INCOMPLETE_MANIFEST.complete());
