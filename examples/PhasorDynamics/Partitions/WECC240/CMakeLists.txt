@@ -10,8 +10,7 @@ add_test(
 
 if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
   gridkit_example_add_file(WECC240.integrator.solver.json)
-  # TODO: Run the fault study once events restart from consistent algebraic
-  # variables and partitions are solved directly. Until then the test runs two steps.
+  # Two steps keep the test short. TenGen_partitioned_integrator covers events.
   add_test(
     NAME WECC240_partitioned_integrator
     COMMAND PartitionedDynamicSimulation WECC240.integrator.solver.json
