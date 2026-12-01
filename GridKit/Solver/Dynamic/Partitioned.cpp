@@ -400,10 +400,14 @@ namespace AnalysisManager
       checkOutput(KINSetUserData(kinsol, this), "KINSetUserData");
       checkOutput(KINSetLinearSolver(kinsol, linear_solver, jacobian), "KINSetLinearSolver");
       checkOutput(KINSetJacFn(kinsol, ConsistentJacobian), "KINSetJacFn");
-      checkOutput(KINSetMaxSetupCalls(kinsol, 1), "KINSetMaxSetupCalls");
-      const RealT residual_tolerance = 1.0e-10;
-      checkOutput(KINSetFuncNormTol(kinsol, residual_tolerance), "KINSetFuncNormTol");
-      checkOutput(KINSol(kinsol, u, KIN_LINESEARCH, scale, scale), "KINSol");
+      checkOutput(KINSetMaxSetupCalls(kinsol, consistent_max_setup_calls_), "KINSetMaxSetupCalls");
+      checkOutput(KINSetFuncNormTol(kinsol, consistent_tolerance_), "KINSetFuncNormTol");
+      int strategy = KIN_NONE;
+      if (consistent_line_search_)
+      {
+        strategy = KIN_LINESEARCH;
+      }
+      checkOutput(KINSol(kinsol, u, strategy, scale, scale), "KINSol");
 
       long int newton_iterations = 0;
       checkOutput(KINGetNumNonlinSolvIters(kinsol, &newton_iterations), "KINGetNumNonlinSolvIters");
@@ -574,6 +578,30 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::setMaxCouplingIterations(int max_iterations)
+    {
+      max_coupling_iterations_ = max_iterations;
+    }
+
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::setConsistentTolerance(ScalarT tolerance)
+    {
+      consistent_tolerance_ = static_cast<RealT>(tolerance);
+    }
+
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::setConsistentLineSearch(bool line_search)
+    {
+      consistent_line_search_ = line_search;
+    }
+
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::setConsistentMaxSetupCalls(long int max_setup_calls)
+    {
+      consistent_max_setup_calls_ = max_setup_calls;
+    }
+
+    template <class ScalarT, typename IdxT>
     void Partitioned<ScalarT, IdxT>::validateAndBuildIndices()
     {
       const size_t size = static_cast<size_t>(model_->size());
@@ -706,7 +734,7 @@ namespace AnalysisManager
       checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
       checkOutput(ARKodeSetMaxNumSteps(solver_, static_cast<long int>(max_steps_)),
                   "ARKodeSetMaxNumSteps");
-      checkOutput(PDAEStepSetMaxNonlinIters(solver_, 16),
+      checkOutput(PDAEStepSetMaxNonlinIters(solver_, max_coupling_iterations_),
                   "PartitionedSetMaxNonlinIters");
 
       N_Vector algebraic_template = nullptr;

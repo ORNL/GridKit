@@ -75,6 +75,10 @@ namespace AnalysisManager
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
       void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
       void setMaxSteps(IdxT max_steps) override;
+      void setMaxCouplingIterations(int max_iterations);
+      void setConsistentTolerance(ScalarT tolerance);
+      void setConsistentLineSearch(bool line_search);
+      void setConsistentMaxSetupCalls(long int max_setup_calls);
 
       PartitionedStats getStats() const;
 
@@ -246,6 +250,12 @@ namespace AnalysisManager
       RealT rel_tol_{1.0e-5};
       RealT abs_tol_override_{};
       IdxT  max_steps_{};
+      int   max_coupling_iterations_{16};
+
+      // Settings of the KINSOL solve for consistent algebraic variables at restarts
+      RealT    consistent_tolerance_{1.0e-10};
+      bool     consistent_line_search_{true};
+      long int consistent_max_setup_calls_{1};
     };
   } // namespace Sundials
 } // namespace AnalysisManager
