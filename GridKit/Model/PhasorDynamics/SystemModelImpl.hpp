@@ -335,11 +335,6 @@ namespace GridKit
           subsystem.release();
         }
       }
-
-      for (const auto& sink : data.monitor_sink)
-      {
-        monitor_->addSink(sink);
-      }
     }
 
     /**
@@ -766,6 +761,17 @@ namespace GridKit
       {
         subsystem->addMonitorsTo(monitor);
       }
+    }
+
+    /**
+     * @brief Add an output for the monitored variables
+     *
+     * @pre The system is not allocated.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::addMonitorSink(const Model::VariableMonitorBase::SinkSpec& spec)
+    {
+      monitor_->addSink(spec);
     }
 
     template <typename scalar_type, typename index_type>

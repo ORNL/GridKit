@@ -39,6 +39,7 @@
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
+- Removed the `monitors` section from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file.
 
 ## v0.2
 
