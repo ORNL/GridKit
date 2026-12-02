@@ -75,6 +75,12 @@ int runApplication(int argc, const char* argv[])
 
     // Instantiate system
     SystemModel<scalar_type, index_type> sys(study.model_data);
+    if (!study.output_file.empty())
+    {
+      sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
+                          .file_name = study.output_file.string(),
+                          .layout    = study.output_layout});
+    }
     sys.allocate();
 
     // Each top-level subsystem is a partition and the remaining variables couple them
