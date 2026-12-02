@@ -12,6 +12,7 @@ int main()
   result += test.unboundedInequalities();
   result += test.configuration();
   result += test.parseCase();
+  result += test.signals();
   result += test.connections();
   result += test.objectiveAssembly();
   result += test.constraintAssembly();

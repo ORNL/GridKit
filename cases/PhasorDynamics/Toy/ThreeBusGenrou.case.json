@@ -1,0 +1,300 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ThreeBusGenrou",
+    "case_description": "Three buses with two round-rotor machines, each with a governor and an exciter",
+    "case_comments": "The dynamic equivalent of the OptimalPowerFlow ThreeBusGenrou case, which gives its state."
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "1",
+      "params": {
+        "kv": 138.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "2",
+      "params": {
+        "kv": 138.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "3",
+      "params": {
+        "kv": 138.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": 0,
+      "name": "Machine 1 Speed Deviation"
+    },
+    {
+      "signal_id": 1,
+      "name": "Machine 1 Mechanical Power"
+    },
+    {
+      "signal_id": 2,
+      "name": "Machine 1 Excitation Field"
+    },
+    {
+      "signal_id": 3,
+      "name": "Machine 3 Speed Deviation"
+    },
+    {
+      "signal_id": 4,
+      "name": "Machine 3 Mechanical Power"
+    },
+    {
+      "signal_id": 5,
+      "name": "Machine 3 Excitation Field"
+    }
+  ],
+  "devices": [
+    {
+      "class": "Branch",
+      "id": "branch_1_2",
+      "ports": {
+        "bus1": 1,
+        "bus2": 2
+      },
+      "params": {
+        "R": 0.01,
+        "X": 0.1,
+        "G": 0.0,
+        "B": 0.02
+      }
+    },
+    {
+      "class": "Branch",
+      "id": "branch_2_3",
+      "ports": {
+        "bus1": 2,
+        "bus2": 3
+      },
+      "params": {
+        "R": 0.01,
+        "X": 0.1,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "id": "branch_1_3",
+      "ports": {
+        "bus1": 1,
+        "bus2": 3
+      },
+      "params": {
+        "R": 0.02,
+        "X": 0.2,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "LoadZIP",
+      "id": "load_2",
+      "ports": {
+        "bus": 2
+      },
+      "params": {
+        "alphaI": 0.0,
+        "alphaP": 0.0
+      }
+    },
+    {
+      "class": "LoadZ",
+      "id": "shunt_3",
+      "ports": {
+        "bus": 3
+      },
+      "params": {
+        "R": 0.0,
+        "X": -10.0
+      }
+    },
+    {
+      "class": "Genrou",
+      "id": "1_1_genrou",
+      "ports": {
+        "bus": 1,
+        "speed": 0,
+        "pmech": 1,
+        "efd": 2
+      },
+      "params": {
+        "H": 3.0,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 7.0,
+        "Tdopp": 0.04,
+        "Tqopp": 0.05,
+        "Tqop": 0.75,
+        "Xd": 1.8,
+        "Xdp": 0.3,
+        "Xdpp": 0.2,
+        "Xq": 1.7,
+        "Xqp": 0.5,
+        "Xqpp": 0.2,
+        "Xl": 0.15,
+        "S10": 0.1,
+        "S12": 0.4,
+        "mva": 200.0
+      },
+      "mon": [
+        "speed",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "class": "Tgov1",
+      "id": "1_1_tgov1",
+      "ports": {
+        "speed": 0,
+        "pmech": 1
+      },
+      "params": {
+        "Trate": 200.0,
+        "R": 0.05,
+        "T1": 0.5,
+        "T2": 2.5,
+        "T3": 7.5,
+        "Pvmax": 1.0,
+        "Pvmin": 0.0,
+        "Dt": 0.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "id": "1_1_ieeet1",
+      "ports": {
+        "bus": 1,
+        "speed": 0,
+        "efd": 2
+      },
+      "params": {
+        "Tr": 0.0,
+        "Ka": 50.0,
+        "Ta": 0.04,
+        "Ke": -0.06,
+        "Te": 0.6,
+        "Kf": 0.09,
+        "Tf": 1.46,
+        "Vrmin": -1.0,
+        "Vrmax": 1.0,
+        "E1": 2.8,
+        "E2": 3.73,
+        "Se1": 0.04,
+        "Se2": 0.33,
+        "Ispdlim": 0.0
+      },
+      "mon": [
+        "efd"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "id": "3_1_genrou",
+      "ports": {
+        "bus": 3,
+        "speed": 3,
+        "pmech": 4,
+        "efd": 5
+      },
+      "params": {
+        "H": 3.0,
+        "D": 0.0,
+        "Ra": 0.0,
+        "Tdop": 7.0,
+        "Tdopp": 0.04,
+        "Tqopp": 0.05,
+        "Tqop": 0.75,
+        "Xd": 1.8,
+        "Xdp": 0.3,
+        "Xdpp": 0.2,
+        "Xq": 1.7,
+        "Xqp": 0.5,
+        "Xqpp": 0.2,
+        "Xl": 0.15,
+        "S10": 0.1,
+        "S12": 0.4,
+        "mva": 100.0
+      },
+      "mon": [
+        "speed",
+        "p",
+        "q"
+      ]
+    },
+    {
+      "class": "Tgov1",
+      "id": "3_1_tgov1",
+      "ports": {
+        "speed": 3,
+        "pmech": 4
+      },
+      "params": {
+        "Trate": 100.0,
+        "R": 0.05,
+        "T1": 0.5,
+        "T2": 2.5,
+        "T3": 7.5,
+        "Pvmax": 1.0,
+        "Pvmin": 0.0,
+        "Dt": 0.0
+      }
+    },
+    {
+      "class": "Ieeet1",
+      "id": "3_1_ieeet1",
+      "ports": {
+        "bus": 3,
+        "speed": 3,
+        "efd": 5
+      },
+      "params": {
+        "Tr": 0.0,
+        "Ka": 50.0,
+        "Ta": 0.04,
+        "Ke": -0.06,
+        "Te": 0.6,
+        "Kf": 0.09,
+        "Tf": 1.46,
+        "Vrmin": -1.0,
+        "Vrmax": 1.0,
+        "E1": 2.8,
+        "E2": 3.73,
+        "Se1": 0.04,
+        "Se2": 0.33,
+        "Ispdlim": 0.0
+      },
+      "mon": [
+        "efd"
+      ]
+    }
+  ]
+}

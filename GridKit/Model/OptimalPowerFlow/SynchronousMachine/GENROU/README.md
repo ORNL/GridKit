@@ -40,9 +40,11 @@ When $S_{12} = 0$, $S_A = S_B = 0$. The system gives $S^\mathrm{sys}$.
 
 ## Model Ports
 
-Name  | Port | Description
-------|------|------------
-`bus` | Bus  | Port bus
+Name    | Port   | Description
+--------|--------|------------------------
+`bus`   | Bus    | Port bus
+`pmech` | Signal | Mechanical power, given
+`efd`   | Signal | Field voltage, given
 
 ## Model Variables
 

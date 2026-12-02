@@ -80,6 +80,11 @@ namespace GridKit
       static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()> NUM_PORT_CONSTRAINTS{
           BusT::NUM_SHARED_CONSTRAINTS};
 
+      /// Internal variable that gives each signal
+      static constexpr std::array<GenrouInternalVariables, Utilities::enum_size<GenrouSignals>()> SIGNAL_VARIABLES{
+          GenrouInternalVariables::PM,
+          GenrouInternalVariables::EFD};
+
       explicit Genrou(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;

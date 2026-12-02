@@ -12,7 +12,9 @@
 
 #include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/GenrouData.hpp>
 
@@ -30,7 +32,9 @@ namespace GridKit
       using BranchDataT    = BranchData<RealT, IdxT>;
       using GeneratorDataT = GeneratorData<RealT, IdxT>;
       using GenrouDataT    = GenrouData<RealT, IdxT>;
+      using Ieeet1DataT    = Exciter::Ieeet1Data<RealT, IdxT>;
       using LoadDataT      = LoadData<RealT, IdxT>;
+      using Tgov1DataT     = Governor::Tgov1Data<RealT, IdxT>;
 
       RealT va_base{100.0e6}; ///< System power base in VA
 
@@ -38,7 +42,9 @@ namespace GridKit
       std::vector<BranchDataT>    branch;
       std::vector<GeneratorDataT> generator;
       std::vector<GenrouDataT>    genrou;
+      std::vector<Ieeet1DataT>    ieeet1;
       std::vector<LoadDataT>      load;
+      std::vector<Tgov1DataT>     tgov1;
     };
 
     /**

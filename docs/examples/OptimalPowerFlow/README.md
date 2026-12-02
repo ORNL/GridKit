@@ -6,6 +6,7 @@
 :hidden:
 
 EconomicDispatch <EconomicDispatch/README>
+SteadyState <SteadyState/README>
 ```
 
 ```{include} ../../../examples/OptimalPowerFlow/README.md

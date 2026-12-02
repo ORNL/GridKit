@@ -1,6 +1,10 @@
 #pragma once
 
+#include <array>
+#include <cmath>
 #include <limits>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <IpIpoptApplication.hpp>
@@ -198,7 +202,93 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Machines with governors and exciters supply the load from the flat start
+      TestOutcome controllers()
+      {
+        TestStatus success = true;
+
+        SystemT system(SystemTestData::controllerData());
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(system);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const std::array<std::pair<const char*, IdxT>, 2> units{{{"1_1", 1}, {"3_1", 3}}};
+        const std::array<RealT, 2>                        bases{SystemTestData::MVA_GENROU_1, SystemTestData::MVA_GENROU_3};
+        for (IdxT k = 0; k < units.size(); ++k)
+        {
+          const std::string unit     = units[k].first;
+          const auto*       bus      = system.getBus(units[k].second);
+          const auto*       machine  = system.getGenrou(unit + "_genrou");
+          const auto*       governor = system.getTgov1(unit + "_tgov1");
+          const auto*       exciter  = system.getIeeet1(unit + "_ieeet1");
+
+          // The valve position is the mechanical power on the turbine base, and the reference is the droop times it
+          success *= isEqual(governor->Pv() * bases[k] / SYSTEM_MVA, machine->Pm(), kTol);
+          success *= isEqual(governor->Pref(), SystemTestData::DROOP * governor->Pv(), kTol);
+          success *= governor->Pv() > ZERO<RealT> && governor->Pv() < ONE<RealT>;
+
+          // Below the saturation knee the regulator output is the slope margin times the field voltage
+          success *= isEqual(exciter->Vr(), SystemTestData::KE * machine->Efd(), kTol);
+          success *= isEqual(exciter->Vref(), std::hypot(bus->Vr(), bus->Vi()) + exciter->Vr() / SystemTestData::KA, kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// A valve limit below the unlimited solution moves power to the other machine
+      TestOutcome valveLimit()
+      {
+        TestStatus success = true;
+
+        SystemT unlimited(SystemTestData::controllerData());
+        success *= unlimited.allocate() == 0 && unlimited.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(unlimited);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= unlimited.getTgov1("1_1_tgov1")->Pv() > VALVE_LIMIT;
+
+        auto data                                                       = SystemTestData::controllerData();
+        data.tgov1[0].parameters[OPF::Governor::Tgov1Parameters::Pvmax] = VALVE_LIMIT;
+
+        SystemT system(data);
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(system);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        success *= system.getTgov1("1_1_tgov1")->Pv() <= VALVE_LIMIT;
+        success *= system.getGenrou("1_1_genrou")->Pm() < unlimited.getGenrou("1_1_genrou")->Pm();
+        success *= system.getGenrou("3_1_genrou")->Pm() > unlimited.getGenrou("3_1_genrou")->Pm();
+
+        return success.report(__func__);
+      }
+
     private:
+      /// System power base of the test data [MVA]
+      static constexpr RealT SYSTEM_MVA = 100.0;
+
+      /// Valve position limit below the unlimited solution of the larger machine [p.u.]
+      static constexpr RealT VALVE_LIMIT = 0.3;
+
       static bool optimize(SystemT& system)
       {
         Ipopt::SmartPtr<Ipopt::IpoptApplication> app = IpoptApplicationFactory();

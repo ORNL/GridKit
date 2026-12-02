@@ -6,6 +6,7 @@
 :hidden:
 
 ThreeBusConstantSource <Toy/ThreeBusConstantSource/README>
+ThreeBusGenrou <Toy/ThreeBusGenrou/README>
 ACTIVSg10k <ACTIVSg10k/README>
 ```
 

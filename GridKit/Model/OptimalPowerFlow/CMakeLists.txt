@@ -31,7 +31,9 @@ if(GRIDKIT_ENABLE_ENZYME)
 
   add_subdirectory(Branch)
   add_subdirectory(Bus)
+  add_subdirectory(Exciter)
   add_subdirectory(Generator)
+  add_subdirectory(Governor)
   add_subdirectory(Load)
   add_subdirectory(SynchronousMachine)
 

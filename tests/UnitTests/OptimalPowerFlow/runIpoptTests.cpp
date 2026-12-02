@@ -10,6 +10,8 @@ int main()
   result += test.multipliers();
   result += test.marginalPrices();
   result += test.genrou();
+  result += test.controllers();
+  result += test.valveLimit();
 
   return result.summary();
 }

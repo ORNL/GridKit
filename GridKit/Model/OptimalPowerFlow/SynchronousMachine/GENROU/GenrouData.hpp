@@ -34,8 +34,15 @@ namespace GridKit
       bus, ///< Port bus
     };
 
+    /// Signals of a round-rotor machine, which it gives
+    enum class GenrouSignals : size_t
+    {
+      pmech, ///< Mechanical power
+      efd,   ///< Field voltage
+    };
+
     /// Data of a `Genrou`
     template <typename real_type, typename index_type>
-    using GenrouData = ComponentData<real_type, index_type, GenrouParameters, GenrouPorts>;
+    using GenrouData = ComponentData<real_type, index_type, GenrouParameters, GenrouPorts, GenrouSignals>;
   } // namespace OptimalPowerFlow
 } // namespace GridKit

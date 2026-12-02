@@ -14,7 +14,9 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
@@ -603,6 +605,256 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Governor equations and valve limits at round numbers
+      TestOutcome tgov1()
+      {
+        TestStatus success = true;
+
+        auto system  = tgov1System<RealT>();
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        success *= isEqual(system.xLower().getData()[TGOV1_PV], PVMIN);
+        success *= isEqual(system.xUpper().getData()[TGOV1_PV], PVMAX);
+
+        setVariables(system, TGOV1_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // Reference 0.03 over droop 0.05 is 0.6 against a valve at 0.4, and
+        // mechanical power 1 on the system base is 0.5 on the turbine base
+        success *= isEqual(g[TGOV1_ROWS[0]], 0.2, kTol);
+        success *= isEqual(g[TGOV1_ROWS[1]], -0.1, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome tgov1Jacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = tgov1System<RealT>();
+        auto tracked  = tgov1System<VariableT>();
+        success      *= system.allocate() == 0 && system.initialize() == 0;
+        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, TGOV1_X);
+        setVariables(tracked, TGOV1_X);
+        success *= system.evaluateJacobian() == 0;
+        success *= tracked.evaluateJacobian() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const auto actual   = MapFromCsr(system.getCsrJacobian());
+        const auto expected = MapFromCsr(tracked.getCsrJacobian());
+        for (const IdxT row : TGOV1_ROWS)
+        {
+          success *= isEqual(actual.at(row), expected.at(row), kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// The turbine base is positive, the droop is nonzero, and the valve limits are ordered
+      TestOutcome tgov1Configuration()
+      {
+        using Parameter = OPF::Governor::Tgov1Parameters;
+
+        TestStatus                            success = true;
+        OPF::Governor::Tgov1Data<RealT, IdxT> data;
+        success *= OPF::Governor::Tgov1<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{Parameter::Trate, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Tgov1<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::R, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Tgov1<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Pvmin, PVMAX}, {Parameter::Pvmax, PVMIN}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Tgov1<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Exciter equations and regulator limits at round numbers: saturation
+      /// coefficients 1 and 0.5, and a bus voltage of magnitude one
+      TestOutcome ieeet1()
+      {
+        TestStatus success = true;
+
+        auto system  = ieeet1System<RealT>(ieeet1Data());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* x     = system.x().getData();
+        const RealT* lower = system.xLower().getData();
+        const RealT* upper = system.xUpper().getData();
+
+        success *= isEqual(x[IEEET1_KE], KE) && isEqual(x[IEEET1_VREF], ONE<RealT>);
+        success *= isEqual(lower[IEEET1_VREG], VRMIN) && isEqual(upper[IEEET1_VREG], VRMAX);
+        success *= isEqual(lower[IEEET1_KE], KE) && isEqual(upper[IEEET1_KE], KE);
+
+        setVariables(system, IEEET1_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -1.4 + 50 (1.05 - 1), 1.4 - 0.3 - 0.5 (2), and -0.3 + 0.5 (2 - 1)^2
+        success *= isEqual(g[IEEET1_ROWS[0]], 1.1, kTol);
+        success *= isEqual(g[IEEET1_ROWS[1]], 0.1, kTol);
+        success *= isEqual(g[IEEET1_ROWS[2]], 0.2, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// A zero `Ke` gives the regulator output and leaves the slope margin to the solve
+      TestOutcome ieeet1AutomaticKe()
+      {
+        TestStatus success = true;
+
+        auto data                                           = ieeet1Data();
+        data.parameters[OPF::Exciter::Ieeet1Parameters::Ke] = ZERO<RealT>;
+
+        auto system  = ieeet1System<RealT>(data);
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* lower = system.xLower().getData();
+        const RealT* upper = system.xUpper().getData();
+
+        success *= isEqual(lower[IEEET1_VREG], 0.1 * VRMAX) && isEqual(upper[IEEET1_VREG], 0.1 * VRMAX);
+        success *= lower[IEEET1_KE] == -OPF::UNBOUNDED<RealT> && upper[IEEET1_KE] == OPF::UNBOUNDED<RealT>;
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome ieeet1Jacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = ieeet1System<RealT>(ieeet1Data());
+        auto tracked  = ieeet1System<VariableT>(ieeet1Data());
+        success      *= system.allocate() == 0 && system.initialize() == 0;
+        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, IEEET1_X);
+        setVariables(tracked, IEEET1_X);
+        success *= system.evaluateJacobian() == 0;
+        success *= tracked.evaluateJacobian() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const auto actual   = MapFromCsr(system.getCsrJacobian());
+        const auto expected = MapFromCsr(tracked.getCsrJacobian());
+        for (const IdxT row : IEEET1_ROWS)
+        {
+          success *= isEqual(actual.at(row), expected.at(row), kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives
+      TestOutcome ieeet1Hessian()
+      {
+        TestStatus success = true;
+
+        auto  bus      = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou   = std::make_unique<OPF::Genrou<RealT, IdxT>>(genrouData());
+        auto  owner    = std::make_unique<OPF::Exciter::Ieeet1<RealT, IdxT>>(ieeet1Data());
+        auto& exciter  = *owner;
+        success       *= genrou->connect(0, *bus) == 0;
+        success       *= exciter.connect(0, *bus) == 0;
+        success       *= exciter.connect(1, *genrou, {GENROU_EFD, 0}) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(genrou), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, IEEET1_X);
+        setMultipliers(system, IEEET1_LAMBDA);
+        success *= exciter.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT regulator  = IEEET1_LAMBDA[IEEET1_ROWS[0]];
+        const RealT excitation = IEEET1_LAMBDA[IEEET1_ROWS[1]];
+        const RealT saturation = IEEET1_LAMBDA[IEEET1_ROWS[2]];
+
+        // The voltage 0.6 + j 0.8 has magnitude one, and the field voltage is one above the knee
+        const RealT    vr = IEEET1_X[IEEET1_BUS_VR];
+        const RealT    vi = IEEET1_X[IEEET1_BUS_VI];
+        const EntryMap expected{{{IEEET1_EFD, IEEET1_KE}, -excitation},
+                                {{IEEET1_EFD, IEEET1_EFD}, TWO<RealT> * saturation * SB},
+                                {{IEEET1_BUS_VR, IEEET1_BUS_VR}, -regulator * KA * vi * vi},
+                                {{IEEET1_BUS_VI, IEEET1_BUS_VR}, regulator * KA * vr * vi},
+                                {{IEEET1_BUS_VI, IEEET1_BUS_VI}, -regulator * KA * vr * vr}};
+
+        success *= matches(sum(exciter.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The gain is positive, the regulator limits are ordered, and the saturation points are ordered
+      TestOutcome ieeet1Configuration()
+      {
+        using Parameter = OPF::Exciter::Ieeet1Parameters;
+
+        TestStatus                            success = true;
+        OPF::Exciter::Ieeet1Data<RealT, IdxT> data;
+        success *= OPF::Exciter::Ieeet1<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{Parameter::Ka, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Ieeet1<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Vrmin, VRMAX}, {Parameter::Vrmax, VRMIN}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Ieeet1<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::E1, 2.0}, {Parameter::E2, 1.0}, {Parameter::Se1, 0.0}, {Parameter::Se2, 0.25}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Ieeet1<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
       /// The bus shunt adds its power to the balance, with derivatives in closed form
       TestOutcome busShunt()
       {
@@ -1045,6 +1297,39 @@ namespace GridKit
         return makeSystem<ScalarT>(std::move(genrou), std::move(bus));
       }
 
+      /// Governor ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> tgov1System()
+      {
+        auto bus      = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou   = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto governor = std::make_unique<OPF::Governor::Tgov1<ScalarT, IdxT>>(tgov1Data());
+        genrou->setSystemBase(VA_BASE);
+        governor->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0 || governor->connect(0, *genrou, {GENROU_PM, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid tgov1 test connections");
+        }
+        return makeSystem<ScalarT>(std::move(governor), std::move(genrou), std::move(bus));
+      }
+
+      /// Exciter ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> ieeet1System(const OPF::Exciter::Ieeet1Data<RealT, IdxT>& data)
+      {
+        auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou  = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto exciter = std::make_unique<OPF::Exciter::Ieeet1<ScalarT, IdxT>>(data);
+        genrou->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0
+            || exciter->connect(0, *bus) != 0
+            || exciter->connect(1, *genrou, {GENROU_EFD, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid ieeet1 test connections");
+        }
+        return makeSystem<ScalarT>(std::move(exciter), std::move(genrou), std::move(bus));
+      }
+
       template <typename ScalarT>
       static OPF::SystemModel<ScalarT, IdxT>
       branchSystem(std::unique_ptr<OPF::Branch<ScalarT, IdxT>> branch)
@@ -1116,6 +1401,36 @@ namespace GridKit
       static constexpr std::array<RealT, 7> GENROU_NO_LOAD{0.0, 0.0, 0.0, 1.1, 0.1, 1.0, 0.0};
       static constexpr std::array<RealT, 7> GENROU_POINT{0.4, -0.3, 0.7, 1.6, 0.08, 1.02, 0.05};
       static constexpr std::array<RealT, 7> GENROU_LAMBDA{0.3, 0.0, 0.0, -0.4, 1.5, -0.7, 0.0};
+
+      /// Mechanical power of a machine among its own variables
+      static constexpr IdxT GENROU_PM = 2;
+
+      static constexpr RealT PVMIN = 0.1;
+      static constexpr RealT PVMAX = 0.9;
+      static constexpr RealT KA    = 50.0;
+      static constexpr RealT KE    = 0.5;
+      static constexpr RealT VRMIN = -2.0;
+      static constexpr RealT VRMAX = 2.0;
+
+      /// Saturation coefficient of the points 1 and 2 with factors 0 and 0.25
+      static constexpr RealT SB = 0.5;
+
+      /// Variables of a governor system: the valve and reference, then the machine, then the bus
+      static constexpr IdxT                 TGOV1_PV = 0;
+      static constexpr std::array<IdxT, 2>  TGOV1_ROWS{0, 1};
+      static constexpr std::array<RealT, 9> TGOV1_X{0.4, 0.03, 0.5, 0.0, 1.0, 1.25, 0.0, 1.0, 0.0};
+
+      /// Variables of an exciter system: the regulator, slope margin, saturation, and reference, then the machine, then the bus
+      static constexpr IdxT IEEET1_VREG   = 0;
+      static constexpr IdxT IEEET1_KE     = 1;
+      static constexpr IdxT IEEET1_VREF   = 3;
+      static constexpr IdxT IEEET1_EFD    = 7;
+      static constexpr IdxT IEEET1_BUS_VR = 9;
+      static constexpr IdxT IEEET1_BUS_VI = 10;
+
+      static constexpr std::array<IdxT, 3>   IEEET1_ROWS{0, 1, 2};
+      static constexpr std::array<RealT, 11> IEEET1_X{1.4, 0.5, 0.3, 1.05, 0.5, 0.0, 1.0, 2.0, 0.0, 0.6, 0.8};
+      static constexpr std::array<RealT, 10> IEEET1_LAMBDA{0.3, -0.7, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
       static constexpr RealT SHUNT_G = 0.05;
       static constexpr RealT SHUNT_B = 0.3;
@@ -1203,6 +1518,40 @@ namespace GridKit
         data.parameters[OPF::GenrouParameters::Xq]   = 1.7;
         data.parameters[OPF::GenrouParameters::S10]  = 0.1;
         data.parameters[OPF::GenrouParameters::S12]  = 0.4;
+        return data;
+      }
+
+      static OPF::Governor::Tgov1Data<RealT, IdxT> tgov1Data()
+      {
+        using Parameter = OPF::Governor::Tgov1Parameters;
+
+        OPF::Governor::Tgov1Data<RealT, IdxT> data;
+        data.id                                          = "1_1_tgov1";
+        data.signals[OPF::Governor::Tgov1Signals::pmech] = 0;
+        data.parameters[Parameter::Trate]                = MVA;
+        data.parameters[Parameter::R]                    = 0.05;
+        data.parameters[Parameter::Pvmax]                = PVMAX;
+        data.parameters[Parameter::Pvmin]                = PVMIN;
+        return data;
+      }
+
+      /// Saturation points 1 and 2 with factors 0 and 0.25, so the coefficients are 1 and 0.5
+      static OPF::Exciter::Ieeet1Data<RealT, IdxT> ieeet1Data()
+      {
+        using Parameter = OPF::Exciter::Ieeet1Parameters;
+
+        OPF::Exciter::Ieeet1Data<RealT, IdxT> data;
+        data.id                                        = "1_1_ieeet1";
+        data.ports[OPF::Exciter::Ieeet1Ports::bus]     = 1;
+        data.signals[OPF::Exciter::Ieeet1Signals::efd] = 1;
+        data.parameters[Parameter::Ka]                 = KA;
+        data.parameters[Parameter::Ke]                 = KE;
+        data.parameters[Parameter::Vrmin]              = VRMIN;
+        data.parameters[Parameter::Vrmax]              = VRMAX;
+        data.parameters[Parameter::E1]                 = 1.0;
+        data.parameters[Parameter::E2]                 = 2.0;
+        data.parameters[Parameter::Se1]                = 0.0;
+        data.parameters[Parameter::Se2]                = 0.25;
         return data;
       }
 

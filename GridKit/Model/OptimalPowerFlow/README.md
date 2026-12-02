@@ -29,17 +29,25 @@ sparsity patterns, and `initialize()` sets the bounds and the flat start.
 Enzyme differentiates the components for the gradient, the constraint Jacobian,
 and the Hessian of $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 
+A device may give signals. A signal is one of its variables, named by an id in
+the case as in PhasorDynamics, and a port of another device that names the id
+reads that variable. A machine gives `pmech` and `efd`, and its governor and
+exciter read them.
+
 ## Data
 
 `parseSystemModelData` reads a JSON case in the
 [case format](../PhasorDynamics/INPUT_FORMAT.md) with the classes
 [`Bus`](Bus/README.md), [`Branch`](Branch/README.md),
 [`Generator`](Generator/README.md),
-[`Genrou`](SynchronousMachine/GENROU/README.md), and [`Load`](Load/README.md),
-in per unit on the system base `va_base`, with a `Genrou` on its own base
-`mva`. It reads the `number` and `params` of each bus and the `class`, `id`,
-`ports`, and `params` of each device, and ignores other keys. An unknown class,
-parameter, or port is an error. Real parameters are finite and accept integers.
-`reference` and `in_service` are booleans, and $u$ is 1 in service and 0 out of
-service. `Bus` and `Branch` share their class names with PhasorDynamics but not
-their parameters, so a case file belongs to one family.
+[`Genrou`](SynchronousMachine/GENROU/README.md),
+[`Ieeet1`](Exciter/IEEET1/README.md), [`Load`](Load/README.md), and
+[`Tgov1`](Governor/Tgov1/README.md), in per unit on the system base `va_base`,
+with a `Genrou` on its own base `mva` and a `Tgov1` on `Trate`. It reads the
+`number` and `params` of each bus and the `class`, `id`, `ports`, and `params`
+of each device, and ignores other keys. A port names a bus number or a signal
+id. An unknown class, parameter, or port is an error. Real parameters are
+finite and accept integers. `reference` and `in_service` are booleans, and $u$
+is 1 in service and 0 out of service. `Bus` and `Branch` share their class
+names with PhasorDynamics but not their parameters, so a case file belongs to
+one family.

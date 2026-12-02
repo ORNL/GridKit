@@ -13,7 +13,9 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
@@ -48,6 +50,8 @@ namespace GridKit
       using BusT         = Bus<ScalarT, IdxT>;
       using GeneratorT   = Generator<ScalarT, IdxT>;
       using GenrouT      = Genrou<ScalarT, IdxT>;
+      using Ieeet1T      = Exciter::Ieeet1<ScalarT, IdxT>;
+      using Tgov1T       = Governor::Tgov1<ScalarT, IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -91,6 +95,12 @@ namespace GridKit
       /// Round-rotor machine by case-file `id`, which views its solution after `allocate()`
       GenrouT* getGenrou(const std::string& id);
 
+      /// Exciter by case-file `id`, which views its solution after `allocate()`
+      Ieeet1T* getIeeet1(const std::string& id);
+
+      /// Governor by case-file `id`, which views its solution after `allocate()`
+      Tgov1T* getTgov1(const std::string& id);
+
     private:
       /// Component entries of one derivative matrix and the CSR entry of each
       struct Assembly
@@ -99,10 +109,21 @@ namespace GridKit
         IndexVectorT                   map_to_csr;
       };
 
+      /// Variable of a component that gives a signal
+      struct Signal
+      {
+        ComponentT* component{nullptr};
+        Block       offset{};
+      };
+
       void addBus(const BusData<RealT, IdxT>& data);
 
       template <typename ModelT, typename DataT>
       ModelT* addDevice(const DataT& data);
+
+      /// Give each signal that `data` names from the internal variable of `device`
+      template <typename ModelT, typename DataT>
+      void addSignals(ModelT& device, const DataT& data);
 
       int compose();
       int bind(ComponentT& component, const Block& offset);
@@ -122,6 +143,15 @@ namespace GridKit
 
       /// Round-rotor machines by id
       std::map<std::string, GenrouT*> genrou_;
+
+      /// Exciters by id
+      std::map<std::string, Ieeet1T*> ieeet1_;
+
+      /// Governors by id
+      std::map<std::string, Tgov1T*> tgov1_;
+
+      /// Signals by id
+      std::map<IdxT, Signal> signals_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

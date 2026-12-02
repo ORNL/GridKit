@@ -331,17 +331,54 @@ namespace GridKit
         success            *= machine.genrou.size() == 1 && machine.genrou[0].ports.at(OPF::GenrouPorts::bus) == 1;
         success            *= isEqual(std::get<RealT>(machine.genrou[0].parameters.at(OPF::GenrouParameters::mva)), 200.0);
 
+        // Signal ids are read from the ports beside the bus numbers
+        const auto controlled  = parse(jsonCase(R"(, {"class": "Genrou", "id": "1_1_genrou", "ports": {"bus": 1, "pmech": 4, "efd": 5}, "params": {}},
+                                                    {"class": "Tgov1", "id": "1_1_tgov1", "ports": {"pmech": 4}, "params": {"R": 0.05}},
+                                                    {"class": "Ieeet1", "id": "1_1_ieeet1", "ports": {"bus": 1, "efd": 5}, "params": {"Ka": 50.0}})"));
+        success               *= controlled.genrou[0].signals.at(OPF::GenrouSignals::pmech) == 4;
+        success               *= controlled.genrou[0].signals.at(OPF::GenrouSignals::efd) == 5;
+        success               *= controlled.tgov1.size() == 1 && controlled.tgov1[0].signals.at(OPF::Governor::Tgov1Signals::pmech) == 4;
+        success               *= controlled.ieeet1.size() == 1 && controlled.ieeet1[0].ports.at(OPF::Exciter::Ieeet1Ports::bus) == 1;
+        success               *= controlled.ieeet1[0].signals.at(OPF::Exciter::Ieeet1Signals::efd) == 5;
+
         // An unknown device class, parameter, and port
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Transformer", "id": "t", "ports": {}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"Pd": 1.0}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"node": 2}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Genrou", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Tgov1", "id": "g", "ports": {"speed": 4}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Ieeet1", "id": "e", "ports": {"vref": 4}, "params": {}})"));
 
         // A boolean real and a numeric service status are read, and rejected by the model
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(parse(jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"P": true}})"))); });
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(parse(jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"in_service": 1}})"))); });
+
+        return success.report(__func__);
+      }
+
+      /// A signal has one device that gives it, and a port that names it reads that device
+      TestOutcome signals()
+      {
+        TestStatus success = true;
+
+        success *= SystemT(SystemTestData::controllerData()).verify().passed();
+
+        auto unknown                                                  = SystemTestData::controllerData();
+        unknown.tgov1[0].signals[OPF::Governor::Tgov1Signals::pmech]  = 99;
+        success                                                      *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(unknown); });
+
+        auto missing = SystemTestData::controllerData();
+        missing.ieeet1[0].signals.clear();
+        success *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(missing); });
+
+        auto repeated                                          = SystemTestData::controllerData();
+        repeated.genrou[1].signals[OPF::GenrouSignals::pmech]  = repeated.genrou[0].signals.at(OPF::GenrouSignals::pmech);
+        success                                               *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(repeated); });
 
         return success.report(__func__);
       }

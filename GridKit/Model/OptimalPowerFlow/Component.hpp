@@ -32,6 +32,10 @@ namespace GridKit
     template <typename RealT>
     inline constexpr RealT UNBOUNDED = std::numeric_limits<RealT>::infinity();
 
+    /// A port to a signal reads its one variable
+    template <typename IdxT>
+    inline constexpr IdxT NUM_SIGNAL_VARIABLES = 1;
+
     /// Argument beyond which `tanh` is one in double precision
     template <typename RealT>
     inline constexpr RealT TANH_SATURATED = 20.0;

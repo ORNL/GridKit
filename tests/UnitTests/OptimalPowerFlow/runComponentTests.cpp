@@ -17,6 +17,14 @@ int main()
   result += test.genrouHessian();
   result += test.outOfServiceGenrou();
   result += test.genrouConfiguration();
+  result += test.tgov1();
+  result += test.tgov1Jacobian();
+  result += test.tgov1Configuration();
+  result += test.ieeet1();
+  result += test.ieeet1AutomaticKe();
+  result += test.ieeet1Jacobian();
+  result += test.ieeet1Hessian();
+  result += test.ieeet1Configuration();
   result += test.bus();
   result += test.busShunt();
   result += test.loadConstantPower();

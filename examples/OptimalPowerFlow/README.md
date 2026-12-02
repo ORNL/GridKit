@@ -3,6 +3,7 @@
 | Examples | Purpose |
 | --- | --- |
 | [EconomicDispatch](EconomicDispatch/README.md) | AC optimal power flow of the cases in `cases/OptimalPowerFlow/`. |
+| [SteadyState](SteadyState/README.md) | Steady state of machines and their controllers, written as a PhasorDynamics state file. |
 
 ## Running a Study
 

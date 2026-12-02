@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <string>
 
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 
@@ -28,6 +29,11 @@ namespace GridKit
       /// Power bases of the machines at buses 1 and 3 [MVA]
       static constexpr RealT MVA_GENROU_1 = 200.0;
       static constexpr RealT MVA_GENROU_3 = 100.0;
+
+      /// Governor droop, and exciter gain and field resistance slope margin
+      static constexpr RealT DROOP = 0.05;
+      static constexpr RealT KA    = 50.0;
+      static constexpr RealT KE    = -0.06;
 
       /// Constraints of the buses in order, P, Q, and VM2 each, then S1 and S2
       /// of the rated branch, then of the unrated branches
@@ -84,6 +90,17 @@ namespace GridKit
         return data;
       }
 
+      /// The machines of `machineData()`, each with a governor and an exciter
+      static OPF::SystemModelData<RealT, IdxT> controllerData()
+      {
+        auto data = machineData();
+
+        addControllers(data, 0, "1_1", 1, MVA_GENROU_1, 0);
+        addControllers(data, 1, "3_1", 3, MVA_GENROU_3, 2);
+
+        return data;
+      }
+
       static void addBranch(OPF::SystemModelData<RealT, IdxT>& data,
                             const char*                        id,
                             IdxT                               bus1,
@@ -128,6 +145,31 @@ namespace GridKit
         genrou.parameters[OPF::GenrouParameters::S10]  = 0.1;
         genrou.parameters[OPF::GenrouParameters::S12]  = 0.4;
         genrou.parameters[OPF::GenrouParameters::mva]  = mva;
+      }
+
+      /// Governor and exciter of machine `machine` at `bus`, on the signals `signal` and `signal + 1`
+      static void addControllers(OPF::SystemModelData<RealT, IdxT>& data,
+                                 IdxT                               machine,
+                                 const std::string&                 unit,
+                                 IdxT                               bus,
+                                 RealT                              mva,
+                                 IdxT                               signal)
+      {
+        data.genrou[machine].signals[OPF::GenrouSignals::pmech] = signal;
+        data.genrou[machine].signals[OPF::GenrouSignals::efd]   = signal + 1;
+
+        auto& governor                                             = data.tgov1.emplace_back();
+        governor.id                                                = unit + "_tgov1";
+        governor.signals[OPF::Governor::Tgov1Signals::pmech]       = signal;
+        governor.parameters[OPF::Governor::Tgov1Parameters::Trate] = mva;
+        governor.parameters[OPF::Governor::Tgov1Parameters::R]     = DROOP;
+
+        auto& exciter                                          = data.ieeet1.emplace_back();
+        exciter.id                                             = unit + "_ieeet1";
+        exciter.ports[OPF::Exciter::Ieeet1Ports::bus]          = bus;
+        exciter.signals[OPF::Exciter::Ieeet1Signals::efd]      = signal + 1;
+        exciter.parameters[OPF::Exciter::Ieeet1Parameters::Ka] = KA;
+        exciter.parameters[OPF::Exciter::Ieeet1Parameters::Ke] = KE;
       }
     };
   } // namespace Testing

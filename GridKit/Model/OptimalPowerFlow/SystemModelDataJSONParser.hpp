@@ -68,14 +68,22 @@ namespace GridKit
       bus.parameters = readParameters<BusParameters, RealT, IdxT>(j.at("params"), std::format("bus {}", bus.number));
     }
 
-    template <typename RealT, typename IdxT, typename Parameters, typename Ports>
-    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, Ports>& device)
+    template <typename RealT, typename IdxT, typename Parameters, typename Ports, typename Signals>
+    void from_json(const json& j, ComponentData<RealT, IdxT, Parameters, Ports, Signals>& device)
     {
       j.at("id").get_to(device.id);
       device.parameters = readParameters<Parameters, RealT, IdxT>(j.at("params"), device.id);
       for (const auto& [key, value] : j.at("ports").items())
       {
-        value.get_to(device.ports[enumKey<Ports>(key, "port", device.id)]);
+        const auto port = Utilities::enum_cast<Ports>(key);
+        if (port)
+        {
+          value.get_to(device.ports[*port]);
+        }
+        else
+        {
+          value.get_to(device.signals[enumKey<Signals>(key, "port", device.id)]);
+        }
       }
     }
 
@@ -103,9 +111,17 @@ namespace GridKit
         {
           data.genrou.push_back(device.get<typename DataT::GenrouDataT>());
         }
+        else if (kind == "Ieeet1")
+        {
+          data.ieeet1.push_back(device.get<typename DataT::Ieeet1DataT>());
+        }
         else if (kind == "Load")
         {
           data.load.push_back(device.get<typename DataT::LoadDataT>());
+        }
+        else if (kind == "Tgov1")
+        {
+          data.tgov1.push_back(device.get<typename DataT::Tgov1DataT>());
         }
         else
         {
