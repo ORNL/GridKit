@@ -11,6 +11,7 @@
 #include <sunmatrix/sunmatrix_sparse.h>
 
 #include <GridKit/Definitions.hpp>
+#include <GridKit/Solver/Dynamic/ManyVectorKlu.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 #include <arkode/arkode.h>
@@ -26,120 +27,6 @@ namespace AnalysisManager
 {
   namespace Sundials
   {
-    namespace
-    {
-#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
-      constexpr bool klu_available = true;
-
-      /// KLU needs flat arrays, so this solver copies ManyVectors to serial vectors
-      // TODO: remove once the stepper's linear systems can reach KLU without copies
-      struct ManyVectorKluContent
-      {
-        SUNLinearSolver klu;
-        N_Vector        serial_rhs;
-        N_Vector        serial_solution;
-      };
-
-      SUNLinearSolver_Type manyVectorKluType(SUNLinearSolver)
-      {
-        return SUNLINEARSOLVER_DIRECT;
-      }
-
-      SUNErrCode manyVectorKluInitialize(SUNLinearSolver solver)
-      {
-        return SUNLinSolInitialize(static_cast<ManyVectorKluContent*>(solver->content)->klu);
-      }
-
-      int manyVectorKluSetup(SUNLinearSolver solver, SUNMatrix matrix)
-      {
-        return SUNLinSolSetup(static_cast<ManyVectorKluContent*>(solver->content)->klu, matrix);
-      }
-
-      int manyVectorKluSolve(SUNLinearSolver solver, SUNMatrix matrix, N_Vector x, N_Vector b, sunrealtype tol)
-      {
-        auto*        content    = static_cast<ManyVectorKluContent*>(solver->content);
-        sunrealtype* rhs_data   = N_VGetArrayPointer(content->serial_rhs);
-        sunindextype position   = 0;
-        sunindextype subvectors = N_VGetNumSubvectors_ManyVector(b);
-        for (sunindextype sub = 0; sub < subvectors; sub++)
-        {
-          N_Vector           subvector = N_VGetSubvector_ManyVector(b, sub);
-          const sunrealtype* sub_data  = N_VGetArrayPointer(subvector);
-          for (sunindextype local = 0; local < N_VGetLength(subvector); local++)
-          {
-            rhs_data[position] = sub_data[local];
-            position++;
-          }
-        }
-
-        const int retval = SUNLinSolSolve(content->klu, matrix, content->serial_solution, content->serial_rhs, tol);
-        if (retval == 0)
-        {
-          const sunrealtype* solution_data = N_VGetArrayPointer(content->serial_solution);
-          position                         = 0;
-          subvectors                       = N_VGetNumSubvectors_ManyVector(x);
-          for (sunindextype sub = 0; sub < subvectors; sub++)
-          {
-            N_Vector     subvector = N_VGetSubvector_ManyVector(x, sub);
-            sunrealtype* sub_data  = N_VGetArrayPointer(subvector);
-            for (sunindextype local = 0; local < N_VGetLength(subvector); local++)
-            {
-              sub_data[local] = solution_data[position];
-              position++;
-            }
-          }
-        }
-        return retval;
-      }
-
-      SUNErrCode manyVectorKluFree(SUNLinearSolver solver)
-      {
-        auto* content = static_cast<ManyVectorKluContent*>(solver->content);
-        SUNLinSolFree(content->klu);
-        N_VDestroy(content->serial_rhs);
-        N_VDestroy(content->serial_solution);
-        delete content;
-        solver->content = nullptr;
-        SUNLinSolFreeEmpty(solver);
-        return SUN_SUCCESS;
-      }
-
-      SUNLinearSolver createManyVectorKlu(N_Vector many_template, SUNMatrix matrix, SUNContext context)
-      {
-        auto* content            = new ManyVectorKluContent;
-        content->serial_rhs      = N_VNew_Serial(N_VGetLength(many_template), context);
-        content->serial_solution = N_VClone(content->serial_rhs);
-        content->klu             = SUNLinSol_KLU(content->serial_rhs, matrix, context);
-        if (content->klu == nullptr)
-        {
-          GridKit::Utilities::Logger::error() << "SUNLinSol_KLU returned a null pointer.\n";
-          throw PartitionedException("SUNLinSol_KLU failed");
-        }
-
-        SUNLinearSolver solver = SUNLinSolNewEmpty(context);
-        if (solver == nullptr)
-        {
-          GridKit::Utilities::Logger::error() << "SUNLinSolNewEmpty returned a null pointer.\n";
-          throw PartitionedException("SUNLinSolNewEmpty failed");
-        }
-        solver->content         = content;
-        solver->ops->gettype    = manyVectorKluType;
-        solver->ops->initialize = manyVectorKluInitialize;
-        solver->ops->setup      = manyVectorKluSetup;
-        solver->ops->solve      = manyVectorKluSolve;
-        solver->ops->free       = manyVectorKluFree;
-        return solver;
-      }
-#else
-      constexpr bool klu_available = false;
-
-      SUNLinearSolver createManyVectorKlu(N_Vector, SUNMatrix, SUNContext)
-      {
-        return nullptr;
-      }
-#endif
-    } // namespace
-
     std::string PartitionedStats::report() const
     {
       static constexpr int label_width = 39;
@@ -177,6 +64,11 @@ namespace AnalysisManager
         partition_models_(std::move(partition_models)),
         coupling_mask_(std::move(coupling_mask))
     {
+      // TODO: require partition models once each partition has its own storage
+      if (partition_models_.empty())
+      {
+        partition_models_.assign(component_masks_.size(), model_);
+      }
       checkOutput(SUNContext_Create(SUN_COMM_NULL, &context_),
                   "SUNContext_Create");
     }
@@ -195,15 +87,21 @@ namespace AnalysisManager
       checkOutput(model_->tagDifferentiable(), "Evaluator::tagDifferentiable");
       validateAndBuildIndices();
       allocateStateVectors();
+      use_direct_ = false;
+      if (model_->hasJacobian())
+      {
+        use_direct_ = manyVectorKluAvailable();
+      }
       return 0;
     }
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::initializeSimulation(RealT t0)
     {
-      if (model_->hasJacobian())
+      if (use_direct_)
       {
-        solveConsistentState(t0);
+        solveConsistentAlgebraic(t0);
+        computeConsistentDerivatives(t0);
       }
       else
       {
@@ -259,7 +157,7 @@ namespace AnalysisManager
       const int retval = model_->evaluateJacobian();
       if (retval == 0)
       {
-        fillBlockJacobian(component_masks_.size(), jacobian);
+        fillBlockJacobian(algebraic_block_, jacobian);
       }
       return retval;
     }
@@ -269,12 +167,7 @@ namespace AnalysisManager
         int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, SUNMatrix jacobian)
     {
       const auto  part      = static_cast<size_t>(partition);
-      // TODO: require partition models once each partition has its own storage
-      EvaluatorT* evaluator = model_;
-      if (!partition_models_.empty())
-      {
-        evaluator = partition_models_[part];
-      }
+      EvaluatorT* evaluator = partition_models_[part];
       scatterComponentState(partition, y, w, yp);
       evaluator->updateTime(t, cj);
       const int retval = evaluator->evaluateJacobian();
@@ -294,7 +187,7 @@ namespace AnalysisManager
       const int retval = model_->evaluateJacobian();
       if (retval == 0)
       {
-        fillBlockJacobian(component_masks_.size(), jacobian);
+        fillBlockJacobian(algebraic_block_, jacobian);
       }
       return retval;
     }
@@ -310,7 +203,7 @@ namespace AnalysisManager
     void Partitioned<ScalarT, IdxT>::fillBlockJacobian(size_t block, SUNMatrix jacobian)
     {
       EvaluatorT* evaluator = model_;
-      if (block < partition_models_.size())
+      if (block != algebraic_block_)
       {
         evaluator = partition_models_[block];
       }
@@ -344,9 +237,8 @@ namespace AnalysisManager
     SUNMatrix Partitioned<ScalarT, IdxT>::createBlockMatrix(
         const std::vector<IdxT>& block_indices, size_t block, RealT t0)
     {
-      // TODO: require partition models once each partition has its own storage
       EvaluatorT* evaluator = model_;
-      if (block < partition_models_.size())
+      if (block != algebraic_block_)
       {
         evaluator = partition_models_[block];
       }
@@ -395,22 +287,19 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Makes the model state consistent at t0.
+     * @brief Solves the algebraic equations at t0 for the algebraic variables.
      *
-     * Solves the algebraic equations for the algebraic variables with the
-     * differential variables held fixed, then recomputes the derivatives of the
-     * differential variables.
+     * The differential variables are held fixed.
      *
      * @todo Reuse the solver objects across restarts. Move this to the Kinsol
      * wrapper once it takes a residual callback and a sparse Jacobian.
      */
     template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::solveConsistentState(RealT t0)
+    void Partitioned<ScalarT, IdxT>::solveConsistentAlgebraic(RealT t0)
     {
+      consistent_time_ = t0;
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
-      consistent_time_             = t0;
-      const sunindextype unknowns  = static_cast<sunindextype>(all_algebraic_indices_.size());
-      const size_t       full_size = static_cast<size_t>(model_->size());
+      const sunindextype unknowns = static_cast<sunindextype>(all_algebraic_indices_.size());
 
       N_Vector        u                 = nullptr;
       N_Vector        scale             = nullptr;
@@ -431,7 +320,7 @@ namespace AnalysisManager
         checkAllocation(scale, "N_VClone");
         N_VConst(1.0, scale);
 
-        jacobian      = createBlockMatrix(all_algebraic_indices_, component_masks_.size(), t0);
+        jacobian      = createBlockMatrix(all_algebraic_indices_, algebraic_block_, t0);
         linear_solver = SUNLinSol_KLU(u, jacobian, context_);
         checkAllocation(linear_solver, "SUNLinSol_KLU");
 
@@ -486,8 +375,22 @@ namespace AnalysisManager
         throw PartitionedException("Partitioned cannot compute consistent algebraic variables");
       }
 
-      // The differential equations are linear in the derivative of their own variable
-      auto* yp = model_->yp().getData();
+      GridKit::Utilities::Logger::misc()
+          << "Consistent state at t = " << t0 << " after " << newton_iterations << " Newton iterations\n";
+#endif
+    }
+
+    /**
+     * @brief Recomputes the derivatives of the differential variables at t0.
+     *
+     * Each differential equation is linear in the derivative of its own variable.
+     */
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::computeConsistentDerivatives(RealT t0)
+    {
+      const size_t       full_size = static_cast<size_t>(model_->size());
+      auto*              yp        = model_->yp().getData();
+      std::vector<RealT> base_yp(yp, yp + full_size);
       model_->updateTime(t0, 0.0);
       checkOutput(model_->evaluateResidual(), "Evaluator::evaluateResidual");
       const RealT*       residual_data = model_->getResidual().getData();
@@ -505,6 +408,7 @@ namespace AnalysisManager
       model_->yp().setDataUpdated();
       checkOutput(model_->evaluateResidual(), "Evaluator::evaluateResidual");
       residual_data = model_->getResidual().getData();
+      // Solve each differential residual for its derivative
       for (size_t partition = 0; partition < differential_indices_.size(); partition++)
       {
         for (size_t local = 0; local < differential_indices_[partition].size(); local++)
@@ -517,17 +421,10 @@ namespace AnalysisManager
                 << "The residual of differential variable " << index << " does not depend on its derivative.\n";
             throw PartitionedException("Partitioned cannot compute consistent derivatives");
           }
-          yp[index] = yp[index] - 1.0 - base_residual[index] / derivative_term;
+          yp[index] = base_yp[index] - base_residual[index] / derivative_term;
         }
       }
       model_->yp().setDataUpdated();
-
-      GridKit::Utilities::Logger::misc()
-          << "Consistent state at t = " << t0 << " after " << newton_iterations << " Newton iterations\n";
-#else
-      GridKit::Utilities::Logger::warning()
-          << "Partitioned restarts at t = " << t0 << " without recomputing consistent algebraic variables\n";
-#endif
     }
 
     template <class ScalarT, typename IdxT>
@@ -676,7 +573,7 @@ namespace AnalysisManager
       {
         throw PartitionedException("Partitioned coupling mask size does not match the model");
       }
-      if (!partition_models_.empty() && partition_models_.size() != component_masks_.size())
+      if (partition_models_.size() != component_masks_.size())
       {
         throw PartitionedException("Partitioned requires one partition model per component mask");
       }
@@ -727,13 +624,13 @@ namespace AnalysisManager
                                              algebraic_indices_[partition].begin(),
                                              algebraic_indices_[partition].end());
         // Partition models cannot report their offsets yet, so only sizes are checked
-        if (!partition_models_.empty())
+        EvaluatorT* partition_model = partition_models_[partition];
+        if (partition_model == nullptr)
         {
-          EvaluatorT* partition_model = partition_models_[partition];
-          if (partition_model == nullptr)
-          {
-            throw PartitionedException("Partitioned partition models may not be null");
-          }
+          throw PartitionedException("Partitioned partition models may not be null");
+        }
+        if (partition_model != model_)
+        {
           const size_t model_size = static_cast<size_t>(partition_model->size());
           if (model_size != component_indices_[partition].size())
           {
@@ -770,9 +667,10 @@ namespace AnalysisManager
                                     coupling_indices_.end());
 
       // One block per partition plus one for all algebraic variables
-      block_pointers_.assign(component_masks_.size() + 1, {});
-      block_columns_.assign(component_masks_.size() + 1, {});
-      block_entries_.assign(component_masks_.size() + 1, {});
+      algebraic_block_ = component_masks_.size();
+      block_pointers_.assign(algebraic_block_ + 1, {});
+      block_columns_.assign(algebraic_block_ + 1, {});
+      block_entries_.assign(algebraic_block_ + 1, {});
     }
 
     template <class ScalarT, typename IdxT>
@@ -825,10 +723,9 @@ namespace AnalysisManager
       N_Vector algebraic_template = nullptr;
       checkOutput(PDAEStepGetAlgebraicVectorTemplate(solver_, &algebraic_template),
                   "PartitionedGetAlgebraicVectorTemplate");
-      const bool use_direct = klu_available && model_->hasJacobian();
-      if (use_direct)
+      if (use_direct_)
       {
-        algebraic_matrix_        = createBlockMatrix(all_algebraic_indices_, component_masks_.size(), t0);
+        algebraic_matrix_        = createBlockMatrix(all_algebraic_indices_, algebraic_block_, t0);
         algebraic_linear_solver_ = createManyVectorKlu(algebraic_template, algebraic_matrix_, context_);
       }
       else
@@ -841,9 +738,9 @@ namespace AnalysisManager
       checkOutput(PDAEStepSetLinearSolver(solver_, algebraic_linear_solver_, algebraic_matrix_),
                   "PartitionedSetLinearSolver");
 
-      configurePartitionSolvers(t0, use_direct);
+      configurePartitionSolvers(t0);
       configureTolerances();
-      if (use_direct)
+      if (use_direct_)
       {
         checkOutput(PDAEStepSetPartitionJacobian(solver_, ComponentJacobian),
                     "PartitionedSetPartitionJacobian");
@@ -860,7 +757,7 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::configurePartitionSolvers(RealT t0, bool use_direct)
+    void Partitioned<ScalarT, IdxT>::configurePartitionSolvers(RealT t0)
     {
       const size_t partitions = component_masks_.size();
       component_linear_solvers_.resize(partitions, nullptr);
@@ -872,7 +769,7 @@ namespace AnalysisManager
         checkOutput(PDAEStepGetPartitionVectorTemplate(
                         solver_, static_cast<int>(partition), &vector_template),
                     "PartitionedGetPartitionVectorTemplate");
-        if (use_direct)
+        if (use_direct_)
         {
           component_matrices_[partition]       = createBlockMatrix(component_indices_[partition], partition, t0);
           component_linear_solvers_[partition] = createManyVectorKlu(vector_template, component_matrices_[partition], context_);
@@ -1077,12 +974,7 @@ namespace AnalysisManager
         int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector residual)
     {
       const auto  part      = static_cast<size_t>(partition);
-      // TODO: require partition models once each partition has its own storage
-      EvaluatorT* evaluator = model_;
-      if (!partition_models_.empty())
-      {
-        evaluator = partition_models_[part];
-      }
+      EvaluatorT* evaluator = partition_models_[part];
       // TODO: remove scattering
       scatterComponentState(partition, y, w, yp);
       evaluator->updateTime(t, 0.0);
