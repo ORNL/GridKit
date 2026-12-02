@@ -58,9 +58,9 @@ namespace GridKit
     };
 
     /**
-     * @brief Data defined in JSON file for parameterized study
+     * @brief Data defined in the solver JSON file
      */
-    struct StudyData
+    struct SolverData
     {
       /// path to system model JSON file
       fs::path                                       system_model_file;
@@ -110,9 +110,9 @@ namespace GridKit
     inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
 
     /**
-     * @brief JSON parser implementation for `StudyData`
+     * @brief JSON parser implementation for `SolverData`
      */
-    void from_json(const json& j, StudyData& c)
+    void from_json(const json& j, SolverData& c)
     {
       using namespace magic_enum;
 
@@ -256,12 +256,12 @@ namespace GridKit
     }
 
     /**
-     * @brief Wrapper function to parse `StudyData` from JSON and perform
+     * @brief Wrapper function to parse `SolverData` from JSON and perform
      * follow-up configuration
      */
-    StudyData parseStudyData(const fs::path& file_path)
+    SolverData parseSolverData(const fs::path& file_path)
     {
-      auto data = StudyData(json::parse(openFile(file_path)));
+      auto data = SolverData(json::parse(openFile(file_path)));
 
       auto loc = file_path.parent_path();
       if (!data.system_model_file.is_absolute())
@@ -332,7 +332,7 @@ namespace GridKit
                             "Usage:\n"
                             "       {} <json-input-file>\n"
                             "\n"
-                            "Please provide a json input file for the study to run.\n"
+                            "Please provide a json input file for the solver.\n"
                             "\n",
                             appName);
         exit(1);
@@ -340,21 +340,21 @@ namespace GridKit
     }
 
     Testing::TestStatus checkErrors(
-        const StudyData& study_data,
-        bool             print_results = true)
+        const SolverData& solver_data,
+        bool              print_results = true)
     {
       // Generate aggregate errors comparing variable output to reference solution
       auto func   = std::string{"monitor file vs reference file"};
       auto status = Testing::TestStatus{func.c_str()};
 
-      const auto& out_file = study_data.output_file;
-      const auto& ref_file = study_data.reference_file;
+      const auto& out_file = solver_data.output_file;
+      const auto& ref_file = solver_data.reference_file;
       if (!out_file.empty() && !ref_file.empty())
       {
         auto errorSet = Testing::compareCSV(out_file,
                                             ref_file,
-                                            study_data.error_type,
-                                            study_data.abs_err_threshold);
+                                            solver_data.error_type,
+                                            solver_data.abs_err_threshold);
 
         // Print the errors
         if (print_results)
@@ -363,17 +363,17 @@ namespace GridKit
         }
 
         // Check against specified tolerance
-        if (study_data.error_tol.size() > 1)
+        if (solver_data.error_tol.size() > 1)
         {
-          status *= study_data.error_tol.size() == errorSet->var_errors.size();
-          for (std::size_t i = 0; i < study_data.error_tol.size(); ++i)
+          status *= solver_data.error_tol.size() == errorSet->var_errors.size();
+          for (std::size_t i = 0; i < solver_data.error_tol.size(); ++i)
           {
-            status *= errorSet->var_errors[i].max_value < study_data.error_tol[i];
+            status *= errorSet->var_errors[i].max_value < solver_data.error_tol[i];
           }
         }
         else
         {
-          status *= errorSet->total_error.max_value < study_data.error_tol[0];
+          status *= errorSet->total_error.max_value < solver_data.error_tol[0];
         }
 
         if (print_results)

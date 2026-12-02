@@ -23,9 +23,9 @@ using real_type   = double;
 using index_type  = size_t;
 
 /**
- * @brief Runs a study with the partitioned DAE integrator.
+ * @brief Simulates a case with the partitioned DAE integrator.
  *
- * @todo Share the study loop with DynamicSimulation once that loop is generic
+ * @todo Share the event loop with DynamicSimulation once that loop is generic
  * over the solver. Merge the two executables once Ida (IDAS) and Partitioned
  * (IDA) can be linked together.
  */
@@ -34,28 +34,28 @@ int runApplication(int argc, const char* argv[])
   // Print summaries, such as the run time, without lowering a higher verbosity
   Log::raiseVerbosity(Log::SUMMARY);
 
-  // Study file
+  // Solver file
   checkCommandLine(argc, "PartitionedDynamicSimulation");
-  auto study = parseStudyData(argv[1]);
+  auto solver_data = parseSolverData(argv[1]);
 
   using EventType = SystemEvent::Type;
 
   int ret = 0;
-  if (study.dt_fixed <= 0.0)
+  if (solver_data.dt_fixed <= 0.0)
   {
     Log::error() << "The partitioned integrator requires a positive dt_fixed\n";
     ret = 1;
   }
 
-  if (study.partition_file.empty())
+  if (solver_data.partition_file.empty())
   {
     Log::error() << "The partitioned integrator requires a partition_file\n";
     ret = 1;
   }
 
-  for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
+  for (size_t event_index = 0; event_index < solver_data.events.size() && ret == 0; event_index++)
   {
-    const auto& event = study.events[event_index];
+    const auto& event = solver_data.events[event_index];
     if ((event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
         && event.bus == GridKit::INVALID_INDEX<index_type>)
     {
@@ -69,17 +69,17 @@ int runApplication(int argc, const char* argv[])
   if (ret == 0)
   {
     // Split the case into partitions by the partition file
-    const PartitionData<index_type> partition = parsePartitionData(study.partition_file);
-    study.model_data =
-        PartitionPlacement<real_type, index_type>::apply(study.model_data, partition);
+    const PartitionData<index_type> partition = parsePartitionData(solver_data.partition_file);
+    solver_data.model_data =
+        PartitionPlacement<real_type, index_type>::apply(solver_data.model_data, partition);
 
     // Instantiate system
-    SystemModel<scalar_type, index_type> sys(study.model_data);
-    if (!study.output_file.empty())
+    SystemModel<scalar_type, index_type> sys(solver_data.model_data);
+    if (!solver_data.output_file.empty())
     {
       sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
-                          .file_name = study.output_file.string(),
-                          .layout    = study.output_layout});
+                          .file_name = solver_data.output_file.string(),
+                          .layout    = solver_data.output_layout});
     }
     sys.allocate();
 
@@ -100,7 +100,7 @@ int runApplication(int argc, const char* argv[])
     }
 
     Log::warning() << "The partitioned integrator ignores max_order and consistent_ic_type\n";
-    if (!study.events.empty())
+    if (!solver_data.events.empty())
     {
       Log::warning() << "The partitioned integrator restarts at events"
                      << " without recomputing consistent algebraic variables\n";
@@ -108,21 +108,21 @@ int runApplication(int argc, const char* argv[])
 
     // Set up simulation
     Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask);
-    solver.setTolerance(study.rel_tol, study.abs_tol);
-    solver.setFixedStep(study.dt_fixed);
-    solver.setMaxSteps(study.max_steps);
+    solver.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
+    solver.setFixedStep(solver_data.dt_fixed);
+    solver.setMaxSteps(solver_data.max_steps);
     solver.configureSimulation();
 
     // Start timer
     real_type start = static_cast<real_type>(clock());
 
     // Initialize simulation for first run
-    auto      dt_monitor = study.dt_monitor;
-    real_type final_time = study.tmax;
+    auto      dt_monitor = solver_data.dt_monitor;
+    real_type final_time = solver_data.tmax;
     solver.initializeSimulation(0.0);
-    for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
+    for (size_t event_index = 0; event_index < solver_data.events.size() && ret == 0; event_index++)
     {
-      const auto& event = study.events[event_index];
+      const auto& event = solver_data.events[event_index];
 
       // Run to event time
       solver.runSimulation(event.time, dt_monitor);
@@ -167,7 +167,7 @@ int runApplication(int argc, const char* argv[])
       sys.stopMonitor();
 
       // Generate aggregate errors comparing variable output to reference solution
-      TestStatus status = checkErrors(study);
+      TestStatus status = checkErrors(solver_data);
 
       // Report run time
       Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
@@ -184,12 +184,12 @@ int runApplication(int argc, const char* argv[])
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
       Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
-      if (!study.events.empty())
+      if (!solver_data.events.empty())
       {
         Log::summary() << "Each event restarts the integrator,"
                        << " so these counts cover only the run after the last event\n";
       }
-      if (study.output_file.empty() || study.reference_file.empty())
+      if (solver_data.output_file.empty() || solver_data.reference_file.empty())
       {
         Log::summary() << "The solution was not compared to a reference\n";
       }

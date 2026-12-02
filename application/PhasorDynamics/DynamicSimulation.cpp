@@ -26,13 +26,13 @@ int runApplication(int argc, const char* argv[])
   // Print summaries, such as the run time, without lowering a higher verbosity
   Log::raiseVerbosity(Log::SUMMARY);
 
-  // Study file
+  // Solver file
   checkCommandLine(argc, "DynamicSimulation");
-  auto study = parseStudyData(argv[1]);
+  auto solver_data = parseSolverData(argv[1]);
 
   using EventType = SystemEvent::Type;
 
-  for (const auto& event : study.events)
+  for (const auto& event : solver_data.events)
   {
     if ((event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
         && event.bus == GridKit::INVALID_INDEX<index_type>)
@@ -44,40 +44,40 @@ int runApplication(int argc, const char* argv[])
   }
 
   // Split the case into subsystems by the partition file, if any
-  if (!study.partition_file.empty())
+  if (!solver_data.partition_file.empty())
   {
-    const PartitionData<index_type> partition = parsePartitionData(study.partition_file);
-    study.model_data =
-        PartitionPlacement<real_type, index_type>::apply(study.model_data, partition);
+    const PartitionData<index_type> partition = parsePartitionData(solver_data.partition_file);
+    solver_data.model_data =
+        PartitionPlacement<real_type, index_type>::apply(solver_data.model_data, partition);
   }
 
   // Instantiate system
-  SystemModel<scalar_type, index_type> sys(study.model_data);
-  if (!study.output_file.empty())
+  SystemModel<scalar_type, index_type> sys(solver_data.model_data);
+  if (!solver_data.output_file.empty())
   {
     sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
-                        .file_name = study.output_file.string(),
-                        .layout    = study.output_layout});
+                        .file_name = solver_data.output_file.string(),
+                        .layout    = solver_data.output_layout});
   }
   sys.allocate();
 
   // Set up simulation
   Ida<scalar_type, index_type> ida(&sys);
-  ida.setTolerance(study.rel_tol, study.abs_tol);
-  ida.setFixedStep(study.dt_fixed);
-  ida.setMaxSteps(study.max_steps);
-  ida.setMaxOrder(study.max_order);
-  ida.setConsistentICType(study.consistent_ic_type);
+  ida.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
+  ida.setFixedStep(solver_data.dt_fixed);
+  ida.setMaxSteps(solver_data.max_steps);
+  ida.setMaxOrder(solver_data.max_order);
+  ida.setConsistentICType(solver_data.consistent_ic_type);
   ida.configureSimulation();
 
   // Start timer
   real_type start = static_cast<real_type>(clock());
 
   // Initialize simulation for first run
-  auto      dt_monitor = study.dt_monitor;
-  real_type final_time = study.tmax;
+  auto      dt_monitor = solver_data.dt_monitor;
+  real_type final_time = solver_data.tmax;
   ida.initializeSimulation(0.0);
-  for (const auto& event : study.events)
+  for (const auto& event : solver_data.events)
   {
     // Run to event time
     ida.runSimulation(event.time, dt_monitor);
@@ -121,14 +121,14 @@ int runApplication(int argc, const char* argv[])
   sys.stopMonitor();
 
   // Generate aggregate errors comparing variable output to reference solution
-  TestStatus status = checkErrors(study);
+  TestStatus status = checkErrors(solver_data);
 
   // Report run time
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
 
   // Report the outcome of the integration
   Log::summary() << "IDA reached t = " << final_time << '\n';
-  if (study.output_file.empty() || study.reference_file.empty())
+  if (solver_data.output_file.empty() || solver_data.reference_file.empty())
   {
     Log::summary() << "The solution was not compared to a reference\n";
   }
