@@ -341,6 +341,16 @@ namespace GridKit
         success               *= controlled.ieeet1.size() == 1 && controlled.ieeet1[0].ports.at(OPF::Exciter::Ieeet1Ports::bus) == 1;
         success               *= controlled.ieeet1[0].signals.at(OPF::Exciter::Ieeet1Signals::efd) == 5;
 
+        const auto others  = parse(jsonCase(R"(, {"class": "Gensal", "id": "1_1_gensal", "ports": {"bus": 1, "pmech": 4, "efd": 5}, "params": {"Xdp": 0.3}},
+                                                {"class": "SexsPti", "id": "1_1_sexspti", "ports": {"bus": 1, "efd": 5}, "params": {"K": 100.0}},
+                                                {"class": "GenClassical", "id": "2_1_genclassical", "ports": {"bus": 2}, "params": {"Xdp": 0.3}},
+                                                {"class": "Regca", "id": "2_2_regca", "ports": {"bus": 2, "ipcmd": 6}, "params": {"sL": true}})"));
+        success           *= others.gensal.size() == 1 && others.gensal[0].signals.at(OPF::GensalSignals::efd) == 5;
+        success           *= others.sexspti.size() == 1 && others.sexspti[0].signals.at(OPF::Exciter::SexsPtiSignals::efd) == 5;
+        success           *= others.genclassical.size() == 1 && others.genclassical[0].ports.at(OPF::GenClassicalPorts::bus) == 2;
+        success           *= others.regca.size() == 1 && others.regca[0].signals.at(OPF::Converter::RegcaSignals::ipcmd) == 6;
+        success           *= std::get<bool>(others.regca[0].parameters.at(OPF::Converter::RegcaParameters::sL));
+
         // An unknown device class, parameter, and port
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Transformer", "id": "t", "ports": {}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"Pd": 1.0}})"));
@@ -348,6 +358,10 @@ namespace GridKit
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Genrou", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Tgov1", "id": "g", "ports": {"speed": 4}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Ieeet1", "id": "e", "ports": {"vref": 4}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Gensal", "id": "g", "ports": {"bus": 1}, "params": {"Xdpp": 0.2}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "GenClassical", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Regca", "id": "c", "ports": {"bus": 1}, "params": {"Tg": 0.02}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "SexsPti", "id": "e", "ports": {"vref": 4}, "params": {}})"));
 
         // A boolean real and a numeric service status are read, and rejected by the model
         success *= throws<std::invalid_argument>([&]()

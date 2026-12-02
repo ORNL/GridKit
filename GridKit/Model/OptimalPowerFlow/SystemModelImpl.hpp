@@ -17,11 +17,15 @@
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -53,6 +57,13 @@ namespace GridKit
         generators_.emplace(generator.id, addDevice<GeneratorT>(generator));
       }
 
+      for (const auto& genclassical : data.genclassical)
+      {
+        GenClassicalT* const machine = addDevice<GenClassicalT>(genclassical);
+        addSignals(*machine, genclassical);
+        genclassical_.emplace(genclassical.id, machine);
+      }
+
       for (const auto& genrou : data.genrou)
       {
         GenrouT* const machine = addDevice<GenrouT>(genrou);
@@ -60,9 +71,28 @@ namespace GridKit
         genrou_.emplace(genrou.id, machine);
       }
 
+      for (const auto& gensal : data.gensal)
+      {
+        GensalT* const machine = addDevice<GensalT>(gensal);
+        addSignals(*machine, gensal);
+        gensal_.emplace(gensal.id, machine);
+      }
+
+      for (const auto& regca : data.regca)
+      {
+        RegcaT* const converter = addDevice<RegcaT>(regca);
+        addSignals(*converter, regca);
+        regca_.emplace(regca.id, converter);
+      }
+
       for (const auto& exciter : data.ieeet1)
       {
         ieeet1_.emplace(exciter.id, addDevice<Ieeet1T>(exciter));
+      }
+
+      for (const auto& exciter : data.sexspti)
+      {
+        sexspti_.emplace(exciter.id, addDevice<SexsPtiT>(exciter));
       }
 
       for (const auto& governor : data.tgov1)
@@ -277,6 +307,38 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::getGenrou(const std::string& id)
     {
       return genrou_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown machine
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GenClassicalT*
+    SystemModel<scalar_type, index_type>::getGenClassical(const std::string& id)
+    {
+      return genclassical_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown machine
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GensalT*
+    SystemModel<scalar_type, index_type>::getGensal(const std::string& id)
+    {
+      return gensal_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown converter
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RegcaT*
+    SystemModel<scalar_type, index_type>::getRegca(const std::string& id)
+    {
+      return regca_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown exciter
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::SexsPtiT*
+    SystemModel<scalar_type, index_type>::getSexsPti(const std::string& id)
+    {
+      return sexspti_.at(id);
     }
 
     /// @throw std::out_of_range for an unknown exciter

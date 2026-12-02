@@ -8,6 +8,7 @@
 ThreeBusConstantSource <Toy/ThreeBusConstantSource/README>
 ThreeBusGenrou <Toy/ThreeBusGenrou/README>
 ACTIVSg10k <ACTIVSg10k/README>
+ACTIVSg500 <ACTIVSg500/README>
 ```
 
 ```{include} ../../../../examples/PhasorDynamics/DynamicSimulation/README.md

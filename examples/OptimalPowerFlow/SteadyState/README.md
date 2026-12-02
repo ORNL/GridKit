@@ -7,6 +7,9 @@ proportion to their ratings.
 | Case | Buses | Optimal loading |
 | --- | --- | --- |
 | [ThreeBusGenrou](../../../cases/OptimalPowerFlow/ThreeBusGenrou/README.md) | 3 | 0.458912 |
+| [ACTIVSg500](../../../cases/OptimalPowerFlow/ACTIVSg500/README.md) | 500 | 19.707103 |
+
+ThreeBusGenrou:
 
 | Device | Result | Value |
 | --- | --- | --- |
@@ -17,14 +20,18 @@ proportion to their ratings.
 | `1_1_ieeet1` | $V_R$, $V_\mathrm{ref}$ | -0.092606, 1.048148 |
 | `3_1_ieeet1` | $V_R$, $V_\mathrm{ref}$ | -0.093745, 1.048125 |
 
-`--state-file` writes the bus voltages and the currents of the machines and
-loads as a PhasorDynamics state file. The state of the PhasorDynamics
+`--state-file` writes a PhasorDynamics state file: the bus voltages, the tap,
+phase shift, and service status that the case gives a branch, and the currents
+of the machines, converters, and loads. The states of the PhasorDynamics
 [ThreeBusGenrou](../../PhasorDynamics/DynamicSimulation/Toy/ThreeBusGenrou/README.md)
-example comes from
+and [ACTIVSg500](../../PhasorDynamics/DynamicSimulation/ACTIVSg500/README.md)
+examples come from
 
 ```bash
 SteadyState --case-file ThreeBusGenrou.case.json --solver-tolerance 1e-12 --state-file ThreeBusGenrou.state.json
+SteadyState --case-file ACTIVSg500.case.json --solver-tolerance 1e-10 --state-file ACTIVSg500.steady.state.json
 ```
 
-and the simulation from it stays at rest: over 10 s without events no monitored
-value moves by more than 3e-15.
+and each simulation from them stays at rest: over 10 s without events no
+monitored value moves by more than 3e-15 in ThreeBusGenrou, or 4e-14 in
+ACTIVSg500.

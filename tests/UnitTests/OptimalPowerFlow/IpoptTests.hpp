@@ -282,6 +282,57 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Machines of every class and a converter supply the load from the flat start
+      TestOutcome machines()
+      {
+        TestStatus success = true;
+
+        SystemT system(SystemTestData::mixedData());
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(system);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT* g = system.g().getData();
+        for (const IdxT i : SystemTestData::BALANCE_ROWS)
+        {
+          success *= isEqual(g[i], ZERO<RealT>, kTol);
+        }
+
+        const auto* bus2      = system.getBus(2);
+        const auto* bus3      = system.getBus(3);
+        const auto* gensal    = system.getGensal("3_1_gensal");
+        const auto* exciter   = system.getSexsPti("3_1_sexspti");
+        const auto* classical = system.getGenClassical("2_1_genclassical");
+        const auto* converter = system.getRegca("2_2_regca");
+
+        // Without resistance the mechanical power is the power into the bus
+        success *= isEqual(gensal->Pm(), bus3->Vr() * gensal->Ir() + bus3->Vi() * gensal->Ii(), kTol);
+        success *= isEqual(classical->Pm(), bus2->Vr() * classical->Ir() + bus2->Vi() * classical->Ii(), kTol);
+
+        // The field voltage is the gain times the voltage error, inside its limits
+        success *= isEqual(gensal->Efd(), SystemTestData::GAIN * (exciter->Vref() - std::hypot(bus3->Vr(), bus3->Vi())), kTol);
+        success *= gensal->Efd() > SystemTestData::EFDMIN && gensal->Efd() < SystemTestData::EFDMAX;
+
+        // The current commands times the voltage magnitude are the powers into the bus
+        const RealT v2  = std::hypot(bus2->Vr(), bus2->Vi());
+        success        *= isEqual(converter->Ipcmd() * v2, bus2->Vr() * converter->Ir() + bus2->Vi() * converter->Ii(), kTol);
+        success        *= isEqual(converter->Iqcmd() * v2, bus2->Vi() * converter->Ir() - bus2->Vr() * converter->Ii(), kTol);
+
+        success *= system.getGenrou("1_1_genrou")->Pm() > ZERO<RealT>;
+        success *= gensal->Pm() > ZERO<RealT>;
+        success *= classical->Pm() > ZERO<RealT>;
+        success *= converter->Ipcmd() > ZERO<RealT>;
+
+        return success.report(__func__);
+      }
+
     private:
       /// System power base of the test data [MVA]
       static constexpr RealT SYSTEM_MVA = 100.0;

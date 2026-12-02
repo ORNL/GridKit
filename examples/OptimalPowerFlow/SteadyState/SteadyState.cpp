@@ -15,6 +15,8 @@
 #include <IpIpoptApplication.hpp>
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/DataReader.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Solver/Optimization/IpoptInterface.hpp>
@@ -32,7 +34,9 @@ using SystemT = OPF::SystemModel<double, size_t>;
 
 /**
  * @brief Write the solution as a PhasorDynamics state file: each bus voltage,
- * and the current of each machine and load into its bus on the system base
+ * the tap, phase shift, and service status that the case gives a branch, and
+ * the current of each machine, converter, and load into its bus on the system
+ * base
  */
 void writeState(const std::filesystem::path& file, const DataT& data, SystemT& model)
 {
@@ -48,12 +52,49 @@ void writeState(const std::filesystem::path& file, const DataT& data, SystemT& m
     values["Vi"]       = bus->Vi();
   }
 
+  for (const auto& entry : data.branch)
+  {
+    const GridKit::Model::ParameterReader reader(entry, "Branch");
+
+    const auto tap        = reader.readReal(OPF::BranchParameters::tap);
+    const auto phase      = reader.readReal(OPF::BranchParameters::phase);
+    const auto in_service = reader.readBool(OPF::BranchParameters::in_service);
+    if (tap)
+    {
+      state["devices"][entry.id]["tap"] = *tap;
+    }
+    if (phase)
+    {
+      state["devices"][entry.id]["phase"] = *phase;
+    }
+    if (in_service)
+    {
+      state["devices"][entry.id]["in_service"] = *in_service;
+    }
+  }
+
+  const auto current = [&state](const std::string& id, const auto* device)
+  {
+    auto& values = state["devices"][id];
+    values["ir"] = device->Ir();
+    values["ii"] = device->Ii();
+  };
+
+  for (const auto& entry : data.genclassical)
+  {
+    current(entry.id, model.getGenClassical(entry.id));
+  }
   for (const auto& entry : data.genrou)
   {
-    const auto* machine = model.getGenrou(entry.id);
-    auto&       values  = state["devices"][entry.id];
-    values["ir"]        = machine->Ir();
-    values["ii"]        = machine->Ii();
+    current(entry.id, model.getGenrou(entry.id));
+  }
+  for (const auto& entry : data.gensal)
+  {
+    current(entry.id, model.getGensal(entry.id));
+  }
+  for (const auto& entry : data.regca)
+  {
+    current(entry.id, model.getRegca(entry.id));
   }
 
   for (const auto& entry : data.load)
@@ -130,10 +171,25 @@ int runApplication(int argc, const char* argv[])
   const double loading = model.f();
   Log::summary() << std::format("Optimal loading {:.6f}\n", loading);
 
+  for (const auto& genclassical : data.genclassical)
+  {
+    const auto* machine = model.getGenClassical(genclassical.id);
+    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", genclassical.id, machine->Pm(), machine->Efd());
+  }
   for (const auto& genrou : data.genrou)
   {
     const auto* machine = model.getGenrou(genrou.id);
     Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", genrou.id, machine->Pm(), machine->Efd());
+  }
+  for (const auto& gensal : data.gensal)
+  {
+    const auto* machine = model.getGensal(gensal.id);
+    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", gensal.id, machine->Pm(), machine->Efd());
+  }
+  for (const auto& regca : data.regca)
+  {
+    const auto* converter = model.getRegca(regca.id);
+    Log::summary() << std::format("{}: Ipcmd {:.6f} Iqcmd {:.6f}\n", regca.id, converter->Ipcmd(), converter->Iqcmd());
   }
   for (const auto& tgov1 : data.tgov1)
   {
@@ -144,6 +200,11 @@ int runApplication(int argc, const char* argv[])
   {
     const auto* exciter = model.getIeeet1(ieeet1.id);
     Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", ieeet1.id, exciter->Vr(), exciter->Vref());
+  }
+  for (const auto& sexspti : data.sexspti)
+  {
+    const auto* exciter = model.getSexsPti(sexspti.id);
+    Log::summary() << std::format("{}: Vref {:.6f}\n", sexspti.id, exciter->Vref());
   }
 
   if (!args["state-file"].empty())

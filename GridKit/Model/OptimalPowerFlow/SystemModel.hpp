@@ -13,10 +13,14 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
 
@@ -39,21 +43,25 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class SystemModel : public Component<scalar_type, index_type>
     {
-      using ComponentT   = Component<scalar_type, index_type>;
-      using EvaluatorT   = Model::OptimizationEvaluator<scalar_type, index_type>;
-      using ScalarT      = scalar_type;
-      using IdxT         = index_type;
-      using RealT        = typename EvaluatorT::RealT;
-      using RealVectorT  = typename EvaluatorT::RealVectorT;
-      using IndexVectorT = LinearAlgebra::Vector<IdxT, IdxT>;
-      using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
-      using BusT         = Bus<ScalarT, IdxT>;
-      using GeneratorT   = Generator<ScalarT, IdxT>;
-      using GenrouT      = Genrou<ScalarT, IdxT>;
-      using Ieeet1T      = Exciter::Ieeet1<ScalarT, IdxT>;
-      using Tgov1T       = Governor::Tgov1<ScalarT, IdxT>;
-      using Block        = typename ComponentT::Block;
-      using CooBufferT   = typename ComponentT::CooBuffer;
+      using ComponentT    = Component<scalar_type, index_type>;
+      using EvaluatorT    = Model::OptimizationEvaluator<scalar_type, index_type>;
+      using ScalarT       = scalar_type;
+      using IdxT          = index_type;
+      using RealT         = typename EvaluatorT::RealT;
+      using RealVectorT   = typename EvaluatorT::RealVectorT;
+      using IndexVectorT  = LinearAlgebra::Vector<IdxT, IdxT>;
+      using CsrMatrixT    = typename EvaluatorT::CsrMatrixT;
+      using BusT          = Bus<ScalarT, IdxT>;
+      using GenClassicalT = GenClassical<ScalarT, IdxT>;
+      using GeneratorT    = Generator<ScalarT, IdxT>;
+      using GenrouT       = Genrou<ScalarT, IdxT>;
+      using GensalT       = Gensal<ScalarT, IdxT>;
+      using Ieeet1T       = Exciter::Ieeet1<ScalarT, IdxT>;
+      using RegcaT        = Converter::Regca<ScalarT, IdxT>;
+      using SexsPtiT      = Exciter::SexsPti<ScalarT, IdxT>;
+      using Tgov1T        = Governor::Tgov1<ScalarT, IdxT>;
+      using Block         = typename ComponentT::Block;
+      using CooBufferT    = typename ComponentT::CooBuffer;
 
       using EvaluatorT::f_;
       using EvaluatorT::g_;
@@ -89,14 +97,26 @@ namespace GridKit
       /// Bus by number, which views its solution after `allocate()`
       BusT* getBus(IdxT number);
 
+      /// Classical machine by case-file `id`, which views its solution after `allocate()`
+      GenClassicalT* getGenClassical(const std::string& id);
+
       /// Generator by case-file `id`, which views its solution after `allocate()`
       GeneratorT* getGenerator(const std::string& id);
 
       /// Round-rotor machine by case-file `id`, which views its solution after `allocate()`
       GenrouT* getGenrou(const std::string& id);
 
-      /// Exciter by case-file `id`, which views its solution after `allocate()`
+      /// Salient-pole machine by case-file `id`, which views its solution after `allocate()`
+      GensalT* getGensal(const std::string& id);
+
+      /// IEEE Type 1 exciter by case-file `id`, which views its solution after `allocate()`
       Ieeet1T* getIeeet1(const std::string& id);
+
+      /// REGCA converter by case-file `id`, which views its solution after `allocate()`
+      RegcaT* getRegca(const std::string& id);
+
+      /// SEXS-PTI exciter by case-file `id`, which views its solution after `allocate()`
+      SexsPtiT* getSexsPti(const std::string& id);
 
       /// Governor by case-file `id`, which views its solution after `allocate()`
       Tgov1T* getTgov1(const std::string& id);
@@ -138,14 +158,26 @@ namespace GridKit
       /// Buses by number
       std::map<IdxT, BusT*> buses_;
 
+      /// Classical machines by id
+      std::map<std::string, GenClassicalT*> genclassical_;
+
       /// Generators by id
       std::map<std::string, GeneratorT*> generators_;
 
       /// Round-rotor machines by id
       std::map<std::string, GenrouT*> genrou_;
 
-      /// Exciters by id
+      /// Salient-pole machines by id
+      std::map<std::string, GensalT*> gensal_;
+
+      /// IEEE Type 1 exciters by id
       std::map<std::string, Ieeet1T*> ieeet1_;
+
+      /// REGCA converters by id
+      std::map<std::string, RegcaT*> regca_;
+
+      /// SEXS-PTI exciters by id
+      std::map<std::string, SexsPtiT*> sexspti_;
 
       /// Governors by id
       std::map<std::string, Tgov1T*> tgov1_;

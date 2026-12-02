@@ -35,6 +35,14 @@ namespace GridKit
       static constexpr RealT KA    = 50.0;
       static constexpr RealT KE    = -0.06;
 
+      /// SEXS-PTI gain and field voltage limits
+      static constexpr RealT GAIN   = 100.0;
+      static constexpr RealT EFDMIN = 0.0;
+      static constexpr RealT EFDMAX = 4.0;
+
+      /// Power base of the classical machine and of the converter at bus 2 [MVA]
+      static constexpr RealT MVA_BUS_2 = 50.0;
+
       /// Constraints of the buses in order, P, Q, and VM2 each, then S1 and S2
       /// of the rated branch, then of the unrated branches
       static constexpr std::array<IdxT, 6> BALANCE_ROWS{0, 1, 3, 4, 6, 7};
@@ -97,6 +105,61 @@ namespace GridKit
 
         addControllers(data, 0, "1_1", 1, MVA_GENROU_1, 0);
         addControllers(data, 1, "3_1", 3, MVA_GENROU_3, 2);
+
+        return data;
+      }
+
+      /// A round-rotor machine with a governor and an IEEE Type 1 exciter at bus 1, a salient-pole machine with
+      /// a governor and a SEXS-PTI exciter at bus 3, and a classical machine and a converter beside the load
+      static OPF::SystemModelData<RealT, IdxT> mixedData()
+      {
+        auto data = machineData();
+        data.genrou.pop_back();
+        addControllers(data, 0, "1_1", 1, MVA_GENROU_1, 0);
+
+        auto& gensal                                  = data.gensal.emplace_back();
+        gensal.id                                     = "3_1_gensal";
+        gensal.ports[OPF::GensalPorts::bus]           = 3;
+        gensal.signals[OPF::GensalSignals::pmech]     = 2;
+        gensal.signals[OPF::GensalSignals::efd]       = 3;
+        gensal.parameters[OPF::GensalParameters::Ra]  = 0.0;
+        gensal.parameters[OPF::GensalParameters::Xd]  = 1.2;
+        gensal.parameters[OPF::GensalParameters::Xdp] = 0.3;
+        gensal.parameters[OPF::GensalParameters::Xq]  = 0.7;
+        gensal.parameters[OPF::GensalParameters::S10] = 0.1;
+        gensal.parameters[OPF::GensalParameters::S12] = 0.4;
+        gensal.parameters[OPF::GensalParameters::mva] = MVA_GENROU_3;
+
+        auto& governor                                             = data.tgov1.emplace_back();
+        governor.id                                                = "3_1_tgov1";
+        governor.signals[OPF::Governor::Tgov1Signals::pmech]       = 2;
+        governor.parameters[OPF::Governor::Tgov1Parameters::Trate] = MVA_GENROU_3;
+        governor.parameters[OPF::Governor::Tgov1Parameters::R]     = DROOP;
+
+        auto& exciter                                               = data.sexspti.emplace_back();
+        exciter.id                                                  = "3_1_sexspti";
+        exciter.ports[OPF::Exciter::SexsPtiPorts::bus]              = 3;
+        exciter.signals[OPF::Exciter::SexsPtiSignals::efd]          = 3;
+        exciter.parameters[OPF::Exciter::SexsPtiParameters::K]      = GAIN;
+        exciter.parameters[OPF::Exciter::SexsPtiParameters::Efdmax] = EFDMAX;
+        exciter.parameters[OPF::Exciter::SexsPtiParameters::Efdmin] = EFDMIN;
+
+        auto& classical                                        = data.genclassical.emplace_back();
+        classical.id                                           = "2_1_genclassical";
+        classical.ports[OPF::GenClassicalPorts::bus]           = 2;
+        classical.parameters[OPF::GenClassicalParameters::Ra]  = 0.0;
+        classical.parameters[OPF::GenClassicalParameters::Xdp] = 0.3;
+        classical.parameters[OPF::GenClassicalParameters::mva] = MVA_BUS_2;
+
+        auto& converter                                               = data.regca.emplace_back();
+        converter.id                                                  = "2_2_regca";
+        converter.ports[OPF::Converter::RegcaPorts::bus]              = 2;
+        converter.parameters[OPF::Converter::RegcaParameters::mva]    = MVA_BUS_2;
+        converter.parameters[OPF::Converter::RegcaParameters::sL]     = true;
+        converter.parameters[OPF::Converter::RegcaParameters::IL1]    = 1.1;
+        converter.parameters[OPF::Converter::RegcaParameters::VL1]    = 0.9;
+        converter.parameters[OPF::Converter::RegcaParameters::VA1]    = 0.9;
+        converter.parameters[OPF::Converter::RegcaParameters::Vhvmax] = 1.2;
 
         return data;
       }

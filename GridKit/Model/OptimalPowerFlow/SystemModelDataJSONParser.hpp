@@ -103,6 +103,10 @@ namespace GridKit
         {
           data.branch.push_back(device.get<typename DataT::BranchDataT>());
         }
+        else if (kind == "GenClassical")
+        {
+          data.genclassical.push_back(device.get<typename DataT::GenClassicalDataT>());
+        }
         else if (kind == "Generator")
         {
           data.generator.push_back(device.get<typename DataT::GeneratorDataT>());
@@ -111,6 +115,10 @@ namespace GridKit
         {
           data.genrou.push_back(device.get<typename DataT::GenrouDataT>());
         }
+        else if (kind == "Gensal")
+        {
+          data.gensal.push_back(device.get<typename DataT::GensalDataT>());
+        }
         else if (kind == "Ieeet1")
         {
           data.ieeet1.push_back(device.get<typename DataT::Ieeet1DataT>());
@@ -118,6 +126,14 @@ namespace GridKit
         else if (kind == "Load")
         {
           data.load.push_back(device.get<typename DataT::LoadDataT>());
+        }
+        else if (kind == "Regca")
+        {
+          data.regca.push_back(device.get<typename DataT::RegcaDataT>());
+        }
+        else if (kind == "SexsPti")
+        {
+          data.sexspti.push_back(device.get<typename DataT::SexsPtiDataT>());
         }
         else if (kind == "Tgov1")
         {

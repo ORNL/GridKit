@@ -7,10 +7,14 @@
 
 Branch <Branch/README>
 Bus <Bus/README>
+GenClassical <SynchronousMachine/GenClassical/README>
 Generator <Generator/README>
 GENROU <SynchronousMachine/GENROU/README>
+GENSAL <SynchronousMachine/GENSAL/README>
 IEEET1 <Exciter/IEEET1/README>
 Load <Load/README>
+REGCA <Converter/REGCA/README>
+SEXS-PTI <Exciter/SEXS-PTI/README>
 TGOV1 <Governor/Tgov1/README>
 ```
 

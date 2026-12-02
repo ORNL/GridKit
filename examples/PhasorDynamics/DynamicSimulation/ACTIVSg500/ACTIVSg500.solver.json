@@ -1,0 +1,11 @@
+{
+    "system_model_file": "ACTIVSg500.case.json",
+    "state_file": "ACTIVSg500.steady.state.json",
+    "output_file": "ACTIVSg500.csv",
+    "dt_monitor": 0.004166666666666667,
+    "tmax": 10.0,
+    "events": [
+        { "time": 1.0, "type": "fault_on", "bus": 386, "R": 0.0, "X": 0.01 },
+        { "time": 1.15, "type": "fault_off", "bus": 386 }
+    ]
+}

@@ -12,6 +12,7 @@ int main()
   result += test.genrou();
   result += test.controllers();
   result += test.valveLimit();
+  result += test.machines();
 
   return result.summary();
 }

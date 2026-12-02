@@ -12,8 +12,9 @@ install(TARGETS SteadyState RUNTIME DESTINATION bin)
 
 # Optimal loadings from the first solve of each case
 set(_reference_loading_ThreeBusGenrou 0.458911814)
+set(_reference_loading_ACTIVSg500 19.7071029)
 
-foreach(case IN ITEMS ThreeBusGenrou)
+foreach(case IN ITEMS ThreeBusGenrou ACTIVSg500)
   gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/OptimalPowerFlow/${case}/${case}.case.json)
   add_test(
     NAME SteadyState_${case}

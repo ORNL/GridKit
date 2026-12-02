@@ -14,11 +14,15 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
@@ -855,6 +859,560 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Salient-pole machine equations, limit, loading, and power into the bus at round numbers
+      TestOutcome gensal()
+      {
+        TestStatus success = true;
+
+        auto system  = machineSystem<RealT, OPF::Gensal<RealT, IdxT>>(gensalData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* x     = system.x().getData();
+        const RealT* lower = system.gLower().getData();
+        const RealT* upper = system.gUpper().getData();
+
+        success *= isEqual(x[GENROU_EFD], ONE<RealT>);
+        for (const IdxT row : GENROU_EQUATION_ROWS)
+        {
+          success *= isEqual(lower[row], ZERO<RealT>) && isEqual(upper[row], ZERO<RealT>);
+        }
+        success *= lower[GENROU_LIMIT_ROW] == -OPF::UNBOUNDED<RealT> && isEqual(upper[GENROU_LIMIT_ROW], ONE<RealT>);
+
+        setVariables(system, GENROU_X);
+        success *= system.evaluateConstraints() == 0 && system.evaluateObjective() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // Air-gap power 2 (0.5) = 1 against 0.9; |1 + j 1.5 (0.5)| = 1.25, so the d-axis current is 0.3,
+        // the transient flux 1.25 - 0.3 = 0.95, and the field voltage 0.95 + 2 (0.3) = 1.55 against 1
+        success *= isEqual(g[GENROU_EQUATION_ROWS[0]], 0.1, kTol);
+        success *= isEqual(g[GENROU_EQUATION_ROWS[1]], 0.55, kTol);
+        success *= isEqual(g[GENROU_EQUATION_ROWS[2]], 0.0, kTol);
+        success *= isEqual(g[GENROU_LIMIT_ROW], 0.25, kTol);
+        success *= isEqual(g[GENROU_BALANCE_ROWS[0]], 1.0, kTol);
+        success *= isEqual(g[GENROU_BALANCE_ROWS[1]], 0.0, kTol);
+        success *= isEqual(system.f(), 0.5, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// At no load the saturation is `S10` and the field voltage is one plus `S10`
+      TestOutcome gensalSaturation()
+      {
+        TestStatus success = true;
+
+        auto system  = machineSystem<RealT, OPF::Gensal<RealT, IdxT>>(saturatedGensalData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENROU_NO_LOAD);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        for (const IdxT row : GENROU_EQUATION_ROWS)
+        {
+          success *= isEqual(g[row], ZERO<RealT>, kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome gensalJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = machineSystem<RealT, OPF::Gensal<RealT, IdxT>>(saturatedGensalData());
+        auto tracked  = machineSystem<VariableT, OPF::Gensal<VariableT, IdxT>>(saturatedGensalData());
+        success      *= jacobiansMatch(system, tracked, GENROU_POINT);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries of the loading, the limit, and the powers equal the closed forms
+      TestOutcome gensalHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus_owner    = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  gensal_owner = std::make_unique<OPF::Gensal<RealT, IdxT>>(saturatedGensalData());
+        auto& gensal       = *gensal_owner;
+        gensal.setSystemBase(VA_BASE);
+        success *= gensal.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(gensal_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENROU_POINT);
+        setMultipliers(system, GENROU_LAMBDA);
+        success *= gensal.evaluateHessian(SIGMA) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // The field and saturation equations have zero multipliers and keep their entries
+        EntryMap expected = machineHessian(GENROU_VR, GENROU_VI);
+        for (const IdxT variable : {GENROU_IR, GENROU_II})
+        {
+          expected[{GENROU_KSAT, variable}] = ZERO<RealT>;
+        }
+        for (const IdxT variable : {GENROU_VR, GENROU_VI})
+        {
+          expected[{variable, GENROU_KSAT}] = ZERO<RealT>;
+        }
+
+        success *= matches(sum(gensal.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// An out-of-service machine has zero current and loading and the same entries
+      TestOutcome outOfServiceGensal()
+      {
+        TestStatus success = true;
+
+        auto data                                          = saturatedGensalData();
+        data.parameters[OPF::GensalParameters::in_service] = false;
+
+        success *= outOfService<OPF::Gensal<RealT, IdxT>>(data, saturatedGensalData(), GENROU_POINT);
+
+        return success.report(__func__);
+      }
+
+      /// The machine base is positive and real, and the service status is a boolean
+      TestOutcome gensalConfiguration()
+      {
+        TestStatus                   success = true;
+        OPF::GensalData<RealT, IdxT> data;
+        success *= OPF::Gensal<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{OPF::GensalParameters::mva, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Gensal<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{OPF::GensalParameters::in_service, IdxT{1}}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Gensal<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Classical machine equations, limit, loading, and power into the bus at round numbers
+      TestOutcome genClassical()
+      {
+        TestStatus success = true;
+
+        auto system  = machineSystem<RealT, OPF::GenClassical<RealT, IdxT>>(genClassicalData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.x().getData()[GENROU_EFD], ONE<RealT>);
+        success *= isEqual(system.gUpper().getData()[GENCLASSICAL_LIMIT_ROW], ONE<RealT>);
+
+        setVariables(system, GENCLASSICAL_X);
+        success *= system.evaluateConstraints() == 0 && system.evaluateObjective() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // Air-gap power 2 (0.5) = 1 against 0.9, and field voltage |1 + j 1.5 (0.5)| = 1.25 against 1
+        success *= isEqual(g[GENCLASSICAL_EQUATION_ROWS[0]], 0.1, kTol);
+        success *= isEqual(g[GENCLASSICAL_EQUATION_ROWS[1]], 0.25, kTol);
+        success *= isEqual(g[GENCLASSICAL_LIMIT_ROW], 0.25, kTol);
+        success *= isEqual(g[GENCLASSICAL_BALANCE_ROWS[0]], 1.0, kTol);
+        success *= isEqual(g[GENCLASSICAL_BALANCE_ROWS[1]], 0.0, kTol);
+        success *= isEqual(system.f(), 0.5, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome genClassicalJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = machineSystem<RealT, OPF::GenClassical<RealT, IdxT>>(resistiveGenClassicalData());
+        auto tracked  = machineSystem<VariableT, OPF::GenClassical<VariableT, IdxT>>(resistiveGenClassicalData());
+        success      *= jacobiansMatch(system, tracked, GENCLASSICAL_POINT);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries of the loading, the limit, and the powers equal the closed forms
+      TestOutcome genClassicalHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus_owner     = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  machine_owner = std::make_unique<OPF::GenClassical<RealT, IdxT>>(resistiveGenClassicalData());
+        auto& machine       = *machine_owner;
+        machine.setSystemBase(VA_BASE);
+        success *= machine.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(machine_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENCLASSICAL_POINT);
+        setMultipliers(system, GENCLASSICAL_LAMBDA);
+        success *= machine.evaluateHessian(SIGMA) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // The field equation has a zero multiplier and keeps its entries
+        success *= matches(sum(machine.hessianEntries()), machineHessian(GENCLASSICAL_VR, GENCLASSICAL_VI), kTol);
+
+        return success.report(__func__);
+      }
+
+      /// An out-of-service machine has zero current and loading and the same entries
+      TestOutcome outOfServiceGenClassical()
+      {
+        TestStatus success = true;
+
+        auto data                                                = resistiveGenClassicalData();
+        data.parameters[OPF::GenClassicalParameters::in_service] = false;
+
+        success *= outOfService<OPF::GenClassical<RealT, IdxT>>(data, resistiveGenClassicalData(), GENCLASSICAL_POINT);
+
+        return success.report(__func__);
+      }
+
+      /// The machine base is positive and real, and the service status is a boolean
+      TestOutcome genClassicalConfiguration()
+      {
+        TestStatus                         success = true;
+        OPF::GenClassicalData<RealT, IdxT> data;
+        success *= OPF::GenClassical<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{OPF::GenClassicalParameters::mva, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::GenClassical<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{OPF::GenClassicalParameters::in_service, IdxT{1}}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::GenClassical<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Converter equations, loading, and power into the bus at round numbers: a bus voltage of magnitude one
+      TestOutcome regca()
+      {
+        TestStatus success = true;
+
+        auto system  = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.x().getData()[REGCA_VT], ONE<RealT>);
+
+        setVariables(system, REGCA_X);
+        success *= system.evaluateConstraints() == 0 && system.evaluateObjective() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -0.81 + 1; -0.5 + 2 (0.6) (0.5); -0.7 + 2 (0.8) (0.5); -0.9 (0.4) + 0.5; -0.9 (0.6) + 0.7
+        success *= isEqual(g[REGCA_EQUATION_ROWS[0]], 0.19, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[1]], 0.1, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[2]], 0.1, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[3]], 0.14, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[4]], 0.16, kTol);
+        success *= isEqual(g[REGCA_LIMIT_ROW], 0.25, kTol);
+        success *= isEqual(g[REGCA_BALANCE_ROWS[0]], 0.5, kTol);
+        success *= isEqual(g[REGCA_BALANCE_ROWS[1]], 0.7, kTol);
+        success *= isEqual(system.f(), 0.5, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The voltage range and the current ceiling follow the LVPL switch and the service status
+      TestOutcome regcaLimits()
+      {
+        using Parameter = OPF::Converter::RegcaParameters;
+
+        TestStatus success = true;
+
+        auto system  = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.xLower().getData()[REGCA_VT], VL1) && isEqual(system.xUpper().getData()[REGCA_VT], VHVMAX);
+        success *= isEqual(system.xUpper().getData()[REGCA_IPCMD], (MVA * MEGA<RealT> / VA_BASE) * IL1);
+        success *= isEqual(system.gUpper().getData()[REGCA_LIMIT_ROW], ONE<RealT>);
+
+        auto unlimited_data                      = regcaData();
+        unlimited_data.parameters[Parameter::sL] = false;
+
+        auto unlimited  = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(unlimited_data);
+        success        *= unlimited.allocate() == 0 && unlimited.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(unlimited.xLower().getData()[REGCA_VT], VA1) && isEqual(unlimited.xUpper().getData()[REGCA_VT], VHVMAX);
+        success *= unlimited.xUpper().getData()[REGCA_IPCMD] == OPF::UNBOUNDED<RealT>;
+
+        auto out_data                              = regcaData();
+        out_data.parameters[Parameter::in_service] = false;
+
+        auto out  = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(out_data);
+        success  *= out.allocate() == 0 && out.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(out.xLower().getData()[REGCA_VT], ZERO<RealT>) && out.xUpper().getData()[REGCA_VT] == OPF::UNBOUNDED<RealT>;
+        success *= out.xUpper().getData()[REGCA_IPCMD] == OPF::UNBOUNDED<RealT>;
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome regcaJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        auto tracked  = machineSystem<VariableT, OPF::Converter::Regca<VariableT, IdxT>>(regcaData());
+        success      *= jacobiansMatch(system, tracked, REGCA_X);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives
+      TestOutcome regcaHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus_owner   = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  regca_owner = std::make_unique<OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        auto& converter   = *regca_owner;
+        converter.setSystemBase(VA_BASE);
+        success *= converter.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(regca_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, REGCA_X);
+        setMultipliers(system, REGCA_LAMBDA);
+        success *= converter.evaluateHessian(SIGMA) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT base     = MVA * MEGA<RealT> / VA_BASE;
+        const RealT voltage  = REGCA_LAMBDA[REGCA_EQUATION_ROWS[0]];
+        const RealT active   = REGCA_LAMBDA[REGCA_EQUATION_ROWS[1]];
+        const RealT reactive = REGCA_LAMBDA[REGCA_EQUATION_ROWS[2]];
+        const RealT square   = TWO<RealT> * (base * SIGMA + REGCA_LAMBDA[REGCA_LIMIT_ROW]);
+
+        const EntryMap expected{{{REGCA_IR, REGCA_IR}, square},
+                                {{REGCA_II, REGCA_II}, square},
+                                {{REGCA_VT, REGCA_VT}, -TWO<RealT> * voltage},
+                                {{REGCA_IPCMD, REGCA_VT}, -REGCA_LAMBDA[REGCA_EQUATION_ROWS[3]]},
+                                {{REGCA_IQCMD, REGCA_VT}, -REGCA_LAMBDA[REGCA_EQUATION_ROWS[4]]},
+                                {{REGCA_VR, REGCA_IR}, base * active},
+                                {{REGCA_VR, REGCA_II}, -base * reactive},
+                                {{REGCA_VR, REGCA_VR}, TWO<RealT> * voltage},
+                                {{REGCA_VI, REGCA_IR}, base * reactive},
+                                {{REGCA_VI, REGCA_II}, base * active},
+                                {{REGCA_VI, REGCA_VI}, TWO<RealT> * voltage}};
+
+        success *= matches(sum(converter.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// An out-of-service converter has zero current and loading and the same entries
+      TestOutcome outOfServiceRegca()
+      {
+        TestStatus success = true;
+
+        auto data                                                    = regcaData();
+        data.parameters[OPF::Converter::RegcaParameters::in_service] = false;
+
+        success *= outOfService<OPF::Converter::Regca<RealT, IdxT>>(data, regcaData(), REGCA_X);
+
+        return success.report(__func__);
+      }
+
+      /// The component base is positive, the ceiling is nonnegative, and the voltage range is ordered
+      TestOutcome regcaConfiguration()
+      {
+        using Parameter = OPF::Converter::RegcaParameters;
+
+        TestStatus success  = true;
+        success            *= OPF::Converter::Regca<RealT, IdxT>(regcaData()).verify().passed();
+
+        auto data                        = regcaData();
+        data.parameters[Parameter::mva]  = ZERO<RealT>;
+        success                         *= configurationRejected([&]()
+                                         { return OPF::Converter::Regca<RealT, IdxT>(data).verify(); });
+
+        data                             = regcaData();
+        data.parameters[Parameter::IL1]  = -ONE<RealT>;
+        success                         *= configurationRejected([&]()
+                                         { return OPF::Converter::Regca<RealT, IdxT>(data).verify(); });
+
+        data                                = regcaData();
+        data.parameters[Parameter::Vhvmax]  = VA1;
+        success                            *= configurationRejected([&]()
+                                         { return OPF::Converter::Regca<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Exciter equation and field voltage limits at round numbers: a bus voltage of magnitude one
+      TestOutcome sexsPti()
+      {
+        TestStatus success = true;
+
+        auto system  = sexsPtiSystem<RealT>();
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.x().getData()[SEXSPTI_VREF], ONE<RealT>);
+        success *= isEqual(system.gLower().getData()[SEXSPTI_ROWS[1]], EFDMIN);
+        success *= isEqual(system.gUpper().getData()[SEXSPTI_ROWS[1]], EFDMAX);
+
+        setVariables(system, SEXSPTI_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -1.5 + 100 (1.02 - 1), and the field voltage
+        success *= isEqual(g[SEXSPTI_ROWS[0]], 0.5, kTol);
+        success *= isEqual(g[SEXSPTI_ROWS[1]], 1.5, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome sexsPtiJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = sexsPtiSystem<RealT>();
+        auto tracked  = sexsPtiSystem<VariableT>();
+        success      *= jacobiansMatch(system, tracked, SEXSPTI_X);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives
+      TestOutcome sexsPtiHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus      = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou   = std::make_unique<OPF::Genrou<RealT, IdxT>>(genrouData());
+        auto  owner    = std::make_unique<OPF::Exciter::SexsPti<RealT, IdxT>>(sexsPtiData());
+        auto& exciter  = *owner;
+        success       *= genrou->connect(0, *bus) == 0;
+        success       *= exciter.connect(0, *bus) == 0;
+        success       *= exciter.connect(1, *genrou, {GENROU_EFD, 0}) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(genrou), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, SEXSPTI_X);
+        setMultipliers(system, SEXSPTI_LAMBDA);
+        success *= exciter.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // The voltage 0.6 + j 0.8 has magnitude one
+        const RealT    regulator = SEXSPTI_LAMBDA[SEXSPTI_ROWS[0]];
+        const RealT    vr        = SEXSPTI_X[SEXSPTI_BUS_VR];
+        const RealT    vi        = SEXSPTI_X[SEXSPTI_BUS_VI];
+        const EntryMap expected{{{SEXSPTI_BUS_VR, SEXSPTI_BUS_VR}, -regulator * GAIN * vi * vi},
+                                {{SEXSPTI_BUS_VI, SEXSPTI_BUS_VR}, regulator * GAIN * vr * vi},
+                                {{SEXSPTI_BUS_VI, SEXSPTI_BUS_VI}, -regulator * GAIN * vr * vr}};
+
+        success *= matches(sum(exciter.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The gain is positive and the field voltage limits are ordered
+      TestOutcome sexsPtiConfiguration()
+      {
+        using Parameter = OPF::Exciter::SexsPtiParameters;
+
+        TestStatus success  = true;
+        success            *= OPF::Exciter::SexsPti<RealT, IdxT>(sexsPtiData()).verify().passed();
+
+        auto data                      = sexsPtiData();
+        data.parameters[Parameter::K]  = ZERO<RealT>;
+        success                       *= configurationRejected([&]()
+                                         { return OPF::Exciter::SexsPti<RealT, IdxT>(data).verify(); });
+
+        data                                = sexsPtiData();
+        data.parameters[Parameter::Efdmin]  = EFDMAX;
+        success                            *= configurationRejected([&]()
+                                         { return OPF::Exciter::SexsPti<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
       /// The bus shunt adds its power to the balance, with derivatives in closed form
       TestOutcome busShunt()
       {
@@ -1297,6 +1855,137 @@ namespace GridKit
         return makeSystem<ScalarT>(std::move(genrou), std::move(bus));
       }
 
+      /// Injection device ahead of its bus
+      template <typename ScalarT, typename ModelT, typename DataT>
+      static OPF::SystemModel<ScalarT, IdxT> machineSystem(const DataT& data)
+      {
+        auto bus    = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto device = std::make_unique<ModelT>(data);
+        device->setSystemBase(VA_BASE);
+        if (device->connect(0, *bus) != 0)
+        {
+          throw std::invalid_argument("Invalid machine test connection");
+        }
+        return makeSystem<ScalarT>(std::move(device), std::move(bus));
+      }
+
+      /// SEXS-PTI exciter ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> sexsPtiSystem()
+      {
+        auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou  = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto exciter = std::make_unique<OPF::Exciter::SexsPti<ScalarT, IdxT>>(sexsPtiData());
+        genrou->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0
+            || exciter->connect(0, *bus) != 0
+            || exciter->connect(1, *genrou, {GENROU_EFD, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid sexspti test connections");
+        }
+        return makeSystem<ScalarT>(std::move(exciter), std::move(genrou), std::move(bus));
+      }
+
+      /// True if the Enzyme Jacobian of `system` equals the dependency-tracking Jacobian of `tracked` at `point`
+      static bool jacobiansMatch(OPF::SystemModel<RealT, IdxT>&     system,
+                                 OPF::SystemModel<VariableT, IdxT>& tracked,
+                                 std::span<const RealT>             point)
+      {
+        if (system.allocate() != 0 || system.initialize() != 0 || tracked.allocate() != 0 || tracked.initialize() != 0)
+        {
+          return false;
+        }
+        setVariables(system, point);
+        setVariables(tracked, point);
+        if (system.evaluateJacobian() != 0 || tracked.evaluateJacobian() != 0)
+        {
+          return false;
+        }
+
+        const auto actual   = MapFromCsr(system.getCsrJacobian());
+        const auto expected = MapFromCsr(tracked.getCsrJacobian());
+        bool       match    = true;
+        for (IdxT row = 0; row < system.sizeConstraints(); ++row)
+        {
+          if (!isEqual(actual.at(row), expected.at(row), kTol))
+          {
+            match = false;
+          }
+        }
+        return match;
+      }
+
+      /// True if the out-of-service device of `data` has zero current and loading and the entry counts of the in-service one
+      template <typename ModelT, typename DataT>
+      static bool outOfService(const DataT& data, const DataT& in_service_data, std::span<const RealT> point)
+      {
+        auto  active_bus    = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  active_owner  = std::make_unique<ModelT>(in_service_data);
+        auto& active_device = *active_owner;
+        auto  bus           = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  owner         = std::make_unique<ModelT>(data);
+        auto& device        = *owner;
+        active_device.setSystemBase(VA_BASE);
+        device.setSystemBase(VA_BASE);
+        if (active_device.connect(0, *active_bus) != 0 || device.connect(0, *bus) != 0)
+        {
+          return false;
+        }
+        auto active = makeSystem<RealT>(std::move(active_owner), std::move(active_bus));
+        auto system = makeSystem<RealT>(std::move(owner), std::move(bus));
+        if (active.allocate() != 0 || active.initialize() != 0 || system.allocate() != 0 || system.initialize() != 0)
+        {
+          return false;
+        }
+
+        const RealT* lower = system.xLower().getData();
+        const RealT* upper = system.xUpper().getData();
+
+        bool check = isEqual(lower[GENROU_IR], ZERO<RealT>) && isEqual(upper[GENROU_IR], ZERO<RealT>)
+                     && isEqual(lower[GENROU_II], ZERO<RealT>) && isEqual(upper[GENROU_II], ZERO<RealT>);
+
+        setVariables(active, point);
+        setVariables(system, point);
+        if (device.evaluateObjective() != 0
+            || active_device.evaluateJacobian() != 0
+            || active_device.evaluateHessian(ONE<RealT>) != 0
+            || device.evaluateJacobian() != 0
+            || device.evaluateHessian(ONE<RealT>) != 0)
+        {
+          return false;
+        }
+        if (!isEqual(device.f(), ZERO<RealT>)
+            || device.jacobianEntries().nnz != active_device.jacobianEntries().nnz
+            || device.hessianEntries().nnz != active_device.hessianEntries().nnz)
+        {
+          check = false;
+        }
+        return check;
+      }
+
+      /// Hessian of the loading, the limit, and the powers of a machine with resistance `RA` at `SIGMA` and
+      /// `GENROU_LAMBDA`, with zeros for the entries of its other equations among the current and the voltage
+      static EntryMap machineHessian(IdxT VR, IdxT VI)
+      {
+        const RealT base       = MVA * MEGA<RealT> / VA_BASE;
+        const RealT mechanical = GENROU_LAMBDA[GENROU_EQUATION_ROWS[0]];
+        const RealT limit      = GENROU_LAMBDA[GENROU_LIMIT_ROW];
+        const RealT active     = GENROU_LAMBDA[GENROU_BALANCE_ROWS[0]];
+        const RealT reactive   = GENROU_LAMBDA[GENROU_BALANCE_ROWS[1]];
+        const RealT square     = TWO<RealT> * (base * (SIGMA + mechanical * RA) + limit);
+
+        return {{{GENROU_IR, GENROU_IR}, square},
+                {{GENROU_II, GENROU_IR}, ZERO<RealT>},
+                {{GENROU_II, GENROU_II}, square},
+                {{VR, GENROU_IR}, base * (mechanical + active)},
+                {{VR, GENROU_II}, -base * reactive},
+                {{VR, VR}, ZERO<RealT>},
+                {{VI, GENROU_IR}, base * reactive},
+                {{VI, GENROU_II}, base * (mechanical + active)},
+                {{VI, VR}, ZERO<RealT>},
+                {{VI, VI}, ZERO<RealT>}};
+      }
+
       /// Governor ahead of the machine and bus it reads
       template <typename ScalarT>
       static OPF::SystemModel<ScalarT, IdxT> tgov1System()
@@ -1432,6 +2121,58 @@ namespace GridKit
       static constexpr std::array<RealT, 11> IEEET1_X{1.4, 0.5, 0.3, 1.05, 0.5, 0.0, 1.0, 2.0, 0.0, 0.6, 0.8};
       static constexpr std::array<RealT, 10> IEEET1_LAMBDA{0.3, -0.7, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
+      /// Variables of a classical machine system: the current, mechanical power, and field voltage, then the bus voltage
+      static constexpr IdxT GENCLASSICAL_VR = 4;
+      static constexpr IdxT GENCLASSICAL_VI = 5;
+
+      /// Constraints of a classical machine system: its two equations and its limit, then P, Q, and VM2 of the bus
+      static constexpr std::array<IdxT, 2> GENCLASSICAL_EQUATION_ROWS{0, 1};
+      static constexpr IdxT                GENCLASSICAL_LIMIT_ROW = 2;
+      static constexpr std::array<IdxT, 2> GENCLASSICAL_BALANCE_ROWS{3, 4};
+
+      /// Current 0.5 in phase with a voltage of one, mechanical power 0.9, and field voltage 1
+      static constexpr std::array<RealT, 6> GENCLASSICAL_X{0.5, 0.0, 0.9, 1.0, 1.0, 0.0};
+      static constexpr std::array<RealT, 6> GENCLASSICAL_POINT{0.4, -0.3, 0.7, 1.6, 1.02, 0.05};
+
+      /// The multipliers of `GENROU_LAMBDA` without the saturation equation
+      static constexpr std::array<RealT, 6> GENCLASSICAL_LAMBDA{0.3, 0.0, -0.4, 1.5, -0.7, 0.0};
+
+      static constexpr RealT IL1    = 1.1;
+      static constexpr RealT VL1    = 0.9;
+      static constexpr RealT VA1    = 0.8;
+      static constexpr RealT VHVMAX = 1.2;
+
+      /// Variables of a converter system: the current, voltage magnitude, powers, and commands, then the bus voltage
+      static constexpr IdxT REGCA_IR    = 0;
+      static constexpr IdxT REGCA_II    = 1;
+      static constexpr IdxT REGCA_VT    = 2;
+      static constexpr IdxT REGCA_IPCMD = 5;
+      static constexpr IdxT REGCA_IQCMD = 6;
+      static constexpr IdxT REGCA_VR    = 7;
+      static constexpr IdxT REGCA_VI    = 8;
+
+      /// Constraints of a converter system: its five equations and its limit, then P, Q, and VM2 of the bus
+      static constexpr std::array<IdxT, 5> REGCA_EQUATION_ROWS{0, 1, 2, 3, 4};
+      static constexpr IdxT                REGCA_LIMIT_ROW = 5;
+      static constexpr std::array<IdxT, 2> REGCA_BALANCE_ROWS{6, 7};
+
+      /// Current 0.5, voltage magnitude 0.9, powers 0.5 and 0.7, and commands 0.4 and 0.6 at the voltage 0.6 + j 0.8
+      static constexpr std::array<RealT, 9> REGCA_X{0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 0.6, 0.8};
+      static constexpr std::array<RealT, 9> REGCA_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.4, -0.4, 2.1, 0.6, 0.0};
+
+      static constexpr RealT GAIN   = 100.0;
+      static constexpr RealT EFDMIN = 0.0;
+      static constexpr RealT EFDMAX = 4.0;
+
+      /// Variables of a SEXS-PTI system: the reference, then the machine, then the bus
+      static constexpr IdxT SEXSPTI_VREF   = 0;
+      static constexpr IdxT SEXSPTI_BUS_VR = 6;
+      static constexpr IdxT SEXSPTI_BUS_VI = 7;
+
+      static constexpr std::array<IdxT, 2>  SEXSPTI_ROWS{0, 1};
+      static constexpr std::array<RealT, 8> SEXSPTI_X{1.02, 0.5, 0.0, 1.0, 1.5, 0.0, 0.6, 0.8};
+      static constexpr std::array<RealT, 9> SEXSPTI_LAMBDA{0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
       static constexpr RealT SHUNT_G = 0.05;
       static constexpr RealT SHUNT_B = 0.3;
 
@@ -1518,6 +2259,79 @@ namespace GridKit
         data.parameters[OPF::GenrouParameters::Xq]   = 1.7;
         data.parameters[OPF::GenrouParameters::S10]  = 0.1;
         data.parameters[OPF::GenrouParameters::S12]  = 0.4;
+        return data;
+      }
+
+      /// No resistance and no saturation: |1 + j Xq (0.5)| = 1.25
+      static OPF::GensalData<RealT, IdxT> gensalData()
+      {
+        OPF::GensalData<RealT, IdxT> data;
+        data.id                                     = "1_1_gensal";
+        data.ports[OPF::GensalPorts::bus]           = 1;
+        data.parameters[OPF::GensalParameters::Ra]  = 0.0;
+        data.parameters[OPF::GensalParameters::Xd]  = 2.5;
+        data.parameters[OPF::GensalParameters::Xdp] = 0.5;
+        data.parameters[OPF::GensalParameters::Xq]  = 1.5;
+        data.parameters[OPF::GensalParameters::mva] = MVA;
+        return data;
+      }
+
+      /// Saturation coefficients 0.8 and 2.5, so the saturation is 0.1 at a flux of one
+      static OPF::GensalData<RealT, IdxT> saturatedGensalData()
+      {
+        auto data                                   = gensalData();
+        data.parameters[OPF::GensalParameters::Ra]  = RA;
+        data.parameters[OPF::GensalParameters::S10] = 0.1;
+        data.parameters[OPF::GensalParameters::S12] = 0.4;
+        return data;
+      }
+
+      /// No resistance: the field voltage is |1 + j 1.5 (0.5)| = 1.25
+      static OPF::GenClassicalData<RealT, IdxT> genClassicalData()
+      {
+        OPF::GenClassicalData<RealT, IdxT> data;
+        data.id                                           = "1_1_genclassical";
+        data.ports[OPF::GenClassicalPorts::bus]           = 1;
+        data.parameters[OPF::GenClassicalParameters::Ra]  = 0.0;
+        data.parameters[OPF::GenClassicalParameters::Xdp] = 1.5;
+        data.parameters[OPF::GenClassicalParameters::mva] = MVA;
+        return data;
+      }
+
+      static OPF::GenClassicalData<RealT, IdxT> resistiveGenClassicalData()
+      {
+        auto data                                        = genClassicalData();
+        data.parameters[OPF::GenClassicalParameters::Ra] = RA;
+        return data;
+      }
+
+      static OPF::Converter::RegcaData<RealT, IdxT> regcaData()
+      {
+        using Parameter = OPF::Converter::RegcaParameters;
+
+        OPF::Converter::RegcaData<RealT, IdxT> data;
+        data.id                                     = "1_1_regca";
+        data.ports[OPF::Converter::RegcaPorts::bus] = 1;
+        data.parameters[Parameter::mva]             = MVA;
+        data.parameters[Parameter::sL]              = true;
+        data.parameters[Parameter::IL1]             = IL1;
+        data.parameters[Parameter::VL1]             = VL1;
+        data.parameters[Parameter::VA1]             = VA1;
+        data.parameters[Parameter::Vhvmax]          = VHVMAX;
+        return data;
+      }
+
+      static OPF::Exciter::SexsPtiData<RealT, IdxT> sexsPtiData()
+      {
+        using Parameter = OPF::Exciter::SexsPtiParameters;
+
+        OPF::Exciter::SexsPtiData<RealT, IdxT> data;
+        data.id                                         = "1_1_sexspti";
+        data.ports[OPF::Exciter::SexsPtiPorts::bus]     = 1;
+        data.signals[OPF::Exciter::SexsPtiSignals::efd] = 1;
+        data.parameters[Parameter::K]                   = GAIN;
+        data.parameters[Parameter::Efdmax]              = EFDMAX;
+        data.parameters[Parameter::Efdmin]              = EFDMIN;
         return data;
       }
 
