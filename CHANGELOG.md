@@ -18,6 +18,7 @@
 - Added the `OptimalPowerFlow` `Genrou` model, the steady state of the PhasorDynamics GENROU.
 - Added the `OptimalPowerFlow` `Tgov1` and `Ieeet1` models, signals between devices, and the `SteadyState` example, which writes a PhasorDynamics state file.
 - Added the `OptimalPowerFlow` `Gensal`, `GenClassical`, `Regca`, and `SexsPti` models.
+- Added the `OptimalPowerFlow` `Esdc1a`, `GastPti`, `Hygov`, `Reecb`, and `Repca` models, devices that read and give signals, the `--demand` factor of the `SteadyState` example, and the `ACTIVSg10kDemand` example.
 - Removed legacy PhasorDynamics component constructors in favor of constructors taking model data.
 - Added hierarchical PhasorDynamics system models.
 - Migrated PhasorDynamics models with real and Boolean parameters to `Model::ParameterReader`.

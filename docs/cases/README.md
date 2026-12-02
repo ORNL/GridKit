@@ -5,10 +5,24 @@
 ::::{grid} 1 1 2 2
 :gutter: 3
 
+:::{grid-item-card} ACTIVSg500
+:link: OptimalPowerFlow/ACTIVSg500/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/ACTIVSg500/ACTIVSg500.png
+:class-card: gk-card
+:::
+
 :::{grid-item-card} ACTIVSg2000
 :link: OptimalPowerFlow/ACTIVSg2000/README
 :link-type: doc
 :img-top: ../../cases/PhasorDynamics/ACTIVSg2000/ACTIVSg2000.png
+:class-card: gk-card
+:::
+
+:::{grid-item-card} ACTIVSg10k
+:link: OptimalPowerFlow/ACTIVSg10k/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/ACTIVSg10k/ACTIVSg10k.png
 :class-card: gk-card
 :::
 
@@ -33,7 +47,9 @@
 :titlesonly:
 :hidden:
 
+ACTIVSg500 <OptimalPowerFlow/ACTIVSg500/README>
 ACTIVSg2000 <OptimalPowerFlow/ACTIVSg2000/README>
+ACTIVSg10k <OptimalPowerFlow/ACTIVSg10k/README>
 Hawaii <OptimalPowerFlow/Hawaii/README>
 IEEE39 <OptimalPowerFlow/IEEE39/README>
 ```

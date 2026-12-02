@@ -32,6 +32,27 @@ using Log = GridKit::Utilities::Logger;
 using DataT   = OPF::SystemModelData<double, size_t>;
 using SystemT = OPF::SystemModel<double, size_t>;
 
+/// Scale the demand of every load by `factor`
+void scaleDemand(DataT& data, double factor)
+{
+  for (auto& load : data.load)
+  {
+    const GridKit::Model::ParameterReader reader(load, "Load");
+    for (const auto parameter : {OPF::LoadParameters::P,
+                                 OPF::LoadParameters::Q,
+                                 OPF::LoadParameters::Pi,
+                                 OPF::LoadParameters::Qi,
+                                 OPF::LoadParameters::Pz,
+                                 OPF::LoadParameters::Qz})
+    {
+      if (const auto demand = reader.readReal(parameter))
+      {
+        load.parameters[parameter] = factor * *demand;
+      }
+    }
+  }
+}
+
 /**
  * @brief Write the solution as a PhasorDynamics state file: each bus voltage,
  * the tap, phase shift, and service status that the case gives a branch, and
@@ -131,6 +152,10 @@ int runApplication(int argc, const char* argv[])
   CliArgs args{{.name = {"--case-file", "-c"}, .help = "JSON case file", .required = true},
                {.name = {"--state-file", "-s"}, .help = "PhasorDynamics state file to write"},
                {.name = {"--reference-loading", "-r"}, .help = "Optimal loading to check", .type = ArgType::Real},
+               {.name     = {"--demand", "-d"},
+                .help     = "Factor on the demand of every load",
+                .type     = ArgType::Real,
+                .defaults = 1.0},
                {.name     = {"--solver-tolerance"},
                 .help     = "Ipopt convergence tolerance",
                 .type     = ArgType::Real,
@@ -141,7 +166,8 @@ int runApplication(int argc, const char* argv[])
                 .defaults = 1.0e-6}};
   args.parseArgs(argc, argv);
 
-  const auto data = OPF::parseSystemModelData(args["case-file"]());
+  auto data = OPF::parseSystemModelData(args["case-file"]());
+  scaleDemand(data, args["demand"].as<double>());
 
   SystemT model(data);
   if (model.allocate() != 0 || model.initialize() != 0)
@@ -191,10 +217,39 @@ int runApplication(int argc, const char* argv[])
     const auto* converter = model.getRegca(regca.id);
     Log::summary() << std::format("{}: Ipcmd {:.6f} Iqcmd {:.6f}\n", regca.id, converter->Ipcmd(), converter->Iqcmd());
   }
+  for (const auto& reecb : data.reecb)
+  {
+    const auto* control = model.getReecb(reecb.id);
+    Log::summary() << std::format("{}: Pref {:.6f} Qext {:.6f}\n", reecb.id, control->Pref(), control->Qext());
+  }
+  for (const auto& repca : data.repca)
+  {
+    const auto* control = model.getRepca(repca.id);
+    Log::summary() << std::format("{}: Vref {:.6f} Qref {:.6f} Pref {:.6f}\n",
+                                  repca.id,
+                                  control->Vref(),
+                                  control->Qref(),
+                                  control->Pref());
+  }
+  for (const auto& gastpti : data.gastpti)
+  {
+    const auto* governor = model.getGastPti(gastpti.id);
+    Log::summary() << std::format("{}: Xf {:.6f} Pref {:.6f}\n", gastpti.id, governor->Xf(), governor->Pref());
+  }
+  for (const auto& hygov : data.hygov)
+  {
+    const auto* governor = model.getHygov(hygov.id);
+    Log::summary() << std::format("{}: G {:.6f} Pref {:.6f}\n", hygov.id, governor->G(), governor->Pref());
+  }
   for (const auto& tgov1 : data.tgov1)
   {
     const auto* governor = model.getTgov1(tgov1.id);
     Log::summary() << std::format("{}: Pv {:.6f} Pref {:.6f}\n", tgov1.id, governor->Pv(), governor->Pref());
+  }
+  for (const auto& esdc1a : data.esdc1a)
+  {
+    const auto* exciter = model.getEsdc1a(esdc1a.id);
+    Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", esdc1a.id, exciter->Vr(), exciter->Vref());
   }
   for (const auto& ieeet1 : data.ieeet1)
   {

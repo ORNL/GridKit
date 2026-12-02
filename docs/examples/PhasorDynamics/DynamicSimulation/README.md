@@ -8,6 +8,7 @@
 ThreeBusConstantSource <Toy/ThreeBusConstantSource/README>
 ThreeBusGenrou <Toy/ThreeBusGenrou/README>
 ACTIVSg10k <ACTIVSg10k/README>
+ACTIVSg10kDemand <ACTIVSg10kDemand/README>
 ACTIVSg500 <ACTIVSg500/README>
 ```
 

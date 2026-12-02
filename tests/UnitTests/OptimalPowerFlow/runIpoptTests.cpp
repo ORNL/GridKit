@@ -13,6 +13,7 @@ int main()
   result += test.controllers();
   result += test.valveLimit();
   result += test.machines();
+  result += test.plant();
 
   return result.summary();
 }

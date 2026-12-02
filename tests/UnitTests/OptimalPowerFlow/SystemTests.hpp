@@ -351,6 +351,26 @@ namespace GridKit
         success           *= others.regca.size() == 1 && others.regca[0].signals.at(OPF::Converter::RegcaSignals::ipcmd) == 6;
         success           *= std::get<bool>(others.regca[0].parameters.at(OPF::Converter::RegcaParameters::sL));
 
+        // A device that reads signals and gives one, and integer and boolean parameters
+        const auto plant  = parse(jsonCase(R"(, {"class": "Regca", "id": "2_2_regca", "ports": {"bus": 2, "ipcmd": 6, "ir": 10}, "params": {}},
+                                               {"class": "Reecb", "id": "2_2_reecb", "ports": {"bus": 2, "ipcmd": 6, "qext": 12}, "params": {"QFlag": true}},
+                                               {"class": "Repca", "id": "2_2_repca", "ports": {"bus": 2, "ir": 10, "qext": 12}, "params": {"Kc": 0.5}},
+                                               {"class": "Hygov", "id": "1_1_hygov", "ports": {"pmech": 4}, "params": {"Gv5": 1.0}},
+                                               {"class": "GastPti", "id": "1_2_gastpti", "ports": {"pmech": 5}, "params": {"At": 0.9}},
+                                               {"class": "Esdc1a", "id": "1_1_esdc1a", "ports": {"bus": 1, "efd": 5}, "params": {"UEL": 2, "exclim": false}})"));
+        success          *= plant.regca[0].signals.at(OPF::Converter::RegcaSignals::ir) == 10;
+        success          *= plant.reecb.size() == 1 && plant.reecb[0].ports.at(OPF::Controller::ReecbPorts::bus) == 2;
+        success          *= plant.reecb[0].signals.at(OPF::Controller::ReecbSignals::ipcmd) == 6;
+        success          *= plant.reecb[0].signals.at(OPF::Controller::ReecbSignals::qext) == 12;
+        success          *= std::get<bool>(plant.reecb[0].parameters.at(OPF::Controller::ReecbParameters::QFlag));
+        success          *= plant.repca.size() == 1 && plant.repca[0].signals.at(OPF::Controller::RepcaSignals::qext) == 12;
+        success          *= isEqual(std::get<RealT>(plant.repca[0].parameters.at(OPF::Controller::RepcaParameters::Kc)), 0.5);
+        success          *= plant.hygov.size() == 1 && plant.hygov[0].signals.at(OPF::Governor::HygovSignals::pmech) == 4;
+        success          *= plant.gastpti.size() == 1 && plant.gastpti[0].signals.at(OPF::Governor::GastPtiSignals::pmech) == 5;
+        success          *= plant.esdc1a.size() == 1 && plant.esdc1a[0].signals.at(OPF::Exciter::Esdc1aSignals::efd) == 5;
+        success          *= std::get<IdxT>(plant.esdc1a[0].parameters.at(OPF::Exciter::Esdc1aParameters::UEL)) == 2;
+        success          *= !std::get<bool>(plant.esdc1a[0].parameters.at(OPF::Exciter::Esdc1aParameters::exclim));
+
         // An unknown device class, parameter, and port
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Transformer", "id": "t", "ports": {}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"Pd": 1.0}})"));
@@ -362,6 +382,13 @@ namespace GridKit
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "GenClassical", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Regca", "id": "c", "ports": {"bus": 1}, "params": {"Tg": 0.02}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "SexsPti", "id": "e", "ports": {"vref": 4}, "params": {}})"));
+
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Reecb", "id": "c", "ports": {"pref": 4}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Reecb", "id": "c", "ports": {"bus": 1}, "params": {"Vref0": 1.0}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Repca", "id": "c", "ports": {"pext": 4}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Hygov", "id": "g", "ports": {"speed": 4}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "GastPti", "id": "g", "ports": {"pmech": 4}, "params": {"R": 0.05}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Esdc1a", "id": "e", "ports": {"vs": 4}, "params": {}})"));
 
         // A boolean real and a numeric service status are read, and rejected by the model
         success *= throws<std::invalid_argument>([&]()
@@ -393,6 +420,22 @@ namespace GridKit
         repeated.genrou[1].signals[OPF::GenrouSignals::pmech]  = repeated.genrou[0].signals.at(OPF::GenrouSignals::pmech);
         success                                               *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(repeated); });
+
+        // An electrical control reads its converter and gives its Volt/VAr reference to the plant control
+        success *= SystemT(SystemTestData::plantData()).verify().passed();
+
+        auto unread = SystemTestData::plantData();
+        unread.reecb[0].signals.erase(OPF::Controller::ReecbSignals::qgen);
+        success *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(unread); });
+
+        auto ungiven = SystemTestData::plantData();
+        ungiven.reecb[0].signals.erase(OPF::Controller::ReecbSignals::qext);
+        success *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(ungiven); });
+
+        ungiven.repca.clear();
+        success *= SystemT(ungiven).verify().passed();
 
         return success.report(__func__);
       }

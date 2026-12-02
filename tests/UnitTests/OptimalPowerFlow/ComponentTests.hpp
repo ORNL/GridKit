@@ -14,10 +14,15 @@
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REECB/Reecb.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REPCA/Repca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
@@ -1147,12 +1152,15 @@ namespace GridKit
         }
         const RealT* g = system.g().getData();
 
-        // -0.81 + 1; -0.5 + 2 (0.6) (0.5); -0.7 + 2 (0.8) (0.5); -0.9 (0.4) + 0.5; -0.9 (0.6) + 0.7
+        // -0.81 + 1; -0.5 + 2 (0.6) (0.5); -0.7 + 2 (0.8) (0.5); -0.9 (0.4) + 0.5; -0.9 (0.6) + 0.7;
+        // -1.2 + 2 (0.5); -0.1 + 2 (0)
         success *= isEqual(g[REGCA_EQUATION_ROWS[0]], 0.19, kTol);
         success *= isEqual(g[REGCA_EQUATION_ROWS[1]], 0.1, kTol);
         success *= isEqual(g[REGCA_EQUATION_ROWS[2]], 0.1, kTol);
         success *= isEqual(g[REGCA_EQUATION_ROWS[3]], 0.14, kTol);
         success *= isEqual(g[REGCA_EQUATION_ROWS[4]], 0.16, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[5]], -0.2, kTol);
+        success *= isEqual(g[REGCA_EQUATION_ROWS[6]], -0.1, kTol);
         success *= isEqual(g[REGCA_LIMIT_ROW], 0.25, kTol);
         success *= isEqual(g[REGCA_BALANCE_ROWS[0]], 0.5, kTol);
         success *= isEqual(g[REGCA_BALANCE_ROWS[1]], 0.7, kTol);
@@ -1409,6 +1417,795 @@ namespace GridKit
         data.parameters[Parameter::Efdmin]  = EFDMAX;
         success                            *= configurationRejected([&]()
                                          { return OPF::Exciter::SexsPti<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Gas governor equations and fuel flow limits at round numbers
+      TestOutcome gastPti()
+      {
+        TestStatus success = true;
+
+        auto system  = gastPtiSystem<RealT>();
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // The temperature limit is below the valve limit
+        success *= isEqual(system.xLower().getData()[GASTPTI_XF], PVMIN);
+        success *= isEqual(system.xUpper().getData()[GASTPTI_XF], AT);
+
+        setVariables(system, GASTPTI_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // Reference 0.45 against a fuel flow of 0.4, and mechanical power 1 on the system base is 0.5 on
+        // the turbine base
+        success *= isEqual(g[GASTPTI_ROWS[0]], 0.05, kTol);
+        success *= isEqual(g[GASTPTI_ROWS[1]], -0.1, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome gastPtiJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = gastPtiSystem<RealT>();
+        auto tracked  = gastPtiSystem<VariableT>();
+        success      *= jacobiansMatch(system, tracked, GASTPTI_X);
+
+        return success.report(__func__);
+      }
+
+      /// The turbine base is positive, the temperature limit is nonnegative, and the valve limits are ordered
+      /// and reach below the temperature limit
+      TestOutcome gastPtiConfiguration()
+      {
+        using Parameter = OPF::Governor::GastPtiParameters;
+
+        TestStatus                              success = true;
+        OPF::Governor::GastPtiData<RealT, IdxT> data;
+        success *= OPF::Governor::GastPti<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{Parameter::Trate, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::GastPti<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::At, -ONE<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::GastPti<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Vmin, PVMAX}, {Parameter::Vmax, PVMIN}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::GastPti<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Vmin, PVMAX}, {Parameter::At, AT}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::GastPti<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Hydro governor equations and gate limits at round numbers: the identity curve, and a head of 4
+      TestOutcome hygov()
+      {
+        TestStatus success = true;
+
+        auto system  = hygovSystem<RealT>(hygovData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.xLower().getData()[HYGOV_G], PVMIN);
+        success *= isEqual(system.xUpper().getData()[HYGOV_G], PVMAX);
+
+        setVariables(system, HYGOV_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -0.05 (0.5) + 0.03; -0.4 + 0.5; and -0.5 + 1.25 (4) (2 (0.4) - 0.1)
+        success *= isEqual(g[HYGOV_ROWS[0]], 0.005, kTol);
+        success *= isEqual(g[HYGOV_ROWS[1]], 0.1, kTol);
+        success *= isEqual(g[HYGOV_ROWS[2]], 3.0, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// A given curve gives the power between its points: 0.2 + 0.8 (0.75 - 0.5) at a gate of 0.75
+      TestOutcome hygovCurve()
+      {
+        TestStatus success = true;
+
+        auto system  = hygovSystem<RealT>(curveHygovData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, HYGOV_CURVE_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        success *= isEqual(system.g().getData()[HYGOV_ROWS[1]], 0.1, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives beside a point of the curve
+      TestOutcome hygovJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = hygovSystem<RealT>(curveHygovData());
+        auto tracked  = hygovSystem<VariableT>(curveHygovData());
+        success      *= jacobiansMatch(system, tracked, HYGOV_KNEE_X);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives beside a point of the curve
+      TestOutcome hygovHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus      = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou   = std::make_unique<OPF::Genrou<RealT, IdxT>>(genrouData());
+        auto  owner    = std::make_unique<OPF::Governor::Hygov<RealT, IdxT>>(curveHygovData());
+        auto& governor = *owner;
+        genrou->setSystemBase(VA_BASE);
+        governor.setSystemBase(VA_BASE);
+        success *= genrou->connect(0, *bus) == 0;
+        success *= governor.connect(0, *genrou, {GENROU_PM, 0}) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(genrou), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, HYGOV_KNEE_X);
+        setMultipliers(system, HYGOV_LAMBDA);
+        success *= governor.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // Second derivative of the smooth ramp, (mu / 4) / cosh^2(mu x / 2)
+        const auto curvature = [](RealT x)
+        {
+          const RealT c = std::cosh(HALF<RealT> * Math::MU<RealT> * x);
+          return HALF<RealT> * HALF<RealT> * Math::MU<RealT> / (c * c);
+        };
+
+        const RealT gate   = HYGOV_KNEE_X[HYGOV_G];
+        RealT       second = ZERO<RealT>;
+        for (size_t k = 0; k + 1 < CURVE_GV.size(); ++k)
+        {
+          const RealT slope  = (CURVE_PGV[k + 1] - CURVE_PGV[k]) / (CURVE_GV[k + 1] - CURVE_GV[k]);
+          second            += slope * (curvature(gate - CURVE_GV[k]) - curvature(gate - CURVE_GV[k + 1]));
+        }
+
+        const EntryMap expected{{{HYGOV_G, HYGOV_G}, HYGOV_LAMBDA[HYGOV_ROWS[1]] * second}};
+
+        success *= matches(sum(governor.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The turbine base, gain, and head are positive, the gate limits are ordered inside the curve, and
+      /// the curve rises
+      TestOutcome hygovConfiguration()
+      {
+        using Parameter = OPF::Governor::HygovParameters;
+
+        TestStatus                            success = true;
+        OPF::Governor::HygovData<RealT, IdxT> data;
+        success *= OPF::Governor::Hygov<RealT, IdxT>(data).verify().passed();
+        success *= OPF::Governor::Hygov<RealT, IdxT>(curveHygovData()).verify().passed();
+
+        data.parameters  = {{Parameter::Trate, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Gmin, PVMAX}, {Parameter::Gmax, PVMIN}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::At, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Hdam, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        // The identity curve ends at a gate of one
+        data.parameters  = {{Parameter::Gmax, TWO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        data                             = curveHygovData();
+        data.parameters[Parameter::Gv2]  = CURVE_GV[1];
+        success                         *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        data                              = curveHygovData();
+        data.parameters[Parameter::Pgv2]  = ZERO<RealT>;
+        success                          *= configurationRejected([&]()
+                                         { return OPF::Governor::Hygov<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Exciter equations and field voltage at round numbers: saturation coefficients 1 and 0.5, and a
+      /// bus voltage of magnitude one
+      TestOutcome esdc1a()
+      {
+        TestStatus success = true;
+
+        auto system  = esdc1aSystem<RealT>(esdc1aData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* x = system.x().getData();
+
+        success *= isEqual(x[IEEET1_KE], KE) && isEqual(x[IEEET1_VREF], ONE<RealT>);
+
+        setVariables(system, IEEET1_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -1.4 + 50 (1.05 - 1), 1.4 - 0.3 - 0.5 (2), -0.3 + 0.5 (2 - 1)^2, and the field voltage
+        success *= isEqual(g[ESDC1A_ROWS[0]], 1.1, kTol);
+        success *= isEqual(g[ESDC1A_ROWS[1]], 0.1, kTol);
+        success *= isEqual(g[ESDC1A_ROWS[2]], 0.2, kTol);
+        success *= isEqual(g[ESDC1A_FIELD_ROW], 2.0, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The regulator range and the field voltage floor follow the limiter selector, the limit flag, and a zero `Ke`
+      TestOutcome esdc1aLimits()
+      {
+        using Parameter = OPF::Exciter::Esdc1aParameters;
+
+        TestStatus success = true;
+
+        // The limiter at the summing point leaves the regulator its whole range
+        auto system  = esdc1aSystem<RealT>(esdc1aData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.xLower().getData()[IEEET1_VREG], VRMIN) && isEqual(system.xUpper().getData()[IEEET1_VREG], VRMAX);
+        success *= isEqual(system.xLower().getData()[IEEET1_KE], KE) && isEqual(system.xUpper().getData()[IEEET1_KE], KE);
+        success *= isEqual(system.gLower().getData()[ESDC1A_FIELD_ROW], ZERO<RealT>);
+        success *= system.gUpper().getData()[ESDC1A_FIELD_ROW] == OPF::UNBOUNDED<RealT>;
+
+        // The high-value gate passes only a positive regulator input
+        auto gate_data                       = esdc1aData();
+        gate_data.parameters[Parameter::UEL] = IdxT{0};
+
+        auto gate  = esdc1aSystem<RealT>(gate_data);
+        success   *= gate.allocate() == 0 && gate.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(gate.xLower().getData()[IEEET1_VREG], ZERO<RealT>) && isEqual(gate.xUpper().getData()[IEEET1_VREG], VRMAX);
+
+        auto free_data                          = esdc1aData();
+        free_data.parameters[Parameter::exclim] = false;
+        free_data.parameters[Parameter::Ke]     = ZERO<RealT>;
+
+        auto free  = esdc1aSystem<RealT>(free_data);
+        success   *= free.allocate() == 0 && free.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= free.gLower().getData()[ESDC1A_FIELD_ROW] == -OPF::UNBOUNDED<RealT>;
+        success *= isEqual(free.xLower().getData()[IEEET1_VREG], 0.1 * VRMAX) && isEqual(free.xUpper().getData()[IEEET1_VREG], 0.1 * VRMAX);
+        success *= free.xLower().getData()[IEEET1_KE] == -OPF::UNBOUNDED<RealT> && free.xUpper().getData()[IEEET1_KE] == OPF::UNBOUNDED<RealT>;
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome esdc1aJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = esdc1aSystem<RealT>(esdc1aData());
+        auto tracked  = esdc1aSystem<VariableT>(esdc1aData());
+        success      *= jacobiansMatch(system, tracked, IEEET1_X);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives
+      TestOutcome esdc1aHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus      = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou   = std::make_unique<OPF::Genrou<RealT, IdxT>>(genrouData());
+        auto  owner    = std::make_unique<OPF::Exciter::Esdc1a<RealT, IdxT>>(esdc1aData());
+        auto& exciter  = *owner;
+        success       *= genrou->connect(0, *bus) == 0;
+        success       *= exciter.connect(0, *bus) == 0;
+        success       *= exciter.connect(1, *genrou, {GENROU_EFD, 0}) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(genrou), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, IEEET1_X);
+        setMultipliers(system, ESDC1A_LAMBDA);
+        success *= exciter.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT regulator  = ESDC1A_LAMBDA[ESDC1A_ROWS[0]];
+        const RealT excitation = ESDC1A_LAMBDA[ESDC1A_ROWS[1]];
+        const RealT saturation = ESDC1A_LAMBDA[ESDC1A_ROWS[2]];
+
+        // The voltage 0.6 + j 0.8 has magnitude one, and the field voltage is one above the knee
+        const RealT    vr = IEEET1_X[IEEET1_BUS_VR];
+        const RealT    vi = IEEET1_X[IEEET1_BUS_VI];
+        const EntryMap expected{{{IEEET1_EFD, IEEET1_KE}, -excitation},
+                                {{IEEET1_EFD, IEEET1_EFD}, TWO<RealT> * saturation * SB},
+                                {{IEEET1_BUS_VR, IEEET1_BUS_VR}, -regulator * KA * vi * vi},
+                                {{IEEET1_BUS_VI, IEEET1_BUS_VR}, regulator * KA * vr * vi},
+                                {{IEEET1_BUS_VI, IEEET1_BUS_VI}, -regulator * KA * vr * vr}};
+
+        success *= matches(sum(exciter.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The gain is positive, the regulator limits and the saturation points are ordered, and the limiter
+      /// selector is at most 3
+      TestOutcome esdc1aConfiguration()
+      {
+        using Parameter = OPF::Exciter::Esdc1aParameters;
+
+        TestStatus                            success = true;
+        OPF::Exciter::Esdc1aData<RealT, IdxT> data;
+        success *= OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{Parameter::Ka, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::Vrmin, VRMAX}, {Parameter::Vrmax, VRMIN}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::E1, 2.0}, {Parameter::E2, 1.0}, {Parameter::Se1, 0.0}, {Parameter::Se2, 0.25}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{Parameter::UEL, IdxT{4}}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// Electrical control equations at round numbers: the reactive-current lag, a voltage magnitude of
+      /// 0.9, and commands 0.4 and 0.6 on the system base
+      TestOutcome reecb()
+      {
+        TestStatus success = true;
+
+        auto system  = reecbSystem<RealT>(reecbData(false, false, false));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.x().getData()[REECB_VT], ONE<RealT>);
+
+        setVariables(system, REECB_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -0.81 + 1; -0.1 + 0.9 (0.2); -0.5 + 2 (0.9) (0.3); the angle 0.1; the feedback 0.5 (0.7);
+        // and 0.2^2 + 0.3^2
+        success *= isEqual(g[REECB_ROWS[0]], 0.19, kTol);
+        success *= isEqual(g[REECB_ROWS[1]], 0.08, kTol);
+        success *= isEqual(g[REECB_ROWS[2]], 0.04, kTol);
+        success *= isEqual(g[REECB_ROWS[3]], -0.1, kTol);
+        success *= isEqual(g[REECB_LIMIT_ROWS[0]], 0.35, kTol);
+        success *= isEqual(g[REECB_LIMIT_ROWS[1]], 0.13, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Each mode defines its own reference: the terminal voltage, the reactive-power feedback, and the
+      /// power-factor angle
+      TestOutcome reecbModes()
+      {
+        TestStatus success = true;
+
+        // Direct voltage: -0.5 + 0.9
+        auto direct  = reecbSystem<RealT>(reecbData(false, true, false));
+        success     *= direct.allocate() == 0 && direct.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(direct, REECB_X);
+        success *= direct.evaluateConstraints() == 0;
+        success *= isEqual(direct.g().getData()[REECB_ROWS[2]], 0.4, kTol);
+        success *= isEqual(direct.g().getData()[REECB_ROWS[3]], -0.1, kTol);
+
+        // Reactive-power controller: -0.5 + 2 (0.35)
+        auto controller  = reecbSystem<RealT>(reecbData(false, true, true));
+        success         *= controller.allocate() == 0 && controller.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(controller, REECB_X);
+        success *= controller.evaluateConstraints() == 0;
+        success *= isEqual(controller.g().getData()[REECB_ROWS[2]], 0.2, kTol);
+
+        // Power factor at 45 degrees: no reactive-power reference, and -0.27 + 0.25 (1)
+        auto factor  = reecbSystem<RealT>(reecbData(true, false, false));
+        success     *= factor.allocate() == 0 && factor.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(factor, REECB_PF_X);
+        success *= factor.evaluateConstraints() == 0;
+        success *= isEqual(factor.g().getData()[REECB_ROWS[2]], -0.5, kTol);
+        success *= isEqual(factor.g().getData()[REECB_ROWS[3]], -0.02, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The voltage band, the power order, and the current circle are limits, and Volt/VAr control adds its own
+      TestOutcome reecbLimits()
+      {
+        using Parameter = OPF::Controller::ReecbParameters;
+
+        TestStatus success = true;
+
+        auto system  = reecbSystem<RealT>(reecbData(false, false, false));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* lower = system.xLower().getData();
+        const RealT* upper = system.xUpper().getData();
+
+        // A negative power order limit leaves the active current nonnegative
+        success *= isEqual(lower[REECB_VT], VDIP) && isEqual(upper[REECB_VT], VUP);
+        success *= isEqual(lower[REECB_PREF], ZERO<RealT>) && isEqual(upper[REECB_PREF], PMAX);
+        success *= isEqual(lower[REECB_PFAREF], -HALF<RealT> * std::numbers::pi) && isEqual(upper[REECB_PFAREF], HALF<RealT> * std::numbers::pi);
+        success *= isEqual(system.gUpper().getData()[REECB_LIMIT_ROWS[1]], IMAX * IMAX);
+        success *= system.gLower().getData()[REECB_LIMIT_ROWS[0]] == -OPF::UNBOUNDED<RealT>;
+        success *= system.gUpper().getData()[REECB_LIMIT_ROWS[0]] == OPF::UNBOUNDED<RealT>;
+
+        auto direct  = reecbSystem<RealT>(reecbData(false, true, false));
+        success     *= direct.allocate() == 0 && direct.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(direct.xLower().getData()[REECB_VT], VMIN) && isEqual(direct.xUpper().getData()[REECB_VT], VMAX);
+        success *= direct.gUpper().getData()[REECB_LIMIT_ROWS[0]] == OPF::UNBOUNDED<RealT>;
+
+        auto controller  = reecbSystem<RealT>(reecbData(false, true, true));
+        success         *= controller.allocate() == 0 && controller.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(controller.gLower().getData()[REECB_LIMIT_ROWS[0]], QMIN);
+        success *= isEqual(controller.gUpper().getData()[REECB_LIMIT_ROWS[0]], QMAX);
+
+        // A band that never closes leaves the floor of the measured voltage
+        auto open_data                        = reecbData(false, false, false);
+        open_data.parameters[Parameter::Vdip] = -VUP;
+
+        auto open  = reecbSystem<RealT>(open_data);
+        success   *= open.allocate() == 0 && open.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(open.xLower().getData()[REECB_VT], VMEAS_MINIMUM);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives in each mode
+      TestOutcome reecbJacobian()
+      {
+        TestStatus success = true;
+
+        for (const auto& [pf, q, v] : REECB_MODES)
+        {
+          auto system   = reecbSystem<RealT>(reecbData(pf, q, v));
+          auto tracked  = reecbSystem<VariableT>(reecbData(pf, q, v));
+          success      *= jacobiansMatch(system, tracked, REECB_PF_X);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives under power-factor control
+      TestOutcome reecbHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus     = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  regca   = std::make_unique<OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        auto  owner   = std::make_unique<OPF::Controller::Reecb<RealT, IdxT>>(reecbData(true, false, false));
+        auto& control = *owner;
+        regca->setSystemBase(VA_BASE);
+        control.setSystemBase(VA_BASE);
+        success *= regca->connect(0, *bus) == 0;
+        success *= connectReecb(control, *bus, *regca);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(regca), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, REECB_PF_X);
+        setMultipliers(system, REECB_LAMBDA);
+        success *= control.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT base    = VA_BASE / (MVA * MEGA<RealT>);
+        const RealT voltage = REECB_LAMBDA[REECB_ROWS[0]];
+        const RealT active  = REECB_LAMBDA[REECB_ROWS[1]];
+        const RealT factor  = REECB_LAMBDA[REECB_ROWS[3]];
+        const RealT limit   = REECB_LAMBDA[REECB_LIMIT_ROWS[1]];
+
+        // The active-power feedback 0.5 on the system base is 0.25 on the component base
+        const RealT pmeas   = base * REECB_PF_X[REECB_PE];
+        const RealT tangent = std::tan(PFAREF);
+        const RealT secant2 = ONE<RealT> + tangent * tangent;
+
+        const EntryMap expected{{{REECB_VT, REECB_VT}, -TWO<RealT> * voltage},
+                                {{REECB_PFAREF, REECB_PFAREF}, TWO<RealT> * factor * pmeas * tangent * secant2},
+                                {{REECB_PE, REECB_PFAREF}, factor * base * secant2},
+                                {{REECB_IPCMD, REECB_VT}, active * base},
+                                {{REECB_IPCMD, REECB_IPCMD}, TWO<RealT> * limit * base * base},
+                                {{REECB_IQCMD, REECB_VT}, -factor * base},
+                                {{REECB_IQCMD, REECB_IQCMD}, TWO<RealT> * limit * base * base},
+                                {{REECB_BUS_VR, REECB_BUS_VR}, TWO<RealT> * voltage},
+                                {{REECB_BUS_VI, REECB_BUS_VI}, TWO<RealT> * voltage}};
+
+        success *= matches(sum(control.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The component base and the current limit are positive, and the band and the limits are ordered
+      TestOutcome reecbConfiguration()
+      {
+        using Parameter = OPF::Controller::ReecbParameters;
+
+        TestStatus success  = true;
+        success            *= OPF::Controller::Reecb<RealT, IdxT>(reecbData(false, false, false)).verify().passed();
+
+        for (const auto& [low, high] : {std::pair{Parameter::Vdip, Parameter::Vup},
+                                        std::pair{Parameter::Qmin, Parameter::Qmax},
+                                        std::pair{Parameter::Vmin, Parameter::Vmax},
+                                        std::pair{Parameter::Pmin, Parameter::Pmax}})
+        {
+          auto data              = reecbData(false, false, false);
+          data.parameters[low]   = TWO<RealT>;
+          data.parameters[high]  = ONE<RealT>;
+          success               *= configurationRejected([&]()
+                                           { return OPF::Controller::Reecb<RealT, IdxT>(data).verify(); });
+        }
+
+        for (const auto parameter : {Parameter::mva, Parameter::Imax})
+        {
+          auto data                   = reecbData(false, false, false);
+          data.parameters[parameter]  = ZERO<RealT>;
+          success                    *= configurationRejected([&]()
+                                           { return OPF::Controller::Reecb<RealT, IdxT>(data).verify(); });
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Plant control equations at round numbers: a compensated voltage of magnitude 0.5, branch powers
+      /// 0.5 and 0.7 on the system base, and a deadband from -0.02 to 0.06
+      TestOutcome repca()
+      {
+        TestStatus success = true;
+
+        auto system  = repcaSystem<RealT>(repcaData(true, true));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(system.x().getData()[REPCA_VREF], ONE<RealT>);
+        success *= isEqual(system.xLower().getData()[REPCA_PREF], PMIN) && isEqual(system.xUpper().getData()[REPCA_PREF], PMAX);
+        success *= isEqual(system.gLower().getData()[REPCA_LIMIT_ROW], QMIN) && isEqual(system.gUpper().getData()[REPCA_LIMIT_ROW], QMAX);
+
+        setVariables(system, REPCA_X);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // -0.6 + |0.6 - 0.4 (0.5) + j (0.8 - 1.0 (0.5))| + 0.02; -0.3 + 0.35; -0.2 + 0.25; and the command 0.5 (0.5)
+        success *= isEqual(g[REPCA_ROWS[0]], -0.08, kTol);
+        success *= isEqual(g[REPCA_ROWS[1]], 0.05, kTol);
+        success *= isEqual(g[REPCA_ROWS[2]], 0.05, kTol);
+        success *= isEqual(g[REPCA_LIMIT_ROW], 0.25, kTol);
+
+        // Reactive droop and reactive-power control: -0.6 + 1 + 0.5 (0.35), and -0.3 + 0.35 + 0.02
+        auto droop  = repcaSystem<RealT>(repcaData(false, false));
+        success    *= droop.allocate() == 0 && droop.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(droop, REPCA_X);
+        success *= droop.evaluateConstraints() == 0;
+        success *= isEqual(droop.g().getData()[REPCA_ROWS[0]], 0.575, kTol);
+        success *= isEqual(droop.g().getData()[REPCA_ROWS[1]], 0.07, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives with each compensation and reference
+      TestOutcome repcaJacobian()
+      {
+        TestStatus success = true;
+
+        for (const bool flag : {true, false})
+        {
+          auto system   = repcaSystem<RealT>(repcaData(flag, flag));
+          auto tracked  = repcaSystem<VariableT>(repcaData(flag, flag));
+          success      *= jacobiansMatch(system, tracked, REPCA_X);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries equal the closed-form second derivatives of the compensated voltage magnitude
+      TestOutcome repcaHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus     = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  regca   = std::make_unique<OPF::Converter::Regca<RealT, IdxT>>(regcaData());
+        auto  reecb   = std::make_unique<OPF::Controller::Reecb<RealT, IdxT>>(reecbData(false, false, false));
+        auto  owner   = std::make_unique<OPF::Controller::Repca<RealT, IdxT>>(repcaData(true, true));
+        auto& control = *owner;
+        regca->setSystemBase(VA_BASE);
+        reecb->setSystemBase(VA_BASE);
+        control.setSystemBase(VA_BASE);
+        success *= regca->connect(0, *bus) == 0;
+        success *= connectReecb(*reecb, *bus, *regca);
+        success *= connectRepca(control, *bus, *regca, *reecb);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(owner), std::move(reecb), std::move(regca), std::move(bus));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, REPCA_X);
+        setMultipliers(system, REPCA_LAMBDA);
+        success *= control.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // The compensated voltage a + j b = 0.4 + j 0.3 has magnitude r = 0.5, and the Hessian of r is the
+        // outer product of b grad(a) - a grad(b) over r^3
+        const RealT base = VA_BASE / (MVA * MEGA<RealT>);
+        const RealT a    = REPCA_X[REPCA_BUS_VR] - RC * base * REPCA_X[REPCA_IR] + XC * base * REPCA_X[REPCA_II];
+        const RealT b    = REPCA_X[REPCA_BUS_VI] - RC * base * REPCA_X[REPCA_II] - XC * base * REPCA_X[REPCA_IR];
+        const RealT r    = std::hypot(a, b);
+
+        const DependencyMap gradient{{REPCA_IR, base * (-b * RC + a * XC)},
+                                     {REPCA_II, base * (b * XC + a * RC)},
+                                     {REPCA_BUS_VR, b},
+                                     {REPCA_BUS_VI, -a}};
+
+        EntryMap expected;
+        addOuterProduct(expected, gradient, REPCA_LAMBDA[REPCA_ROWS[0]] / (r * r * r));
+
+        success *= matches(sum(control.hessianEntries()), expected, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// The component base is positive, the deadband holds zero, and the limits are ordered
+      TestOutcome repcaConfiguration()
+      {
+        using Parameter = OPF::Controller::RepcaParameters;
+
+        TestStatus success  = true;
+        success            *= OPF::Controller::Repca<RealT, IdxT>(repcaData(true, true)).verify().passed();
+
+        auto data                        = repcaData(true, true);
+        data.parameters[Parameter::mva]  = ZERO<RealT>;
+        success                         *= configurationRejected([&]()
+                                         { return OPF::Controller::Repca<RealT, IdxT>(data).verify(); });
+
+        data                                = repcaData(true, true);
+        data.parameters[Parameter::dbdlow]  = ONE<RealT>;
+        success                            *= configurationRejected([&]()
+                                         { return OPF::Controller::Repca<RealT, IdxT>(data).verify(); });
+
+        data                              = repcaData(true, true);
+        data.parameters[Parameter::Qmin]  = TWO<RealT>;
+        success                          *= configurationRejected([&]()
+                                         { return OPF::Controller::Repca<RealT, IdxT>(data).verify(); });
+
+        data                              = repcaData(true, true);
+        data.parameters[Parameter::Pmin]  = TWO<RealT>;
+        success                          *= configurationRejected([&]()
+                                         { return OPF::Controller::Repca<RealT, IdxT>(data).verify(); });
 
         return success.report(__func__);
       }
@@ -2019,6 +2816,119 @@ namespace GridKit
         return makeSystem<ScalarT>(std::move(exciter), std::move(genrou), std::move(bus));
       }
 
+      /// Gas governor ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> gastPtiSystem()
+      {
+        auto bus      = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou   = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto governor = std::make_unique<OPF::Governor::GastPti<ScalarT, IdxT>>(gastPtiData());
+        genrou->setSystemBase(VA_BASE);
+        governor->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0 || governor->connect(0, *genrou, {GENROU_PM, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid gastpti test connections");
+        }
+        return makeSystem<ScalarT>(std::move(governor), std::move(genrou), std::move(bus));
+      }
+
+      /// Hydro governor ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> hygovSystem(const OPF::Governor::HygovData<RealT, IdxT>& data)
+      {
+        auto bus      = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou   = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto governor = std::make_unique<OPF::Governor::Hygov<ScalarT, IdxT>>(data);
+        genrou->setSystemBase(VA_BASE);
+        governor->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0 || governor->connect(0, *genrou, {GENROU_PM, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid hygov test connections");
+        }
+        return makeSystem<ScalarT>(std::move(governor), std::move(genrou), std::move(bus));
+      }
+
+      /// IEEE Type DC1A exciter ahead of the machine and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> esdc1aSystem(const OPF::Exciter::Esdc1aData<RealT, IdxT>& data)
+      {
+        auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou  = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
+        auto exciter = std::make_unique<OPF::Exciter::Esdc1a<ScalarT, IdxT>>(data);
+        genrou->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0
+            || exciter->connect(0, *bus) != 0
+            || exciter->connect(1, *genrou, {GENROU_EFD, 0}) != 0)
+        {
+          throw std::invalid_argument("Invalid esdc1a test connections");
+        }
+        return makeSystem<ScalarT>(std::move(exciter), std::move(genrou), std::move(bus));
+      }
+
+      /// True if `control` reads `bus` and the commands and powers of `regca`
+      template <typename ScalarT>
+      static bool connectReecb(OPF::Controller::Reecb<ScalarT, IdxT>& control,
+                               OPF::Bus<ScalarT, IdxT>&               bus,
+                               OPF::Converter::Regca<ScalarT, IdxT>&  regca)
+      {
+        return control.connect(0, bus) == 0
+               && control.connect(1, regca, {REGCA_IPCMD, 0}) == 0
+               && control.connect(2, regca, {REGCA_IQCMD, 0}) == 0
+               && control.connect(3, regca, {REGCA_PBR, 0}) == 0
+               && control.connect(4, regca, {REGCA_QBR, 0}) == 0;
+      }
+
+      /// True if `control` reads `bus`, the current and powers of `regca`, and the Volt/VAr reference of `reecb`
+      template <typename ScalarT>
+      static bool connectRepca(OPF::Controller::Repca<ScalarT, IdxT>& control,
+                               OPF::Bus<ScalarT, IdxT>&               bus,
+                               OPF::Converter::Regca<ScalarT, IdxT>&  regca,
+                               OPF::Controller::Reecb<ScalarT, IdxT>& reecb)
+      {
+        return control.connect(0, bus) == 0
+               && control.connect(1, regca, {REGCA_IRBR, 0}) == 0
+               && control.connect(2, regca, {REGCA_IIBR, 0}) == 0
+               && control.connect(3, regca, {REGCA_PBR, 0}) == 0
+               && control.connect(4, regca, {REGCA_QBR, 0}) == 0
+               && control.connect(5, reecb, {REECB_QEXT, 0}) == 0;
+      }
+
+      /// Electrical control ahead of the converter and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> reecbSystem(const OPF::Controller::ReecbData<RealT, IdxT>& data)
+      {
+        auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto regca   = std::make_unique<OPF::Converter::Regca<ScalarT, IdxT>>(regcaData());
+        auto control = std::make_unique<OPF::Controller::Reecb<ScalarT, IdxT>>(data);
+        regca->setSystemBase(VA_BASE);
+        control->setSystemBase(VA_BASE);
+        if (regca->connect(0, *bus) != 0 || !connectReecb(*control, *bus, *regca))
+        {
+          throw std::invalid_argument("Invalid reecb test connections");
+        }
+        return makeSystem<ScalarT>(std::move(control), std::move(regca), std::move(bus));
+      }
+
+      /// Plant control ahead of the electrical control, converter, and bus it reads
+      template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> repcaSystem(const OPF::Controller::RepcaData<RealT, IdxT>& data)
+      {
+        auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto regca   = std::make_unique<OPF::Converter::Regca<ScalarT, IdxT>>(regcaData());
+        auto reecb   = std::make_unique<OPF::Controller::Reecb<ScalarT, IdxT>>(reecbData(false, false, false));
+        auto control = std::make_unique<OPF::Controller::Repca<ScalarT, IdxT>>(data);
+        regca->setSystemBase(VA_BASE);
+        reecb->setSystemBase(VA_BASE);
+        control->setSystemBase(VA_BASE);
+        if (regca->connect(0, *bus) != 0
+            || !connectReecb(*reecb, *bus, *regca)
+            || !connectRepca(*control, *bus, *regca, *reecb))
+        {
+          throw std::invalid_argument("Invalid repca test connections");
+        }
+        return makeSystem<ScalarT>(std::move(control), std::move(reecb), std::move(regca), std::move(bus));
+      }
+
       template <typename ScalarT>
       static OPF::SystemModel<ScalarT, IdxT>
       branchSystem(std::unique_ptr<OPF::Branch<ScalarT, IdxT>> branch)
@@ -2142,23 +3052,29 @@ namespace GridKit
       static constexpr RealT VA1    = 0.8;
       static constexpr RealT VHVMAX = 1.2;
 
-      /// Variables of a converter system: the current, voltage magnitude, powers, and commands, then the bus voltage
+      /// Variables of a converter system: the current, voltage magnitude, powers, commands, and branch current,
+      /// then the bus voltage
       static constexpr IdxT REGCA_IR    = 0;
       static constexpr IdxT REGCA_II    = 1;
       static constexpr IdxT REGCA_VT    = 2;
+      static constexpr IdxT REGCA_PBR   = 3;
+      static constexpr IdxT REGCA_QBR   = 4;
       static constexpr IdxT REGCA_IPCMD = 5;
       static constexpr IdxT REGCA_IQCMD = 6;
-      static constexpr IdxT REGCA_VR    = 7;
-      static constexpr IdxT REGCA_VI    = 8;
+      static constexpr IdxT REGCA_IRBR  = 7;
+      static constexpr IdxT REGCA_IIBR  = 8;
+      static constexpr IdxT REGCA_VR    = 9;
+      static constexpr IdxT REGCA_VI    = 10;
 
-      /// Constraints of a converter system: its five equations and its limit, then P, Q, and VM2 of the bus
-      static constexpr std::array<IdxT, 5> REGCA_EQUATION_ROWS{0, 1, 2, 3, 4};
-      static constexpr IdxT                REGCA_LIMIT_ROW = 5;
-      static constexpr std::array<IdxT, 2> REGCA_BALANCE_ROWS{6, 7};
+      /// Constraints of a converter system: its seven equations and its limit, then P, Q, and VM2 of the bus
+      static constexpr std::array<IdxT, 7> REGCA_EQUATION_ROWS{0, 1, 2, 3, 4, 5, 6};
+      static constexpr IdxT                REGCA_LIMIT_ROW = 7;
+      static constexpr std::array<IdxT, 2> REGCA_BALANCE_ROWS{8, 9};
 
-      /// Current 0.5, voltage magnitude 0.9, powers 0.5 and 0.7, and commands 0.4 and 0.6 at the voltage 0.6 + j 0.8
-      static constexpr std::array<RealT, 9> REGCA_X{0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 0.6, 0.8};
-      static constexpr std::array<RealT, 9> REGCA_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.4, -0.4, 2.1, 0.6, 0.0};
+      /// Current 0.5, voltage magnitude 0.9, powers 0.5 and 0.7, commands 0.4 and 0.6, and branch current
+      /// 1.2 + j 0.1 at the voltage 0.6 + j 0.8
+      static constexpr std::array<RealT, 11> REGCA_X{0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 1.2, 0.1, 0.6, 0.8};
+      static constexpr std::array<RealT, 11> REGCA_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.4, 0.9, -1.1, -0.4, 2.1, 0.6, 0.0};
 
       static constexpr RealT GAIN   = 100.0;
       static constexpr RealT EFDMIN = 0.0;
@@ -2172,6 +3088,90 @@ namespace GridKit
       static constexpr std::array<IdxT, 2>  SEXSPTI_ROWS{0, 1};
       static constexpr std::array<RealT, 8> SEXSPTI_X{1.02, 0.5, 0.0, 1.0, 1.5, 0.0, 0.6, 0.8};
       static constexpr std::array<RealT, 9> SEXSPTI_LAMBDA{0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+      static constexpr RealT AT      = 0.8;
+      static constexpr RealT RPERM   = 0.05;
+      static constexpr RealT QNL     = 0.1;
+      static constexpr RealT HDAM    = 4.0;
+      static constexpr RealT GAIN_AT = 1.25;
+
+      /// Variables of a gas governor system: the fuel flow and reference, then the machine, then the bus
+      static constexpr IdxT                 GASTPTI_XF = 0;
+      static constexpr std::array<IdxT, 2>  GASTPTI_ROWS{0, 1};
+      static constexpr std::array<RealT, 9> GASTPTI_X{0.4, 0.45, 0.5, 0.0, 1.0, 1.25, 0.0, 1.0, 0.0};
+
+      /// Gate and power points of a curve whose slope doubles at a gate of 0.5
+      static constexpr std::array<RealT, 6> CURVE_GV{0.0, 0.5, 1.0, 1.5, 2.0, 2.5};
+      static constexpr std::array<RealT, 6> CURVE_PGV{0.0, 0.2, 0.6, 0.8, 0.9, 1.0};
+
+      /// Variables of a hydro governor system: the gate, curve output, and reference, then the machine, then the bus
+      static constexpr IdxT                  HYGOV_G = 0;
+      static constexpr std::array<IdxT, 3>   HYGOV_ROWS{0, 1, 2};
+      static constexpr std::array<RealT, 10> HYGOV_X{0.5, 0.4, 0.03, 0.5, 0.0, 1.0, 1.25, 0.0, 1.0, 0.0};
+      static constexpr std::array<RealT, 10> HYGOV_CURVE_X{0.75, 0.3, 0.03, 0.5, 0.0, 1.0, 1.25, 0.0, 1.0, 0.0};
+      static constexpr std::array<RealT, 10> HYGOV_KNEE_X{0.51, 0.3, 0.03, 0.5, 0.0, 1.0, 1.25, 0.0, 1.0, 0.0};
+      static constexpr std::array<RealT, 10> HYGOV_LAMBDA{0.3, -0.7, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+      /// Constraints of an IEEE Type DC1A system: its three equations and the field voltage, then the machine, then the bus
+      static constexpr std::array<IdxT, 3>   ESDC1A_ROWS{0, 1, 2};
+      static constexpr IdxT                  ESDC1A_FIELD_ROW = 3;
+      static constexpr std::array<RealT, 11> ESDC1A_LAMBDA{0.3, -0.7, 0.4, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+      static constexpr RealT VDIP          = 0.85;
+      static constexpr RealT VUP           = 1.15;
+      static constexpr RealT IMAX          = 1.2;
+      static constexpr RealT VMEAS_MINIMUM = 0.01;
+      static constexpr RealT PFAREF        = std::numbers::pi / 4.0;
+
+      /// Power-factor control, the reactive path, and the voltage reference of each mode of an electrical control
+      static constexpr std::array<std::array<bool, 3>, 5> REECB_MODES{{{false, false, false},
+                                                                       {false, true, false},
+                                                                       {false, true, true},
+                                                                       {true, false, false},
+                                                                       {true, true, true}}};
+
+      /// Variables of an electrical control system: the voltage magnitude and references, then the converter, then the bus
+      static constexpr IdxT REECB_VT     = 0;
+      static constexpr IdxT REECB_PREF   = 1;
+      static constexpr IdxT REECB_QEXT   = 2;
+      static constexpr IdxT REECB_PFAREF = 3;
+      static constexpr IdxT REECB_PE     = 7;
+      static constexpr IdxT REECB_IPCMD  = 9;
+      static constexpr IdxT REECB_IQCMD  = 10;
+      static constexpr IdxT REECB_BUS_VR = 13;
+      static constexpr IdxT REECB_BUS_VI = 14;
+
+      /// Constraints of an electrical control system: its four equations and its two limits, then the converter, then the bus
+      static constexpr std::array<IdxT, 4> REECB_ROWS{0, 1, 2, 3};
+      static constexpr std::array<IdxT, 2> REECB_LIMIT_ROWS{4, 5};
+
+      /// Voltage magnitude 0.9 and references 0.1, 0.5, and an angle, then the converter of `REGCA_X` with a branch
+      /// current of one, at the voltage 0.6 + j 0.8
+      static constexpr std::array<RealT, 15> REECB_X{0.9, 0.1, 0.5, 0.1, 0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 1.0, 0.0, 0.6, 0.8};
+      static constexpr std::array<RealT, 15> REECB_PF_X{0.9, 0.1, 0.5, PFAREF, 0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 1.0, 0.0, 0.6, 0.8};
+      static constexpr std::array<RealT, 17> REECB_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.4, -0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+      static constexpr RealT RC       = 0.4;
+      static constexpr RealT XC       = 1.0;
+      static constexpr RealT KC       = 0.5;
+      static constexpr RealT DBDLOW   = -0.02;
+      static constexpr RealT DBDUPPER = 0.06;
+
+      /// Variables of a plant control system: its references, then the electrical control, then the converter, then the bus
+      static constexpr IdxT REPCA_VREF   = 0;
+      static constexpr IdxT REPCA_PREF   = 2;
+      static constexpr IdxT REPCA_IR     = 14;
+      static constexpr IdxT REPCA_II     = 15;
+      static constexpr IdxT REPCA_BUS_VR = 16;
+      static constexpr IdxT REPCA_BUS_VI = 17;
+
+      /// Constraints of a plant control system: its three equations and its limit, then the others
+      static constexpr std::array<IdxT, 3> REPCA_ROWS{0, 1, 2};
+      static constexpr IdxT                REPCA_LIMIT_ROW = 3;
+
+      /// References 0.6, 0.3, and 0.2 ahead of the variables of `REECB_X`
+      static constexpr std::array<RealT, 18> REPCA_X{0.6, 0.3, 0.2, 0.9, 0.1, 0.5, 0.1, 0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 1.0, 0.0, 0.6, 0.8};
+      static constexpr std::array<RealT, 21> REPCA_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
       static constexpr RealT SHUNT_G = 0.05;
       static constexpr RealT SHUNT_B = 0.3;
@@ -2366,6 +3366,141 @@ namespace GridKit
         data.parameters[Parameter::E2]                 = 2.0;
         data.parameters[Parameter::Se1]                = 0.0;
         data.parameters[Parameter::Se2]                = 0.25;
+        return data;
+      }
+
+      /// Valve limits 0.1 and 0.9 above a temperature limit of 0.8
+      static OPF::Governor::GastPtiData<RealT, IdxT> gastPtiData()
+      {
+        using Parameter = OPF::Governor::GastPtiParameters;
+
+        OPF::Governor::GastPtiData<RealT, IdxT> data;
+        data.id                                            = "1_1_gastpti";
+        data.signals[OPF::Governor::GastPtiSignals::pmech] = 0;
+        data.parameters[Parameter::Trate]                  = MVA;
+        data.parameters[Parameter::At]                     = AT;
+        data.parameters[Parameter::Vmax]                   = PVMAX;
+        data.parameters[Parameter::Vmin]                   = PVMIN;
+        return data;
+      }
+
+      /// The identity curve, a head of 4, and a turbine gain of 1.25
+      static OPF::Governor::HygovData<RealT, IdxT> hygovData()
+      {
+        using Parameter = OPF::Governor::HygovParameters;
+
+        OPF::Governor::HygovData<RealT, IdxT> data;
+        data.id                                          = "1_1_hygov";
+        data.signals[OPF::Governor::HygovSignals::pmech] = 0;
+        data.parameters[Parameter::Trate]                = MVA;
+        data.parameters[Parameter::Rperm]                = RPERM;
+        data.parameters[Parameter::Gmax]                 = PVMAX;
+        data.parameters[Parameter::Gmin]                 = PVMIN;
+        data.parameters[Parameter::At]                   = GAIN_AT;
+        data.parameters[Parameter::Qnl]                  = QNL;
+        data.parameters[Parameter::Hdam]                 = HDAM;
+        return data;
+      }
+
+      /// The governor of `hygovData()` with the curve of `CURVE_GV` and `CURVE_PGV`
+      static OPF::Governor::HygovData<RealT, IdxT> curveHygovData()
+      {
+        using Parameter = OPF::Governor::HygovParameters;
+
+        auto data                        = hygovData();
+        data.parameters[Parameter::Gv0]  = CURVE_GV[0];
+        data.parameters[Parameter::Gv1]  = CURVE_GV[1];
+        data.parameters[Parameter::Gv2]  = CURVE_GV[2];
+        data.parameters[Parameter::Gv3]  = CURVE_GV[3];
+        data.parameters[Parameter::Gv4]  = CURVE_GV[4];
+        data.parameters[Parameter::Gv5]  = CURVE_GV[5];
+        data.parameters[Parameter::Pgv0] = CURVE_PGV[0];
+        data.parameters[Parameter::Pgv1] = CURVE_PGV[1];
+        data.parameters[Parameter::Pgv2] = CURVE_PGV[2];
+        data.parameters[Parameter::Pgv3] = CURVE_PGV[3];
+        data.parameters[Parameter::Pgv4] = CURVE_PGV[4];
+        data.parameters[Parameter::Pgv5] = CURVE_PGV[5];
+        return data;
+      }
+
+      /// The parameters of `ieeet1Data()` with the limiter at the summing point
+      static OPF::Exciter::Esdc1aData<RealT, IdxT> esdc1aData()
+      {
+        using Parameter = OPF::Exciter::Esdc1aParameters;
+
+        OPF::Exciter::Esdc1aData<RealT, IdxT> data;
+        data.id                                        = "1_1_esdc1a";
+        data.ports[OPF::Exciter::Esdc1aPorts::bus]     = 1;
+        data.signals[OPF::Exciter::Esdc1aSignals::efd] = 1;
+        data.parameters[Parameter::Ka]                 = KA;
+        data.parameters[Parameter::Ke]                 = KE;
+        data.parameters[Parameter::Vrmin]              = VRMIN;
+        data.parameters[Parameter::Vrmax]              = VRMAX;
+        data.parameters[Parameter::E1]                 = 1.0;
+        data.parameters[Parameter::E2]                 = 2.0;
+        data.parameters[Parameter::Se1]                = 0.0;
+        data.parameters[Parameter::Se2]                = 0.25;
+        data.parameters[Parameter::UEL]                = IdxT{2};
+        return data;
+      }
+
+      /// An electrical control on the converter base with power-factor control `pf`, reactive path `q`, and
+      /// voltage reference `v`
+      static OPF::Controller::ReecbData<RealT, IdxT> reecbData(bool pf, bool q, bool v)
+      {
+        using Parameter = OPF::Controller::ReecbParameters;
+        using Signal    = OPF::Controller::ReecbSignals;
+
+        OPF::Controller::ReecbData<RealT, IdxT> data;
+        data.id                                      = "1_1_reecb";
+        data.ports[OPF::Controller::ReecbPorts::bus] = 1;
+        data.signals[Signal::ipcmd]                  = 0;
+        data.signals[Signal::iqcmd]                  = 1;
+        data.signals[Signal::pe]                     = 2;
+        data.signals[Signal::qgen]                   = 3;
+        data.signals[Signal::qext]                   = 4;
+        data.parameters[Parameter::mva]              = MVA;
+        data.parameters[Parameter::PfFlag]           = pf;
+        data.parameters[Parameter::QFlag]            = q;
+        data.parameters[Parameter::VFlag]            = v;
+        data.parameters[Parameter::Vdip]             = VDIP;
+        data.parameters[Parameter::Vup]              = VUP;
+        data.parameters[Parameter::Qmax]             = QMAX;
+        data.parameters[Parameter::Qmin]             = QMIN;
+        data.parameters[Parameter::Vmax]             = VMAX;
+        data.parameters[Parameter::Vmin]             = VMIN;
+        data.parameters[Parameter::Pmax]             = PMAX;
+        data.parameters[Parameter::Pmin]             = -PMIN;
+        data.parameters[Parameter::Imax]             = IMAX;
+        return data;
+      }
+
+      /// A plant control on the converter base with line-drop compensation `vcomp` and voltage control `ref`
+      static OPF::Controller::RepcaData<RealT, IdxT> repcaData(bool vcomp, bool ref)
+      {
+        using Parameter = OPF::Controller::RepcaParameters;
+        using Signal    = OPF::Controller::RepcaSignals;
+
+        OPF::Controller::RepcaData<RealT, IdxT> data;
+        data.id                                      = "1_1_repca";
+        data.ports[OPF::Controller::RepcaPorts::bus] = 1;
+        data.signals[Signal::ir]                     = 5;
+        data.signals[Signal::ii]                     = 6;
+        data.signals[Signal::p]                      = 2;
+        data.signals[Signal::q]                      = 3;
+        data.signals[Signal::qext]                   = 4;
+        data.parameters[Parameter::mva]              = MVA;
+        data.parameters[Parameter::VcompFlag]        = vcomp;
+        data.parameters[Parameter::RefFlag]          = ref;
+        data.parameters[Parameter::Rc]               = RC;
+        data.parameters[Parameter::Xc]               = XC;
+        data.parameters[Parameter::Kc]               = KC;
+        data.parameters[Parameter::dbdlow]           = DBDLOW;
+        data.parameters[Parameter::dbdupper]         = DBDUPPER;
+        data.parameters[Parameter::Qmax]             = QMAX;
+        data.parameters[Parameter::Qmin]             = QMIN;
+        data.parameters[Parameter::Pmax]             = PMAX;
+        data.parameters[Parameter::Pmin]             = PMIN;
         return data;
       }
 

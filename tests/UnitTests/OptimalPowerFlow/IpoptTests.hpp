@@ -333,6 +333,69 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Every controller class finds its reference from the flat start
+      TestOutcome plant()
+      {
+        TestStatus success = true;
+
+        SystemT system(SystemTestData::plantData());
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(system);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT* g = system.g().getData();
+        for (const IdxT i : SystemTestData::BALANCE_ROWS)
+        {
+          success *= isEqual(g[i], ZERO<RealT>, kTol);
+        }
+
+        const auto* bus2       = system.getBus(2);
+        const auto* gensal     = system.getGensal("3_1_gensal");
+        const auto* hydro      = system.getHygov("3_1_hygov");
+        const auto* classical  = system.getGenClassical("2_1_genclassical");
+        const auto* gas        = system.getGastPti("2_1_gastpti");
+        const auto* exciter    = system.getEsdc1a("2_1_esdc1a");
+        const auto* converter  = system.getRegca("2_2_regca");
+        const auto* electrical = system.getReecb("2_2_reecb");
+        const auto* plant      = system.getRepca("2_2_repca");
+
+        const RealT v2 = std::hypot(bus2->Vr(), bus2->Vi());
+
+        // The hydro turbine gives the mechanical power of its gate on the identity curve at unit head
+        const RealT hydro_base  = SYSTEM_MVA / SystemTestData::MVA_GENROU_3;
+        success                *= isEqual(hydro_base * gensal->Pm(),
+                           SystemTestData::TURBINE_GAIN * (hydro->G() - SystemTestData::NO_LOAD_FLOW),
+                           kTol);
+        success                *= hydro->G() > ZERO<RealT> && hydro->G() < ONE<RealT>;
+
+        // The gas turbine gives its fuel flow, which is its reference
+        const RealT bus_2_base  = SYSTEM_MVA / SystemTestData::MVA_BUS_2;
+        success                *= isEqual(bus_2_base * classical->Pm(), gas->Xf(), kTol);
+        success                *= isEqual(gas->Pref(), gas->Xf(), kTol);
+
+        // The regulator output is the gain times the voltage error, above the high-value gate
+        success *= isEqual(exciter->Vr(), SystemTestData::KA * (exciter->Vref() - v2), kTol);
+        success *= exciter->Vr() > ZERO<RealT>;
+
+        // The references of the electrical control are the powers of the current commands
+        success *= isEqual(electrical->Pref(), bus_2_base * v2 * converter->Ipcmd(), kTol);
+        success *= isEqual(electrical->Qext(), v2 * converter->Iqcmd(), kTol);
+
+        // The plant control holds the voltage and the powers of its converter
+        success *= isEqual(plant->Vref(), v2, kTol);
+        success *= isEqual(plant->Pref(), electrical->Pref(), kTol);
+        success *= isEqual(plant->Qref(), bus_2_base * electrical->Qext(), kTol);
+
+        return success.report(__func__);
+      }
+
     private:
       /// System power base of the test data [MVA]
       static constexpr RealT SYSTEM_MVA = 100.0;

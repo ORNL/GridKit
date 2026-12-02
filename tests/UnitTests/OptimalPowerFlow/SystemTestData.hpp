@@ -43,6 +43,10 @@ namespace GridKit
       /// Power base of the classical machine and of the converter at bus 2 [MVA]
       static constexpr RealT MVA_BUS_2 = 50.0;
 
+      /// Hydro turbine gain and no-load flow
+      static constexpr RealT TURBINE_GAIN = 1.2;
+      static constexpr RealT NO_LOAD_FLOW = 0.05;
+
       /// Constraints of the buses in order, P, Q, and VM2 each, then S1 and S2
       /// of the rated branch, then of the unrated branches
       static constexpr std::array<IdxT, 6> BALANCE_ROWS{0, 1, 3, 4, 6, 7};
@@ -160,6 +164,66 @@ namespace GridKit
         converter.parameters[OPF::Converter::RegcaParameters::VL1]    = 0.9;
         converter.parameters[OPF::Converter::RegcaParameters::VA1]    = 0.9;
         converter.parameters[OPF::Converter::RegcaParameters::Vhvmax] = 1.2;
+
+        return data;
+      }
+
+      /// The system of `mixedData()` with a hydro governor on the salient-pole machine, a gas governor and an
+      /// IEEE Type DC1A exciter on the classical machine, and an electrical and a plant control on the converter
+      static OPF::SystemModelData<RealT, IdxT> plantData()
+      {
+        auto data = mixedData();
+
+        data.tgov1.pop_back();
+
+        auto& hydro                                             = data.hygov.emplace_back();
+        hydro.id                                                = "3_1_hygov";
+        hydro.signals[OPF::Governor::HygovSignals::pmech]       = 2;
+        hydro.parameters[OPF::Governor::HygovParameters::Trate] = MVA_GENROU_3;
+        hydro.parameters[OPF::Governor::HygovParameters::At]    = TURBINE_GAIN;
+        hydro.parameters[OPF::Governor::HygovParameters::Qnl]   = NO_LOAD_FLOW;
+
+        data.genclassical[0].signals[OPF::GenClassicalSignals::pmech] = 4;
+        data.genclassical[0].signals[OPF::GenClassicalSignals::efd]   = 5;
+
+        auto& gas                                               = data.gastpti.emplace_back();
+        gas.id                                                  = "2_1_gastpti";
+        gas.signals[OPF::Governor::GastPtiSignals::pmech]       = 4;
+        gas.parameters[OPF::Governor::GastPtiParameters::Trate] = MVA_BUS_2;
+
+        auto& exciter                                          = data.esdc1a.emplace_back();
+        exciter.id                                             = "2_1_esdc1a";
+        exciter.ports[OPF::Exciter::Esdc1aPorts::bus]          = 2;
+        exciter.signals[OPF::Exciter::Esdc1aSignals::efd]      = 5;
+        exciter.parameters[OPF::Exciter::Esdc1aParameters::Ka] = KA;
+
+        auto& converter                                          = data.regca[0];
+        converter.signals[OPF::Converter::RegcaSignals::ipcmd]   = 6;
+        converter.signals[OPF::Converter::RegcaSignals::iqcmd]   = 7;
+        converter.signals[OPF::Converter::RegcaSignals::pbranch] = 8;
+        converter.signals[OPF::Converter::RegcaSignals::qbranch] = 9;
+        converter.signals[OPF::Converter::RegcaSignals::ir]      = 10;
+        converter.signals[OPF::Converter::RegcaSignals::ii]      = 11;
+
+        auto& electrical                                             = data.reecb.emplace_back();
+        electrical.id                                                = "2_2_reecb";
+        electrical.ports[OPF::Controller::ReecbPorts::bus]           = 2;
+        electrical.signals[OPF::Controller::ReecbSignals::ipcmd]     = 6;
+        electrical.signals[OPF::Controller::ReecbSignals::iqcmd]     = 7;
+        electrical.signals[OPF::Controller::ReecbSignals::pe]        = 8;
+        electrical.signals[OPF::Controller::ReecbSignals::qgen]      = 9;
+        electrical.signals[OPF::Controller::ReecbSignals::qext]      = 12;
+        electrical.parameters[OPF::Controller::ReecbParameters::mva] = MVA_BUS_2;
+
+        auto& plant                                             = data.repca.emplace_back();
+        plant.id                                                = "2_2_repca";
+        plant.ports[OPF::Controller::RepcaPorts::bus]           = 2;
+        plant.signals[OPF::Controller::RepcaSignals::ir]        = 10;
+        plant.signals[OPF::Controller::RepcaSignals::ii]        = 11;
+        plant.signals[OPF::Controller::RepcaSignals::p]         = 8;
+        plant.signals[OPF::Controller::RepcaSignals::q]         = 9;
+        plant.signals[OPF::Controller::RepcaSignals::qext]      = 12;
+        plant.parameters[OPF::Controller::RepcaParameters::mva] = MVA_BUS_2;
 
         return data;
       }

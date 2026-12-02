@@ -8,6 +8,7 @@ proportion to their ratings.
 | --- | --- | --- |
 | [ThreeBusGenrou](../../../cases/OptimalPowerFlow/ThreeBusGenrou/README.md) | 3 | 0.458912 |
 | [ACTIVSg500](../../../cases/OptimalPowerFlow/ACTIVSg500/README.md) | 500 | 19.707103 |
+| [ACTIVSg10k](../../../cases/OptimalPowerFlow/ACTIVSg10k/README.md) | 10000 | 863.565833 |
 
 ThreeBusGenrou:
 
@@ -35,3 +36,9 @@ SteadyState --case-file ACTIVSg500.case.json --solver-tolerance 1e-10 --state-fi
 and each simulation from them stays at rest: over 10 s without events no
 monitored value moves by more than 3e-15 in ThreeBusGenrou, or 4e-14 in
 ACTIVSg500.
+
+`--demand` multiplies the demand of every load by a factor, which gives the
+operating points of the PhasorDynamics
+[ACTIVSg10kDemand](../../PhasorDynamics/DynamicSimulation/ACTIVSg10kDemand/README.md)
+example. ACTIVSg10k solves from the flat start in 45 iterations, and over 10 s
+without events no monitored speed moves by more than 7e-16.

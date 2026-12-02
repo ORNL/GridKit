@@ -42,17 +42,17 @@ Name      | Port   | Description
 
 ### Internal Variables
 
-Symbol             | Units  | Description                    | Note
--------------------|--------|--------------------------------|---------------
-$I_\mathrm{r}$     | [p.u.] | Real current into the bus      | Component base
-$I_\mathrm{i}$     | [p.u.] | Imaginary current into the bus | Component base
-$V_T$              | [p.u.] | Terminal voltage magnitude     |
-$P^\mathrm{br}$    | [p.u.] | Branch active power            | System base
-$Q^\mathrm{br}$    | [p.u.] | Branch reactive power          | System base
-$I_p^\mathrm{cmd}$ | [p.u.] | Active-current command         | System base
-$I_q^\mathrm{cmd}$ | [p.u.] | Reactive-current command       | System base
-$I_\mathrm{r}^\mathrm{br}$ | [p.u.] | Branch real current   | System base
-$I_\mathrm{i}^\mathrm{br}$ | [p.u.] | Branch imaginary current | System base
+Symbol                       | Units  | Description                    | Note
+-----------------------------|--------|--------------------------------|---------------
+$I_\mathrm{r}$               | [p.u.] | Real current into the bus      | Component base
+$I_\mathrm{i}$               | [p.u.] | Imaginary current into the bus | Component base
+$V_T$                        | [p.u.] | Terminal voltage magnitude     |
+$P^\mathrm{br}$              | [p.u.] | Branch active power            | System base
+$Q^\mathrm{br}$              | [p.u.] | Branch reactive power          | System base
+$I_p^\mathrm{cmd}$           | [p.u.] | Active-current command         | System base
+$I_q^\mathrm{cmd}$           | [p.u.] | Reactive-current command       | System base
+$I_\mathrm{r}^\mathrm{br}$   | [p.u.] | Branch real current            | System base
+$I_\mathrm{i}^\mathrm{br}$   | [p.u.] | Branch imaginary current       | System base
 
 ### External Variables
 
