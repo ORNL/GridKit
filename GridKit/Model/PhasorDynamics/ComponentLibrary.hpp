@@ -36,7 +36,7 @@ namespace GridKit
     template <typename scalar_type = double, typename index_type = size_t>
     struct ComponentLibrary
     {
-      /// Calls `visit` with each model type, its data type and its manifest, in construction order
+      /// Visit each component in the library, with the context of its model type, data type, and manifest.
       template <typename visitor_type>
       static constexpr void forEach(visitor_type&& visit)
       {
