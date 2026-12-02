@@ -29,35 +29,35 @@ using scalar_type = double;
 using real_type   = double;
 using index_type  = size_t;
 
-TestStatus runStudy(StudyData study_data)
+TestStatus simulate(SolverData solver_data)
 {
   // Instantiate system
-  SystemModel<scalar_type, index_type> sys(study_data.model_data);
-  if (!study_data.output_file.empty())
+  SystemModel<scalar_type, index_type> sys(solver_data.model_data);
+  if (!solver_data.output_file.empty())
   {
     sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
-                        .file_name = study_data.output_file.string(),
-                        .layout    = study_data.output_layout});
+                        .file_name = solver_data.output_file.string(),
+                        .layout    = solver_data.output_layout});
   }
   sys.allocate();
 
   // Set up simulation
   Ida<scalar_type, index_type> ida(&sys);
-  ida.setTolerance(study_data.rel_tol, study_data.abs_tol);
-  ida.setFixedStep(study_data.dt_fixed);
-  ida.setMaxSteps(study_data.max_steps);
-  ida.setMaxOrder(study_data.max_order);
-  ida.setConsistentICType(study_data.consistent_ic_type);
+  ida.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
+  ida.setFixedStep(solver_data.dt_fixed);
+  ida.setMaxSteps(solver_data.max_steps);
+  ida.setMaxOrder(solver_data.max_order);
+  ida.setConsistentICType(solver_data.consistent_ic_type);
   ida.configureSimulation();
 
   using EventType = SystemEvent::Type;
 
   // Initialize simulation for first run
-  real_type dt_monitor = study_data.dt_monitor;
-  real_type final_time = study_data.tmax;
+  real_type dt_monitor = solver_data.dt_monitor;
+  real_type final_time = solver_data.tmax;
   ida.initializeSimulation(0.0, false);
 
-  for (const auto& event : study_data.events)
+  for (const auto& event : solver_data.events)
   {
     // Run to event time
     ida.runSimulation(event.time, dt_monitor);
@@ -98,30 +98,30 @@ TestStatus runStudy(StudyData study_data)
   // Stop the variable monitor
   sys.stopMonitor();
 
-  return checkErrors(study_data, false);
+  return checkErrors(solver_data, false);
 }
 
-TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
+TestStatus simulateFault(std::size_t fault_id, SolverData solver_data)
 {
   // Retarget fault events while preserving branch-switching events
-  for (auto& event : study_data.events)
+  for (auto& event : solver_data.events)
   {
     if (event.type == SystemEvent::Type::FAULT_ON || event.type == SystemEvent::Type::FAULT_OFF)
     {
-      event.bus = study_data.model_data.bus[fault_id].bus_id;
+      event.bus = solver_data.model_data.bus[fault_id].bus_id;
     }
   }
 
   // Make distinct output files
-  if (!study_data.output_file.empty())
+  if (!solver_data.output_file.empty())
   {
-    const auto path        = study_data.output_file;
-    study_data.output_file = path.parent_path() / (path.stem().string() + "_" + std::to_string(fault_id) + path.extension().string());
+    const auto path         = solver_data.output_file;
+    solver_data.output_file = path.parent_path() / (path.stem().string() + "_" + std::to_string(fault_id) + path.extension().string());
   }
 
   try
   {
-    return runStudy(study_data);
+    return simulate(solver_data);
   }
   catch (...)
   {
@@ -130,26 +130,26 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
   }
 }
 
-void runStudySerial(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void simulateFaultsSerial(const SolverData& solver_data, std::vector<TestStatus>& stat_vec)
 {
-  for (std::size_t i = 0; i < study_data.model_data.bus.size(); ++i)
+  for (std::size_t i = 0; i < solver_data.model_data.bus.size(); ++i)
   {
-    auto stat   = singleFaultStudy(i, study_data);
+    auto stat   = simulateFault(i, solver_data);
     stat_vec[i] = stat;
   }
 }
 
 #ifdef GRIDKIT_ENABLE_THREADS
-void runStudyAsync(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void simulateFaultsAsync(const SolverData& solver_data, std::vector<TestStatus>& stat_vec)
 {
-  auto n_faults = study_data.model_data.bus.size();
+  auto n_faults = solver_data.model_data.bus.size();
 
   std::vector<std::future<TestStatus>> futures;
   futures.reserve(n_faults);
   for (std::size_t i = 0; i < n_faults; ++i)
   {
     futures.emplace_back(
-        std::async(std::launch::async, singleFaultStudy, i, study_data));
+        std::async(std::launch::async, simulateFault, i, solver_data));
   }
 
   for (std::size_t i = 0; i < n_faults; ++i)
@@ -161,13 +161,13 @@ void runStudyAsync(const StudyData& study_data, std::vector<TestStatus>& stat_ve
 #endif
 
 #ifdef _OPENMP
-void runStudyOpenMP(const StudyData& study_data, std::vector<TestStatus>& stat_vec)
+void simulateFaultsOpenMP(const SolverData& solver_data, std::vector<TestStatus>& stat_vec)
 {
-  auto n_faults = study_data.model_data.bus.size();
+  auto n_faults = solver_data.model_data.bus.size();
 #pragma omp parallel for
   for (std::size_t i = 0; i < n_faults; ++i)
   {
-    auto stat   = singleFaultStudy(i, study_data);
+    auto stat   = simulateFault(i, solver_data);
     stat_vec[i] = stat;
   }
 }
@@ -178,24 +178,24 @@ int runApplication(int argc, const char* argv[])
   // Print summaries, such as the run time, without lowering a higher verbosity
   Log::raiseVerbosity(Log::SUMMARY);
 
-  // Study file
+  // Solver file
   checkCommandLine(argc, "ContingencyAnalysis");
-  auto study_data = parseStudyData(argv[1]);
+  auto solver_data = parseSolverData(argv[1]);
 
   const auto start = Clock::now();
 
-  auto faults   = study_data.model_data.bus;
+  auto faults   = solver_data.model_data.bus;
   auto stat_vec = std::vector<TestStatus>(faults.size(), true);
 
   // Use std::async if threads are available (so far, std::async has out-performed OpenMP)
   // Otherwise, use OpenMP if available
   // Fall back to serial if neither threads or OpenMP are available
 #if defined(GRIDKIT_ENABLE_THREADS)
-  runStudyAsync(study_data, stat_vec);
+  simulateFaultsAsync(solver_data, stat_vec);
 #elif defined(_OPENMP)
-  runStudyOpenMP(study_data, stat_vec);
+  simulateFaultsOpenMP(solver_data, stat_vec);
 #else
-  runStudySerial(study_data, stat_vec);
+  simulateFaultsSerial(solver_data, stat_vec);
 #endif
 
   const auto stop = Clock::now();
@@ -210,15 +210,15 @@ int runApplication(int argc, const char* argv[])
     if (!stat_vec[i])
     {
       num_failed++;
-      Log::error() << "Study failed for fault: "
+      Log::error() << "Simulation failed for fault: "
                    << faults[i].name << '\n';
     }
   }
 
-  Log::summary() << "Contingency analysis ran " << stat_vec.size()
-                 << " fault studies to t = " << study_data.tmax
+  Log::summary() << "Contingency analysis simulated " << stat_vec.size()
+                 << " faults to t = " << solver_data.tmax
                  << ", " << num_failed << " failed\n";
-  if (study_data.output_file.empty() || study_data.reference_file.empty())
+  if (solver_data.output_file.empty() || solver_data.reference_file.empty())
   {
     Log::summary() << "The solutions were not compared to a reference\n";
   }
