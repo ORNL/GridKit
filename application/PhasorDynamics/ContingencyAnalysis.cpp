@@ -33,6 +33,12 @@ TestStatus runStudy(StudyData study_data)
 {
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study_data.model_data);
+  if (!study_data.output_file.empty())
+  {
+    sys.addMonitorSink({.format    = GridKit::Model::VariableMonitorFormat::CSV,
+                        .file_name = study_data.output_file.string(),
+                        .layout    = study_data.output_layout});
+  }
   sys.allocate();
 
   // Set up simulation
@@ -107,12 +113,10 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
   }
 
   // Make distinct output files
-  for (auto& sink : study_data.model_data.monitor_sink)
+  if (!study_data.output_file.empty())
   {
-    auto path      = std::filesystem::path(sink.file_name);
-    auto ext       = path.extension().string();
-    auto name      = path.stem().string();
-    sink.file_name = name + "_" + std::to_string(fault_id) + ext;
+    const auto path        = study_data.output_file;
+    study_data.output_file = path.parent_path() / (path.stem().string() + "_" + std::to_string(fault_id) + path.extension().string());
   }
 
   try

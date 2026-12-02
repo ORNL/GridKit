@@ -118,7 +118,6 @@ namespace GridKit
       TestOutcome simpleParse()
       {
         using namespace GridKit::PhasorDynamics;
-        using namespace GridKit::Model;
         using BusData   = BusData<RealT, IdxT>;
         using BusType   = typename BusData::BusType;
         using RegcaData = Converter::RegcaData<RealT, IdxT>;
@@ -137,16 +136,6 @@ namespace GridKit
                    "freq_base": 50.0,
                    "va_base": 50000000.0
                },
-               "monitors": [
-                   {
-                       "file_name": "mon.csv",
-                       "format": "csv"
-                   },
-                   {
-                       "file_name": "mon.json",
-                       "format": "json"
-                   }
-               ],
                "buses": [
                    { "number": 1, "class": "Bus", "name": "Bus 1", "params": {"kv": 115.0}, "mon": ["Vr", "Vi"] },
                    { "number": 2, "class": "BusInfinite", "name": "Bus 2", "params": {"kv": 115.0} }
@@ -173,11 +162,6 @@ namespace GridKit
         success *= result.case_comments == "This case is set up to monitor the voltage at both buses and the machine angle and speed";
         success *= result.freq_base == 50.0;
         success *= result.va_base == 50.0e6;
-
-        success *= result.monitor_sink[0].file_name == "mon.csv";
-        success *= result.monitor_sink[0].format == VariableMonitorFormat::CSV;
-        success *= result.monitor_sink[1].file_name == "mon.json";
-        success *= result.monitor_sink[1].format == VariableMonitorFormat::JSON;
 
         success *= result.bus.size() == 2;
         success *= result.branch.size() == 1;

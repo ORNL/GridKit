@@ -23,9 +23,8 @@ namespace GridKit
      *
      * The system tree follows the partition tree. Each partition becomes a
      * subsystem, and each leaf gets its internal buses and the devices placed
-     * in it. External buses go to the top system. Case metadata and monitor
-     * sinks stay in the top system. The placement rules are in README.md in
-     * this directory.
+     * in it. External buses go to the top system. Case metadata stays in the
+     * top system. The placement rules are in README.md in this directory.
      */
     template <typename real_type, typename index_type>
     class PartitionPlacement

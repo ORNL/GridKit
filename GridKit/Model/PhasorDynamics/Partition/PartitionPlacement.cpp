@@ -193,8 +193,8 @@ namespace GridKit
     SystemModelData<real_type, index_type> PartitionPlacement<real_type, index_type>::place(
         const PartitionDataT& partition)
     {
-      // Copy, then clear the buses, signals and devices. Case metadata and
-      // monitor sinks stay in the top system.
+      // Copy, then clear the buses, signals and devices. Case metadata stays
+      // in the top system.
       DataT top = data_;
       top.bus.clear();
       top.signal.clear();
