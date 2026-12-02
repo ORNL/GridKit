@@ -136,6 +136,9 @@ int main()
   // Verify the subsystem Jacobians
   // ---------------------------------------------------------------------------
 
+  // Use a multiple of machine epsilon to account for round-off errors
+  // accumulated during floating-point operations, particularly when
+  // compiler optimizations alter the evaluation of floating-point operations.
   double tolerance = 100 * std::numeric_limits<double>::epsilon();
 
   for (auto* partition : partitions)

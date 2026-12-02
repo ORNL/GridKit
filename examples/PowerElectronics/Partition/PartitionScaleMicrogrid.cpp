@@ -1,5 +1,3 @@
-#include <omp.h>
-
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -9,6 +7,7 @@
 #include <string>
 
 #include <GridKit/Model/PowerElectronics/SubsystemModel.hpp>
+#include <GridKit/ScalarTraits.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
 #include <examples/PowerElectronics/ExamplesHelper/MicrogridNetwork.hpp>
@@ -25,6 +24,7 @@ using BusDQ       = GridKit::PowerElectronics::MicrogridBusDQ<real_type, index_t
 using DGGenerator = GridKit::PowerElectronics::DistributedGenerator<real_type, index_type>;
 using Line        = GridKit::PowerElectronics::MicrogridLine<real_type, index_type>;
 using Load        = GridKit::PowerElectronics::MicrogridLoad<real_type, index_type>;
+using RealT       = typename GridKit::ScalarTraits<real_type>::RealT;
 
 /*
  * Output data for each parallel function evaluation run
@@ -201,8 +201,12 @@ RunResult evaluatePartitioning(
   // Verify subsystem Jacobians against the monolithic Jacobian
   // ---------------------------------------------------------------------------
 
-  bool    jacobian_matched;
-  ScalarT tolerance = 100 * std::numeric_limits<ScalarT>::epsilon();
+  bool jacobian_matched{false};
+
+  // Use a multiple of machine epsilon to account for round-off errors
+  // accumulated during floating-point operations, particularly when
+  // compiler optimizations alter the evaluation of floating-point operations.
+  RealT tolerance = 100 * std::numeric_limits<RealT>::epsilon();
 
   for (auto* partition : subsystems)
   {
@@ -222,11 +226,11 @@ RunResult evaluatePartitioning(
   // Compare the reconstructed and monolithic residuals
   // ---------------------------------------------------------------------------
 
-  bool residuals_matched;
+  bool residuals_matched{false};
 
   for (index_type i = 0; i < reference.size; ++i)
   {
-    residuals_matched = GridKit::Testing::isEqual(f[i], reference.residual[i]);
+    residuals_matched = GridKit::Testing::isEqual(f[i], reference.residual[i], tolerance);
 
     if (!residuals_matched)
     {
@@ -264,7 +268,6 @@ RunResult evaluatePartitioning(
 
   for (auto* partition : subsystems)
   {
-    partition->restoreGlobalConnection();
     delete partition;
   }
 
