@@ -51,7 +51,7 @@ Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `speed` | Input  | Known   | Machine speed deviation; optional, defaults to zero
 `pref`  | Input  | Unknown | Governor reference; optional
-`pmech` | Output | Known   | Mechanical-power signal seeded by the machine
+`pmech` | Output | Known   | Mechanical-power signal seeded by the machine or the state
 
 ## Model Variables
 
@@ -120,7 +120,26 @@ None.
 
 ## Initialization
 
-The machine provides $P_\mathrm{m}$ on system base:
+### Initial Values
+
+Both [state](../../STATE.md) entries are optional:
+
+Symbol           | Units  | JSON    | Description             | Note
+-----------------|--------|---------|-------------------------|-------------
+$P_\mathrm{m}$   | [p.u.] | `pmech` | Mechanical-power output | System base
+$P_\mathrm{ref}$ | [p.u.] | `pref`  | Governor reference      | Component base
+
+```json
+"gov_1":{
+    "pmech": 0.4,
+    "pref": 0.04
+}
+```
+
+### Equations
+
+$\omega$ is the `speed` input, or zero without it. When $P_\mathrm{m}$ is known,
+from the machine or the state:
 
 ```math
 \begin{aligned}
@@ -131,7 +150,41 @@ P_\mathrm{ref} &\leftarrow \omega+RP_\mathrm{v} \\
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
+When only the state $P_\mathrm{ref}$ is known:
+
+```math
+\begin{aligned}
+P_\mathrm{v} &\leftarrow \dfrac{P_\mathrm{ref}-\omega}{R} \\
+P_\mathrm{t} &\leftarrow P_\mathrm{v} \\
+P_\mathrm{m} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}\left(P_\mathrm{v}-D_\mathrm{t}\omega\right) \\
+\dot P_\mathrm{v},\dot P_\mathrm{t} &\leftarrow 0
+\end{aligned}
+```
+
+Either way every TGOV1 residual is zero at the initial point.
+
+### Sources and Conflicts
+
+- Without state values, the connected machine seeds $P_\mathrm{m}$ before
+  TGOV1 initializes, as before.
+- A state $P_\mathrm{m}$ seeds the `pmech` output when TGOV1 is allocated. A
+  machine that initializes before TGOV1 overwrites it; initialization fails
+  unless the two agree to a relative tolerance of $10^{-8}$, and then keeps the
+  machine value. Once a machine has supplied $P_\mathrm{m}$, repeated
+  initialization keeps taking it from the machine.
+- A machine that initializes after TGOV1 overwrites the output after TGOV1 has
+  used it. TGOV1 cannot detect a conflict in that pass; the next initialization
+  pass rejects it. The state value must match the machine.
+- With both $P_\mathrm{m}$ and a state $P_\mathrm{ref}$, initialization fails
+  unless $P_\mathrm{ref}$ matches $\omega+RP_\mathrm{v}$ to the same tolerance.
+- A connected `pref` signal owns $P_\mathrm{ref}$. TGOV1 writes the derived
+  $P_\mathrm{ref}$ to it, as before, and a state `pref` is rejected as a
+  configuration error rather than overwriting the source.
+
+Initialization rejects $P_\mathrm{v}$ outside the configured valve limits;
+nonfinite or non-numeric initial values; a nonfinite `speed` signal or
+machine-written $P_\mathrm{m}$; and derived values that overflow. It does not
+move a saturated valve to its limit: the operating point must be feasible.
 
 ## Monitors
 

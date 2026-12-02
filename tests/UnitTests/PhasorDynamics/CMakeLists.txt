@@ -91,7 +91,11 @@ target_link_libraries(
   GridKit::phasor_dynamics_signal
   GridKit::phasor_dynamics_bus
   GridKit::phasor_dynamics_bus_dependency_tracking
+  GridKit::phasor_dynamics_systemmodel
   GridKit::testing)
+target_include_directories(
+  test_phasor_governor_tgov1
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/single_include)
 
 add_executable(test_phasor_governor_gastpti runGovernorGastPtiTests.cpp)
 target_link_libraries(

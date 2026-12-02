@@ -9,6 +9,12 @@
 
 #pragma once
 
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <type_traits>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -111,6 +117,16 @@ namespace GridKit
         // Input States (which can be parameters)
         ScalarT pref_set_{0};
 
+        // Optional initial values from the state
+        std::optional<RealT> pmech_init_;
+        std::optional<RealT> pref_init_;
+
+        /// Last value this governor placed in its pmech output; unseededPmech() when undetermined
+        RealT pmech_seed_{unseededPmech()};
+
+        /// Whether the last initialization took pmech from a connected machine
+        bool pmech_from_machine_{false};
+
         // Component ports
         SignalPortsT ports_;
 
@@ -120,6 +136,38 @@ namespace GridKit
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
+
+        /// Relative tolerance for agreement between redundant initial values
+        static constexpr RealT INITIAL_VALUE_TOLERANCE = static_cast<RealT>(1.0e-8);
+        static bool            agrees(RealT a, RealT b);
+
+        /// NaN with a distinctive payload, so a NaN a machine writes differs bitwise
+        static RealT unseededPmech()
+        {
+          if constexpr (std::is_same_v<RealT, float>)
+          {
+            return std::nanf("4660");
+          }
+          else if constexpr (std::is_same_v<RealT, long double>)
+          {
+            return std::nanl("4660");
+          }
+          else
+          {
+            return static_cast<RealT>(std::nan("4660"));
+          }
+        }
+
+        /// Bitwise equality, so NaN payloads and signed zeros are distinguished
+        static bool sameBits(RealT a, RealT b)
+        {
+          return std::memcmp(&a, &b, sizeof(RealT)) == 0;
+        }
+
+        bool hasStateInitialValues() const
+        {
+          return pmech_init_.has_value() || pref_init_.has_value();
+        }
       };
 
     } // namespace Governor
