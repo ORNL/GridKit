@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 
 namespace GridKit
 {
@@ -54,7 +56,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = Ieeet1Data<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Exciter::Ieeet1Data<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::tag_;
@@ -68,10 +70,12 @@ namespace GridKit
         using InternalConstraintsT = Ieeet1InternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<Ieeet1Ports>() + Utilities::enum_size<Ieeet1Signals>()>
-            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<Ieeet1Ports>() + Utilities::enum_size<Ieeet1Signals>()>
-            NUM_PORT_CONSTRAINTS{0, 0};
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Exciter::Ieeet1Buses::bus,
+                                          PhasorDynamics::Exciter::Ieeet1SignalOutputs::efd};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0, 0};
 
         explicit Ieeet1(const ModelDataT& data);
 

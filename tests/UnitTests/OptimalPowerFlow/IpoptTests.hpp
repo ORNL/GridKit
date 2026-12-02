@@ -26,8 +26,7 @@ namespace GridKit
       using SystemT = OPF::SystemModel<RealT, IdxT>;
 
     public:
-      // Ipopt stops with the constraints and the stationarity within its tolerance. They reach 5e-13 and 2e-13,
-      // and the marginal prices 8e-13.
+      // Ipopt stops with the constraints and the stationarity within its tolerance.
       static constexpr RealT kTol = static_cast<RealT>(1.0e-10);
 
       TestOutcome reference()
@@ -35,6 +34,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT system(SystemTestData::data());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -53,70 +54,6 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      TestOutcome solve()
-      {
-        TestStatus success = true;
-
-        SystemT system(SystemTestData::data());
-        success *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= optimize(system);
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        const RealT* g = system.g().getData();
-        for (const IdxT i : SystemTestData::BALANCE_ROWS)
-        {
-          success *= isEqual(g[i], ZERO<RealT>, kTol);
-        }
-        success *= isEqual(g[SystemTestData::FLOW_ROWS[0]], SystemTestData::SMAX * SystemTestData::SMAX, kTol);
-
-        const RealT p1 = system.getGenerator("gen_1")->P();
-        const RealT p3 = system.getGenerator("gen_3")->P();
-
-        success *= p1 > p3;
-        success *= p3 > ZERO<RealT>;
-
-        return success.report(__func__);
-      }
-
-      /// The negative of the active power multiplier of a bus is the marginal
-      /// cost of a generator there within its limits
-      TestOutcome marginalPrices()
-      {
-        TestStatus success = true;
-
-        SystemT system(SystemTestData::data());
-        success *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= optimize(system);
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        const auto price = [&system](IdxT number)
-        {
-          const auto P = static_cast<size_t>(OPF::BusInternalConstraints::P);
-          return -system.getBus(number)->lambda().getData()[P];
-        };
-        const auto marginalCost = [&system](const char* id, RealT c1)
-        { return c1 + TWO<RealT> * SystemTestData::C2 * system.getGenerator(id)->P(); };
-
-        success *= isEqual(price(1), marginalCost("gen_1", SystemTestData::C1_GEN_1), kTol);
-        success *= isEqual(price(3), marginalCost("gen_3", SystemTestData::C1_GEN_3), kTol);
-
-        return success.report(__func__);
-      }
-
       /// The multipliers left in the model make the Lagrangian stationary,
       /// \f$\nabla f + J^T \lambda - z_l + z_u = 0\f$
       TestOutcome multipliers()
@@ -124,6 +61,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT system(SystemTestData::data());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -165,7 +104,9 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        SystemT system(SystemTestData::machineData());
+        SystemT system(SystemTestData::data());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -208,6 +149,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT system(SystemTestData::controllerData());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -248,6 +191,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT unlimited(SystemTestData::controllerData());
+
+        unlimited.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= unlimited.allocate() == 0 && unlimited.initialize() == 0;
         if (!success)
         {
@@ -260,10 +205,12 @@ namespace GridKit
         }
         success *= unlimited.getTgov1("1_1_tgov1")->Pv() > VALVE_LIMIT;
 
-        auto data                                                       = SystemTestData::controllerData();
-        data.tgov1[0].parameters[OPF::Governor::Tgov1Parameters::Pvmax] = VALVE_LIMIT;
+        auto data                                                    = SystemTestData::controllerData();
+        data.gov[0].parameters[PD::Governor::Tgov1Parameters::Pvmax] = VALVE_LIMIT;
 
         SystemT system(data);
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -288,6 +235,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT system(SystemTestData::mixedData());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -339,6 +288,8 @@ namespace GridKit
         TestStatus success = true;
 
         SystemT system(SystemTestData::plantData());
+
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {

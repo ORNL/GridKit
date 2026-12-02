@@ -19,22 +19,24 @@
 #include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZIP/LoadZIP.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
-#include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 
 namespace GridKit
 {
   namespace OptimalPowerFlow
   {
     /**
-     * @brief AC optimal power flow in Cartesian coordinates
+     * @brief AC optimal power flow in Cartesian coordinates, composed from
+     * a PhasorDynamics case
      *
      * `allocate()` gives each component a contiguous block of the system
      * vectors. Each evaluation loops over the components, which gather,
@@ -60,11 +62,12 @@ namespace GridKit
       using Esdc1aT       = Exciter::Esdc1a<ScalarT, IdxT>;
       using GastPtiT      = Governor::GastPti<ScalarT, IdxT>;
       using GenClassicalT = GenClassical<ScalarT, IdxT>;
-      using GeneratorT    = Generator<ScalarT, IdxT>;
       using GenrouT       = Genrou<ScalarT, IdxT>;
       using GensalT       = Gensal<ScalarT, IdxT>;
       using HygovT        = Governor::Hygov<ScalarT, IdxT>;
       using Ieeet1T       = Exciter::Ieeet1<ScalarT, IdxT>;
+      using LoadZT        = LoadZ<ScalarT, IdxT>;
+      using LoadZIPT      = LoadZIP<ScalarT, IdxT>;
       using ReecbT        = Controller::Reecb<ScalarT, IdxT>;
       using RegcaT        = Converter::Regca<ScalarT, IdxT>;
       using RepcaT        = Controller::Repca<ScalarT, IdxT>;
@@ -89,7 +92,7 @@ namespace GridKit
       using EvaluatorT::z_upper_;
 
     public:
-      explicit SystemModel(const SystemModelData<RealT, IdxT>& data);
+      explicit SystemModel(const PhasorDynamics::SystemModelData<RealT, IdxT>& data);
       explicit SystemModel(std::vector<std::unique_ptr<ComponentT>> components);
 
       Model::ConfigurationChecks verify() const override;
@@ -104,6 +107,9 @@ namespace GridKit
       int evaluateJacobian() override;
       int evaluateHessian(RealT sigma) override;
 
+      /// Limit the voltage magnitude of every bus, before `initialize()`
+      void setVoltageLimits(RealT Vmin, RealT Vmax);
+
       /// Bus by number, which views its solution after `allocate()`
       BusT* getBus(IdxT number);
 
@@ -116,9 +122,6 @@ namespace GridKit
       /// Classical machine by case-file `id`, which views its solution after `allocate()`
       GenClassicalT* getGenClassical(const std::string& id);
 
-      /// Generator by case-file `id`, which views its solution after `allocate()`
-      GeneratorT* getGenerator(const std::string& id);
-
       /// Round-rotor machine by case-file `id`, which views its solution after `allocate()`
       GenrouT* getGenrou(const std::string& id);
 
@@ -130,6 +133,12 @@ namespace GridKit
 
       /// IEEE Type 1 exciter by case-file `id`, which views its solution after `allocate()`
       Ieeet1T* getIeeet1(const std::string& id);
+
+      /// Constant-impedance load by case-file `id`
+      LoadZT* getLoadZ(const std::string& id);
+
+      /// ZIP load by case-file `id`
+      LoadZIPT* getLoadZIP(const std::string& id);
 
       /// REECB electrical control by case-file `id`, which views its solution after `allocate()`
       ReecbT* getReecb(const std::string& id);
@@ -161,12 +170,24 @@ namespace GridKit
         Block       offset{};
       };
 
-      void addBus(const BusData<RealT, IdxT>& data);
+      BusT* addBus(const PhasorDynamics::BusData<RealT, IdxT>& data);
+
+      /// Bus number or signal id that `data` gives the PhasorDynamics port `key`, or null
+      template <typename DataT, typename KeyT>
+      static const IdxT* find(const DataT& data, KeyT key);
+
+      /// Connect `port` of `device` to the bus or the signal of the PhasorDynamics port `key`
+      template <typename ModelT, typename DataT, typename KeyT>
+      void connect(ModelT& device, const DataT& data, IdxT port, KeyT key);
+
+      /// Give the signal of the PhasorDynamics port `key` from the internal variable `variable` of `device`
+      template <typename ModelT, typename DataT, typename KeyT>
+      void give(ModelT& device, const DataT& data, KeyT key, typename ModelT::InternalVariablesT variable);
 
       template <typename ModelT, typename DataT>
       ModelT* addDevice(const DataT& data);
 
-      /// Give each signal that `data` names from the internal variable of `device`
+      /// Give each signal of `ModelT::SIGNALS` that `data` names
       template <typename ModelT, typename DataT>
       void addSignals(ModelT& device, const DataT& data);
 
@@ -192,9 +213,6 @@ namespace GridKit
       /// Classical machines by id
       std::map<std::string, GenClassicalT*> genclassical_;
 
-      /// Generators by id
-      std::map<std::string, GeneratorT*> generators_;
-
       /// Round-rotor machines by id
       std::map<std::string, GenrouT*> genrou_;
 
@@ -206,6 +224,12 @@ namespace GridKit
 
       /// IEEE Type 1 exciters by id
       std::map<std::string, Ieeet1T*> ieeet1_;
+
+      /// Constant-impedance loads by id
+      std::map<std::string, LoadZT*> loadz_;
+
+      /// ZIP loads by id
+      std::map<std::string, LoadZIPT*> loadzip_;
 
       /// REECB electrical controls by id
       std::map<std::string, ReecbT*> reecb_;

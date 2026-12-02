@@ -17,7 +17,7 @@ $X_{\ell}$        | [p.u.] | `Xl`         | Stator leakage reactance            
 $S_{10}$          | [p.u.] | `S10`        | Saturation factor at 1.0 pu flux        | 0             | Default 0
 $S_{12}$          | [p.u.] | `S12`        | Saturation factor at 1.2 pu flux        | 0             | Default 0
 $S^\mathrm{base}$ | [MVA]  | `mva`        | Machine power base                      | 100           | Default 100
-$u$               | [-]    | `in_service` | Service status                          |               | Default true
+$u$               | [-]    | `in_service` | Service status                          |               | State value; default true
 
 Reactances and the resistance are on the machine base.
 

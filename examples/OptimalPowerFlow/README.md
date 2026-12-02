@@ -2,19 +2,18 @@
 
 | Examples | Purpose |
 | --- | --- |
-| [EconomicDispatch](EconomicDispatch/README.md) | AC optimal power flow of the cases in `cases/OptimalPowerFlow/`. |
-| [SteadyState](SteadyState/README.md) | Steady state of machines and their controllers, written as a PhasorDynamics state file. |
+| [SteadyState](SteadyState/README.md) | Steady state of a PhasorDynamics case, written as a PhasorDynamics state file. |
 
-## Running a Study
+## Running an Example
 
 Build GridKit with Enzyme and Ipopt. For an installation under
 `/path/to/install`:
 
 ```bash
-cd /path/to/install/share/gridkit/examples/OptimalPowerFlow/EconomicDispatch
-/path/to/install/bin/EconomicDispatch --case-file IEEE39.case.json
+cd /path/to/install/share/gridkit/examples/OptimalPowerFlow/SteadyState
+/path/to/install/bin/SteadyState --case-file ACTIVSg500.case.json --state-file ACTIVSg500.state.json
 ```
 
-`--solver-tolerance` sets the Ipopt tolerance, 1e-6 by default. With
-`--reference-cost` in \$/h, the study fails when the cost differs from it by
-more than `--tolerance`, relative, 1e-6 by default.
+`--solver-tolerance` sets the Ipopt tolerance, 1e-8 by default. With
+`--reference-loading`, the example fails when the optimal loading differs from
+it by more than `--tolerance`, relative, 1e-6 by default.

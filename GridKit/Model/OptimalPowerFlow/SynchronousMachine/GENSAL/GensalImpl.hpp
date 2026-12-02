@@ -18,7 +18,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Gensal<scalar_type, index_type>::Gensal(const ModelDataT& data)
-      : ComponentT(std::type_identity<Gensal>{}, data.id)
+      : ComponentT(std::type_identity<Gensal>{}, data.disambiguation_string)
     {
       initializeParameters(data);
     }
@@ -140,18 +140,20 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Gensal<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Params = GensalParameters;
+      using Params       = PhasorDynamics::GensalParameters;
+      using InitialValue = PhasorDynamics::GensalInitialValues;
 
-      const Model::ParameterReader reader(data, "Gensal");
+      const Model::ParameterReader    parameters(data, "Gensal");
+      const Model::InitialValueReader initial_values(data, "Gensal");
 
-      Ra_         = reader.readReal(Params::Ra).value_or(Ra_);
-      Xd_         = reader.readReal(Params::Xd).value_or(Xd_);
-      Xdp_        = reader.readReal(Params::Xdp).value_or(Xdp_);
-      Xq_         = reader.readReal(Params::Xq).value_or(Xq_);
-      S10_        = reader.readReal(Params::S10).value_or(S10_);
-      S12_        = reader.readReal(Params::S12).value_or(S12_);
-      mva_        = reader.readReal(Params::mva).value_or(mva_);
-      in_service_ = reader.readBool(Params::in_service).value_or(in_service_);
+      Ra_         = parameters.readReal(Params::Ra).value_or(Ra_);
+      Xd_         = parameters.readReal(Params::Xd).value_or(Xd_);
+      Xdp_        = parameters.readReal(Params::Xdp).value_or(Xdp_);
+      Xq_         = parameters.readReal(Params::Xq).value_or(Xq_);
+      S10_        = parameters.readReal(Params::S10).value_or(S10_);
+      S12_        = parameters.readReal(Params::S12).value_or(S12_);
+      mva_        = parameters.readReal(Params::mva).value_or(mva_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(in_service_);
       setDerivedParameters();
     }
 

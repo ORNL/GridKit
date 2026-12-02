@@ -21,7 +21,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Esdc1a<scalar_type, index_type>::Esdc1a(const ModelDataT& data)
-        : ComponentT(std::type_identity<Esdc1a>{}, data.id)
+        : ComponentT(std::type_identity<Esdc1a>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -141,7 +141,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = Esdc1aParameters;
+        using Params = PhasorDynamics::Exciter::Esdc1aParameters;
 
         const Model::ParameterReader reader(data, "Esdc1a");
 

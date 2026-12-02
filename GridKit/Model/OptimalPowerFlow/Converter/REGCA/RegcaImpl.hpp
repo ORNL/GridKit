@@ -20,7 +20,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Regca<scalar_type, index_type>::Regca(const ModelDataT& data)
-        : ComponentT(std::type_identity<Regca>{}, data.id)
+        : ComponentT(std::type_identity<Regca>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -167,17 +167,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Regca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = RegcaParameters;
+        using Params       = PhasorDynamics::Converter::RegcaParameters;
+        using InitialValue = PhasorDynamics::Converter::RegcaInitialValues;
 
-        const Model::ParameterReader reader(data, "Regca");
+        const Model::ParameterReader    parameters(data, "Regca");
+        const Model::InitialValueReader initial_values(data, "Regca");
 
-        mva_        = reader.readReal(Params::mva).value_or(mva_);
-        sL_         = reader.readBool(Params::sL).value_or(sL_);
-        IL1_        = reader.readReal(Params::IL1).value_or(IL1_);
-        VL1_        = reader.readReal(Params::VL1).value_or(VL1_);
-        VA1_        = reader.readReal(Params::VA1).value_or(VA1_);
-        Vhvmax_     = reader.readReal(Params::Vhvmax).value_or(Vhvmax_);
-        in_service_ = reader.readBool(Params::in_service).value_or(in_service_);
+        mva_        = parameters.readReal(Params::mva).value_or(mva_);
+        sL_         = parameters.readBool(Params::sL).value_or(sL_);
+        IL1_        = parameters.readReal(Params::IL1).value_or(IL1_);
+        VL1_        = parameters.readReal(Params::VL1).value_or(VL1_);
+        VA1_        = parameters.readReal(Params::VA1).value_or(VA1_);
+        Vhvmax_     = parameters.readReal(Params::Vhvmax).value_or(Vhvmax_);
+        in_service_ = initial_values.readBool(InitialValue::in_service).value_or(in_service_);
         setDerivedParameters();
       }
 

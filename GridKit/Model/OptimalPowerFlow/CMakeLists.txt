@@ -5,7 +5,7 @@ if(GRIDKIT_ENABLE_ENZYME)
   gridkit_add_library(
     optimal_power_flow_core
     INTERFACE_TARGET
-    HEADERS Component.hpp ComponentData.hpp
+    HEADERS Component.hpp
     LINK_LIBRARIES
       INTERFACE
       GridKit::definitions
@@ -19,11 +19,18 @@ if(GRIDKIT_ENABLE_ENZYME)
       GridKit::utilities_logger)
 
   gridkit_add_library(
-    optimal_power_flow_data
-    SOURCES SystemModelData.cpp
-    HEADERS SystemModelData.hpp
-    LINK_LIBRARIES PUBLIC GridKit::optimal_power_flow_core
-    INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+    optimal_power_flow_start
+    SOURCES NoLoadAngles.cpp
+    HEADERS NoLoadAngles.hpp
+    LINK_LIBRARIES
+      PUBLIC
+      GridKit::optimal_power_flow_core
+      PRIVATE
+      SUNDIALS::nvecserial
+      PRIVATE
+      SUNDIALS::sunmatrixsparse
+      PRIVATE
+      SUNDIALS::sunlinsolklu)
 
   target_link_libraries(optimal_power_flow_components INTERFACE GridKit::optimal_power_flow_core)
   target_link_libraries(optimal_power_flow_components_dependency_tracking
@@ -34,7 +41,6 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_subdirectory(Controller)
   add_subdirectory(Converter)
   add_subdirectory(Exciter)
-  add_subdirectory(Generator)
   add_subdirectory(Governor)
   add_subdirectory(Load)
   add_subdirectory(SynchronousMachine)
@@ -51,7 +57,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::optimal_power_flow_components
       PUBLIC
-      GridKit::optimal_power_flow_data
+      GridKit::optimal_power_flow_start
       PUBLIC
       GridKit::dense_vector
       PUBLIC
@@ -65,7 +71,7 @@ if(GRIDKIT_ENABLE_ENZYME)
       PUBLIC
       GridKit::optimal_power_flow_components_dependency_tracking
       PUBLIC
-      GridKit::optimal_power_flow_data
+      GridKit::optimal_power_flow_start
       PUBLIC
       GridKit::dense_vector
       PUBLIC

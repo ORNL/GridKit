@@ -142,5 +142,10 @@ namespace GridKit
      * @brief Apply a JSON state file to system model data
      */
     void applyState(const std::filesystem::path& filePath, SystemModelData<double, size_t>& data);
+
+    /**
+     * @brief Write the initial values of system model data as a state file
+     */
+    void writeState(const std::filesystem::path& filePath, const SystemModelData<double, size_t>& data);
   } // namespace PhasorDynamics
 } // namespace GridKit

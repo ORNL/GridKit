@@ -7,10 +7,11 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
 
-#include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 
 namespace GridKit
 {
@@ -23,13 +24,6 @@ namespace GridKit
       VI1, ///< \f$V_{\mathrm{i}1}\f$ Bus-1 imaginary voltage [p.u.]
       VR2, ///< \f$V_{\mathrm{r}2}\f$ Bus-2 real voltage [p.u.]
       VI2, ///< \f$V_{\mathrm{i}2}\f$ Bus-2 imaginary voltage [p.u.]
-    };
-
-    /// Internal constraints of a `Branch`
-    enum class BranchInternalConstraints : size_t
-    {
-      S1, ///< \f$P_1^2 + Q_1^2\f$ Squared apparent power at bus 1 [p.u.]
-      S2, ///< \f$P_2^2 + Q_2^2\f$ Squared apparent power at bus 2 [p.u.]
     };
 
     /// External constraint contributions of a `Branch`, the power into the buses at its ports
@@ -49,36 +43,33 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
-      using ModelDataT = BranchData<RealT, IdxT>;
+      using ModelDataT = PhasorDynamics::BranchData<RealT, IdxT>;
       using BusT       = Bus<scalar_type, index_type>;
-
-      using ComponentT::g_upper_;
-      using ComponentT::tag_;
 
     public:
       using InternalVariablesT   = Utilities::EmptyEnum;
       using ExternalVariablesT   = BranchExternalVariables;
-      using InternalConstraintsT = BranchInternalConstraints;
+      using InternalConstraintsT = Utilities::EmptyEnum;
       using ExternalConstraintsT = BranchExternalConstraints;
 
-      static constexpr std::array<IdxT, Utilities::enum_size<BranchPorts>()> NUM_PORT_VARIABLES{
+      /// PhasorDynamics ports it connects, in port order
+      static constexpr std::tuple PORTS{PhasorDynamics::BranchBuses::bus1, PhasorDynamics::BranchBuses::bus2};
+
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
           BusT::NUM_SHARED_VARIABLES,
           BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<BranchPorts>()> NUM_PORT_CONSTRAINTS{
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{
           BusT::NUM_SHARED_CONSTRAINTS,
           BusT::NUM_SHARED_CONSTRAINTS};
 
       explicit Branch(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;
-      int                        tagInequality() override;
-      int                        initialize() override;
 
       int evaluateGradient() override;
       int evaluateJacobian() override;
       int evaluateHessian(RealT sigma) override;
 
-      [[gnu::always_inline]] void internalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
       [[gnu::always_inline]] void externalConstraints(const ScalarT* x, const ScalarT* external, ScalarT* g) const override;
 
     private:
@@ -95,7 +86,6 @@ namespace GridKit
       RealT Bmag_{ZERO<RealT>};
       RealT tap_{ONE<RealT>};
       RealT phase_{ZERO<RealT>};
-      RealT Smax_{UNBOUNDED<RealT>};
       bool  in_service_{true};
 
       RealT g11_{ZERO<RealT>};

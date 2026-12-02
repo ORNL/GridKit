@@ -8,6 +8,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Constants.hpp>
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
@@ -262,6 +264,61 @@ namespace GridKit
             }
           }
         }
+      }
+    }
+
+    /// Add the initial values of each device to a state, keyed by case device id
+    template <typename DataT>
+    void writeDeviceState(nlohmann::ordered_json& devices, const std::vector<DataT>& list)
+    {
+      for (const auto& data : list)
+      {
+        for (const auto& [key, value] : data.initial_values)
+        {
+          std::visit([&](const auto& held)
+                     { devices[data.disambiguation_string][std::string(Utilities::enum_name(key))] = held; },
+                     value);
+        }
+      }
+    }
+
+    /// Add every bus's initial voltage and every device's initial values to a
+    /// state, with buses keyed by case bus number and devices by case device id
+    template <typename RealT, typename IdxT>
+    void writeState(nlohmann::ordered_json& state, const SystemModelData<RealT, IdxT>& sm)
+    {
+      for (const auto& bus : sm.bus)
+      {
+        const Model::InitialValueReader initial_values(bus, "Bus");
+
+        auto& values = state["buses"][std::to_string(bus.bus_id)];
+        values["Vr"] = initial_values.readReal(BusInitialValues::Vr).value_or(ONE<RealT>);
+        values["Vi"] = initial_values.readReal(BusInitialValues::Vi).value_or(ZERO<RealT>);
+      }
+
+      auto& devices = state["devices"];
+      writeDeviceState(devices, sm.branch);
+      writeDeviceState(devices, sm.regca);
+      writeDeviceState(devices, sm.reecb);
+      writeDeviceState(devices, sm.repca);
+      writeDeviceState(devices, sm.genrou);
+      writeDeviceState(devices, sm.gensal);
+      writeDeviceState(devices, sm.genclassical);
+      writeDeviceState(devices, sm.loadz);
+      writeDeviceState(devices, sm.loadzip);
+      writeDeviceState(devices, sm.gov);
+      writeDeviceState(devices, sm.esdc1a);
+      writeDeviceState(devices, sm.gastpti);
+      writeDeviceState(devices, sm.hygov);
+      writeDeviceState(devices, sm.exciter);
+      writeDeviceState(devices, sm.sexspti);
+      writeDeviceState(devices, sm.stabilizer);
+      writeDeviceState(devices, sm.constant_source);
+      writeDeviceState(devices, sm.function_source);
+
+      for (const auto& subsystem : sm.subsystems)
+      {
+        writeState(state, subsystem);
       }
     }
 

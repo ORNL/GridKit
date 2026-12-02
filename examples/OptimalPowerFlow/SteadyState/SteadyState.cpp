@@ -1,161 +1,140 @@
 /**
  * @file SteadyState.cpp
- * @brief Steady state of the machines and controllers of a JSON case.
+ * @brief Steady state of a PhasorDynamics case at the demand of a state.
  */
 
 #include <array>
 #include <cmath>
 #include <exception>
-#include <filesystem>
 #include <format>
-#include <fstream>
-#include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include <IpIpoptApplication.hpp>
-#include <nlohmann/json.hpp>
 
 #include <GridKit/Model/DataReader.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Solver/Optimization/IpoptInterface.hpp>
 #include <GridKit/Utilities/CliArgs/CliArgs.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace OPF = GridKit::OptimalPowerFlow;
+namespace PD  = GridKit::PhasorDynamics;
 
 using GridKit::Utilities::ArgType;
 using GridKit::Utilities::CliArgs;
 using Log = GridKit::Utilities::Logger;
 
-using DataT   = OPF::SystemModelData<double, size_t>;
+using DataT   = PD::SystemModelData<double, size_t>;
 using SystemT = OPF::SystemModel<double, size_t>;
 
-/// Scale the demand of every load by `factor`
+/// Scale the demand that the state gives by `factor`: the current of every ZIP load
 void scaleDemand(DataT& data, double factor)
 {
-  for (auto& load : data.load)
+  for (auto& load : data.loadzip)
   {
-    const GridKit::Model::ParameterReader reader(load, "Load");
-    for (const auto parameter : {OPF::LoadParameters::P,
-                                 OPF::LoadParameters::Q,
-                                 OPF::LoadParameters::Pi,
-                                 OPF::LoadParameters::Qi,
-                                 OPF::LoadParameters::Pz,
-                                 OPF::LoadParameters::Qz})
+    const GridKit::Model::InitialValueReader initial_values(load, "LoadZIP");
+    for (const auto current : {PD::LoadZIPInitialValues::ir, PD::LoadZIPInitialValues::ii})
     {
-      if (const auto demand = reader.readReal(parameter))
+      if (const auto value = initial_values.readReal(current))
       {
-        load.parameters[parameter] = factor * *demand;
+        load.initial_values[current] = factor * *value;
       }
     }
   }
 }
 
 /**
- * @brief Write the solution as a PhasorDynamics state file: each bus voltage,
- * the tap, phase shift, and service status that the case gives a branch, and
- * the current of each machine, converter, and load into its bus on the system
- * base
+ * @brief Set the solution as the initial values of the case: each bus
+ * voltage, and the current of each machine, converter, and load into its bus
+ * on the system base
  */
-void writeState(const std::filesystem::path& file, const DataT& data, SystemT& model)
+void setState(DataT& data, SystemT& model)
 {
-  nlohmann::ordered_json state;
-  state["header"]["format_version"]  = 0.2;
-  state["header"]["format_revision"] = 0;
-
-  for (const auto& entry : data.bus)
+  for (auto& entry : data.bus)
   {
-    const auto* bus    = model.getBus(entry.number);
-    auto&       values = state["buses"][std::to_string(entry.number)];
-    values["Vr"]       = bus->Vr();
-    values["Vi"]       = bus->Vi();
+    const auto* bus                                = model.getBus(entry.bus_id);
+    entry.initial_values[PD::BusInitialValues::Vr] = bus->Vr();
+    entry.initial_values[PD::BusInitialValues::Vi] = bus->Vi();
   }
 
-  for (const auto& entry : data.branch)
+  const auto current = [](auto& entry, const auto* device)
   {
-    const GridKit::Model::ParameterReader reader(entry, "Branch");
+    using InitialValue = typename std::remove_cvref_t<decltype(entry)>::InitialValues;
 
-    const auto tap        = reader.readReal(OPF::BranchParameters::tap);
-    const auto phase      = reader.readReal(OPF::BranchParameters::phase);
-    const auto in_service = reader.readBool(OPF::BranchParameters::in_service);
-    if (tap)
-    {
-      state["devices"][entry.id]["tap"] = *tap;
-    }
-    if (phase)
-    {
-      state["devices"][entry.id]["phase"] = *phase;
-    }
-    if (in_service)
-    {
-      state["devices"][entry.id]["in_service"] = *in_service;
-    }
-  }
-
-  const auto current = [&state](const std::string& id, const auto* device)
-  {
-    auto& values = state["devices"][id];
-    values["ir"] = device->Ir();
-    values["ii"] = device->Ii();
+    entry.initial_values[InitialValue::ir] = device->Ir();
+    entry.initial_values[InitialValue::ii] = device->Ii();
   };
 
-  for (const auto& entry : data.genclassical)
+  for (auto& entry : data.genclassical)
   {
-    current(entry.id, model.getGenClassical(entry.id));
+    current(entry, model.getGenClassical(entry.disambiguation_string));
   }
-  for (const auto& entry : data.genrou)
+  for (auto& entry : data.genrou)
   {
-    current(entry.id, model.getGenrou(entry.id));
+    current(entry, model.getGenrou(entry.disambiguation_string));
   }
-  for (const auto& entry : data.gensal)
+  for (auto& entry : data.gensal)
   {
-    current(entry.id, model.getGensal(entry.id));
+    current(entry, model.getGensal(entry.disambiguation_string));
   }
-  for (const auto& entry : data.regca)
+  for (auto& entry : data.regca)
   {
-    current(entry.id, model.getRegca(entry.id));
+    current(entry, model.getRegca(entry.disambiguation_string));
   }
 
-  for (const auto& entry : data.load)
+  // Current of the power of a load into its bus at the solved voltage
+  const auto load_current = [&model](auto& entry, const OPF::Component<double, size_t>* load, size_t number)
   {
-    const OPF::Load<double, size_t>       load(entry);
-    const OPF::Component<double, size_t>& device = load;
-    const auto*                           bus    = model.getBus(entry.ports.at(OPF::LoadPorts::bus));
+    using InitialValue = typename std::remove_cvref_t<decltype(entry)>::InitialValues;
 
-    // Power of the load into its bus at the solved voltage
+    const auto*                 bus = model.getBus(number);
     const std::array<double, 2> voltage{bus->Vr(), bus->Vi()};
     std::array<double, 2>       power{};
-    device.externalConstraints(nullptr, voltage.data(), power.data());
+    load->externalConstraints(nullptr, voltage.data(), power.data());
 
-    const double v2     = voltage[0] * voltage[0] + voltage[1] * voltage[1];
-    auto&        values = state["devices"][entry.id];
-    values["ir"]        = (power[0] * voltage[0] + power[1] * voltage[1]) / v2;
-    values["ii"]        = (power[0] * voltage[1] - power[1] * voltage[0]) / v2;
-  }
+    const double v2                        = voltage[0] * voltage[0] + voltage[1] * voltage[1];
+    entry.initial_values[InitialValue::ir] = (power[0] * voltage[0] + power[1] * voltage[1]) / v2;
+    entry.initial_values[InitialValue::ii] = (power[0] * voltage[1] - power[1] * voltage[0]) / v2;
+  };
 
-  std::ofstream stream(file);
-  if (!stream)
+  for (auto& entry : data.loadz)
   {
-    throw std::runtime_error("Could not open file " + file.string());
+    load_current(entry, model.getLoadZ(entry.disambiguation_string), entry.buses.at(PD::LoadZBuses::bus));
   }
-
-  constexpr int indent = 4;
-  stream << state.dump(indent) << '\n';
+  for (auto& entry : data.loadzip)
+  {
+    load_current(entry, model.getLoadZIP(entry.disambiguation_string), entry.buses.at(PD::LoadZIPBuses::bus));
+  }
 }
 
 int runApplication(int argc, const char* argv[])
 {
   Log::raiseVerbosity(Log::SUMMARY);
 
-  CliArgs args{{.name = {"--case-file", "-c"}, .help = "JSON case file", .required = true},
-               {.name = {"--state-file", "-s"}, .help = "PhasorDynamics state file to write"},
-               {.name = {"--reference-loading", "-r"}, .help = "Optimal loading to check", .type = ArgType::Real},
+  CliArgs args{{.name = {"--case-file", "-c"}, .help = "PhasorDynamics case file", .required = true},
+               {.name     = {"--state-file", "-s"},
+                .help     = "PhasorDynamics state file that gives the demand, taps, and service status",
+                .required = true},
+               {.name = {"--output-state-file", "-o"}, .help = "PhasorDynamics state file to write"},
                {.name     = {"--demand", "-d"},
-                .help     = "Factor on the demand of every load",
+                .help     = "Factor on the demand of every ZIP load",
                 .type     = ArgType::Real,
                 .defaults = 1.0},
+               {.name     = {"--voltage-min"},
+                .help     = "Lower limit of every bus voltage magnitude [p.u.]",
+                .type     = ArgType::Real,
+                .defaults = 0.9},
+               {.name     = {"--voltage-max"},
+                .help     = "Upper limit of every bus voltage magnitude [p.u.]",
+                .type     = ArgType::Real,
+                .defaults = 1.1},
+               {.name = {"--reference-loading", "-r"}, .help = "Optimal loading to check", .type = ArgType::Real},
+               {.name     = {"--max-iterations"},
+                .help     = "Ipopt iterations after which the solve fails",
+                .type     = ArgType::Integer,
+                .defaults = 500},
                {.name     = {"--solver-tolerance"},
                 .help     = "Ipopt convergence tolerance",
                 .type     = ArgType::Real,
@@ -166,10 +145,12 @@ int runApplication(int argc, const char* argv[])
                 .defaults = 1.0e-6}};
   args.parseArgs(argc, argv);
 
-  auto data = OPF::parseSystemModelData(args["case-file"]());
+  auto data = PD::parseSystemModelData(args["case-file"]());
+  PD::applyState(args["state-file"](), data);
   scaleDemand(data, args["demand"].as<double>());
 
   SystemT model(data);
+  model.setVoltageLimits(args["voltage-min"].as<double>(), args["voltage-max"].as<double>());
   if (model.allocate() != 0 || model.initialize() != 0)
   {
     return 1;
@@ -178,7 +159,8 @@ int runApplication(int argc, const char* argv[])
   // Unrelaxed bounds keep the solution inside every limit
   Ipopt::SmartPtr<Ipopt::IpoptApplication> app = IpoptApplicationFactory();
   if (!app->Options()->SetNumericValue("tol", args["solver-tolerance"].as<double>())
-      || !app->Options()->SetNumericValue("bound_relax_factor", 0.0))
+      || !app->Options()->SetNumericValue("bound_relax_factor", 0.0)
+      || !app->Options()->SetIntegerValue("max_iter", args["max-iterations"].as<int>()))
   {
     return 1;
   }
@@ -197,74 +179,78 @@ int runApplication(int argc, const char* argv[])
   const double loading = model.f();
   Log::summary() << std::format("Optimal loading {:.6f}\n", loading);
 
-  for (const auto& genclassical : data.genclassical)
+  for (const auto& entry : data.genclassical)
   {
-    const auto* machine = model.getGenClassical(genclassical.id);
-    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", genclassical.id, machine->Pm(), machine->Efd());
+    const auto* machine = model.getGenClassical(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", entry.disambiguation_string, machine->Pm(), machine->Efd());
   }
-  for (const auto& genrou : data.genrou)
+  for (const auto& entry : data.genrou)
   {
-    const auto* machine = model.getGenrou(genrou.id);
-    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", genrou.id, machine->Pm(), machine->Efd());
+    const auto* machine = model.getGenrou(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", entry.disambiguation_string, machine->Pm(), machine->Efd());
   }
-  for (const auto& gensal : data.gensal)
+  for (const auto& entry : data.gensal)
   {
-    const auto* machine = model.getGensal(gensal.id);
-    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", gensal.id, machine->Pm(), machine->Efd());
+    const auto* machine = model.getGensal(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Pm {:.6f} Efd {:.6f}\n", entry.disambiguation_string, machine->Pm(), machine->Efd());
   }
-  for (const auto& regca : data.regca)
+  for (const auto& entry : data.regca)
   {
-    const auto* converter = model.getRegca(regca.id);
-    Log::summary() << std::format("{}: Ipcmd {:.6f} Iqcmd {:.6f}\n", regca.id, converter->Ipcmd(), converter->Iqcmd());
+    const auto* converter = model.getRegca(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Ipcmd {:.6f} Iqcmd {:.6f}\n",
+                                  entry.disambiguation_string,
+                                  converter->Ipcmd(),
+                                  converter->Iqcmd());
   }
-  for (const auto& reecb : data.reecb)
+  for (const auto& entry : data.reecb)
   {
-    const auto* control = model.getReecb(reecb.id);
-    Log::summary() << std::format("{}: Pref {:.6f} Qext {:.6f}\n", reecb.id, control->Pref(), control->Qext());
+    const auto* control = model.getReecb(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Pref {:.6f} Qext {:.6f}\n", entry.disambiguation_string, control->Pref(), control->Qext());
   }
-  for (const auto& repca : data.repca)
+  for (const auto& entry : data.repca)
   {
-    const auto* control = model.getRepca(repca.id);
+    const auto* control = model.getRepca(entry.disambiguation_string);
     Log::summary() << std::format("{}: Vref {:.6f} Qref {:.6f} Pref {:.6f}\n",
-                                  repca.id,
+                                  entry.disambiguation_string,
                                   control->Vref(),
                                   control->Qref(),
                                   control->Pref());
   }
-  for (const auto& gastpti : data.gastpti)
+  for (const auto& entry : data.gastpti)
   {
-    const auto* governor = model.getGastPti(gastpti.id);
-    Log::summary() << std::format("{}: Xf {:.6f} Pref {:.6f}\n", gastpti.id, governor->Xf(), governor->Pref());
+    const auto* governor = model.getGastPti(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Xf {:.6f} Pref {:.6f}\n", entry.disambiguation_string, governor->Xf(), governor->Pref());
   }
-  for (const auto& hygov : data.hygov)
+  for (const auto& entry : data.hygov)
   {
-    const auto* governor = model.getHygov(hygov.id);
-    Log::summary() << std::format("{}: G {:.6f} Pref {:.6f}\n", hygov.id, governor->G(), governor->Pref());
+    const auto* governor = model.getHygov(entry.disambiguation_string);
+    Log::summary() << std::format("{}: G {:.6f} Pref {:.6f}\n", entry.disambiguation_string, governor->G(), governor->Pref());
   }
-  for (const auto& tgov1 : data.tgov1)
+  for (const auto& entry : data.gov)
   {
-    const auto* governor = model.getTgov1(tgov1.id);
-    Log::summary() << std::format("{}: Pv {:.6f} Pref {:.6f}\n", tgov1.id, governor->Pv(), governor->Pref());
+    const auto* governor = model.getTgov1(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Pv {:.6f} Pref {:.6f}\n", entry.disambiguation_string, governor->Pv(), governor->Pref());
   }
-  for (const auto& esdc1a : data.esdc1a)
+  for (const auto& entry : data.esdc1a)
   {
-    const auto* exciter = model.getEsdc1a(esdc1a.id);
-    Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", esdc1a.id, exciter->Vr(), exciter->Vref());
+    const auto* exciter = model.getEsdc1a(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", entry.disambiguation_string, exciter->Vr(), exciter->Vref());
   }
-  for (const auto& ieeet1 : data.ieeet1)
+  for (const auto& entry : data.exciter)
   {
-    const auto* exciter = model.getIeeet1(ieeet1.id);
-    Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", ieeet1.id, exciter->Vr(), exciter->Vref());
+    const auto* exciter = model.getIeeet1(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Vr {:.6f} Vref {:.6f}\n", entry.disambiguation_string, exciter->Vr(), exciter->Vref());
   }
-  for (const auto& sexspti : data.sexspti)
+  for (const auto& entry : data.sexspti)
   {
-    const auto* exciter = model.getSexsPti(sexspti.id);
-    Log::summary() << std::format("{}: Vref {:.6f}\n", sexspti.id, exciter->Vref());
+    const auto* exciter = model.getSexsPti(entry.disambiguation_string);
+    Log::summary() << std::format("{}: Vref {:.6f}\n", entry.disambiguation_string, exciter->Vref());
   }
 
-  if (!args["state-file"].empty())
+  if (!args["output-state-file"].empty())
   {
-    writeState(args["state-file"](), data, model);
+    setState(data, model);
+    PD::writeState(args["output-state-file"](), data);
   }
 
   // A reference loading turns the solve into a check

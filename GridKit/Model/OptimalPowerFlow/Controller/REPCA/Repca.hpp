@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Controller/REPCA/RepcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 
 namespace GridKit
 {
@@ -58,7 +60,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = RepcaData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Controller::RepcaData<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::g_lower_;
@@ -74,15 +76,21 @@ namespace GridKit
         using InternalConstraintsT = RepcaInternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<RepcaPorts>() + Utilities::enum_size<RepcaSignals>()>
-            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<RepcaPorts>() + Utilities::enum_size<RepcaSignals>()>
-            NUM_PORT_CONSTRAINTS{0, 0, 0, 0, 0, 0};
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Controller::RepcaBuses::bus,
+                                          PhasorDynamics::Controller::RepcaSignalInputs::ir,
+                                          PhasorDynamics::Controller::RepcaSignalInputs::ii,
+                                          PhasorDynamics::Controller::RepcaSignalInputs::p,
+                                          PhasorDynamics::Controller::RepcaSignalInputs::q,
+                                          PhasorDynamics::Controller::RepcaSignalOutputs::qext};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0, 0, 0, 0, 0, 0};
 
         explicit Repca(const ModelDataT& data);
 

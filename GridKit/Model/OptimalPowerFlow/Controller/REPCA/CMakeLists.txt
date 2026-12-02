@@ -1,4 +1,4 @@
-set(_install_headers Repca.hpp RepcaData.hpp)
+set(_install_headers Repca.hpp)
 
 gridkit_add_library(
   optimal_power_flow_repca

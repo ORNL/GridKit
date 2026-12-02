@@ -1,4 +1,4 @@
-set(_install_headers Hygov.hpp HygovData.hpp)
+set(_install_headers Hygov.hpp)
 
 gridkit_add_library(
   optimal_power_flow_hygov

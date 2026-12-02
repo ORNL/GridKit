@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <format>
 #include <type_traits>
 
@@ -18,9 +19,27 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : ComponentT(std::type_identity<Bus>{}, std::format("bus {}", data.number))
+      : ComponentT(std::type_identity<Bus>{}, std::format("bus {}", data.bus_id))
     {
-      initializeParameters(data);
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Bus<scalar_type, index_type>::setVoltageLimits(RealT Vmin, RealT Vmax)
+    {
+      Vmin_ = Vmin;
+      Vmax_ = Vmax;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Bus<scalar_type, index_type>::setReference()
+    {
+      reference_ = true;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Bus<scalar_type, index_type>::setStartAngle(RealT angle)
+    {
+      angle_ = angle;
     }
 
     template <typename scalar_type, typename index_type>
@@ -58,7 +77,8 @@ namespace GridKit
       RealT*   g_lower = g_lower_.getData();
       RealT*   g_upper = g_upper_.getData();
 
-      x[VR] = ONE<RealT>;
+      x[VR] = std::cos(angle_);
+      x[VI] = std::sin(angle_);
 
       if (reference_)
       {
@@ -74,7 +94,7 @@ namespace GridKit
       return 0;
     }
 
-    /// Shunt power into the bus, which starts its balance, and the squared voltage magnitude
+    /// The squared voltage magnitude; the devices at the bus contribute its power balance
     template <typename scalar_type, typename index_type>
     [[gnu::always_inline]] void
     Bus<scalar_type, index_type>::internalConstraints(const ScalarT*                  x,
@@ -83,29 +103,9 @@ namespace GridKit
     {
       const auto VR  = static_cast<size_t>(BusInternalVariables::VR);
       const auto VI  = static_cast<size_t>(BusInternalVariables::VI);
-      const auto P   = static_cast<size_t>(BusInternalConstraints::P);
-      const auto Q   = static_cast<size_t>(BusInternalConstraints::Q);
       const auto VM2 = static_cast<size_t>(BusInternalConstraints::VM2);
 
-      const ScalarT v2 = x[VR] * x[VR] + x[VI] * x[VI];
-
-      g[P]   = -G_ * v2;
-      g[Q]   = B_ * v2;
-      g[VM2] = v2;
-    }
-
-    template <typename scalar_type, typename index_type>
-    void Bus<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
-    {
-      using Params = BusParameters;
-
-      const Model::ParameterReader reader(data, "Bus");
-
-      Vmin_      = reader.readReal(Params::Vmin).value_or(Vmin_);
-      Vmax_      = reader.readReal(Params::Vmax).value_or(Vmax_);
-      G_         = reader.readReal(Params::G).value_or(G_);
-      B_         = reader.readReal(Params::B).value_or(B_);
-      reference_ = reader.readBool(Params::reference).value_or(reference_);
+      g[VM2] = x[VR] * x[VR] + x[VI] * x[VI];
     }
   } // namespace OptimalPowerFlow
 } // namespace GridKit

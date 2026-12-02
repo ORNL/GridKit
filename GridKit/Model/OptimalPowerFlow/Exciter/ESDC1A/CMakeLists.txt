@@ -1,4 +1,4 @@
-set(_install_headers Esdc1a.hpp Esdc1aData.hpp)
+set(_install_headers Esdc1a.hpp)
 
 gridkit_add_library(
   optimal_power_flow_esdc1a

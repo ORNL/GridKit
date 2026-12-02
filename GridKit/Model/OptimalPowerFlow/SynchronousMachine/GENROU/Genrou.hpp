@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/GenrouData.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 
 namespace GridKit
 {
@@ -60,7 +62,7 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
-      using ModelDataT = GenrouData<RealT, IdxT>;
+      using ModelDataT = PhasorDynamics::GenrouData<RealT, IdxT>;
       using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::g_upper_;
@@ -75,15 +77,17 @@ namespace GridKit
       using InternalConstraintsT = GenrouInternalConstraints;
       using ExternalConstraintsT = GenrouExternalConstraints;
 
-      static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()> NUM_PORT_VARIABLES{
+      /// PhasorDynamics ports it connects, in port order
+      static constexpr std::tuple PORTS{PhasorDynamics::GenrouBuses::bus};
+
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
           BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<GenrouPorts>()> NUM_PORT_CONSTRAINTS{
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{
           BusT::NUM_SHARED_CONSTRAINTS};
 
-      /// Internal variable that gives each signal
-      static constexpr std::array<GenrouInternalVariables, Utilities::enum_size<GenrouSignals>()> SIGNAL_VARIABLES{
-          GenrouInternalVariables::PM,
-          GenrouInternalVariables::EFD};
+      /// PhasorDynamics signals it gives, each with the internal variable that gives it
+      static constexpr std::tuple SIGNALS{std::pair{PhasorDynamics::GenrouSignalInputs::pmech, GenrouInternalVariables::PM},
+                                          std::pair{PhasorDynamics::GenrouSignalInputs::efd, GenrouInternalVariables::EFD}};
 
       explicit Genrou(const ModelDataT& data);
 

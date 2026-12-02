@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Controller/REECB/ReecbData.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 
 namespace GridKit
 {
@@ -60,7 +62,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = ReecbData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Controller::ReecbData<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::g_lower_;
@@ -76,21 +78,23 @@ namespace GridKit
         using InternalConstraintsT = ReecbInternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        /// Signals it gives, which follow those it reads
-        static constexpr size_t NUM_SIGNALS_GIVEN{1};
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Controller::ReecbBuses::bus,
+                                          PhasorDynamics::Controller::ReecbSignalOutputs::ipcmd,
+                                          PhasorDynamics::Controller::ReecbSignalOutputs::iqcmd,
+                                          PhasorDynamics::Controller::ReecbSignalInputs::pe,
+                                          PhasorDynamics::Controller::ReecbSignalInputs::qgen};
 
-        static constexpr std::array<IdxT, Utilities::enum_size<ReecbPorts>() + Utilities::enum_size<ReecbSignals>() - NUM_SIGNALS_GIVEN>
-            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>,
-                               NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<ReecbPorts>() + Utilities::enum_size<ReecbSignals>() - NUM_SIGNALS_GIVEN>
-            NUM_PORT_CONSTRAINTS{0, 0, 0, 0, 0};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>,
+                                                                                                 NUM_SIGNAL_VARIABLES<IdxT>};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0, 0, 0, 0, 0};
 
-        /// Internal variable that gives each signal
-        static constexpr std::array<ReecbInternalVariables, NUM_SIGNALS_GIVEN> SIGNAL_VARIABLES{
-            ReecbInternalVariables::QEXT};
+        /// PhasorDynamics signals it gives, each with the internal variable that gives it
+        static constexpr std::tuple<std::pair<PhasorDynamics::Controller::ReecbSignalInputs, ReecbInternalVariables>> SIGNALS{
+            std::pair{PhasorDynamics::Controller::ReecbSignalInputs::qext, ReecbInternalVariables::QEXT}};
 
         explicit Reecb(const ModelDataT& data);
 

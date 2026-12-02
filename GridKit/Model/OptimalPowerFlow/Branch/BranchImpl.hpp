@@ -19,7 +19,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
-      : ComponentT(std::type_identity<Branch>{}, data.id)
+      : ComponentT(std::type_identity<Branch>{}, data.disambiguation_string)
     {
       initializeParameters(data);
     }
@@ -30,52 +30,7 @@ namespace GridKit
       Model::ConfigurationChecks checks("Branch");
       checks.check(R_ * R_ + X_ * X_ > ZERO<RealT>, "R and X cannot both be zero");
       checks.check(tap_ > ZERO<RealT>, "tap must be positive");
-      checks.check(Smax_ > ZERO<RealT>, "Smax must be positive");
       return checks;
-    }
-
-    template <typename scalar_type, typename index_type>
-    int Branch<scalar_type, index_type>::tagInequality()
-    {
-      const auto S1 = static_cast<size_t>(BranchInternalConstraints::S1);
-      const auto S2 = static_cast<size_t>(BranchInternalConstraints::S2);
-
-      tag_[S1] = true;
-      tag_[S2] = true;
-      return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    int Branch<scalar_type, index_type>::initialize()
-    {
-      const auto S1 = static_cast<size_t>(BranchInternalConstraints::S1);
-      const auto S2 = static_cast<size_t>(BranchInternalConstraints::S2);
-
-      RealT* g_upper = g_upper_.getData();
-
-      g_upper[S1] = Smax_ * Smax_;
-      g_upper[S2] = Smax_ * Smax_;
-      return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    [[gnu::always_inline]] void
-    Branch<scalar_type, index_type>::internalConstraints([[maybe_unused]] const ScalarT* x,
-                                                         const ScalarT*                  external,
-                                                         ScalarT*                        g) const
-    {
-      const auto DP1 = static_cast<size_t>(BranchExternalConstraints::DP1);
-      const auto DQ1 = static_cast<size_t>(BranchExternalConstraints::DQ1);
-      const auto DP2 = static_cast<size_t>(BranchExternalConstraints::DP2);
-      const auto DQ2 = static_cast<size_t>(BranchExternalConstraints::DQ2);
-      const auto S1  = static_cast<size_t>(BranchInternalConstraints::S1);
-      const auto S2  = static_cast<size_t>(BranchInternalConstraints::S2);
-
-      std::array<ScalarT, Utilities::enum_size<BranchExternalConstraints>()> s;
-      power(external, s.data());
-
-      g[S1] = s[DP1] * s[DP1] + s[DQ1] * s[DQ1];
-      g[S2] = s[DP2] * s[DP2] + s[DQ2] * s[DQ2];
     }
 
     template <typename scalar_type, typename index_type>
@@ -90,20 +45,21 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Params = BranchParameters;
+      using Params       = PhasorDynamics::BranchParameters;
+      using InitialValue = PhasorDynamics::BranchInitialValues;
 
-      const Model::ParameterReader reader(data, "Branch");
+      const Model::ParameterReader    parameters(data, "Branch");
+      const Model::InitialValueReader initial_values(data, "Branch");
 
-      R_          = reader.readReal(Params::R).value_or(R_);
-      X_          = reader.readReal(Params::X).value_or(X_);
-      G_          = reader.readReal(Params::G).value_or(G_);
-      B_          = reader.readReal(Params::B).value_or(B_);
-      Gmag_       = reader.readReal(Params::Gmag).value_or(Gmag_);
-      Bmag_       = reader.readReal(Params::Bmag).value_or(Bmag_);
-      tap_        = reader.readReal(Params::tap).value_or(tap_);
-      phase_      = reader.readReal(Params::phase).value_or(phase_);
-      Smax_       = reader.readReal(Params::Smax).value_or(Smax_);
-      in_service_ = reader.readBool(Params::in_service).value_or(in_service_);
+      R_          = parameters.readReal(Params::R).value_or(R_);
+      X_          = parameters.readReal(Params::X).value_or(X_);
+      G_          = parameters.readReal(Params::G).value_or(G_);
+      B_          = parameters.readReal(Params::B).value_or(B_);
+      Gmag_       = parameters.readReal(Params::Gmag).value_or(Gmag_);
+      Bmag_       = parameters.readReal(Params::Bmag).value_or(Bmag_);
+      tap_        = initial_values.readReal(InitialValue::tap).value_or(tap_);
+      phase_      = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(in_service_);
       setDerivedParameters();
     }
 

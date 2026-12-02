@@ -11,6 +11,6 @@ Two- to four-bus cases used by the PhasorDynamics examples and integration tests
 - [ThreeBusBasic](./ThreeBusBasic.case.json): GENROU machines and a constant-impedance load.
 - [ThreeBusClassical](./ThreeBusClassical.case.json): Classical machines and a constant-impedance load.
 - [ThreeBusConstantSource](./ThreeBusConstantSource.case.json): GENROU machine on a `SignalVoltageOut` bus fed by a constant signal source.
-- [ThreeBusGenrou](./ThreeBusGenrou.case.json): GENROU machines with TGOV1 and IEEET1 controls, a ZIP load and a shunt; the dynamic equivalent of the OptimalPowerFlow [ThreeBusGenrou](../../OptimalPowerFlow/ThreeBusGenrou/README.md) case.
+- [ThreeBusGenrou](./ThreeBusGenrou.case.json): GENROU machines with TGOV1 and IEEET1 controls, a ZIP load and a shunt; its state is a steady state from the [SteadyState](../../../examples/OptimalPowerFlow/SteadyState/README.md) example.
 - [ThreeBusZipLoad](./ThreeBusZipLoad.case.json): Classical machines and a ZIP load.
 - [FourBusLimits](./FourBusLimits.case.json): GENROU with ESDC1A and a REGCA/REECB/REPCA plant beside a long charged line.

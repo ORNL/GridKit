@@ -18,7 +18,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     GenClassical<scalar_type, index_type>::GenClassical(const ModelDataT& data)
-      : ComponentT(std::type_identity<GenClassical>{}, data.id)
+      : ComponentT(std::type_identity<GenClassical>{}, data.disambiguation_string)
     {
       initializeParameters(data);
     }
@@ -131,14 +131,16 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void GenClassical<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Params = GenClassicalParameters;
+      using Params       = PhasorDynamics::GenClassicalParameters;
+      using InitialValue = PhasorDynamics::GenClassicalInitialValues;
 
-      const Model::ParameterReader reader(data, "GenClassical");
+      const Model::ParameterReader    parameters(data, "GenClassical");
+      const Model::InitialValueReader initial_values(data, "GenClassical");
 
-      Ra_         = reader.readReal(Params::Ra).value_or(Ra_);
-      Xdp_        = reader.readReal(Params::Xdp).value_or(Xdp_);
-      mva_        = reader.readReal(Params::mva).value_or(mva_);
-      in_service_ = reader.readBool(Params::in_service).value_or(in_service_);
+      Ra_         = parameters.readReal(Params::Ra).value_or(Ra_);
+      Xdp_        = parameters.readReal(Params::Xdp).value_or(Xdp_);
+      mva_        = parameters.readReal(Params::mva).value_or(mva_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(in_service_);
       setDerivedParameters();
     }
 

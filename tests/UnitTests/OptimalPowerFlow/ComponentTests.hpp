@@ -20,11 +20,11 @@
 #include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZIP/LoadZIP.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
@@ -39,6 +39,7 @@ namespace GridKit
   namespace Testing
   {
     namespace OPF = GridKit::OptimalPowerFlow;
+    namespace PD  = GridKit::PhasorDynamics;
 
     /**
      * @brief Component derivatives against dependency tracking and closed forms
@@ -86,8 +87,6 @@ namespace GridKit
         success *= isEqual(g[BRANCH_BALANCE_ROWS[1]], -3.45, kTol);
         success *= isEqual(g[BRANCH_BALANCE_ROWS[2]], -7.6, kTol);
         success *= isEqual(g[BRANCH_BALANCE_ROWS[3]], -7.3, kTol);
-        success *= isEqual(g[BRANCH_FLOW_ROWS[0]], 3.9 * 3.9 + 3.45 * 3.45, kTol);
-        success *= isEqual(g[BRANCH_FLOW_ROWS[1]], 7.6 * 7.6 + 7.3 * 7.3, kTol);
 
         return success.report(__func__);
       }
@@ -128,15 +127,11 @@ namespace GridKit
         const VariableT* g = tracked.g().getData();
 
         const auto enzyme = rowsOf(sum(branch.jacobianEntries()));
-        for (const IdxT row : BRANCH_FLOW_ROWS)
-        {
-          success *= isEqual(enzyme.at(row), g[row].getDependencies(), kTol);
-        }
         for (const IdxT row : BRANCH_BALANCE_ROWS)
         {
           success *= isEqual(enzyme.at(row), g[row].getDependencies(), kTol);
         }
-        success *= enzyme.size() == BRANCH_FLOW_ROWS.size() + BRANCH_BALANCE_ROWS.size();
+        success *= enzyme.size() == BRANCH_BALANCE_ROWS.size();
         success *= branch.jacobianEntries().nnz == BRANCH_JACOBIAN_NNZ;
 
         return success.report(__func__);
@@ -168,34 +163,6 @@ namespace GridKit
         addPowerHessian(expected, 0, BUS1_ADMITTANCE, BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[0]], BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[1]]);
         addPowerHessian(expected, 1, BUS2_ADMITTANCE, BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[2]], BRANCH_LAMBDA[BRANCH_BALANCE_ROWS[3]]);
 
-        // Flows: |S|^2 = P^2 + Q^2 by the chain rule over tracked gradients
-        auto tracked  = branchSystem(std::make_unique<OPF::Branch<VariableT, IdxT>>(branchData()));
-        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        setVariables(tracked, BRANCH_X);
-        success *= tracked.evaluateConstraints() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        const VariableT* g = tracked.g().getData();
-        for (IdxT port = 0; port < 2; ++port)
-        {
-          const RealT     weight = TWO<RealT> * BRANCH_LAMBDA[BRANCH_FLOW_ROWS[port]];
-          const VariableT p      = g[BRANCH_BALANCE_ROWS[2 * port]];
-          const VariableT q      = g[BRANCH_BALANCE_ROWS[1 + 2 * port]];
-          addOuterProduct(expected, p.getDependencies(), weight);
-          addOuterProduct(expected, q.getDependencies(), weight);
-        }
-        const RealT weight1 = TWO<RealT> * BRANCH_LAMBDA[BRANCH_FLOW_ROWS[0]];
-        const RealT weight2 = TWO<RealT> * BRANCH_LAMBDA[BRANCH_FLOW_ROWS[1]];
-        addPowerHessian(expected, 0, BUS1_ADMITTANCE, weight1 * g[BRANCH_BALANCE_ROWS[0]].getValue(), weight1 * g[BRANCH_BALANCE_ROWS[1]].getValue());
-        addPowerHessian(expected, 1, BUS2_ADMITTANCE, weight2 * g[BRANCH_BALANCE_ROWS[2]].getValue(), weight2 * g[BRANCH_BALANCE_ROWS[3]].getValue());
-
         success *= matches(sum(branch.hessianEntries()), expected, kTol);
         success *= branch.hessianEntries().nnz == BRANCH_HESSIAN_NNZ;
 
@@ -224,8 +191,8 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        auto data                                          = branchData();
-        data.parameters[OPF::BranchParameters::in_service] = false;
+        auto data                                                = branchData();
+        data.initial_values[PD::BranchInitialValues::in_service] = false;
 
         auto  branch_owner  = std::make_unique<BranchT>(data);
         auto& branch        = *branch_owner;
@@ -257,128 +224,6 @@ namespace GridKit
         {
           success *= isEqual(value, ZERO<RealT>);
         }
-
-        return success.report(__func__);
-      }
-
-      /// Generator cost, bounds, and derivatives in closed form
-      TestOutcome generator()
-      {
-        TestStatus success = true;
-
-        auto  bus_owner        = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
-        auto& bus              = *bus_owner;
-        auto  generator_owner  = std::make_unique<OPF::Generator<RealT, IdxT>>(generatorData());
-        auto& generator        = *generator_owner;
-        success               *= generator.connect(0, bus) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        auto system  = makeSystem<RealT>(std::move(generator_owner), std::move(bus_owner));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        const RealT* x = system.x().getData();
-
-        setVariables(system, GENERATOR_X);
-        success *= system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= isEqual(x[0], ZERO<RealT>) && isEqual(x[1], ZERO<RealT>);
-
-        const RealT* lower = system.xLower().getData();
-        const RealT* upper = system.xUpper().getData();
-
-        success *= isEqual(lower[0], PMIN) && isEqual(upper[0], PMAX);
-        success *= isEqual(lower[1], QMIN) && isEqual(upper[1], QMAX);
-
-        setVariables(system, GENERATOR_X);
-        const RealT p = GENERATOR_X[0];
-
-        success *= generator.evaluateObjective() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= isEqual(generator.f(), C0 + C1 * p + C2 * p * p);
-
-        success *= system.evaluateGradient() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= isEqual(system.gradient().getData()[0], C1 + TWO<RealT> * C2 * p);
-
-        success *= generator.evaluateJacobian() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= matches(sum(generator.jacobianEntries()), EntryMap{{{0, 0}, ONE<RealT>}, {{1, 1}, ONE<RealT>}}, kTol);
-
-        const std::vector<RealT> lambda(system.sizeConstraints(), ONE<RealT>);
-        setMultipliers(system, lambda);
-        success *= generator.evaluateHessian(SIGMA) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= matches(sum(generator.hessianEntries()), EntryMap{{{0, 0}, TWO<RealT> * C2 * SIGMA}}, kTol);
-
-        return success.report(__func__);
-      }
-
-      /// An out-of-service generator is fixed at zero with no cost and the same entries
-      TestOutcome outOfServiceGenerator()
-      {
-        TestStatus success = true;
-
-        auto data                                             = generatorData();
-        data.parameters[OPF::GeneratorParameters::in_service] = false;
-
-        auto  bus_owner        = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
-        auto& bus              = *bus_owner;
-        auto  generator_owner  = std::make_unique<OPF::Generator<RealT, IdxT>>(data);
-        auto& generator        = *generator_owner;
-        success               *= generator.connect(0, bus) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        auto system  = makeSystem<RealT>(std::move(generator_owner), std::move(bus_owner));
-        success     *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        const RealT* lower = system.xLower().getData();
-        const RealT* upper = system.xUpper().getData();
-
-        success *= isEqual(lower[0], ZERO<RealT>) && isEqual(upper[0], ZERO<RealT>);
-        success *= isEqual(lower[1], ZERO<RealT>) && isEqual(upper[1], ZERO<RealT>);
-
-        setVariables(system, GENERATOR_X);
-        success *= generator.evaluateObjective() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= isEqual(generator.f(), ZERO<RealT>);
-
-        success *= generator.evaluateJacobian() == 0;
-        success *= generator.evaluateHessian(ONE<RealT>) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= generator.jacobianEntries().nnz == 2;
-        success *= generator.hessianEntries().nnz == 1;
 
         return success.report(__func__);
       }
@@ -547,8 +392,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                          = saturatedGenrouData();
-        data.parameters[OPF::GenrouParameters::in_service] = false;
+        auto data                                                = saturatedGenrouData();
+        data.initial_values[PD::GenrouInitialValues::in_service] = false;
 
         auto  bus_owner    = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
         auto  genrou_owner = std::make_unique<OPF::Genrou<RealT, IdxT>>(data);
@@ -595,20 +440,20 @@ namespace GridKit
       /// The machine base is positive and real, and the service status is a boolean
       TestOutcome genrouConfiguration()
       {
-        TestStatus                   success = true;
-        OPF::GenrouData<RealT, IdxT> data;
+        TestStatus                  success = true;
+        PD::GenrouData<RealT, IdxT> data;
         success *= OPF::Genrou<RealT, IdxT>(data).verify().passed();
 
-        data.parameters  = {{OPF::GenrouParameters::mva, ZERO<RealT>}};
+        data.parameters  = {{PD::GenrouParameters::mva, ZERO<RealT>}};
         success         *= configurationRejected([&]()
                                          { return OPF::Genrou<RealT, IdxT>(data).verify(); });
 
-        data.parameters  = {{OPF::GenrouParameters::mva, true}};
+        data.parameters  = {{PD::GenrouParameters::mva, true}};
         success         *= configurationRejected([&]()
                                          { return OPF::Genrou<RealT, IdxT>(data).verify(); });
 
-        data.parameters  = {{OPF::GenrouParameters::in_service, IdxT{1}}};
-        success         *= configurationRejected([&]()
+        data.initial_values  = {{PD::GenrouInitialValues::in_service, IdxT{1}}};
+        success             *= configurationRejected([&]()
                                          { return OPF::Genrou<RealT, IdxT>(data).verify(); });
 
         return success.report(__func__);
@@ -680,10 +525,10 @@ namespace GridKit
       /// The turbine base is positive, the droop is nonzero, and the valve limits are ordered
       TestOutcome tgov1Configuration()
       {
-        using Parameter = OPF::Governor::Tgov1Parameters;
+        using Parameter = PD::Governor::Tgov1Parameters;
 
-        TestStatus                            success = true;
-        OPF::Governor::Tgov1Data<RealT, IdxT> data;
+        TestStatus                           success = true;
+        PD::Governor::Tgov1Data<RealT, IdxT> data;
         success *= OPF::Governor::Tgov1<RealT, IdxT>(data).verify().passed();
 
         data.parameters  = {{Parameter::Trate, ZERO<RealT>}};
@@ -742,8 +587,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                           = ieeet1Data();
-        data.parameters[OPF::Exciter::Ieeet1Parameters::Ke] = ZERO<RealT>;
+        auto data                                          = ieeet1Data();
+        data.parameters[PD::Exciter::Ieeet1Parameters::Ke] = ZERO<RealT>;
 
         auto system  = ieeet1System<RealT>(data);
         success     *= system.allocate() == 0 && system.initialize() == 0;
@@ -843,10 +688,10 @@ namespace GridKit
       /// The gain is positive, the regulator limits are ordered, and the saturation points are ordered
       TestOutcome ieeet1Configuration()
       {
-        using Parameter = OPF::Exciter::Ieeet1Parameters;
+        using Parameter = PD::Exciter::Ieeet1Parameters;
 
-        TestStatus                            success = true;
-        OPF::Exciter::Ieeet1Data<RealT, IdxT> data;
+        TestStatus                           success = true;
+        PD::Exciter::Ieeet1Data<RealT, IdxT> data;
         success *= OPF::Exciter::Ieeet1<RealT, IdxT>(data).verify().passed();
 
         data.parameters  = {{Parameter::Ka, ZERO<RealT>}};
@@ -995,8 +840,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                          = saturatedGensalData();
-        data.parameters[OPF::GensalParameters::in_service] = false;
+        auto data                                                = saturatedGensalData();
+        data.initial_values[PD::GensalInitialValues::in_service] = false;
 
         success *= outOfService<OPF::Gensal<RealT, IdxT>>(data, saturatedGensalData(), GENROU_POINT);
 
@@ -1006,16 +851,16 @@ namespace GridKit
       /// The machine base is positive and real, and the service status is a boolean
       TestOutcome gensalConfiguration()
       {
-        TestStatus                   success = true;
-        OPF::GensalData<RealT, IdxT> data;
+        TestStatus                  success = true;
+        PD::GensalData<RealT, IdxT> data;
         success *= OPF::Gensal<RealT, IdxT>(data).verify().passed();
 
-        data.parameters  = {{OPF::GensalParameters::mva, ZERO<RealT>}};
+        data.parameters  = {{PD::GensalParameters::mva, ZERO<RealT>}};
         success         *= configurationRejected([&]()
                                          { return OPF::Gensal<RealT, IdxT>(data).verify(); });
 
-        data.parameters  = {{OPF::GensalParameters::in_service, IdxT{1}}};
-        success         *= configurationRejected([&]()
+        data.initial_values  = {{PD::GensalInitialValues::in_service, IdxT{1}}};
+        success             *= configurationRejected([&]()
                                          { return OPF::Gensal<RealT, IdxT>(data).verify(); });
 
         return success.report(__func__);
@@ -1105,8 +950,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                                = resistiveGenClassicalData();
-        data.parameters[OPF::GenClassicalParameters::in_service] = false;
+        auto data                                                      = resistiveGenClassicalData();
+        data.initial_values[PD::GenClassicalInitialValues::in_service] = false;
 
         success *= outOfService<OPF::GenClassical<RealT, IdxT>>(data, resistiveGenClassicalData(), GENCLASSICAL_POINT);
 
@@ -1116,16 +961,16 @@ namespace GridKit
       /// The machine base is positive and real, and the service status is a boolean
       TestOutcome genClassicalConfiguration()
       {
-        TestStatus                         success = true;
-        OPF::GenClassicalData<RealT, IdxT> data;
+        TestStatus                        success = true;
+        PD::GenClassicalData<RealT, IdxT> data;
         success *= OPF::GenClassical<RealT, IdxT>(data).verify().passed();
 
-        data.parameters  = {{OPF::GenClassicalParameters::mva, ZERO<RealT>}};
+        data.parameters  = {{PD::GenClassicalParameters::mva, ZERO<RealT>}};
         success         *= configurationRejected([&]()
                                          { return OPF::GenClassical<RealT, IdxT>(data).verify(); });
 
-        data.parameters  = {{OPF::GenClassicalParameters::in_service, IdxT{1}}};
-        success         *= configurationRejected([&]()
+        data.initial_values  = {{PD::GenClassicalInitialValues::in_service, IdxT{1}}};
+        success             *= configurationRejected([&]()
                                          { return OPF::GenClassical<RealT, IdxT>(data).verify(); });
 
         return success.report(__func__);
@@ -1172,7 +1017,7 @@ namespace GridKit
       /// The voltage range and the current ceiling follow the LVPL switch and the service status
       TestOutcome regcaLimits()
       {
-        using Parameter = OPF::Converter::RegcaParameters;
+        using Parameter = PD::Converter::RegcaParameters;
 
         TestStatus success = true;
 
@@ -1198,8 +1043,8 @@ namespace GridKit
         success *= isEqual(unlimited.xLower().getData()[REGCA_VT], VA1) && isEqual(unlimited.xUpper().getData()[REGCA_VT], VHVMAX);
         success *= unlimited.xUpper().getData()[REGCA_IPCMD] == OPF::UNBOUNDED<RealT>;
 
-        auto out_data                              = regcaData();
-        out_data.parameters[Parameter::in_service] = false;
+        auto out_data                                                          = regcaData();
+        out_data.initial_values[PD::Converter::RegcaInitialValues::in_service] = false;
 
         auto out  = machineSystem<RealT, OPF::Converter::Regca<RealT, IdxT>>(out_data);
         success  *= out.allocate() == 0 && out.initialize() == 0;
@@ -1281,8 +1126,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                                                    = regcaData();
-        data.parameters[OPF::Converter::RegcaParameters::in_service] = false;
+        auto data                                                          = regcaData();
+        data.initial_values[PD::Converter::RegcaInitialValues::in_service] = false;
 
         success *= outOfService<OPF::Converter::Regca<RealT, IdxT>>(data, regcaData(), REGCA_X);
 
@@ -1292,7 +1137,7 @@ namespace GridKit
       /// The component base is positive, the ceiling is nonnegative, and the voltage range is ordered
       TestOutcome regcaConfiguration()
       {
-        using Parameter = OPF::Converter::RegcaParameters;
+        using Parameter = PD::Converter::RegcaParameters;
 
         TestStatus success  = true;
         success            *= OPF::Converter::Regca<RealT, IdxT>(regcaData()).verify().passed();
@@ -1403,7 +1248,7 @@ namespace GridKit
       /// The gain is positive and the field voltage limits are ordered
       TestOutcome sexsPtiConfiguration()
       {
-        using Parameter = OPF::Exciter::SexsPtiParameters;
+        using Parameter = PD::Exciter::SexsPtiParameters;
 
         TestStatus success  = true;
         success            *= OPF::Exciter::SexsPti<RealT, IdxT>(sexsPtiData()).verify().passed();
@@ -1469,10 +1314,10 @@ namespace GridKit
       /// and reach below the temperature limit
       TestOutcome gastPtiConfiguration()
       {
-        using Parameter = OPF::Governor::GastPtiParameters;
+        using Parameter = PD::Governor::GastPtiParameters;
 
-        TestStatus                              success = true;
-        OPF::Governor::GastPtiData<RealT, IdxT> data;
+        TestStatus                             success = true;
+        PD::Governor::GastPtiData<RealT, IdxT> data;
         success *= OPF::Governor::GastPti<RealT, IdxT>(data).verify().passed();
 
         data.parameters  = {{Parameter::Trate, ZERO<RealT>}};
@@ -1616,10 +1461,10 @@ namespace GridKit
       /// the curve rises
       TestOutcome hygovConfiguration()
       {
-        using Parameter = OPF::Governor::HygovParameters;
+        using Parameter = PD::Governor::HygovParameters;
 
-        TestStatus                            success = true;
-        OPF::Governor::HygovData<RealT, IdxT> data;
+        TestStatus                           success = true;
+        PD::Governor::HygovData<RealT, IdxT> data;
         success *= OPF::Governor::Hygov<RealT, IdxT>(data).verify().passed();
         success *= OPF::Governor::Hygov<RealT, IdxT>(curveHygovData()).verify().passed();
 
@@ -1693,7 +1538,7 @@ namespace GridKit
       /// The regulator range and the field voltage floor follow the limiter selector, the limit flag, and a zero `Ke`
       TestOutcome esdc1aLimits()
       {
-        using Parameter = OPF::Exciter::Esdc1aParameters;
+        using Parameter = PD::Exciter::Esdc1aParameters;
 
         TestStatus success = true;
 
@@ -1802,10 +1647,10 @@ namespace GridKit
       /// selector is at most 3
       TestOutcome esdc1aConfiguration()
       {
-        using Parameter = OPF::Exciter::Esdc1aParameters;
+        using Parameter = PD::Exciter::Esdc1aParameters;
 
-        TestStatus                            success = true;
-        OPF::Exciter::Esdc1aData<RealT, IdxT> data;
+        TestStatus                           success = true;
+        PD::Exciter::Esdc1aData<RealT, IdxT> data;
         success *= OPF::Exciter::Esdc1a<RealT, IdxT>(data).verify().passed();
 
         data.parameters  = {{Parameter::Ka, ZERO<RealT>}};
@@ -1908,7 +1753,7 @@ namespace GridKit
       /// The voltage band, the power order, and the current circle are limits, and Volt/VAr control adds its own
       TestOutcome reecbLimits()
       {
-        using Parameter = OPF::Controller::ReecbParameters;
+        using Parameter = PD::Controller::ReecbParameters;
 
         TestStatus success = true;
 
@@ -2037,7 +1882,7 @@ namespace GridKit
       /// The component base and the current limit are positive, and the band and the limits are ordered
       TestOutcome reecbConfiguration()
       {
-        using Parameter = OPF::Controller::ReecbParameters;
+        using Parameter = PD::Controller::ReecbParameters;
 
         TestStatus success  = true;
         success            *= OPF::Controller::Reecb<RealT, IdxT>(reecbData(false, false, false)).verify().passed();
@@ -2182,7 +2027,7 @@ namespace GridKit
       /// The component base is positive, the deadband holds zero, and the limits are ordered
       TestOutcome repcaConfiguration()
       {
-        using Parameter = OPF::Controller::RepcaParameters;
+        using Parameter = PD::Controller::RepcaParameters;
 
         TestStatus success  = true;
         success            *= OPF::Controller::Repca<RealT, IdxT>(repcaData(true, true)).verify().passed();
@@ -2210,78 +2055,17 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The bus shunt adds its power to the balance, with derivatives in closed form
-      TestOutcome busShunt()
-      {
-        TestStatus success = true;
-
-        auto data                              = busData(1);
-        data.parameters[OPF::BusParameters::G] = SHUNT_G;
-        data.parameters[OPF::BusParameters::B] = SHUNT_B;
-
-        auto  bus_owner  = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto& bus        = *bus_owner;
-        auto  system     = makeSystem<RealT>(std::move(bus_owner));
-        success         *= system.allocate() == 0 && system.initialize() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        const RealT* g = system.g().getData();
-
-        setVariables(system, SHUNT_X);
-        const RealT vr = SHUNT_X[0];
-        const RealT vi = SHUNT_X[1];
-
-        success *= system.evaluateConstraints() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= isEqual(g[0], -SHUNT_G * (vr * vr + vi * vi));
-        success *= isEqual(g[1], SHUNT_B * (vr * vr + vi * vi));
-
-        success *= bus.evaluateJacobian() == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        success *= matches(sum(bus.jacobianEntries()),
-                           EntryMap{{{0, 0}, -TWO<RealT> * SHUNT_G * vr},
-                                    {{0, 1}, -TWO<RealT> * SHUNT_G * vi},
-                                    {{1, 0}, TWO<RealT> * SHUNT_B * vr},
-                                    {{1, 1}, TWO<RealT> * SHUNT_B * vi},
-                                    {{2, 0}, TWO<RealT> * vr},
-                                    {{2, 1}, TWO<RealT> * vi}},
-                           kTol);
-
-        setMultipliers(system, SHUNT_LAMBDA);
-        success *= bus.evaluateHessian(ONE<RealT>) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        const RealT hessian = TWO<RealT> * (-SHUNT_G * SHUNT_LAMBDA[0] + SHUNT_B * SHUNT_LAMBDA[1]);
-
-        success *= matches(sum(bus.hessianEntries()), EntryMap{{{0, 0}, hessian}, {{1, 1}, hessian}}, kTol);
-
-        return success.report(__func__);
-      }
-
       /// Devices supply the bus balance, the squared magnitude has the limits,
       /// and a reference bus fixes its imaginary voltage at zero
       TestOutcome bus()
       {
         TestStatus success = true;
 
-        auto data                                 = busData(3);
-        data.parameters[OPF::BusParameters::Vmin] = VMIN;
-        data.parameters[OPF::BusParameters::Vmax] = VMAX;
-
-        auto  bus_owner  = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto& bus        = *bus_owner;
-        auto  system     = makeSystem<RealT>(std::move(bus_owner));
-        success         *= system.allocate() == 0 && system.initialize() == 0;
+        auto  bus_owner = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(3));
+        auto& bus       = *bus_owner;
+        bus.setVoltageLimits(VMIN, VMAX);
+        auto system  = makeSystem<RealT>(std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -2326,14 +2110,9 @@ namespace GridKit
         {
           return success.report(__func__);
         }
-        // A bus without a shunt contributes nothing to its balance
+        // A bus contributes nothing to its own balance
         success *= matches(sum(bus.jacobianEntries()),
-                           EntryMap{{{0, 0}, ZERO<RealT>},
-                                    {{0, 1}, ZERO<RealT>},
-                                    {{1, 0}, ZERO<RealT>},
-                                    {{1, 1}, ZERO<RealT>},
-                                    {{2, 0}, TWO<RealT> * vr},
-                                    {{2, 1}, TWO<RealT> * vi}},
+                           EntryMap{{{2, 0}, TWO<RealT> * vr}, {{2, 1}, TWO<RealT> * vi}},
                            kTol);
 
         setMultipliers(system, BUS_LAMBDA);
@@ -2346,10 +2125,10 @@ namespace GridKit
 
         success *= matches(sum(bus.hessianEntries()), EntryMap{{{0, 0}, hessian}, {{1, 1}, hessian}}, kTol);
 
-        data.parameters[OPF::BusParameters::reference]  = true;
-        auto reference_owner                            = std::make_unique<OPF::Bus<RealT, IdxT>>(data);
-        auto reference_system                           = makeSystem<RealT>(std::move(reference_owner));
-        success                                        *= reference_system.allocate() == 0 && reference_system.initialize() == 0;
+        auto reference_owner = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(3));
+        reference_owner->setReference();
+        auto reference_system  = makeSystem<RealT>(std::move(reference_owner));
+        success               *= reference_system.allocate() == 0 && reference_system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
@@ -2360,32 +2139,107 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Constant-power demand has zero derivatives and is zero out of service
-      TestOutcome loadConstantPower()
+      /// An impedance of 3 + j 4 at a voltage of magnitude one draws 0.12 + j 0.16, with derivatives in closed form
+      TestOutcome loadZ()
       {
         TestStatus success = true;
 
-        OPF::LoadData<RealT, IdxT> data;
-        data.id                                 = "load_2";
-        data.ports[OPF::LoadPorts::bus]         = 2;
-        data.parameters[OPF::LoadParameters::P] = LOAD_P;
-        data.parameters[OPF::LoadParameters::Q] = LOAD_Q;
-
-        auto  bus_owner                                   = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(2));
-        auto& bus                                         = *bus_owner;
-        auto  load_owner                                  = std::make_unique<OPF::Load<RealT, IdxT>>(data);
-        auto& load                                        = *load_owner;
-        data.id                                           = "load_2_out_of_service";
-        data.parameters[OPF::LoadParameters::in_service]  = false;
-        auto  out_of_service_owner                        = std::make_unique<OPF::Load<RealT, IdxT>>(data);
-        auto& out_of_service                              = *out_of_service_owner;
-        success                                          *= load.connect(0, bus) == 0;
-        success                                          *= out_of_service.connect(0, bus) == 0;
+        auto  bus_owner   = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  load_owner  = std::make_unique<OPF::LoadZ<RealT, IdxT>>(loadZData());
+        auto& load        = *load_owner;
+        success          *= load.connect(0, *bus_owner) == 0;
         if (!success)
         {
           return success.report(__func__);
         }
-        auto system  = makeSystem<RealT>(std::move(load_owner), std::move(out_of_service_owner), std::move(bus_owner));
+        auto system  = makeSystem<RealT>(std::move(load_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, LOAD_X);
+        setMultipliers(system, LOAD_LAMBDA);
+        success *= system.evaluateConstraints() == 0;
+        success *= load.evaluateJacobian() == 0;
+        success *= load.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g  = system.g().getData();
+        const RealT  vr = LOAD_X[0];
+        const RealT  vi = LOAD_X[1];
+
+        success *= isEqual(g[0], -LOAD_G, kTol) && isEqual(g[1], LOAD_B, kTol);
+        success *= matches(sum(load.jacobianEntries()),
+                           EntryMap{{{0, 0}, -TWO<RealT> * LOAD_G * vr},
+                                    {{0, 1}, -TWO<RealT> * LOAD_G * vi},
+                                    {{1, 0}, TWO<RealT> * LOAD_B * vr},
+                                    {{1, 1}, TWO<RealT> * LOAD_B * vi}},
+                           kTol);
+
+        const RealT hessian = TWO<RealT> * (-LOAD_G * LOAD_LAMBDA[0] + LOAD_B * LOAD_LAMBDA[1]);
+
+        success *= matches(sum(load.hessianEntries()), EntryMap{{{0, 0}, hessian}, {{1, 1}, hessian}}, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives, and none out of service
+      TestOutcome loadZJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = machineSystem<RealT, OPF::LoadZ<RealT, IdxT>>(loadZData());
+        auto tracked  = machineSystem<VariableT, OPF::LoadZ<VariableT, IdxT>>(loadZData());
+        success      *= jacobiansMatch(system, tracked, LOAD_X);
+
+        auto data                                                = loadZData();
+        data.initial_values[PD::LoadZInitialValues::in_service]  = false;
+        auto out                                                 = machineSystem<RealT, OPF::LoadZ<RealT, IdxT>>(data);
+        success                                                 *= out.allocate() == 0 && out.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(out, LOAD_X);
+        success *= out.evaluateConstraints() == 0;
+        success *= isEqual(out.g().getData()[0], ZERO<RealT>) && isEqual(out.g().getData()[1], ZERO<RealT>);
+
+        return success.report(__func__);
+      }
+
+      /// The impedance is not zero
+      TestOutcome loadZConfiguration()
+      {
+        TestStatus success  = true;
+        success            *= OPF::LoadZ<RealT, IdxT>(loadZData()).verify().passed();
+
+        auto data                                = loadZData();
+        data.parameters[PD::LoadZParameters::R]  = ZERO<RealT>;
+        data.parameters[PD::LoadZParameters::X]  = ZERO<RealT>;
+        success                                 *= configurationRejected([&]()
+                                         { return OPF::LoadZ<RealT, IdxT>(data).verify(); });
+
+        return success.report(__func__);
+      }
+
+      /// The demand is the power of the state current at the state voltage, at any solved voltage, and none
+      /// out of service
+      TestOutcome loadZIP()
+      {
+        TestStatus success = true;
+
+        auto  bus_owner   = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  load_owner  = std::make_unique<OPF::LoadZIP<RealT, IdxT>>(loadZIPData());
+        auto& load        = *load_owner;
+        success          *= load.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(load_owner), std::move(bus_owner));
         success     *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
@@ -2393,254 +2247,38 @@ namespace GridKit
         }
         const RealT* g = system.g().getData();
 
+        // The state voltage starts at one: the current -0.6 + j 0.2 is the demand 0.6 + j 0.2
         setVariables(system, LOAD_X);
-
-        // The out-of-service load adds no demand
         success *= system.evaluateConstraints() == 0;
+        success *= isEqual(g[0], -LOAD_P, kTol) && isEqual(g[1], -LOAD_Q, kTol);
+
+        // At the state voltage 0.8 + j 0.6 it is 0.36 + j 0.52
+        load.setStateVoltage(LOAD_X[1], LOAD_X[0]);
+        success *= system.evaluateConstraints() == 0;
+        success *= isEqual(g[0], -0.36, kTol) && isEqual(g[1], -0.52, kTol);
+
+        // A constant demand has no derivatives
+        success *= load.evaluateJacobian() == 0 && load.evaluateHessian(ONE<RealT>) == 0;
+        success *= load.jacobianEntries().nnz == 0 && load.hessianEntries().nnz == 0;
+
+        auto data                                                  = loadZIPData();
+        data.initial_values[PD::LoadZIPInitialValues::in_service]  = false;
+        auto out                                                   = machineSystem<RealT, OPF::LoadZIP<RealT, IdxT>>(data);
+        success                                                   *= out.allocate() == 0 && out.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
-        success *= isEqual(g[0], -LOAD_P) && isEqual(g[1], -LOAD_Q);
-
-        const std::vector<RealT> lambda(system.sizeConstraints(), ONE<RealT>);
-        setMultipliers(system, lambda);
-        success *= load.evaluateJacobian() == 0;
-        success *= load.evaluateHessian(ONE<RealT>) == 0;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-        for (const RealT value : values(load.jacobianEntries()))
-        {
-          success *= isEqual(value, ZERO<RealT>);
-        }
-        for (const RealT value : values(load.hessianEntries()))
-        {
-          success *= isEqual(value, ZERO<RealT>);
-        }
-
-        return success.report(__func__);
-      }
-
-      /// ZIP demand at each voltage, in closed form, and none out of service
-      TestOutcome loadEqualities()
-      {
-        TestStatus success = true;
-        for (const bool in_service : {true, false})
-        {
-          for (const ZipParts& zip : ZIP_PARTS)
-          {
-            auto system  = loadSystem<RealT>(loadData(in_service, zip));
-            success     *= system.allocate() == 0 && system.initialize() == 0;
-            if (!success)
-            {
-              return success.report(__func__);
-            }
-            for (const auto& voltage : ZIP_VOLTAGES)
-            {
-              setVariables(system, voltage);
-              success *= system.evaluateConstraints() == 0;
-              if (!success)
-              {
-                return success.report(__func__);
-              }
-              const RealT v2 = voltage[0] * voltage[0] + voltage[1] * voltage[1];
-              const RealT v  = std::sqrt(v2);
-              const RealT u  = status(in_service);
-
-              success *= isEqual(system.g().getData()[0], -u * (LOAD_P + zip.Pi * v + zip.Pz * v2), kTol);
-              success *= isEqual(system.g().getData()[1], -u * (LOAD_Q + zip.Qi * v + zip.Qz * v2), kTol);
-            }
-          }
-        }
-        return success.report(__func__);
-      }
-
-      /// Enzyme Jacobian entries equal the dependency-tracking and closed-form derivatives
-      TestOutcome loadJacobian()
-      {
-        TestStatus success = true;
-        for (const bool in_service : {true, false})
-        {
-          for (const ZipParts& zip : ZIP_PARTS)
-          {
-            const auto data     = loadData(in_service, zip);
-            auto       system   = loadSystem<RealT>(data);
-            auto       tracked  = loadSystem<VariableT>(data);
-            success            *= system.allocate() == 0 && system.initialize() == 0;
-            success            *= tracked.allocate() == 0 && tracked.initialize() == 0;
-            if (!success)
-            {
-              return success.report(__func__);
-            }
-            for (const auto& voltage : ZIP_VOLTAGES)
-            {
-              setVariables(system, voltage);
-              setVariables(tracked, voltage);
-              success *= system.evaluateJacobian() == 0;
-              success *= tracked.evaluateJacobian() == 0;
-              if (!success)
-              {
-                return success.report(__func__);
-              }
-              const auto  actual   = MapFromCsr(system.getCsrJacobian());
-              const auto  expected = MapFromCsr(tracked.getCsrJacobian());
-              const RealT v        = std::hypot(voltage[0], voltage[1]);
-              const RealT u        = status(in_service);
-
-              // Derivative of the demand over each voltage component, divided by that component
-              const std::array<RealT, 2> slope{u * (zip.Pi / v + TWO<RealT> * zip.Pz),
-                                               u * (zip.Qi / v + TWO<RealT> * zip.Qz)};
-              for (IdxT row = 0; row < slope.size(); ++row)
-              {
-                success *= isEqual(actual.at(row), expected.at(row), kTol);
-                success *= isEqual(actual.at(row), DependencyMap{{0, -slope[row] * voltage[0]}, {1, -slope[row] * voltage[1]}}, kTol);
-              }
-            }
-          }
-        }
-        return success.report(__func__);
-      }
-
-      /// Enzyme Hessian entries equal the closed-form second derivatives
-      TestOutcome loadHessian()
-      {
-        TestStatus success = true;
-        for (const bool in_service : {true, false})
-        {
-          for (const ZipParts& zip : ZIP_PARTS)
-          {
-            auto system  = loadSystem<RealT>(loadData(in_service, zip));
-            success     *= system.allocate() == 0 && system.initialize() == 0;
-            if (!success)
-            {
-              return success.report(__func__);
-            }
-            const auto [current, impedance] = loadWeights(in_service, zip);
-            for (const auto& voltage : ZIP_VOLTAGES)
-            {
-              setVariables(system, voltage);
-              setMultipliers(system, LOAD_LAMBDA);
-              success *= system.evaluateHessian(ONE<RealT>) == 0;
-              if (!success)
-              {
-                return success.report(__func__);
-              }
-              const RealT vr = voltage[0];
-              const RealT vi = voltage[1];
-              const RealT v2 = vr * vr + vi * vi;
-              const RealT v3 = v2 * std::sqrt(v2);
-
-              const DependencyMap row0{{0, current * vi * vi / v3 + TWO<RealT> * impedance}};
-              const DependencyMap row1{{0, -current * vr * vi / v3}, {1, current * vr * vr / v3 + TWO<RealT> * impedance}};
-
-              const auto actual  = MapFromCsr(system.getCsrHessian());
-              success           *= isEqual(actual.at(0), row0, kTol);
-              success           *= isEqual(actual.at(1), row1, kTol);
-            }
-          }
-        }
-        return success.report(__func__);
-      }
-
-      /// Demands are finite reals, integers count as reals, and the service status is a boolean
-      TestOutcome loadConfiguration()
-      {
-        TestStatus                 success = true;
-        OPF::LoadData<RealT, IdxT> data;
-        success *= OPF::Load<RealT, IdxT>(data).verify().passed();
-
-        data.parameters  = {{OPF::LoadParameters::P, IdxT{1}}};
-        success         *= OPF::Load<RealT, IdxT>(data).verify().passed();
-
-        for (const auto parameter : {OPF::LoadParameters::P,
-                                     OPF::LoadParameters::Q,
-                                     OPF::LoadParameters::Pi,
-                                     OPF::LoadParameters::Qi,
-                                     OPF::LoadParameters::Pz,
-                                     OPF::LoadParameters::Qz})
-        {
-          data.parameters  = {{parameter, std::numeric_limits<RealT>::infinity()}};
-          success         *= configurationRejected([&]()
-                                           { return OPF::Load<RealT, IdxT>(data).verify(); });
-          data.parameters  = {{parameter, true}};
-          success         *= configurationRejected([&]()
-                                           { return OPF::Load<RealT, IdxT>(data).verify(); });
-        }
-
-        data.parameters  = {{OPF::LoadParameters::in_service, IdxT{1}}};
-        success         *= configurationRejected([&]()
-                                         { return OPF::Load<RealT, IdxT>(data).verify(); });
+        setVariables(out, LOAD_X);
+        success *= out.evaluateConstraints() == 0;
+        success *= isEqual(out.g().getData()[0], ZERO<RealT>) && isEqual(out.g().getData()[1], ZERO<RealT>);
 
         return success.report(__func__);
       }
 
     private:
-      /// Constant-current and constant-impedance demands of a ZIP load
-      struct ZipParts
-      {
-        RealT Pi;
-        RealT Qi;
-        RealT Pz;
-        RealT Qz;
-      };
-
-      /// Constant power only, constant current, constant impedance, and all three parts
-      static constexpr std::array<ZipParts, 4> ZIP_PARTS{{{0.0, 0.0, 0.0, 0.0},
-                                                          {0.5, -0.2, 0.0, 0.0},
-                                                          {0.0, 0.0, 0.3, 0.1},
-                                                          {0.4, 0.15, 0.25, -0.05}}};
-
-      static constexpr std::array<std::array<RealT, 2>, 3> ZIP_VOLTAGES{{{1.1, 0.0}, {0.8, -0.6}, {1.15, 0.2}}};
-      static constexpr std::array<RealT, 3>                LOAD_LAMBDA{0.7, -0.4, 0.0};
-
-      static OPF::LoadData<RealT, IdxT> loadData(bool in_service, const ZipParts& zip)
-      {
-        OPF::LoadData<RealT, IdxT> data;
-        data.id         = "zip";
-        data.parameters = {{OPF::LoadParameters::P, LOAD_P},
-                           {OPF::LoadParameters::Q, LOAD_Q},
-                           {OPF::LoadParameters::Pi, zip.Pi},
-                           {OPF::LoadParameters::Qi, zip.Qi},
-                           {OPF::LoadParameters::Pz, zip.Pz},
-                           {OPF::LoadParameters::Qz, zip.Qz},
-                           {OPF::LoadParameters::in_service, in_service}};
-        return data;
-      }
-
-      /// Service status as the factor the models apply
-      static RealT status(bool in_service)
-      {
-        if (in_service)
-        {
-          return ONE<RealT>;
-        }
-        return ZERO<RealT>;
-      }
-
-      /// Multiplier-weighted constant-current and constant-impedance demands, signed as power into the bus
-      static std::pair<RealT, RealT> loadWeights(bool in_service, const ZipParts& zip)
-      {
-        const RealT u = status(in_service);
-        return {-u * (LOAD_LAMBDA[0] * zip.Pi + LOAD_LAMBDA[1] * zip.Qi),
-                -u * (LOAD_LAMBDA[0] * zip.Pz + LOAD_LAMBDA[1] * zip.Qz)};
-      }
-
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> loadSystem(const OPF::LoadData<RealT, IdxT>& data)
-      {
-        auto bus  = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
-        auto load = std::make_unique<OPF::Load<ScalarT, IdxT>>(data);
-        if (load->connect(0, *bus) != 0)
-        {
-          throw std::invalid_argument("Invalid load test connection");
-        }
-        return makeSystem<ScalarT>(std::move(load), std::move(bus));
-      }
-
-      template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> genrouSystem(const OPF::GenrouData<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> genrouSystem(const PD::GenrouData<RealT, IdxT>& data)
       {
         auto bus    = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto genrou = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(data);
@@ -2801,7 +2439,7 @@ namespace GridKit
 
       /// Exciter ahead of the machine and bus it reads
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> ieeet1System(const OPF::Exciter::Ieeet1Data<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> ieeet1System(const PD::Exciter::Ieeet1Data<RealT, IdxT>& data)
       {
         auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto genrou  = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
@@ -2834,7 +2472,7 @@ namespace GridKit
 
       /// Hydro governor ahead of the machine and bus it reads
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> hygovSystem(const OPF::Governor::HygovData<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> hygovSystem(const PD::Governor::HygovData<RealT, IdxT>& data)
       {
         auto bus      = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto genrou   = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
@@ -2850,7 +2488,7 @@ namespace GridKit
 
       /// IEEE Type DC1A exciter ahead of the machine and bus it reads
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> esdc1aSystem(const OPF::Exciter::Esdc1aData<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> esdc1aSystem(const PD::Exciter::Esdc1aData<RealT, IdxT>& data)
       {
         auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto genrou  = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(genrouData());
@@ -2895,7 +2533,7 @@ namespace GridKit
 
       /// Electrical control ahead of the converter and bus it reads
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> reecbSystem(const OPF::Controller::ReecbData<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> reecbSystem(const PD::Controller::ReecbData<RealT, IdxT>& data)
       {
         auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto regca   = std::make_unique<OPF::Converter::Regca<ScalarT, IdxT>>(regcaData());
@@ -2911,7 +2549,7 @@ namespace GridKit
 
       /// Plant control ahead of the electrical control, converter, and bus it reads
       template <typename ScalarT>
-      static OPF::SystemModel<ScalarT, IdxT> repcaSystem(const OPF::Controller::RepcaData<RealT, IdxT>& data)
+      static OPF::SystemModel<ScalarT, IdxT> repcaSystem(const PD::Controller::RepcaData<RealT, IdxT>& data)
       {
         auto bus     = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
         auto regca   = std::make_unique<OPF::Converter::Regca<ScalarT, IdxT>>(regcaData());
@@ -2952,27 +2590,22 @@ namespace GridKit
       static constexpr RealT BMAG  = 0.1;
       static constexpr RealT TAP   = 2.0;
       static constexpr RealT PHASE = std::numbers::pi / 2.0;
-      static constexpr RealT SMAX  = 1.2;
 
       /// Admittances g_k1, b_k1, g_k2, b_k2 of the current into bus k: series
       /// admittance 5 - j5, tap 2 at 90 degrees, and the shunts
       static constexpr std::array<RealT, 4> BUS1_ADMITTANCE = {-1.4, 0.95, 2.5, 2.5};
       static constexpr std::array<RealT, 4> BUS2_ADMITTANCE = {-2.5, -2.5, -5.1, 4.8};
 
-      /// Constraints of a branch system: S1 and S2, then P, Q, and VM2 of each bus
-      static constexpr std::array<IdxT, 2> BRANCH_FLOW_ROWS{0, 1};
-      static constexpr std::array<IdxT, 4> BRANCH_BALANCE_ROWS{2, 3, 5, 6};
+      /// Constraints of a branch system: P, Q, and VM2 of each bus
+      static constexpr std::array<IdxT, 4> BRANCH_BALANCE_ROWS{0, 1, 3, 4};
 
-      static constexpr IdxT BRANCH_JACOBIAN_NNZ = 24;
+      static constexpr IdxT BRANCH_JACOBIAN_NNZ = 16;
       static constexpr IdxT BRANCH_HESSIAN_NNZ  = 10;
 
       static constexpr RealT PMIN  = 0.1;
       static constexpr RealT PMAX  = 0.9;
       static constexpr RealT QMIN  = -0.4;
       static constexpr RealT QMAX  = 0.4;
-      static constexpr RealT C0    = 3.0;
-      static constexpr RealT C1    = 11.0;
-      static constexpr RealT C2    = 0.7;
       static constexpr RealT SIGMA = 1.7;
 
       static constexpr RealT VA_BASE = 100.0e6;
@@ -3173,8 +2806,9 @@ namespace GridKit
       static constexpr std::array<RealT, 18> REPCA_X{0.6, 0.3, 0.2, 0.9, 0.1, 0.5, 0.1, 0.5, 0.0, 0.9, 0.5, 0.7, 0.4, 0.6, 1.0, 0.0, 0.6, 0.8};
       static constexpr std::array<RealT, 21> REPCA_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
-      static constexpr RealT SHUNT_G = 0.05;
-      static constexpr RealT SHUNT_B = 0.3;
+      /// Admittance to ground of an impedance of 3 + j 4
+      static constexpr RealT LOAD_G = 0.12;
+      static constexpr RealT LOAD_B = -0.16;
 
       static constexpr RealT VMIN = 0.9;
       static constexpr RealT VMAX = 1.1;
@@ -3184,228 +2818,232 @@ namespace GridKit
 
       static constexpr std::array<RealT, 4> POWER_X{1.0, 0.0, 0.0, 1.0};
       static constexpr std::array<RealT, 4> BRANCH_X{1.02, 0.12, 0.96, -0.08};
-      static constexpr std::array<RealT, 8> BRANCH_LAMBDA{0.3, -0.2, 1.5, -0.7, 0.0, 2.1, 0.4, 0.0};
+      static constexpr std::array<RealT, 6> BRANCH_LAMBDA{1.5, -0.7, 0.0, 2.1, 0.4, 0.0};
       static constexpr std::array<RealT, 4> FLAT_START{1.0, 0.0, 1.0, 0.0};
-      static constexpr std::array<RealT, 4> GENERATOR_X{0.3, 0.1, 1.01, 0.05};
-      static constexpr std::array<RealT, 2> SHUNT_X{0.98, 0.1};
-      static constexpr std::array<RealT, 3> SHUNT_LAMBDA{1.3, -0.6, 0.0};
       static constexpr std::array<RealT, 2> BUS_X{1.02, -0.05};
       static constexpr std::array<RealT, 3> BUS_LAMBDA{0.0, 0.0, 1.3};
-      static constexpr std::array<RealT, 2> LOAD_X{1.01, -0.05};
+      static constexpr std::array<RealT, 2> LOAD_X{0.6, 0.8};
+      static constexpr std::array<RealT, 3> LOAD_LAMBDA{0.7, -0.4, 0.0};
 
-      static OPF::BusData<RealT, IdxT> busData(IdxT number)
+      static PD::BusData<RealT, IdxT> busData(IdxT number)
       {
-        OPF::BusData<RealT, IdxT> data;
-        data.number = number;
+        PD::BusData<RealT, IdxT> data;
+        data.bus_id = number;
         return data;
       }
 
-      static OPF::BranchData<RealT, IdxT> branchData()
+      /// An impedance of 3 + j 4, an admittance of 0.12 - j 0.16
+      static PD::LoadZData<RealT, IdxT> loadZData()
       {
-        OPF::BranchData<RealT, IdxT> data;
-        data.id                                       = BRANCH_ID;
-        data.ports[OPF::BranchPorts::bus1]            = 1;
-        data.ports[OPF::BranchPorts::bus2]            = 2;
-        data.parameters[OPF::BranchParameters::R]     = R;
-        data.parameters[OPF::BranchParameters::X]     = X;
-        data.parameters[OPF::BranchParameters::G]     = G;
-        data.parameters[OPF::BranchParameters::B]     = B;
-        data.parameters[OPF::BranchParameters::Gmag]  = GMAG;
-        data.parameters[OPF::BranchParameters::Bmag]  = BMAG;
-        data.parameters[OPF::BranchParameters::tap]   = TAP;
-        data.parameters[OPF::BranchParameters::phase] = PHASE;
-        data.parameters[OPF::BranchParameters::Smax]  = SMAX;
+        PD::LoadZData<RealT, IdxT> data;
+        data.disambiguation_string              = "load_z";
+        data.buses[PD::LoadZBuses::bus]         = 1;
+        data.parameters[PD::LoadZParameters::R] = 3.0;
+        data.parameters[PD::LoadZParameters::X] = 4.0;
         return data;
       }
 
-      static OPF::GeneratorData<RealT, IdxT> generatorData()
+      /// A state current of -0.6 + j 0.2
+      static PD::LoadZIPData<RealT, IdxT> loadZIPData()
       {
-        OPF::GeneratorData<RealT, IdxT> data;
-        data.id                                         = "gen_1";
-        data.ports[OPF::GeneratorPorts::bus]            = 1;
-        data.parameters[OPF::GeneratorParameters::Pmin] = PMIN;
-        data.parameters[OPF::GeneratorParameters::Pmax] = PMAX;
-        data.parameters[OPF::GeneratorParameters::Qmin] = QMIN;
-        data.parameters[OPF::GeneratorParameters::Qmax] = QMAX;
-        data.parameters[OPF::GeneratorParameters::c0]   = C0;
-        data.parameters[OPF::GeneratorParameters::c1]   = C1;
-        data.parameters[OPF::GeneratorParameters::c2]   = C2;
+        PD::LoadZIPData<RealT, IdxT> data;
+        data.disambiguation_string                        = "load_zip";
+        data.buses[PD::LoadZIPBuses::bus]                 = 1;
+        data.initial_values[PD::LoadZIPInitialValues::ir] = -LOAD_P;
+        data.initial_values[PD::LoadZIPInitialValues::ii] = LOAD_Q;
+        return data;
+      }
+
+      static PD::BranchData<RealT, IdxT> branchData()
+      {
+        PD::BranchData<RealT, IdxT> data;
+        data.disambiguation_string                          = BRANCH_ID;
+        data.buses[PD::BranchBuses::bus1]                   = 1;
+        data.buses[PD::BranchBuses::bus2]                   = 2;
+        data.parameters[PD::BranchParameters::R]            = R;
+        data.parameters[PD::BranchParameters::X]            = X;
+        data.parameters[PD::BranchParameters::G]            = G;
+        data.parameters[PD::BranchParameters::B]            = B;
+        data.parameters[PD::BranchParameters::Gmag]         = GMAG;
+        data.parameters[PD::BranchParameters::Bmag]         = BMAG;
+        data.initial_values[PD::BranchInitialValues::tap]   = TAP;
+        data.initial_values[PD::BranchInitialValues::phase] = PHASE;
         return data;
       }
 
       /// No resistance, no saturation, and equal reactances on both axes, so the field voltage is |V + j Xd I|
-      static OPF::GenrouData<RealT, IdxT> genrouData()
+      static PD::GenrouData<RealT, IdxT> genrouData()
       {
-        OPF::GenrouData<RealT, IdxT> data;
-        data.id                                      = "1_1_genrou";
-        data.ports[OPF::GenrouPorts::bus]            = 1;
-        data.parameters[OPF::GenrouParameters::Ra]   = 0.0;
-        data.parameters[OPF::GenrouParameters::Xd]   = 1.5;
-        data.parameters[OPF::GenrouParameters::Xdpp] = 0.25;
-        data.parameters[OPF::GenrouParameters::Xq]   = 1.5;
-        data.parameters[OPF::GenrouParameters::Xqpp] = 0.25;
-        data.parameters[OPF::GenrouParameters::Xl]   = 0.15;
-        data.parameters[OPF::GenrouParameters::mva]  = MVA;
+        PD::GenrouData<RealT, IdxT> data;
+        data.disambiguation_string                  = "1_1_genrou";
+        data.buses[PD::GenrouBuses::bus]            = 1;
+        data.parameters[PD::GenrouParameters::Ra]   = 0.0;
+        data.parameters[PD::GenrouParameters::Xd]   = 1.5;
+        data.parameters[PD::GenrouParameters::Xdpp] = 0.25;
+        data.parameters[PD::GenrouParameters::Xq]   = 1.5;
+        data.parameters[PD::GenrouParameters::Xqpp] = 0.25;
+        data.parameters[PD::GenrouParameters::Xl]   = 0.15;
+        data.parameters[PD::GenrouParameters::mva]  = MVA;
         return data;
       }
 
       /// Saturation coefficients 0.8 and 2.5, so the saturation is 0.1 at a flux of one
-      static OPF::GenrouData<RealT, IdxT> saturatedGenrouData()
+      static PD::GenrouData<RealT, IdxT> saturatedGenrouData()
       {
-        auto data                                    = genrouData();
-        data.parameters[OPF::GenrouParameters::Ra]   = RA;
-        data.parameters[OPF::GenrouParameters::Xd]   = 1.8;
-        data.parameters[OPF::GenrouParameters::Xdpp] = 0.2;
-        data.parameters[OPF::GenrouParameters::Xq]   = 1.7;
-        data.parameters[OPF::GenrouParameters::S10]  = 0.1;
-        data.parameters[OPF::GenrouParameters::S12]  = 0.4;
+        auto data                                   = genrouData();
+        data.parameters[PD::GenrouParameters::Ra]   = RA;
+        data.parameters[PD::GenrouParameters::Xd]   = 1.8;
+        data.parameters[PD::GenrouParameters::Xdpp] = 0.2;
+        data.parameters[PD::GenrouParameters::Xq]   = 1.7;
+        data.parameters[PD::GenrouParameters::S10]  = 0.1;
+        data.parameters[PD::GenrouParameters::S12]  = 0.4;
         return data;
       }
 
       /// No resistance and no saturation: |1 + j Xq (0.5)| = 1.25
-      static OPF::GensalData<RealT, IdxT> gensalData()
+      static PD::GensalData<RealT, IdxT> gensalData()
       {
-        OPF::GensalData<RealT, IdxT> data;
-        data.id                                     = "1_1_gensal";
-        data.ports[OPF::GensalPorts::bus]           = 1;
-        data.parameters[OPF::GensalParameters::Ra]  = 0.0;
-        data.parameters[OPF::GensalParameters::Xd]  = 2.5;
-        data.parameters[OPF::GensalParameters::Xdp] = 0.5;
-        data.parameters[OPF::GensalParameters::Xq]  = 1.5;
-        data.parameters[OPF::GensalParameters::mva] = MVA;
+        PD::GensalData<RealT, IdxT> data;
+        data.disambiguation_string                 = "1_1_gensal";
+        data.buses[PD::GensalBuses::bus]           = 1;
+        data.parameters[PD::GensalParameters::Ra]  = 0.0;
+        data.parameters[PD::GensalParameters::Xd]  = 2.5;
+        data.parameters[PD::GensalParameters::Xdp] = 0.5;
+        data.parameters[PD::GensalParameters::Xq]  = 1.5;
+        data.parameters[PD::GensalParameters::mva] = MVA;
         return data;
       }
 
       /// Saturation coefficients 0.8 and 2.5, so the saturation is 0.1 at a flux of one
-      static OPF::GensalData<RealT, IdxT> saturatedGensalData()
+      static PD::GensalData<RealT, IdxT> saturatedGensalData()
       {
-        auto data                                   = gensalData();
-        data.parameters[OPF::GensalParameters::Ra]  = RA;
-        data.parameters[OPF::GensalParameters::S10] = 0.1;
-        data.parameters[OPF::GensalParameters::S12] = 0.4;
+        auto data                                  = gensalData();
+        data.parameters[PD::GensalParameters::Ra]  = RA;
+        data.parameters[PD::GensalParameters::S10] = 0.1;
+        data.parameters[PD::GensalParameters::S12] = 0.4;
         return data;
       }
 
       /// No resistance: the field voltage is |1 + j 1.5 (0.5)| = 1.25
-      static OPF::GenClassicalData<RealT, IdxT> genClassicalData()
+      static PD::GenClassicalData<RealT, IdxT> genClassicalData()
       {
-        OPF::GenClassicalData<RealT, IdxT> data;
-        data.id                                           = "1_1_genclassical";
-        data.ports[OPF::GenClassicalPorts::bus]           = 1;
-        data.parameters[OPF::GenClassicalParameters::Ra]  = 0.0;
-        data.parameters[OPF::GenClassicalParameters::Xdp] = 1.5;
-        data.parameters[OPF::GenClassicalParameters::mva] = MVA;
+        PD::GenClassicalData<RealT, IdxT> data;
+        data.disambiguation_string                       = "1_1_genclassical";
+        data.buses[PD::GenClassicalBuses::bus]           = 1;
+        data.parameters[PD::GenClassicalParameters::Ra]  = 0.0;
+        data.parameters[PD::GenClassicalParameters::Xdp] = 1.5;
+        data.parameters[PD::GenClassicalParameters::mva] = MVA;
         return data;
       }
 
-      static OPF::GenClassicalData<RealT, IdxT> resistiveGenClassicalData()
+      static PD::GenClassicalData<RealT, IdxT> resistiveGenClassicalData()
       {
-        auto data                                        = genClassicalData();
-        data.parameters[OPF::GenClassicalParameters::Ra] = RA;
+        auto data                                       = genClassicalData();
+        data.parameters[PD::GenClassicalParameters::Ra] = RA;
         return data;
       }
 
-      static OPF::Converter::RegcaData<RealT, IdxT> regcaData()
+      static PD::Converter::RegcaData<RealT, IdxT> regcaData()
       {
-        using Parameter = OPF::Converter::RegcaParameters;
+        using Parameter = PD::Converter::RegcaParameters;
 
-        OPF::Converter::RegcaData<RealT, IdxT> data;
-        data.id                                     = "1_1_regca";
-        data.ports[OPF::Converter::RegcaPorts::bus] = 1;
-        data.parameters[Parameter::mva]             = MVA;
-        data.parameters[Parameter::sL]              = true;
-        data.parameters[Parameter::IL1]             = IL1;
-        data.parameters[Parameter::VL1]             = VL1;
-        data.parameters[Parameter::VA1]             = VA1;
-        data.parameters[Parameter::Vhvmax]          = VHVMAX;
+        PD::Converter::RegcaData<RealT, IdxT> data;
+        data.disambiguation_string                 = "1_1_regca";
+        data.buses[PD::Converter::RegcaBuses::bus] = 1;
+        data.parameters[Parameter::mva]            = MVA;
+        data.parameters[Parameter::sL]             = true;
+        data.parameters[Parameter::IL1]            = IL1;
+        data.parameters[Parameter::VL1]            = VL1;
+        data.parameters[Parameter::VA1]            = VA1;
+        data.parameters[Parameter::Vhvmax]         = VHVMAX;
         return data;
       }
 
-      static OPF::Exciter::SexsPtiData<RealT, IdxT> sexsPtiData()
+      static PD::Exciter::SexsPtiData<RealT, IdxT> sexsPtiData()
       {
-        using Parameter = OPF::Exciter::SexsPtiParameters;
+        using Parameter = PD::Exciter::SexsPtiParameters;
 
-        OPF::Exciter::SexsPtiData<RealT, IdxT> data;
-        data.id                                         = "1_1_sexspti";
-        data.ports[OPF::Exciter::SexsPtiPorts::bus]     = 1;
-        data.signals[OPF::Exciter::SexsPtiSignals::efd] = 1;
-        data.parameters[Parameter::K]                   = GAIN;
-        data.parameters[Parameter::Efdmax]              = EFDMAX;
-        data.parameters[Parameter::Efdmin]              = EFDMIN;
+        PD::Exciter::SexsPtiData<RealT, IdxT> data;
+        data.disambiguation_string                                  = "1_1_sexspti";
+        data.buses[PD::Exciter::SexsPtiBuses::bus]                  = 1;
+        data.signal_outputs[PD::Exciter::SexsPtiSignalOutputs::efd] = 1;
+        data.parameters[Parameter::K]                               = GAIN;
+        data.parameters[Parameter::Efdmax]                          = EFDMAX;
+        data.parameters[Parameter::Efdmin]                          = EFDMIN;
         return data;
       }
 
-      static OPF::Governor::Tgov1Data<RealT, IdxT> tgov1Data()
+      static PD::Governor::Tgov1Data<RealT, IdxT> tgov1Data()
       {
-        using Parameter = OPF::Governor::Tgov1Parameters;
+        using Parameter = PD::Governor::Tgov1Parameters;
 
-        OPF::Governor::Tgov1Data<RealT, IdxT> data;
-        data.id                                          = "1_1_tgov1";
-        data.signals[OPF::Governor::Tgov1Signals::pmech] = 0;
-        data.parameters[Parameter::Trate]                = MVA;
-        data.parameters[Parameter::R]                    = 0.05;
-        data.parameters[Parameter::Pvmax]                = PVMAX;
-        data.parameters[Parameter::Pvmin]                = PVMIN;
+        PD::Governor::Tgov1Data<RealT, IdxT> data;
+        data.disambiguation_string                                   = "1_1_tgov1";
+        data.signal_outputs[PD::Governor::Tgov1SignalOutputs::pmech] = 0;
+        data.parameters[Parameter::Trate]                            = MVA;
+        data.parameters[Parameter::R]                                = 0.05;
+        data.parameters[Parameter::Pvmax]                            = PVMAX;
+        data.parameters[Parameter::Pvmin]                            = PVMIN;
         return data;
       }
 
       /// Saturation points 1 and 2 with factors 0 and 0.25, so the coefficients are 1 and 0.5
-      static OPF::Exciter::Ieeet1Data<RealT, IdxT> ieeet1Data()
+      static PD::Exciter::Ieeet1Data<RealT, IdxT> ieeet1Data()
       {
-        using Parameter = OPF::Exciter::Ieeet1Parameters;
+        using Parameter = PD::Exciter::Ieeet1Parameters;
 
-        OPF::Exciter::Ieeet1Data<RealT, IdxT> data;
-        data.id                                        = "1_1_ieeet1";
-        data.ports[OPF::Exciter::Ieeet1Ports::bus]     = 1;
-        data.signals[OPF::Exciter::Ieeet1Signals::efd] = 1;
-        data.parameters[Parameter::Ka]                 = KA;
-        data.parameters[Parameter::Ke]                 = KE;
-        data.parameters[Parameter::Vrmin]              = VRMIN;
-        data.parameters[Parameter::Vrmax]              = VRMAX;
-        data.parameters[Parameter::E1]                 = 1.0;
-        data.parameters[Parameter::E2]                 = 2.0;
-        data.parameters[Parameter::Se1]                = 0.0;
-        data.parameters[Parameter::Se2]                = 0.25;
+        PD::Exciter::Ieeet1Data<RealT, IdxT> data;
+        data.disambiguation_string                                 = "1_1_ieeet1";
+        data.buses[PD::Exciter::Ieeet1Buses::bus]                  = 1;
+        data.signal_outputs[PD::Exciter::Ieeet1SignalOutputs::efd] = 1;
+        data.parameters[Parameter::Ka]                             = KA;
+        data.parameters[Parameter::Ke]                             = KE;
+        data.parameters[Parameter::Vrmin]                          = VRMIN;
+        data.parameters[Parameter::Vrmax]                          = VRMAX;
+        data.parameters[Parameter::E1]                             = 1.0;
+        data.parameters[Parameter::E2]                             = 2.0;
+        data.parameters[Parameter::Se1]                            = 0.0;
+        data.parameters[Parameter::Se2]                            = 0.25;
         return data;
       }
 
       /// Valve limits 0.1 and 0.9 above a temperature limit of 0.8
-      static OPF::Governor::GastPtiData<RealT, IdxT> gastPtiData()
+      static PD::Governor::GastPtiData<RealT, IdxT> gastPtiData()
       {
-        using Parameter = OPF::Governor::GastPtiParameters;
+        using Parameter = PD::Governor::GastPtiParameters;
 
-        OPF::Governor::GastPtiData<RealT, IdxT> data;
-        data.id                                            = "1_1_gastpti";
-        data.signals[OPF::Governor::GastPtiSignals::pmech] = 0;
-        data.parameters[Parameter::Trate]                  = MVA;
-        data.parameters[Parameter::At]                     = AT;
-        data.parameters[Parameter::Vmax]                   = PVMAX;
-        data.parameters[Parameter::Vmin]                   = PVMIN;
+        PD::Governor::GastPtiData<RealT, IdxT> data;
+        data.disambiguation_string                                     = "1_1_gastpti";
+        data.signal_outputs[PD::Governor::GastPtiSignalOutputs::pmech] = 0;
+        data.parameters[Parameter::Trate]                              = MVA;
+        data.parameters[Parameter::At]                                 = AT;
+        data.parameters[Parameter::Vmax]                               = PVMAX;
+        data.parameters[Parameter::Vmin]                               = PVMIN;
         return data;
       }
 
       /// The identity curve, a head of 4, and a turbine gain of 1.25
-      static OPF::Governor::HygovData<RealT, IdxT> hygovData()
+      static PD::Governor::HygovData<RealT, IdxT> hygovData()
       {
-        using Parameter = OPF::Governor::HygovParameters;
+        using Parameter = PD::Governor::HygovParameters;
 
-        OPF::Governor::HygovData<RealT, IdxT> data;
-        data.id                                          = "1_1_hygov";
-        data.signals[OPF::Governor::HygovSignals::pmech] = 0;
-        data.parameters[Parameter::Trate]                = MVA;
-        data.parameters[Parameter::Rperm]                = RPERM;
-        data.parameters[Parameter::Gmax]                 = PVMAX;
-        data.parameters[Parameter::Gmin]                 = PVMIN;
-        data.parameters[Parameter::At]                   = GAIN_AT;
-        data.parameters[Parameter::Qnl]                  = QNL;
-        data.parameters[Parameter::Hdam]                 = HDAM;
+        PD::Governor::HygovData<RealT, IdxT> data;
+        data.disambiguation_string                                   = "1_1_hygov";
+        data.signal_outputs[PD::Governor::HygovSignalOutputs::pmech] = 0;
+        data.parameters[Parameter::Trate]                            = MVA;
+        data.parameters[Parameter::Rperm]                            = RPERM;
+        data.parameters[Parameter::Gmax]                             = PVMAX;
+        data.parameters[Parameter::Gmin]                             = PVMIN;
+        data.parameters[Parameter::At]                               = GAIN_AT;
+        data.parameters[Parameter::Qnl]                              = QNL;
+        data.parameters[Parameter::Hdam]                             = HDAM;
         return data;
       }
 
       /// The governor of `hygovData()` with the curve of `CURVE_GV` and `CURVE_PGV`
-      static OPF::Governor::HygovData<RealT, IdxT> curveHygovData()
+      static PD::Governor::HygovData<RealT, IdxT> curveHygovData()
       {
-        using Parameter = OPF::Governor::HygovParameters;
+        using Parameter = PD::Governor::HygovParameters;
 
         auto data                        = hygovData();
         data.parameters[Parameter::Gv0]  = CURVE_GV[0];
@@ -3424,83 +3062,85 @@ namespace GridKit
       }
 
       /// The parameters of `ieeet1Data()` with the limiter at the summing point
-      static OPF::Exciter::Esdc1aData<RealT, IdxT> esdc1aData()
+      static PD::Exciter::Esdc1aData<RealT, IdxT> esdc1aData()
       {
-        using Parameter = OPF::Exciter::Esdc1aParameters;
+        using Parameter = PD::Exciter::Esdc1aParameters;
 
-        OPF::Exciter::Esdc1aData<RealT, IdxT> data;
-        data.id                                        = "1_1_esdc1a";
-        data.ports[OPF::Exciter::Esdc1aPorts::bus]     = 1;
-        data.signals[OPF::Exciter::Esdc1aSignals::efd] = 1;
-        data.parameters[Parameter::Ka]                 = KA;
-        data.parameters[Parameter::Ke]                 = KE;
-        data.parameters[Parameter::Vrmin]              = VRMIN;
-        data.parameters[Parameter::Vrmax]              = VRMAX;
-        data.parameters[Parameter::E1]                 = 1.0;
-        data.parameters[Parameter::E2]                 = 2.0;
-        data.parameters[Parameter::Se1]                = 0.0;
-        data.parameters[Parameter::Se2]                = 0.25;
-        data.parameters[Parameter::UEL]                = IdxT{2};
+        PD::Exciter::Esdc1aData<RealT, IdxT> data;
+        data.disambiguation_string                                 = "1_1_esdc1a";
+        data.buses[PD::Exciter::Esdc1aBuses::bus]                  = 1;
+        data.signal_outputs[PD::Exciter::Esdc1aSignalOutputs::efd] = 1;
+        data.parameters[Parameter::Ka]                             = KA;
+        data.parameters[Parameter::Ke]                             = KE;
+        data.parameters[Parameter::Vrmin]                          = VRMIN;
+        data.parameters[Parameter::Vrmax]                          = VRMAX;
+        data.parameters[Parameter::E1]                             = 1.0;
+        data.parameters[Parameter::E2]                             = 2.0;
+        data.parameters[Parameter::Se1]                            = 0.0;
+        data.parameters[Parameter::Se2]                            = 0.25;
+        data.parameters[Parameter::UEL]                            = IdxT{2};
         return data;
       }
 
       /// An electrical control on the converter base with power-factor control `pf`, reactive path `q`, and
       /// voltage reference `v`
-      static OPF::Controller::ReecbData<RealT, IdxT> reecbData(bool pf, bool q, bool v)
+      static PD::Controller::ReecbData<RealT, IdxT> reecbData(bool pf, bool q, bool v)
       {
-        using Parameter = OPF::Controller::ReecbParameters;
-        using Signal    = OPF::Controller::ReecbSignals;
+        using Parameter = PD::Controller::ReecbParameters;
+        using Input     = PD::Controller::ReecbSignalInputs;
+        using Output    = PD::Controller::ReecbSignalOutputs;
 
-        OPF::Controller::ReecbData<RealT, IdxT> data;
-        data.id                                      = "1_1_reecb";
-        data.ports[OPF::Controller::ReecbPorts::bus] = 1;
-        data.signals[Signal::ipcmd]                  = 0;
-        data.signals[Signal::iqcmd]                  = 1;
-        data.signals[Signal::pe]                     = 2;
-        data.signals[Signal::qgen]                   = 3;
-        data.signals[Signal::qext]                   = 4;
-        data.parameters[Parameter::mva]              = MVA;
-        data.parameters[Parameter::PfFlag]           = pf;
-        data.parameters[Parameter::QFlag]            = q;
-        data.parameters[Parameter::VFlag]            = v;
-        data.parameters[Parameter::Vdip]             = VDIP;
-        data.parameters[Parameter::Vup]              = VUP;
-        data.parameters[Parameter::Qmax]             = QMAX;
-        data.parameters[Parameter::Qmin]             = QMIN;
-        data.parameters[Parameter::Vmax]             = VMAX;
-        data.parameters[Parameter::Vmin]             = VMIN;
-        data.parameters[Parameter::Pmax]             = PMAX;
-        data.parameters[Parameter::Pmin]             = -PMIN;
-        data.parameters[Parameter::Imax]             = IMAX;
+        PD::Controller::ReecbData<RealT, IdxT> data;
+        data.disambiguation_string                  = "1_1_reecb";
+        data.buses[PD::Controller::ReecbBuses::bus] = 1;
+        data.signal_outputs[Output::ipcmd]          = 0;
+        data.signal_outputs[Output::iqcmd]          = 1;
+        data.signal_inputs[Input::pe]               = 2;
+        data.signal_inputs[Input::qgen]             = 3;
+        data.signal_inputs[Input::qext]             = 4;
+        data.parameters[Parameter::mva]             = MVA;
+        data.parameters[Parameter::PfFlag]          = pf;
+        data.parameters[Parameter::QFlag]           = q;
+        data.parameters[Parameter::VFlag]           = v;
+        data.parameters[Parameter::Vdip]            = VDIP;
+        data.parameters[Parameter::Vup]             = VUP;
+        data.parameters[Parameter::Qmax]            = QMAX;
+        data.parameters[Parameter::Qmin]            = QMIN;
+        data.parameters[Parameter::Vmax]            = VMAX;
+        data.parameters[Parameter::Vmin]            = VMIN;
+        data.parameters[Parameter::Pmax]            = PMAX;
+        data.parameters[Parameter::Pmin]            = -PMIN;
+        data.parameters[Parameter::Imax]            = IMAX;
         return data;
       }
 
       /// A plant control on the converter base with line-drop compensation `vcomp` and voltage control `ref`
-      static OPF::Controller::RepcaData<RealT, IdxT> repcaData(bool vcomp, bool ref)
+      static PD::Controller::RepcaData<RealT, IdxT> repcaData(bool vcomp, bool ref)
       {
-        using Parameter = OPF::Controller::RepcaParameters;
-        using Signal    = OPF::Controller::RepcaSignals;
+        using Parameter = PD::Controller::RepcaParameters;
+        using Input     = PD::Controller::RepcaSignalInputs;
+        using Output    = PD::Controller::RepcaSignalOutputs;
 
-        OPF::Controller::RepcaData<RealT, IdxT> data;
-        data.id                                      = "1_1_repca";
-        data.ports[OPF::Controller::RepcaPorts::bus] = 1;
-        data.signals[Signal::ir]                     = 5;
-        data.signals[Signal::ii]                     = 6;
-        data.signals[Signal::p]                      = 2;
-        data.signals[Signal::q]                      = 3;
-        data.signals[Signal::qext]                   = 4;
-        data.parameters[Parameter::mva]              = MVA;
-        data.parameters[Parameter::VcompFlag]        = vcomp;
-        data.parameters[Parameter::RefFlag]          = ref;
-        data.parameters[Parameter::Rc]               = RC;
-        data.parameters[Parameter::Xc]               = XC;
-        data.parameters[Parameter::Kc]               = KC;
-        data.parameters[Parameter::dbdlow]           = DBDLOW;
-        data.parameters[Parameter::dbdupper]         = DBDUPPER;
-        data.parameters[Parameter::Qmax]             = QMAX;
-        data.parameters[Parameter::Qmin]             = QMIN;
-        data.parameters[Parameter::Pmax]             = PMAX;
-        data.parameters[Parameter::Pmin]             = PMIN;
+        PD::Controller::RepcaData<RealT, IdxT> data;
+        data.disambiguation_string                  = "1_1_repca";
+        data.buses[PD::Controller::RepcaBuses::bus] = 1;
+        data.signal_inputs[Input::ir]               = 5;
+        data.signal_inputs[Input::ii]               = 6;
+        data.signal_inputs[Input::p]                = 2;
+        data.signal_inputs[Input::q]                = 3;
+        data.signal_outputs[Output::qext]           = 4;
+        data.parameters[Parameter::mva]             = MVA;
+        data.parameters[Parameter::VcompFlag]       = vcomp;
+        data.parameters[Parameter::RefFlag]         = ref;
+        data.parameters[Parameter::Rc]              = RC;
+        data.parameters[Parameter::Xc]              = XC;
+        data.parameters[Parameter::Kc]              = KC;
+        data.parameters[Parameter::dbdlow]          = DBDLOW;
+        data.parameters[Parameter::dbdupper]        = DBDUPPER;
+        data.parameters[Parameter::Qmax]            = QMAX;
+        data.parameters[Parameter::Qmin]            = QMIN;
+        data.parameters[Parameter::Pmax]            = PMAX;
+        data.parameters[Parameter::Pmin]            = PMIN;
         return data;
       }
 

@@ -23,6 +23,6 @@ Unimplemented models:
 
 This case was validated against PowerWorld. The comparison results are provided [here](../../../examples/PhasorDynamics/Validation/ACTIVSg10k/README.md).
 
-The OptimalPowerFlow [ACTIVSg10k](../../OptimalPowerFlow/ACTIVSg10k/README.md) case gives steady states of this case at any demand. Simulations from five of them are provided [here](../../../examples/PhasorDynamics/DynamicSimulation/ACTIVSg10kDemand/README.md).
+The [SteadyState](../../../examples/OptimalPowerFlow/SteadyState/README.md) example solves steady states of this case at any demand. Simulations from five of them are provided [here](../../../examples/PhasorDynamics/DynamicSimulation/ACTIVSg10kDemand/README.md).
 
 [^1]: Texas A&M University, [Grid Repository](https://electricgrids.engr.tamu.edu/electric-grid-test-cases/activsg10k/).

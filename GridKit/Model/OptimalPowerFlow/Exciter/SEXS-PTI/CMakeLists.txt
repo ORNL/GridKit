@@ -1,4 +1,4 @@
-set(_install_headers SexsPti.hpp SexsPtiData.hpp)
+set(_install_headers SexsPti.hpp)
 
 gridkit_add_library(
   optimal_power_flow_sexspti

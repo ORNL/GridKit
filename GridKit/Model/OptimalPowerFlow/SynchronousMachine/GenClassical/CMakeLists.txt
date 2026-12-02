@@ -1,4 +1,4 @@
-set(_install_headers GenClassical.hpp GenClassicalData.hpp)
+set(_install_headers GenClassical.hpp)
 
 gridkit_add_library(
   optimal_power_flow_genclassical

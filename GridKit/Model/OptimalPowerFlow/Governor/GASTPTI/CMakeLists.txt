@@ -1,4 +1,4 @@
-set(_install_headers GastPti.hpp GastPtiData.hpp)
+set(_install_headers GastPti.hpp)
 
 gridkit_add_library(
   optimal_power_flow_gastpti

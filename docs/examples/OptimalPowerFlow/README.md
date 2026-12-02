@@ -5,7 +5,6 @@
 :titlesonly:
 :hidden:
 
-EconomicDispatch <EconomicDispatch/README>
 SteadyState <SteadyState/README>
 ```
 

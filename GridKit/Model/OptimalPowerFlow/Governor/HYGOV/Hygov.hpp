@@ -7,9 +7,11 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/HygovData.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
 
 namespace GridKit
 {
@@ -50,7 +52,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = HygovData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Governor::HygovData<RealT, IdxT>;
 
         using ComponentT::tag_;
         using ComponentT::x_;
@@ -63,9 +65,12 @@ namespace GridKit
         using InternalConstraintsT = HygovInternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<HygovSignals>()> NUM_PORT_VARIABLES{
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Governor::HygovSignalOutputs::pmech};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
             NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<HygovSignals>()> NUM_PORT_CONSTRAINTS{0};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0};
 
         explicit Hygov(const ModelDataT& data);
 

@@ -19,7 +19,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Tgov1<scalar_type, index_type>::Tgov1(const ModelDataT& data)
-        : ComponentT(std::type_identity<Tgov1>{}, data.id)
+        : ComponentT(std::type_identity<Tgov1>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -74,7 +74,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = Tgov1Parameters;
+        using Params = PhasorDynamics::Governor::Tgov1Parameters;
 
         const Model::ParameterReader reader(data, "Tgov1");
 

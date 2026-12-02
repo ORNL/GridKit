@@ -18,7 +18,7 @@ namespace GridKit
   {
     template <typename scalar_type, typename index_type>
     Genrou<scalar_type, index_type>::Genrou(const ModelDataT& data)
-      : ComponentT(std::type_identity<Genrou>{}, data.id)
+      : ComponentT(std::type_identity<Genrou>{}, data.disambiguation_string)
     {
       initializeParameters(data);
     }
@@ -144,20 +144,22 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Genrou<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Params = GenrouParameters;
+      using Params       = PhasorDynamics::GenrouParameters;
+      using InitialValue = PhasorDynamics::GenrouInitialValues;
 
-      const Model::ParameterReader reader(data, "Genrou");
+      const Model::ParameterReader    parameters(data, "Genrou");
+      const Model::InitialValueReader initial_values(data, "Genrou");
 
-      Ra_         = reader.readReal(Params::Ra).value_or(Ra_);
-      Xd_         = reader.readReal(Params::Xd).value_or(Xd_);
-      Xdpp_       = reader.readReal(Params::Xdpp).value_or(Xdpp_);
-      Xq_         = reader.readReal(Params::Xq).value_or(Xq_);
-      Xqpp_       = reader.readReal(Params::Xqpp).value_or(Xqpp_);
-      Xl_         = reader.readReal(Params::Xl).value_or(Xl_);
-      S10_        = reader.readReal(Params::S10).value_or(S10_);
-      S12_        = reader.readReal(Params::S12).value_or(S12_);
-      mva_        = reader.readReal(Params::mva).value_or(mva_);
-      in_service_ = reader.readBool(Params::in_service).value_or(in_service_);
+      Ra_         = parameters.readReal(Params::Ra).value_or(Ra_);
+      Xd_         = parameters.readReal(Params::Xd).value_or(Xd_);
+      Xdpp_       = parameters.readReal(Params::Xdpp).value_or(Xdpp_);
+      Xq_         = parameters.readReal(Params::Xq).value_or(Xq_);
+      Xqpp_       = parameters.readReal(Params::Xqpp).value_or(Xqpp_);
+      Xl_         = parameters.readReal(Params::Xl).value_or(Xl_);
+      S10_        = parameters.readReal(Params::S10).value_or(S10_);
+      S12_        = parameters.readReal(Params::S12).value_or(S12_);
+      mva_        = parameters.readReal(Params::mva).value_or(mva_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(in_service_);
       setDerivedParameters();
     }
 

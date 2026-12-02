@@ -22,7 +22,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Reecb<scalar_type, index_type>::Reecb(const ModelDataT& data)
-        : ComponentT(std::type_identity<Reecb>{}, data.id)
+        : ComponentT(std::type_identity<Reecb>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -144,7 +144,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Reecb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = ReecbParameters;
+        using Params = PhasorDynamics::Controller::ReecbParameters;
 
         const Model::ParameterReader reader(data, "Reecb");
 

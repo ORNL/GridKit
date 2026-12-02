@@ -1,4 +1,4 @@
-set(_install_headers Regca.hpp RegcaData.hpp)
+set(_install_headers Regca.hpp)
 
 gridkit_add_library(
   optimal_power_flow_regca

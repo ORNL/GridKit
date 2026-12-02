@@ -20,7 +20,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Repca<scalar_type, index_type>::Repca(const ModelDataT& data)
-        : ComponentT(std::type_identity<Repca>{}, data.id)
+        : ComponentT(std::type_identity<Repca>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -112,7 +112,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = RepcaParameters;
+        using Params = PhasorDynamics::Controller::RepcaParameters;
 
         const Model::ParameterReader reader(data, "Repca");
 

@@ -1,4 +1,4 @@
-set(_install_headers Tgov1.hpp Tgov1Data.hpp)
+set(_install_headers Tgov1.hpp)
 
 gridkit_add_library(
   optimal_power_flow_tgov1

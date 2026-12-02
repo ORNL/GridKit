@@ -1,4 +1,4 @@
-set(_install_headers Ieeet1.hpp Ieeet1Data.hpp)
+set(_install_headers Ieeet1.hpp)
 
 gridkit_add_library(
   optimal_power_flow_ieeet1

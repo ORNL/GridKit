@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassicalData.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
 
 namespace GridKit
 {
@@ -58,7 +60,7 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
-      using ModelDataT = GenClassicalData<RealT, IdxT>;
+      using ModelDataT = PhasorDynamics::GenClassicalData<RealT, IdxT>;
       using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::g_upper_;
@@ -73,15 +75,17 @@ namespace GridKit
       using InternalConstraintsT = GenClassicalInternalConstraints;
       using ExternalConstraintsT = GenClassicalExternalConstraints;
 
-      static constexpr std::array<IdxT, Utilities::enum_size<GenClassicalPorts>()> NUM_PORT_VARIABLES{
+      /// PhasorDynamics ports it connects, in port order
+      static constexpr std::tuple PORTS{PhasorDynamics::GenClassicalBuses::bus};
+
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
           BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<GenClassicalPorts>()> NUM_PORT_CONSTRAINTS{
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{
           BusT::NUM_SHARED_CONSTRAINTS};
 
-      /// Internal variable that gives each signal
-      static constexpr std::array<GenClassicalInternalVariables, Utilities::enum_size<GenClassicalSignals>()> SIGNAL_VARIABLES{
-          GenClassicalInternalVariables::PM,
-          GenClassicalInternalVariables::EFD};
+      /// PhasorDynamics signals it gives, each with the internal variable that gives it
+      static constexpr std::tuple SIGNALS{std::pair{PhasorDynamics::GenClassicalSignalInputs::pmech, GenClassicalInternalVariables::PM},
+                                          std::pair{PhasorDynamics::GenClassicalSignalInputs::efd, GenClassicalInternalVariables::EFD}};
 
       explicit GenClassical(const ModelDataT& data);
 

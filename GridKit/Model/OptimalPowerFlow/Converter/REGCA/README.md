@@ -14,7 +14,7 @@ $I_{L1}$               | [p.u.]   | `IL1`        | LVPL upper-current ceiling   
 $V_{L1}$               | [p.u.]   | `VL1`        | LVPL upper breakpoint voltage  | 0.9           | Default 0
 $V_{A1}$               | [p.u.]   | `VA1`        | LVACM upper breakpoint voltage | 0.9           | Default 0
 $V_\mathrm{hv}^{\max}$ | [p.u.]   | `Vhvmax`     | Terminal-voltage ceiling       | 1.2           | Default 0
-$u$                    | [-]      | `in_service` | Service status                 |               | Default true
+$u$                    | [-]      | `in_service` | Service status                 |               | State value; default true
 
 ### Parameter Validation
 

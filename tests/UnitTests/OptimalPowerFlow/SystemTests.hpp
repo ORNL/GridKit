@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -12,7 +11,6 @@
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
-#include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
@@ -30,8 +28,7 @@ namespace GridKit
      * @brief System assembly and derivatives on a three-bus
      * network
      *
-     * Generator 1 is cheaper, but the rating of branch 1-2 forces generator
-     * 3 to cover part of the load at bus 2.
+     * A round-rotor machine at buses 1 and 3 supplies the load at bus 2.
      */
     class SystemTests
     {
@@ -47,22 +44,21 @@ namespace GridKit
       static constexpr RealT kTol =
           static_cast<RealT>(32.0) * std::numeric_limits<RealT>::epsilon();
 
-      /// Balance equalities and magnitude inequalities at every bus, and flow
-      /// inequalities at every branch, unlimited at the unrated ones
+      /// Balance equalities and magnitude inequalities at every bus, within the limits that the system is given
       TestOutcome allocation()
       {
         TestStatus success = true;
 
         SystemT system(SystemTestData::data());
+        system.setVoltageLimits(SystemTestData::VMIN, SystemTestData::VMAX);
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
 
-        // Three buses and two generators with two variables each
-        success *= system.size() == 10;
-        success *= system.sizeConstraints() == SystemTestData::BALANCE_ROWS.size() + SystemTestData::MAGNITUDE_ROWS.size() + SystemTestData::FLOW_ROWS.size() + SystemTestData::UNRATED_ROWS.size();
+        success *= system.size() == SystemTestData::NUM_VARIABLES;
+        success *= system.sizeConstraints() == SystemTestData::NUM_CONSTRAINTS;
 
         const auto&  tag     = system.tag();
         const RealT* g_lower = system.gLower().getData();
@@ -75,16 +71,8 @@ namespace GridKit
         {
           success *= tag[i] && isEqual(g_lower[i], SystemTestData::VMIN * SystemTestData::VMIN) && isEqual(g_upper[i], SystemTestData::VMAX * SystemTestData::VMAX);
         }
-        for (const IdxT i : SystemTestData::FLOW_ROWS)
-        {
-          success *= tag[i] && std::isinf(g_lower[i]) && isEqual(g_upper[i], SystemTestData::SMAX * SystemTestData::SMAX);
-        }
-        for (const IdxT i : SystemTestData::UNRATED_ROWS)
-        {
-          success *= tag[i] && std::isinf(g_lower[i]) && std::isinf(g_upper[i]);
-        }
 
-        // The imaginary voltage of reference bus 1 is fixed at zero
+        // The imaginary voltage of the first bus, the reference, is fixed at zero
         success *= isEqual(system.xLower().getData()[1], ZERO<RealT>) && isEqual(system.xUpper().getData()[1], ZERO<RealT>);
 
         return success.report(__func__);
@@ -221,37 +209,54 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Inequalities without limits keep their constraints, with infinite
-      /// bounds
+      /// Every bus starts flat without a phase shift, and at its no-load angle with one: a shift of 0.4 on
+      /// branch 1-2 of the ring with reactances 0.1, 0.1, and 0.2 puts bus 2 at -0.3 and bus 3 at -0.2
+      TestOutcome startAngles()
+      {
+        TestStatus success = true;
+
+        SystemT flat(SystemTestData::data());
+        success *= flat.allocate() == 0 && flat.initialize() == 0;
+
+        auto data                                                     = SystemTestData::data();
+        data.branch[0].initial_values[PD::BranchInitialValues::phase] = PHASE_SHIFT;
+
+        SystemT shifted(data);
+        success *= shifted.allocate() == 0 && shifted.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT* x = shifted.x().getData();
+        for (IdxT k = 0; k < NO_LOAD_ANGLES.size(); ++k)
+        {
+          success *= isEqual(flat.x().getData()[2 * k], ONE<RealT>) && isEqual(flat.x().getData()[2 * k + 1], ZERO<RealT>);
+          success *= isEqual(x[2 * k], std::cos(NO_LOAD_ANGLES[k]), kTol) && isEqual(x[2 * k + 1], std::sin(NO_LOAD_ANGLES[k]), kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Without limits the magnitude inequalities keep their constraints, with infinite bounds
       TestOutcome unboundedInequalities()
       {
         TestStatus success = true;
 
-        auto unbounded = SystemTestData::data();
-        for (auto& bus : unbounded.bus)
-        {
-          bus.parameters.erase(OPF::BusParameters::Vmin);
-          bus.parameters.erase(OPF::BusParameters::Vmax);
-        }
-        for (auto& branch : unbounded.branch)
-        {
-          branch.parameters.erase(OPF::BranchParameters::Smax);
-        }
-
-        SystemT system(unbounded);
+        SystemT system(SystemTestData::data());
         success *= system.allocate() == 0 && system.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
-        success *= system.sizeConstraints() == SystemTestData::BALANCE_ROWS.size() + SystemTestData::MAGNITUDE_ROWS.size() + SystemTestData::FLOW_ROWS.size() + SystemTestData::UNRATED_ROWS.size();
+        success *= system.sizeConstraints() == SystemTestData::NUM_CONSTRAINTS;
 
         const auto&  tag     = system.tag();
         const RealT* g_lower = system.gLower().getData();
         const RealT* g_upper = system.gUpper().getData();
-        for (IdxT i = 0; i < system.sizeConstraints(); ++i)
+        for (const IdxT i : SystemTestData::MAGNITUDE_ROWS)
         {
-          success *= !tag[i] || (std::isinf(g_lower[i]) && std::isinf(g_upper[i]));
+          success *= tag[i] && std::isinf(g_lower[i]) && std::isinf(g_upper[i]);
         }
         success *= system.evaluateConstraints() == 0;
         success *= system.evaluateJacobian() == 0;
@@ -261,7 +266,7 @@ namespace GridKit
         }
         success *= system.getCsrJacobian()->getNumRows() == system.sizeConstraints();
 
-        TrackedT tracked(unbounded);
+        TrackedT tracked(SystemTestData::data());
         success *= tracked.allocate() == 0 && tracked.initialize() == 0;
         success *= tracked.evaluateJacobian() == 0;
         if (!success)
@@ -273,128 +278,43 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Invalid bus numbers and connections are rejected
+      /// Invalid bus numbers and connections, and classes with no steady-state model, are rejected
       TestOutcome configuration()
       {
+        using BusType = PD::BusData<RealT, IdxT>::BusType;
+
         TestStatus success = true;
 
         auto repeated          = SystemTestData::data();
-        repeated.bus[1].number = 1;
+        repeated.bus[1].bus_id = 1;
 
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(repeated); });
 
-        auto invalid           = SystemTestData::data();
-        invalid.bus[0].number  = INVALID_INDEX<IdxT>;
-        success               *= configurationRejected([&]()
-                                         { return SystemT(invalid).verify(); });
-
         auto missing = SystemTestData::data();
-        missing.generator[0].ports.clear();
-        success *= configurationRejected([&]()
-                                         { return SystemT(missing).verify(); });
+        missing.genrou[0].buses.clear();
+        success *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(missing); });
 
-        auto duplicate          = SystemTestData::data();
-        duplicate.branch[1].id  = duplicate.branch[0].id;
-        success                *= configurationRejected([&]()
+        auto duplicate                             = SystemTestData::data();
+        duplicate.branch[1].disambiguation_string  = duplicate.branch[0].disambiguation_string;
+        success                                   *= configurationRejected([&]()
                                          { return SystemT(duplicate).verify(); });
 
-        auto unknown                                = SystemTestData::data();
-        unknown.load[0].ports[OPF::LoadPorts::bus]  = 99;
-        success                                    *= configurationRejected([&]()
-                                         { return SystemT(unknown).verify(); });
+        auto unknown                                     = SystemTestData::data();
+        unknown.loadzip[0].buses[PD::LoadZIPBuses::bus]  = 99;
+        success                                         *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(unknown); });
 
-        return success.report(__func__);
-      }
+        auto infinite             = SystemTestData::data();
+        infinite.bus[0].bus_type  = BusType::SLACK;
+        success                  *= throws<std::invalid_argument>([&]()
+                                                 { SystemT system(infinite); });
 
-      /// Buses and devices from a JSON input file
-      TestOutcome parseCase()
-      {
-        TestStatus success = true;
-
-        const auto data = parse(jsonCase());
-
-        success *= isEqual(data.va_base, 100.0e6);
-        success *= data.bus.size() == 2 && std::get<bool>(data.bus[0].parameters.at(OPF::BusParameters::reference));
-        success *= !data.bus[1].parameters.contains(OPF::BusParameters::reference);
-        success *= isEqual(std::get<RealT>(data.bus[1].parameters.at(OPF::BusParameters::Vmin)), 0.95);
-        success *= isEqual(std::get<RealT>(data.bus[1].parameters.at(OPF::BusParameters::B)), 0.1);
-
-        success *= data.branch.size() == 1 && data.branch[0].ports.at(OPF::BranchPorts::bus2) == 2;
-        success *= isEqual(std::get<RealT>(data.branch[0].parameters.at(OPF::BranchParameters::Smax)), 0.6);
-        success *= !data.branch[0].parameters.contains(OPF::BranchParameters::tap);
-
-        success *= data.generator.size() == 1 && !std::get<bool>(data.generator[0].parameters.at(OPF::GeneratorParameters::in_service));
-        success *= data.load.size() == 1;
-
-        const auto machine  = parse(jsonCase(R"(, {"class": "Genrou", "id": "1_1_genrou", "ports": {"bus": 1}, "params": {"Xd": 1.8, "mva": 200.0}})"));
-        success            *= machine.genrou.size() == 1 && machine.genrou[0].ports.at(OPF::GenrouPorts::bus) == 1;
-        success            *= isEqual(std::get<RealT>(machine.genrou[0].parameters.at(OPF::GenrouParameters::mva)), 200.0);
-
-        // Signal ids are read from the ports beside the bus numbers
-        const auto controlled  = parse(jsonCase(R"(, {"class": "Genrou", "id": "1_1_genrou", "ports": {"bus": 1, "pmech": 4, "efd": 5}, "params": {}},
-                                                    {"class": "Tgov1", "id": "1_1_tgov1", "ports": {"pmech": 4}, "params": {"R": 0.05}},
-                                                    {"class": "Ieeet1", "id": "1_1_ieeet1", "ports": {"bus": 1, "efd": 5}, "params": {"Ka": 50.0}})"));
-        success               *= controlled.genrou[0].signals.at(OPF::GenrouSignals::pmech) == 4;
-        success               *= controlled.genrou[0].signals.at(OPF::GenrouSignals::efd) == 5;
-        success               *= controlled.tgov1.size() == 1 && controlled.tgov1[0].signals.at(OPF::Governor::Tgov1Signals::pmech) == 4;
-        success               *= controlled.ieeet1.size() == 1 && controlled.ieeet1[0].ports.at(OPF::Exciter::Ieeet1Ports::bus) == 1;
-        success               *= controlled.ieeet1[0].signals.at(OPF::Exciter::Ieeet1Signals::efd) == 5;
-
-        const auto others  = parse(jsonCase(R"(, {"class": "Gensal", "id": "1_1_gensal", "ports": {"bus": 1, "pmech": 4, "efd": 5}, "params": {"Xdp": 0.3}},
-                                                {"class": "SexsPti", "id": "1_1_sexspti", "ports": {"bus": 1, "efd": 5}, "params": {"K": 100.0}},
-                                                {"class": "GenClassical", "id": "2_1_genclassical", "ports": {"bus": 2}, "params": {"Xdp": 0.3}},
-                                                {"class": "Regca", "id": "2_2_regca", "ports": {"bus": 2, "ipcmd": 6}, "params": {"sL": true}})"));
-        success           *= others.gensal.size() == 1 && others.gensal[0].signals.at(OPF::GensalSignals::efd) == 5;
-        success           *= others.sexspti.size() == 1 && others.sexspti[0].signals.at(OPF::Exciter::SexsPtiSignals::efd) == 5;
-        success           *= others.genclassical.size() == 1 && others.genclassical[0].ports.at(OPF::GenClassicalPorts::bus) == 2;
-        success           *= others.regca.size() == 1 && others.regca[0].signals.at(OPF::Converter::RegcaSignals::ipcmd) == 6;
-        success           *= std::get<bool>(others.regca[0].parameters.at(OPF::Converter::RegcaParameters::sL));
-
-        // A device that reads signals and gives one, and integer and boolean parameters
-        const auto plant  = parse(jsonCase(R"(, {"class": "Regca", "id": "2_2_regca", "ports": {"bus": 2, "ipcmd": 6, "ir": 10}, "params": {}},
-                                               {"class": "Reecb", "id": "2_2_reecb", "ports": {"bus": 2, "ipcmd": 6, "qext": 12}, "params": {"QFlag": true}},
-                                               {"class": "Repca", "id": "2_2_repca", "ports": {"bus": 2, "ir": 10, "qext": 12}, "params": {"Kc": 0.5}},
-                                               {"class": "Hygov", "id": "1_1_hygov", "ports": {"pmech": 4}, "params": {"Gv5": 1.0}},
-                                               {"class": "GastPti", "id": "1_2_gastpti", "ports": {"pmech": 5}, "params": {"At": 0.9}},
-                                               {"class": "Esdc1a", "id": "1_1_esdc1a", "ports": {"bus": 1, "efd": 5}, "params": {"UEL": 2, "exclim": false}})"));
-        success          *= plant.regca[0].signals.at(OPF::Converter::RegcaSignals::ir) == 10;
-        success          *= plant.reecb.size() == 1 && plant.reecb[0].ports.at(OPF::Controller::ReecbPorts::bus) == 2;
-        success          *= plant.reecb[0].signals.at(OPF::Controller::ReecbSignals::ipcmd) == 6;
-        success          *= plant.reecb[0].signals.at(OPF::Controller::ReecbSignals::qext) == 12;
-        success          *= std::get<bool>(plant.reecb[0].parameters.at(OPF::Controller::ReecbParameters::QFlag));
-        success          *= plant.repca.size() == 1 && plant.repca[0].signals.at(OPF::Controller::RepcaSignals::qext) == 12;
-        success          *= isEqual(std::get<RealT>(plant.repca[0].parameters.at(OPF::Controller::RepcaParameters::Kc)), 0.5);
-        success          *= plant.hygov.size() == 1 && plant.hygov[0].signals.at(OPF::Governor::HygovSignals::pmech) == 4;
-        success          *= plant.gastpti.size() == 1 && plant.gastpti[0].signals.at(OPF::Governor::GastPtiSignals::pmech) == 5;
-        success          *= plant.esdc1a.size() == 1 && plant.esdc1a[0].signals.at(OPF::Exciter::Esdc1aSignals::efd) == 5;
-        success          *= std::get<IdxT>(plant.esdc1a[0].parameters.at(OPF::Exciter::Esdc1aParameters::UEL)) == 2;
-        success          *= !std::get<bool>(plant.esdc1a[0].parameters.at(OPF::Exciter::Esdc1aParameters::exclim));
-
-        // An unknown device class, parameter, and port
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Transformer", "id": "t", "ports": {}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"Pd": 1.0}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"node": 2}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Genrou", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Tgov1", "id": "g", "ports": {"speed": 4}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Ieeet1", "id": "e", "ports": {"vref": 4}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Gensal", "id": "g", "ports": {"bus": 1}, "params": {"Xdpp": 0.2}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "GenClassical", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Regca", "id": "c", "ports": {"bus": 1}, "params": {"Tg": 0.02}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "SexsPti", "id": "e", "ports": {"vref": 4}, "params": {}})"));
-
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Reecb", "id": "c", "ports": {"pref": 4}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Reecb", "id": "c", "ports": {"bus": 1}, "params": {"Vref0": 1.0}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Repca", "id": "c", "ports": {"pext": 4}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Hygov", "id": "g", "ports": {"speed": 4}, "params": {}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "GastPti", "id": "g", "ports": {"pmech": 4}, "params": {"R": 0.05}})"));
-        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Esdc1a", "id": "e", "ports": {"vs": 4}, "params": {}})"));
-
-        // A boolean real and a numeric service status are read, and rejected by the model
+        auto source = SystemTestData::data();
+        source.constant_source.emplace_back();
         success *= throws<std::invalid_argument>([&]()
-                                                 { SystemT system(parse(jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"P": true}})"))); });
-        success *= throws<std::invalid_argument>([&]()
-                                                 { SystemT system(parse(jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"in_service": 1}})"))); });
+                                                 { SystemT system(source); });
 
         return success.report(__func__);
       }
@@ -406,31 +326,31 @@ namespace GridKit
 
         success *= SystemT(SystemTestData::controllerData()).verify().passed();
 
-        auto unknown                                                  = SystemTestData::controllerData();
-        unknown.tgov1[0].signals[OPF::Governor::Tgov1Signals::pmech]  = 99;
-        success                                                      *= throws<std::invalid_argument>([&]()
+        auto unknown                                                            = SystemTestData::controllerData();
+        unknown.gov[0].signal_outputs[PD::Governor::Tgov1SignalOutputs::pmech]  = 99;
+        success                                                                *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(unknown); });
 
         auto missing = SystemTestData::controllerData();
-        missing.ieeet1[0].signals.clear();
+        missing.exciter[0].signal_outputs.clear();
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(missing); });
 
-        auto repeated                                          = SystemTestData::controllerData();
-        repeated.genrou[1].signals[OPF::GenrouSignals::pmech]  = repeated.genrou[0].signals.at(OPF::GenrouSignals::pmech);
-        success                                               *= throws<std::invalid_argument>([&]()
+        auto repeated                                                    = SystemTestData::controllerData();
+        repeated.genrou[1].signal_inputs[PD::GenrouSignalInputs::pmech]  = repeated.genrou[0].signal_inputs.at(PD::GenrouSignalInputs::pmech);
+        success                                                         *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(repeated); });
 
         // An electrical control reads its converter and gives its Volt/VAr reference to the plant control
         success *= SystemT(SystemTestData::plantData()).verify().passed();
 
         auto unread = SystemTestData::plantData();
-        unread.reecb[0].signals.erase(OPF::Controller::ReecbSignals::qgen);
+        unread.reecb[0].signal_inputs.erase(PD::Controller::ReecbSignalInputs::qgen);
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(unread); });
 
         auto ungiven = SystemTestData::plantData();
-        ungiven.reecb[0].signals.erase(OPF::Controller::ReecbSignals::qext);
+        ungiven.reecb[0].signal_inputs.erase(PD::Controller::ReecbSignalInputs::qext);
         success *= throws<std::invalid_argument>([&]()
                                                  { SystemT system(ungiven); });
 
@@ -624,30 +544,11 @@ namespace GridKit
         return makeSystem<RealT>(std::move(owner), std::move(component));
       }
 
+      static constexpr RealT                PHASE_SHIFT = 0.4;
+      static constexpr std::array<RealT, 3> NO_LOAD_ANGLES{0.0, -0.3, -0.2};
+
       static constexpr RealT SIGMA        = 0.7;
       static constexpr RealT LAMBDA_SCALE = 0.25;
-
-      static OPF::SystemModelData<RealT, IdxT> parse(const std::string& text)
-      {
-        std::istringstream input(text);
-        return OPF::parseSystemModelData(input);
-      }
-
-      /// Two-bus case with `extra` appended to its devices
-      static std::string jsonCase(const std::string& extra = "")
-      {
-        return R"({
-          "params": {"freq_base": 60.0, "va_base": 100.0e6},
-          "buses": [
-            {"number": 1, "class": "Bus", "name": "1", "params": {"Vmin": 0.94, "Vmax": 1.06, "reference": true}},
-            {"number": 2, "class": "Bus", "name": "2", "params": {"Vmin": 0.95, "Vmax": 1.05, "B": 0.1}}
-          ],
-          "devices": [
-            {"class": "Branch", "id": "branch_1_2", "ports": {"bus1": 1, "bus2": 2}, "params": {"R": 0.01, "X": 0.1, "Smax": 0.6}},
-            {"class": "Generator", "id": "gen_1", "ports": {"bus": 1}, "params": {"Pmax": 1.5, "c1": 12.0, "in_service": false}},
-            {"class": "Load", "id": "load_2", "ports": {"bus": 2}, "params": {"P": 1.2, "Q": 0.3}})"
-               + extra + "]}";
-      }
 
       /// Hessian values at `sigma` and `lambda`, or none if the evaluation fails
       static std::vector<RealT> hessianValues(SystemT& system, RealT sigma, const std::vector<RealT>& lambda)

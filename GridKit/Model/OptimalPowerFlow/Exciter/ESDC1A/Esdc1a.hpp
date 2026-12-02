@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1aData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 
 namespace GridKit
 {
@@ -55,7 +57,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = Esdc1aData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::g_lower_;
@@ -70,10 +72,12 @@ namespace GridKit
         using InternalConstraintsT = Esdc1aInternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<Esdc1aPorts>() + Utilities::enum_size<Esdc1aSignals>()>
-            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<Esdc1aPorts>() + Utilities::enum_size<Esdc1aSignals>()>
-            NUM_PORT_CONSTRAINTS{0, 0};
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Exciter::Esdc1aBuses::bus,
+                                          PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0, 0};
 
         explicit Esdc1a(const ModelDataT& data);
 

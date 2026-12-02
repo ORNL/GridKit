@@ -11,7 +11,7 @@ Symbol            | Units  | Data         | Description                     | Ty
 $R_\mathrm{a}$    | [p.u.] | `Ra`         | Armature resistance             | 0.0           | Default 0
 $X'_d$            | [p.u.] | `Xdp`        | Direct-axis transient reactance | 0.2           | Default 0.2
 $S^\mathrm{base}$ | [MVA]  | `mva`        | GENCLS component power base     | 100.0         | Default 100
-$u$               | [-]    | `in_service` | Service status                  |               | Default true
+$u$               | [-]    | `in_service` | Service status                  |               | State value; default true
 
 The reactance and the resistance are on the machine base.
 

@@ -7,9 +7,11 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 
 namespace GridKit
 {
@@ -48,7 +50,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = Tgov1Data<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>;
 
         using ComponentT::tag_;
         using ComponentT::x_;
@@ -61,9 +63,12 @@ namespace GridKit
         using InternalConstraintsT = Tgov1InternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<Tgov1Signals>()> NUM_PORT_VARIABLES{
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Governor::Tgov1SignalOutputs::pmech};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
             NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<Tgov1Signals>()> NUM_PORT_CONSTRAINTS{0};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0};
 
         explicit Tgov1(const ModelDataT& data);
 

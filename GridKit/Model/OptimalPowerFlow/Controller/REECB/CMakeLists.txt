@@ -1,4 +1,4 @@
-set(_install_headers Reecb.hpp ReecbData.hpp)
+set(_install_headers Reecb.hpp)
 
 gridkit_add_library(
   optimal_power_flow_reecb

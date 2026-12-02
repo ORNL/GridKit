@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/GensalData.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 
 namespace GridKit
 {
@@ -60,7 +62,7 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
-      using ModelDataT = GensalData<RealT, IdxT>;
+      using ModelDataT = PhasorDynamics::GensalData<RealT, IdxT>;
       using BusT       = Bus<scalar_type, index_type>;
 
       using ComponentT::g_upper_;
@@ -75,15 +77,17 @@ namespace GridKit
       using InternalConstraintsT = GensalInternalConstraints;
       using ExternalConstraintsT = GensalExternalConstraints;
 
-      static constexpr std::array<IdxT, Utilities::enum_size<GensalPorts>()> NUM_PORT_VARIABLES{
+      /// PhasorDynamics ports it connects, in port order
+      static constexpr std::tuple PORTS{PhasorDynamics::GensalBuses::bus};
+
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
           BusT::NUM_SHARED_VARIABLES};
-      static constexpr std::array<IdxT, Utilities::enum_size<GensalPorts>()> NUM_PORT_CONSTRAINTS{
+      static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{
           BusT::NUM_SHARED_CONSTRAINTS};
 
-      /// Internal variable that gives each signal
-      static constexpr std::array<GensalInternalVariables, Utilities::enum_size<GensalSignals>()> SIGNAL_VARIABLES{
-          GensalInternalVariables::PM,
-          GensalInternalVariables::EFD};
+      /// PhasorDynamics signals it gives, each with the internal variable that gives it
+      static constexpr std::tuple SIGNALS{std::pair{PhasorDynamics::GensalSignalInputs::pmech, GensalInternalVariables::PM},
+                                          std::pair{PhasorDynamics::GensalSignalInputs::efd, GensalInternalVariables::EFD}};
 
       explicit Gensal(const ModelDataT& data);
 

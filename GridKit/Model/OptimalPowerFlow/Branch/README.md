@@ -1,6 +1,8 @@
 # Branch
 
-Line or off-nominal transformer between two buses.
+Steady state of the PhasorDynamics
+[Branch](../../PhasorDynamics/Branch/README.md): a line or off-nominal
+transformer between two buses.
 
 ## Model Parameters
 
@@ -12,16 +14,14 @@ $G$              | [p.u.] | `G`          | Total line shunt conductance, split b
 $B$              | [p.u.] | `B`          | Total line shunt susceptance, split between the ports |               | Default 0
 $G_\mathrm{mag}$ | [p.u.] | `Gmag`       | Magnetizing shunt conductance at bus 1                |               | Default 0
 $B_\mathrm{mag}$ | [p.u.] | `Bmag`       | Magnetizing shunt susceptance at bus 1                |               | Default 0
-$\tau$           | [p.u.] | `tap`        | Off-nominal tap magnitude on the bus-1 side           |               | Default 1
-$\theta$         | [rad]  | `phase`      | Phase-shift angle                                     |               | Default 0
-$S^{\max}$       | [p.u.] | `Smax`       | Apparent power limit at each port                     |               | Default unbounded
-$u$              | [-]    | `in_service` | Service status                                        |               | Default true
+$\tau$           | [p.u.] | `tap`        | Off-nominal tap magnitude on the bus-1 side           |               | State value; default 1
+$\theta$         | [rad]  | `phase`      | Phase-shift angle                                     |               | State value; default 0
+$u$              | [-]    | `in_service` | Service status                                        |               | State value; default true
 
 ### Parameter Validation
 
 - $R^2 + X^2 > 0$
 - $\tau > 0$
-- $S^{\max} > 0$
 
 ### Model Derived Parameters
 
@@ -89,14 +89,7 @@ None.
 
 #### Inequality
 
-With a finite rating $S^{\max}$:
-
-```math
-\begin{aligned}
-P_1^2 + Q_1^2 &\le (S^{\max})^2 \\
-P_2^2 + Q_2^2 &\le (S^{\max})^2
-\end{aligned}
-```
+None.
 
 ### External Constraints
 

@@ -10,12 +10,12 @@ Bus <Bus/README>
 ESDC1A <Exciter/ESDC1A/README>
 GASTPTI <Governor/GASTPTI/README>
 GenClassical <SynchronousMachine/GenClassical/README>
-Generator <Generator/README>
 GENROU <SynchronousMachine/GENROU/README>
 GENSAL <SynchronousMachine/GENSAL/README>
 HYGOV <Governor/HYGOV/README>
 IEEET1 <Exciter/IEEET1/README>
-Load <Load/README>
+LoadZ <Load/LoadZ/README>
+LoadZIP <Load/LoadZIP/README>
 REECB <Controller/REECB/README>
 REGCA <Converter/REGCA/README>
 REPCA <Controller/REPCA/README>

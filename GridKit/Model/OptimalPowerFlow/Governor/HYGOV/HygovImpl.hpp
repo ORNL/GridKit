@@ -21,7 +21,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       Hygov<scalar_type, index_type>::Hygov(const ModelDataT& data)
-        : ComponentT(std::type_identity<Hygov>{}, data.id)
+        : ComponentT(std::type_identity<Hygov>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -105,7 +105,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = HygovParameters;
+        using Params = PhasorDynamics::Governor::HygovParameters;
 
         const Model::ParameterReader reader(data, "Hygov");
 

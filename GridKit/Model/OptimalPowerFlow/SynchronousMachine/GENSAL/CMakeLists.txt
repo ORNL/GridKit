@@ -1,4 +1,4 @@
-set(_install_headers Gensal.hpp GensalData.hpp)
+set(_install_headers Gensal.hpp)
 
 gridkit_add_library(
   optimal_power_flow_gensal

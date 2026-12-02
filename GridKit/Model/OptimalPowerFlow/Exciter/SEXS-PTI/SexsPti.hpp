@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPtiData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
 
 namespace GridKit
 {
@@ -50,7 +52,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = SexsPtiData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Exciter::SexsPtiData<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::g_lower_;
@@ -64,10 +66,12 @@ namespace GridKit
         using InternalConstraintsT = SexsPtiInternalConstraints;
         using ExternalConstraintsT = Utilities::EmptyEnum;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<SexsPtiPorts>() + Utilities::enum_size<SexsPtiSignals>()>
-            NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
-        static constexpr std::array<IdxT, Utilities::enum_size<SexsPtiPorts>() + Utilities::enum_size<SexsPtiSignals>()>
-            NUM_PORT_CONSTRAINTS{0, 0};
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Exciter::SexsPtiBuses::bus,
+                                          PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{BusT::NUM_SHARED_VARIABLES, NUM_SIGNAL_VARIABLES<IdxT>};
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{0, 0};
 
         explicit SexsPti(const ModelDataT& data);
 

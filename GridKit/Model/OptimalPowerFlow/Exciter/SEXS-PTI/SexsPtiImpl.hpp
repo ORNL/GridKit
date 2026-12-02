@@ -20,7 +20,7 @@ namespace GridKit
     {
       template <typename scalar_type, typename index_type>
       SexsPti<scalar_type, index_type>::SexsPti(const ModelDataT& data)
-        : ComponentT(std::type_identity<SexsPti>{}, data.id)
+        : ComponentT(std::type_identity<SexsPti>{}, data.disambiguation_string)
       {
         initializeParameters(data);
       }
@@ -82,7 +82,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void SexsPti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = SexsPtiParameters;
+        using Params = PhasorDynamics::Exciter::SexsPtiParameters;
 
         const Model::ParameterReader reader(data, "SexsPti");
 

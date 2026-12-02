@@ -12,6 +12,6 @@ The complete dynamics of this case are modeled in GridKit.
 
 This case was validated against PowerWorld. The comparison results are provided [here](../../../examples/PhasorDynamics/Validation/ACTIVSg500/README.md).
 
-`ACTIVSg500.steady.state.json` is a steady state from the OptimalPowerFlow [ACTIVSg500](../../OptimalPowerFlow/ACTIVSg500/README.md) case. A simulation from it is provided [here](../../../examples/PhasorDynamics/DynamicSimulation/ACTIVSg500/README.md).
+`ACTIVSg500.steady.state.json` is the steady state that the [SteadyState](../../../examples/OptimalPowerFlow/SteadyState/README.md) example solves for the demand of `ACTIVSg500.state.json`. A simulation from it is provided [here](../../../examples/PhasorDynamics/DynamicSimulation/ACTIVSg500/README.md).
 
 [^1]: Texas A&M University, [Grid Repository](https://electricgrids.engr.tamu.edu/electric-grid-test-cases/activsg500/).

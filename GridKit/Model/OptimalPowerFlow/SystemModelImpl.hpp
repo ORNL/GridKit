@@ -5,15 +5,18 @@
 
 #pragma once
 
+#include <concepts>
 #include <format>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
@@ -23,11 +26,12 @@
 #include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Load/LoadZIP/LoadZIP.hpp>
+#include <GridKit/Model/OptimalPowerFlow/NoLoadAngles.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GenClassical/GenClassical.hpp>
@@ -40,16 +44,44 @@ namespace GridKit
   {
     /**
      * @throw std::invalid_argument for a duplicate bus, an invalid parameter,
-     * or a port without a bus of this system
+     * a port without a bus or signal of this system, or a class with no
+     * steady-state model
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
+    SystemModel<scalar_type, index_type>::SystemModel(const PhasorDynamics::SystemModelData<RealT, IdxT>& data)
     {
+      using BusInitialValue = PhasorDynamics::BusInitialValues;
+
+      if (!data.constant_source.empty() || !data.function_source.empty() || !data.subsystems.empty())
+      {
+        throw std::invalid_argument("OptimalPowerFlow::SystemModel: signal sources and subsystems have no steady-state model");
+      }
+
       this->setSystemBase(data.va_base);
 
+      /// Bus voltage of the state by bus number
+      std::map<IdxT, std::pair<RealT, RealT>> state_voltage;
       for (const auto& bus : data.bus)
       {
         addBus(bus);
+
+        const Model::InitialValueReader initial_values(bus, "Bus");
+        state_voltage.emplace(bus.bus_id,
+                              std::pair{initial_values.readReal(BusInitialValue::Vr).value_or(ONE<RealT>),
+                                        initial_values.readReal(BusInitialValue::Vi).value_or(ZERO<RealT>)});
+      }
+
+      // The first bus is the angle reference
+      if (!data.bus.empty())
+      {
+        buses_.at(data.bus.front().bus_id)->setReference();
+      }
+
+      // Each bus starts at magnitude one and its angle at no load, zero without a phase shift
+      const std::vector<RealT> angles = noLoadAngles(data);
+      for (size_t k = 0; k < data.bus.size(); ++k)
+      {
+        buses_.at(data.bus[k].bus_id)->setStartAngle(angles[k]);
       }
 
       for (const auto& branch : data.branch)
@@ -57,37 +89,32 @@ namespace GridKit
         addDevice<Branch<ScalarT, IdxT>>(branch);
       }
 
-      for (const auto& generator : data.generator)
-      {
-        generators_.emplace(generator.id, addDevice<GeneratorT>(generator));
-      }
-
       for (const auto& genclassical : data.genclassical)
       {
         GenClassicalT* const machine = addDevice<GenClassicalT>(genclassical);
         addSignals(*machine, genclassical);
-        genclassical_.emplace(genclassical.id, machine);
+        genclassical_.emplace(genclassical.disambiguation_string, machine);
       }
 
       for (const auto& genrou : data.genrou)
       {
         GenrouT* const machine = addDevice<GenrouT>(genrou);
         addSignals(*machine, genrou);
-        genrou_.emplace(genrou.id, machine);
+        genrou_.emplace(genrou.disambiguation_string, machine);
       }
 
       for (const auto& gensal : data.gensal)
       {
         GensalT* const machine = addDevice<GensalT>(gensal);
         addSignals(*machine, gensal);
-        gensal_.emplace(gensal.id, machine);
+        gensal_.emplace(gensal.disambiguation_string, machine);
       }
 
       for (const auto& regca : data.regca)
       {
         RegcaT* const converter = addDevice<RegcaT>(regca);
         addSignals(*converter, regca);
-        regca_.emplace(regca.id, converter);
+        regca_.emplace(regca.disambiguation_string, converter);
       }
 
       // An electrical control reads its converter, and a plant control reads both
@@ -95,47 +122,56 @@ namespace GridKit
       {
         ReecbT* const control = addDevice<ReecbT>(reecb);
         addSignals(*control, reecb);
-        reecb_.emplace(reecb.id, control);
+        reecb_.emplace(reecb.disambiguation_string, control);
       }
 
       for (const auto& repca : data.repca)
       {
-        repca_.emplace(repca.id, addDevice<RepcaT>(repca));
+        repca_.emplace(repca.disambiguation_string, addDevice<RepcaT>(repca));
       }
 
       for (const auto& exciter : data.esdc1a)
       {
-        esdc1a_.emplace(exciter.id, addDevice<Esdc1aT>(exciter));
+        esdc1a_.emplace(exciter.disambiguation_string, addDevice<Esdc1aT>(exciter));
       }
 
-      for (const auto& exciter : data.ieeet1)
+      for (const auto& exciter : data.exciter)
       {
-        ieeet1_.emplace(exciter.id, addDevice<Ieeet1T>(exciter));
+        ieeet1_.emplace(exciter.disambiguation_string, addDevice<Ieeet1T>(exciter));
       }
 
       for (const auto& exciter : data.sexspti)
       {
-        sexspti_.emplace(exciter.id, addDevice<SexsPtiT>(exciter));
+        sexspti_.emplace(exciter.disambiguation_string, addDevice<SexsPtiT>(exciter));
       }
 
       for (const auto& governor : data.gastpti)
       {
-        gastpti_.emplace(governor.id, addDevice<GastPtiT>(governor));
+        gastpti_.emplace(governor.disambiguation_string, addDevice<GastPtiT>(governor));
       }
 
       for (const auto& governor : data.hygov)
       {
-        hygov_.emplace(governor.id, addDevice<HygovT>(governor));
+        hygov_.emplace(governor.disambiguation_string, addDevice<HygovT>(governor));
       }
 
-      for (const auto& governor : data.tgov1)
+      for (const auto& governor : data.gov)
       {
-        tgov1_.emplace(governor.id, addDevice<Tgov1T>(governor));
+        tgov1_.emplace(governor.disambiguation_string, addDevice<Tgov1T>(governor));
       }
 
-      for (const auto& load : data.load)
+      for (const auto& loadz : data.loadz)
       {
-        addDevice<Load<ScalarT, IdxT>>(load);
+        loadz_.emplace(loadz.disambiguation_string, addDevice<LoadZT>(loadz));
+      }
+
+      // The demand of a ZIP load is the power of its state current at the state voltage of its bus
+      for (const auto& loadzip : data.loadzip)
+      {
+        LoadZIPT* const load    = addDevice<LoadZIPT>(loadzip);
+        const auto&     voltage = state_voltage.at(loadzip.buses.at(PhasorDynamics::LoadZIPBuses::bus));
+        load->setStateVoltage(voltage.first, voltage.second);
+        loadzip_.emplace(loadzip.disambiguation_string, load);
       }
     }
 
@@ -328,14 +364,6 @@ namespace GridKit
 
     /// @throw std::out_of_range for an unknown generator
     template <typename scalar_type, typename index_type>
-    typename SystemModel<scalar_type, index_type>::GeneratorT*
-    SystemModel<scalar_type, index_type>::getGenerator(const std::string& id)
-    {
-      return generators_.at(id);
-    }
-
-    /// @throw std::out_of_range for an unknown machine
-    template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::GenrouT*
     SystemModel<scalar_type, index_type>::getGenrou(const std::string& id)
     {
@@ -430,81 +458,137 @@ namespace GridKit
       return repca_.at(id);
     }
 
+    /// @throw std::out_of_range for an unknown load
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addBus(const BusData<RealT, IdxT>& data)
+    typename SystemModel<scalar_type, index_type>::LoadZT*
+    SystemModel<scalar_type, index_type>::getLoadZ(const std::string& id)
     {
-      auto bus = std::make_unique<BusT>(data);
-      if (!buses_.emplace(data.number, bus.get()).second)
-      {
-        throw std::invalid_argument(std::format("OptimalPowerFlow::SystemModel: duplicate bus {}", data.number));
-      }
-      components_.push_back(std::move(bus));
+      return loadz_.at(id);
     }
 
-    /// Device from `data`, connected at each port to the bus it names, then at
-    /// each signal port to the variable that gives the signal
+    /// @throw std::out_of_range for an unknown load
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::LoadZIPT*
+    SystemModel<scalar_type, index_type>::getLoadZIP(const std::string& id)
+    {
+      return loadzip_.at(id);
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setVoltageLimits(RealT Vmin, RealT Vmax)
+    {
+      for (const auto& [number, bus] : buses_)
+      {
+        bus->setVoltageLimits(Vmin, Vmax);
+      }
+    }
+
+    /// @throw std::invalid_argument for a duplicate bus or a bus class with no steady-state model
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::BusT*
+    SystemModel<scalar_type, index_type>::addBus(const PhasorDynamics::BusData<RealT, IdxT>& data)
+    {
+      using BusType = typename PhasorDynamics::BusData<RealT, IdxT>::BusType;
+
+      if (data.bus_type != BusType::DEFAULT)
+      {
+        throw std::invalid_argument(
+            std::format("OptimalPowerFlow::SystemModel: the class of bus {} has no steady-state model", data.bus_id));
+      }
+
+      auto bus = std::make_unique<BusT>(data);
+      if (!buses_.emplace(data.bus_id, bus.get()).second)
+      {
+        throw std::invalid_argument(std::format("OptimalPowerFlow::SystemModel: duplicate bus {}", data.bus_id));
+      }
+
+      BusT* const added = bus.get();
+      components_.push_back(std::move(bus));
+      return added;
+    }
+
+    template <typename scalar_type, typename index_type>
+    template <typename DataT, typename KeyT>
+    const index_type* SystemModel<scalar_type, index_type>::find(const DataT& data, KeyT key)
+    {
+      const auto entry = [key](const auto& map) -> const IdxT*
+      {
+        const auto found = map.find(key);
+        if (found == map.end())
+        {
+          return nullptr;
+        }
+        return &found->second;
+      };
+
+      if constexpr (std::same_as<KeyT, typename DataT::Buses>)
+      {
+        return entry(data.buses);
+      }
+      else if constexpr (std::same_as<KeyT, typename DataT::SignalInputs>)
+      {
+        return entry(data.signal_inputs);
+      }
+      else
+      {
+        return entry(data.signal_outputs);
+      }
+    }
+
+    /// @throw std::invalid_argument for a port without a bus or signal of this system
+    template <typename scalar_type, typename index_type>
+    template <typename ModelT, typename DataT, typename KeyT>
+    void SystemModel<scalar_type, index_type>::connect(ModelT& device, const DataT& data, IdxT port, KeyT key)
+    {
+      const std::string& id   = data.disambiguation_string;
+      const auto         name = Utilities::enum_name(key);
+
+      const IdxT* const number = find(data, key);
+      if (number == nullptr)
+      {
+        throw std::invalid_argument(std::format("{}: port '{}' is not connected", id, name));
+      }
+
+      if constexpr (std::same_as<KeyT, typename DataT::Buses>)
+      {
+        const auto bus = buses_.find(*number);
+        if (bus == buses_.end())
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' names unknown bus {}", id, name, *number));
+        }
+
+        if (device.connect(port, *bus->second) != 0)
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' does not fit bus {}", id, name, *number));
+        }
+      }
+      else
+      {
+        const auto given = signals_.find(*number);
+        if (given == signals_.end())
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' names unknown signal {}", id, name, *number));
+        }
+
+        if (device.connect(port, *given->second.component, given->second.offset) != 0)
+        {
+          throw std::invalid_argument(std::format("{}: port '{}' does not fit signal {}", id, name, *number));
+        }
+      }
+    }
+
+    /// Construct a device on the system base and connect each port of `ModelT::PORTS`
     template <typename scalar_type, typename index_type>
     template <typename ModelT, typename DataT>
     ModelT* SystemModel<scalar_type, index_type>::addDevice(const DataT& data)
     {
-      using Ports   = typename DataT::Ports;
-      using Signals = typename DataT::Signals;
-
-      constexpr auto num_buses = Utilities::enum_size<Ports>();
-      constexpr auto num_read  = ModelT::NUM_PORT_VARIABLES.size() - num_buses;
-      static_assert(num_read <= Utilities::enum_size<Signals>());
-
       auto device = std::make_unique<ModelT>(data);
       device->setSystemBase(this->va_system_base_);
-      for (const Ports port : Utilities::enum_values<Ports>())
-      {
-        const auto number = data.ports.find(port);
-        if (number == data.ports.end())
-        {
-          throw std::invalid_argument(std::format("{}: port '{}' has no bus", data.id, Utilities::enum_name(port)));
-        }
 
-        const auto bus = buses_.find(number->second);
-        if (bus == buses_.end())
-        {
-          throw std::invalid_argument(
-              std::format("{}: port '{}' names unknown bus {}", data.id, Utilities::enum_name(port), number->second));
-        }
-
-        if (device->connect(static_cast<IdxT>(port), *bus->second) != 0)
-        {
-          throw std::invalid_argument(
-              std::format("{}: port '{}' does not fit bus {}", data.id, Utilities::enum_name(port), number->second));
-        }
-      }
-
-      // A device reads the first signals of its enumeration and gives the rest
-      if constexpr (num_read > 0)
-      {
-        for (size_t index = 0; index < num_read; ++index)
-        {
-          const auto signal = static_cast<Signals>(index);
-          const auto id     = data.signals.find(signal);
-          if (id == data.signals.end())
-          {
-            throw std::invalid_argument(std::format("{}: port '{}' has no signal", data.id, Utilities::enum_name(signal)));
-          }
-
-          const auto given = signals_.find(id->second);
-          if (given == signals_.end())
-          {
-            throw std::invalid_argument(
-                std::format("{}: port '{}' names unknown signal {}", data.id, Utilities::enum_name(signal), id->second));
-          }
-
-          const IdxT port = static_cast<IdxT>(num_buses + index);
-          if (device->connect(port, *given->second.component, given->second.offset) != 0)
-          {
-            throw std::invalid_argument(
-                std::format("{}: port '{}' does not fit signal {}", data.id, Utilities::enum_name(signal), id->second));
-          }
-        }
-      }
+      IdxT port = 0;
+      std::apply([&](const auto... key)
+                 { (connect(*device, data, port++, key), ...); },
+                 ModelT::PORTS);
 
       ModelT* const added = device.get();
       components_.push_back(std::move(device));
@@ -513,31 +597,37 @@ namespace GridKit
 
     /// @throw std::invalid_argument for a signal that another device gives
     template <typename scalar_type, typename index_type>
-    template <typename ModelT, typename DataT>
-    void SystemModel<scalar_type, index_type>::addSignals(ModelT& device, const DataT& data)
+    template <typename ModelT, typename DataT, typename KeyT>
+    void SystemModel<scalar_type, index_type>::give(ModelT&                             device,
+                                                    const DataT&                        data,
+                                                    KeyT                                key,
+                                                    typename ModelT::InternalVariablesT variable)
     {
-      constexpr auto num_given = ModelT::SIGNAL_VARIABLES.size();
-      constexpr auto num_read  = ModelT::NUM_PORT_VARIABLES.size() - Utilities::enum_size<typename DataT::Ports>();
-      static_assert(num_read + num_given == Utilities::enum_size<typename DataT::Signals>());
-
-      for (const auto& [signal, id] : data.signals)
+      const IdxT* const id = find(data, key);
+      if (id == nullptr)
       {
-        const auto index = static_cast<size_t>(signal);
-        if (index < num_read)
-        {
-          continue;
-        }
+        return;
+      }
 
-        const Block offset{static_cast<IdxT>(ModelT::SIGNAL_VARIABLES[index - num_read]), 0};
-        if (!signals_.emplace(id, Signal{&device, offset}).second)
-        {
-          throw std::invalid_argument(
-              std::format("{}: port '{}' names signal {} of another device", data.id, Utilities::enum_name(signal), id));
-        }
+      const Block offset{static_cast<IdxT>(variable), 0};
+      if (!signals_.emplace(*id, Signal{&device, offset}).second)
+      {
+        throw std::invalid_argument(std::format("{}: port '{}' names signal {} of another device",
+                                                data.disambiguation_string,
+                                                Utilities::enum_name(key),
+                                                *id));
       }
     }
 
-    /// Size the system vectors and bind each component to its blocks
+    template <typename scalar_type, typename index_type>
+    template <typename ModelT, typename DataT>
+    void SystemModel<scalar_type, index_type>::addSignals(ModelT& device, const DataT& data)
+    {
+      std::apply([&](const auto&... signal)
+                 { (give(device, data, signal.first, signal.second), ...); },
+                 ModelT::SIGNALS);
+    }
+
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::compose()
     {

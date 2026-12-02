@@ -7,10 +7,12 @@
 
 #include <array>
 #include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
-#include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/RegcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 
 namespace GridKit
 {
@@ -70,7 +72,7 @@ namespace GridKit
         using ScalarT    = scalar_type;
         using IdxT       = index_type;
         using RealT      = typename ComponentT::RealT;
-        using ModelDataT = RegcaData<RealT, IdxT>;
+        using ModelDataT = PhasorDynamics::Converter::RegcaData<RealT, IdxT>;
         using BusT       = Bus<scalar_type, index_type>;
 
         using ComponentT::g_upper_;
@@ -85,19 +87,21 @@ namespace GridKit
         using InternalConstraintsT = RegcaInternalConstraints;
         using ExternalConstraintsT = RegcaExternalConstraints;
 
-        static constexpr std::array<IdxT, Utilities::enum_size<RegcaPorts>()> NUM_PORT_VARIABLES{
+        /// PhasorDynamics ports it connects, in port order
+        static constexpr std::tuple PORTS{PhasorDynamics::Converter::RegcaBuses::bus};
+
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_VARIABLES{
             BusT::NUM_SHARED_VARIABLES};
-        static constexpr std::array<IdxT, Utilities::enum_size<RegcaPorts>()> NUM_PORT_CONSTRAINTS{
+        static constexpr std::array<IdxT, std::tuple_size_v<decltype(PORTS)>> NUM_PORT_CONSTRAINTS{
             BusT::NUM_SHARED_CONSTRAINTS};
 
-        /// Internal variable that gives each signal
-        static constexpr std::array<RegcaInternalVariables, Utilities::enum_size<RegcaSignals>()> SIGNAL_VARIABLES{
-            RegcaInternalVariables::IPCMD,
-            RegcaInternalVariables::IQCMD,
-            RegcaInternalVariables::PBR,
-            RegcaInternalVariables::QBR,
-            RegcaInternalVariables::IRBR,
-            RegcaInternalVariables::IIBR};
+        /// PhasorDynamics signals it gives, each with the internal variable that gives it
+        static constexpr std::tuple SIGNALS{std::pair{PhasorDynamics::Converter::RegcaSignalInputs::ipcmd, RegcaInternalVariables::IPCMD},
+                                            std::pair{PhasorDynamics::Converter::RegcaSignalInputs::iqcmd, RegcaInternalVariables::IQCMD},
+                                            std::pair{PhasorDynamics::Converter::RegcaSignalOutputs::pbranch, RegcaInternalVariables::PBR},
+                                            std::pair{PhasorDynamics::Converter::RegcaSignalOutputs::qbranch, RegcaInternalVariables::QBR},
+                                            std::pair{PhasorDynamics::Converter::RegcaSignalOutputs::ir, RegcaInternalVariables::IRBR},
+                                            std::pair{PhasorDynamics::Converter::RegcaSignalOutputs::ii, RegcaInternalVariables::IIBR}};
 
         explicit Regca(const ModelDataT& data);
 

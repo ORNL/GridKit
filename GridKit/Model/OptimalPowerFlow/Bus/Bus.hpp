@@ -8,8 +8,8 @@
 #include <array>
 #include <cstddef>
 
-#include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 
 namespace GridKit
 {
@@ -30,10 +30,7 @@ namespace GridKit
       VM2, ///< \f$V_\mathrm{r}^2 + V_\mathrm{i}^2\f$ Squared voltage magnitude [p.u.]
     };
 
-    /**
-     * @brief Bus voltage in Cartesian coordinates, power balance, and shunt
-     * admittance to ground
-     */
+    /// Bus voltage in Cartesian coordinates and power balance
     template <typename scalar_type, typename index_type>
     class Bus final : public Component<scalar_type, index_type>
     {
@@ -41,7 +38,7 @@ namespace GridKit
       using ScalarT    = scalar_type;
       using IdxT       = index_type;
       using RealT      = typename ComponentT::RealT;
-      using ModelDataT = BusData<RealT, IdxT>;
+      using ModelDataT = PhasorDynamics::BusData<RealT, IdxT>;
 
       using ComponentT::g_lower_;
       using ComponentT::g_upper_;
@@ -64,6 +61,15 @@ namespace GridKit
       static constexpr IdxT NUM_SHARED_CONSTRAINTS = static_cast<IdxT>(BusInternalConstraints::VM2);
 
       explicit Bus(const ModelDataT& data);
+
+      /// Limit the voltage magnitude
+      void setVoltageLimits(RealT Vmin, RealT Vmax);
+
+      /// Hold the imaginary voltage at zero
+      void setReference();
+
+      /// Set the angle that the voltage starts at
+      void setStartAngle(RealT angle);
 
       Model::ConfigurationChecks verify() const override;
       int                        tagInequality() override;
@@ -88,13 +94,10 @@ namespace GridKit
       }
 
     private:
-      void initializeParameters(const ModelDataT& data);
-
       RealT Vmin_{ZERO<RealT>};
       RealT Vmax_{UNBOUNDED<RealT>};
-      RealT G_{ZERO<RealT>};
-      RealT B_{ZERO<RealT>};
       bool  reference_{false};
+      RealT angle_{ZERO<RealT>};
     };
   } // namespace OptimalPowerFlow
 } // namespace GridKit

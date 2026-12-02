@@ -9,8 +9,6 @@ int main()
   result += test.branchJacobian();
   result += test.branchHessian();
   result += test.branchPattern();
-  result += test.generator();
-  result += test.outOfServiceGenerator();
   result += test.genrou();
   result += test.genrouSaturation();
   result += test.genrouJacobian();
@@ -70,12 +68,10 @@ int main()
   result += test.repcaHessian();
   result += test.repcaConfiguration();
   result += test.bus();
-  result += test.busShunt();
-  result += test.loadConstantPower();
-  result += test.loadEqualities();
-  result += test.loadJacobian();
-  result += test.loadHessian();
-  result += test.loadConfiguration();
+  result += test.loadZ();
+  result += test.loadZJacobian();
+  result += test.loadZConfiguration();
+  result += test.loadZIP();
 
   return result.summary();
 }

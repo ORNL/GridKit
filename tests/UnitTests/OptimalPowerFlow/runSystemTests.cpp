@@ -9,9 +9,9 @@ int main()
   result += test.jacobian();
   result += test.gradient();
   result += test.hessianLinearity();
+  result += test.startAngles();
   result += test.unboundedInequalities();
   result += test.configuration();
-  result += test.parseCase();
   result += test.signals();
   result += test.connections();
   result += test.objectiveAssembly();
