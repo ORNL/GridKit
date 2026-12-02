@@ -228,7 +228,7 @@ namespace GridKit
               {
                 Ida<ScalarT, IdxT> ida(system);
                 ida.setTolerance(relative_tol, absolute_tol);
-                ida.setConsistentICType(IdaConsistentICType::YA_YDP);
+                ida.setConsistentICType(ConsistentICType::YA_YDP);
                 ida.configureSimulation();
                 ida.initializeSimulation(0.0);
                 ida.runSimulation(0.1, dt_monitor);

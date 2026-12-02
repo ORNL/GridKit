@@ -39,11 +39,6 @@ if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
            GridKit::solvers_partitioned
            GridKit::Utilities
            GridKit::testing)
-  # AnalysisUtilities.hpp includes Ida.hpp, which includes the KLU header
-  # TODO: Move IdaConsistentICType to its own header and remove this link
-  if(GRIDKIT_ENABLE_SUNDIALS_SPARSE)
-    target_link_libraries(PartitionedDynamicSimulation PUBLIC SUNDIALS::sunlinsolklu)
-  endif()
   target_include_directories(PartitionedDynamicSimulation
                              PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
   install(
