@@ -25,6 +25,10 @@ namespace GridKit
       static constexpr RealT C1_GEN_3 = 20.0;
       static constexpr RealT C2       = 0.01;
 
+      /// Power bases of the machines at buses 1 and 3 [MVA]
+      static constexpr RealT MVA_GENROU_1 = 200.0;
+      static constexpr RealT MVA_GENROU_3 = 100.0;
+
       /// Constraints of the buses in order, P, Q, and VM2 each, then S1 and S2
       /// of the rated branch, then of the unrated branches
       static constexpr std::array<IdxT, 6> BALANCE_ROWS{0, 1, 3, 4, 6, 7};
@@ -66,6 +70,20 @@ namespace GridKit
         return data;
       }
 
+      /// The buses, branches, and load of `data()` with a round-rotor machine in place of each generator
+      static OPF::SystemModelData<RealT, IdxT> machineData()
+      {
+        auto data = SystemTestData::data();
+
+        data.generator.clear();
+        data.branch[0].parameters.erase(OPF::BranchParameters::Smax);
+
+        addGenrou(data, "1_1_genrou", 1, MVA_GENROU_1);
+        addGenrou(data, "3_1_genrou", 3, MVA_GENROU_3);
+
+        return data;
+      }
+
       static void addBranch(OPF::SystemModelData<RealT, IdxT>& data,
                             const char*                        id,
                             IdxT                               bus1,
@@ -94,6 +112,22 @@ namespace GridKit
         generator.parameters[OPF::GeneratorParameters::Qmax] = 1.0;
         generator.parameters[OPF::GeneratorParameters::c1]   = c1;
         generator.parameters[OPF::GeneratorParameters::c2]   = C2;
+      }
+
+      static void addGenrou(OPF::SystemModelData<RealT, IdxT>& data, const char* id, IdxT bus, RealT mva)
+      {
+        auto& genrou                                   = data.genrou.emplace_back();
+        genrou.id                                      = id;
+        genrou.ports[OPF::GenrouPorts::bus]            = bus;
+        genrou.parameters[OPF::GenrouParameters::Ra]   = 0.0;
+        genrou.parameters[OPF::GenrouParameters::Xd]   = 1.8;
+        genrou.parameters[OPF::GenrouParameters::Xdpp] = 0.2;
+        genrou.parameters[OPF::GenrouParameters::Xq]   = 1.7;
+        genrou.parameters[OPF::GenrouParameters::Xqpp] = 0.2;
+        genrou.parameters[OPF::GenrouParameters::Xl]   = 0.15;
+        genrou.parameters[OPF::GenrouParameters::S10]  = 0.1;
+        genrou.parameters[OPF::GenrouParameters::S12]  = 0.4;
+        genrou.parameters[OPF::GenrouParameters::mva]  = mva;
       }
     };
   } // namespace Testing

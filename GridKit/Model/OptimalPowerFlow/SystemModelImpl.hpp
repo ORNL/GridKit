@@ -19,6 +19,7 @@
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
@@ -33,6 +34,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
     {
+      this->setSystemBase(data.va_base);
+
       for (const auto& bus : data.bus)
       {
         addBus(bus);
@@ -46,6 +49,11 @@ namespace GridKit
       for (const auto& generator : data.generator)
       {
         generators_.emplace(generator.id, addDevice<GeneratorT>(generator));
+      }
+
+      for (const auto& genrou : data.genrou)
+      {
+        genrou_.emplace(genrou.id, addDevice<GenrouT>(genrou));
       }
 
       for (const auto& load : data.load)
@@ -249,6 +257,14 @@ namespace GridKit
       return generators_.at(id);
     }
 
+    /// @throw std::out_of_range for an unknown machine
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GenrouT*
+    SystemModel<scalar_type, index_type>::getGenrou(const std::string& id)
+    {
+      return genrou_.at(id);
+    }
+
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::addBus(const BusData<RealT, IdxT>& data)
     {
@@ -269,6 +285,7 @@ namespace GridKit
       static_assert(ModelT::NUM_PORT_VARIABLES.size() == Utilities::enum_size<Ports>());
 
       auto device = std::make_unique<ModelT>(data);
+      device->setSystemBase(this->va_system_base_);
       for (const Ports port : Utilities::enum_values<Ports>())
       {
         const auto number = data.ports.find(port);

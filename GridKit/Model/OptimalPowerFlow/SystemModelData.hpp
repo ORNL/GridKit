@@ -14,6 +14,7 @@
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/GenrouData.hpp>
 
 namespace GridKit
 {
@@ -28,6 +29,7 @@ namespace GridKit
       using BusDataT       = BusData<RealT, IdxT>;
       using BranchDataT    = BranchData<RealT, IdxT>;
       using GeneratorDataT = GeneratorData<RealT, IdxT>;
+      using GenrouDataT    = GenrouData<RealT, IdxT>;
       using LoadDataT      = LoadData<RealT, IdxT>;
 
       RealT va_base{100.0e6}; ///< System power base in VA
@@ -35,6 +37,7 @@ namespace GridKit
       std::vector<BusDataT>       bus;
       std::vector<BranchDataT>    branch;
       std::vector<GeneratorDataT> generator;
+      std::vector<GenrouDataT>    genrou;
       std::vector<LoadDataT>      load;
     };
 

@@ -14,6 +14,7 @@
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModelData.hpp>
 #include <GridKit/Model/OptimizationEvaluator.hpp>
 
@@ -46,6 +47,7 @@ namespace GridKit
       using CsrMatrixT   = typename EvaluatorT::CsrMatrixT;
       using BusT         = Bus<ScalarT, IdxT>;
       using GeneratorT   = Generator<ScalarT, IdxT>;
+      using GenrouT      = Genrou<ScalarT, IdxT>;
       using Block        = typename ComponentT::Block;
       using CooBufferT   = typename ComponentT::CooBuffer;
 
@@ -86,6 +88,9 @@ namespace GridKit
       /// Generator by case-file `id`, which views its solution after `allocate()`
       GeneratorT* getGenerator(const std::string& id);
 
+      /// Round-rotor machine by case-file `id`, which views its solution after `allocate()`
+      GenrouT* getGenrou(const std::string& id);
+
     private:
       /// Component entries of one derivative matrix and the CSR entry of each
       struct Assembly
@@ -114,6 +119,9 @@ namespace GridKit
 
       /// Generators by id
       std::map<std::string, GeneratorT*> generators_;
+
+      /// Round-rotor machines by id
+      std::map<std::string, GenrouT*> genrou_;
 
       Assembly jacobian_assembly_;
       Assembly hessian_assembly_;

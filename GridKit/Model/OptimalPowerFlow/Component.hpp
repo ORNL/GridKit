@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <numeric>
@@ -12,6 +13,7 @@
 #include <type_traits>
 #include <vector>
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Constants.hpp>
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
@@ -29,6 +31,31 @@ namespace GridKit
     /// Limit of a variable or inequality without one
     template <typename RealT>
     inline constexpr RealT UNBOUNDED = std::numeric_limits<RealT>::infinity();
+
+    /// Argument beyond which `tanh` is one in double precision
+    template <typename RealT>
+    inline constexpr RealT TANH_SATURATED = 20.0;
+
+    /**
+     * @brief Quadratic ramp of CommonMath for a Hessian by Enzyme
+     *
+     * Written as a sum, so that the second derivative has a constant term,
+     * which Enzyme sparsification needs. The `tanh` argument is bounded where
+     * `tanh` is one, so that the second derivative is finite.
+     *
+     * @param[in] x - input signal
+     * @return value of the quadratic ramp
+     */
+    template <class ScalarT>
+    __attribute__((always_inline)) inline ScalarT qramp(const ScalarT x)
+    {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+
+      const ScalarT argument    = HALF<RealT> * Math::MU<RealT> * x;
+      const ScalarT bounded     = HALF<RealT> * (std::abs(argument + TANH_SATURATED<RealT>) - std::abs(argument - TANH_SATURATED<RealT>));
+      const ScalarT half_square = HALF<RealT> * x * x;
+      return half_square + half_square * std::tanh(bounded);
+    }
 
     template <typename scalar_type, typename index_type>
     class Component;
@@ -124,6 +151,12 @@ namespace GridKit
       /// Read and add to the blocks of `component` from `offset` at `port`
       int connect(IdxT port, Component& component, const Block& offset = {});
 
+      /// Set the system power base in VA
+      void setSystemBase(RealT va_system_base)
+      {
+        va_system_base_ = va_system_base;
+      }
+
       /// Nothing to allocate, since the system binds a component to its blocks
       int allocate() override
       {
@@ -215,6 +248,24 @@ namespace GridKit
       template <ComponentKernels<scalar_type, index_type> ModelT>
       Component(std::type_identity<ModelT>, std::string id);
 
+      /// Set the component power base in VA
+      void setComponentBase(RealT va_component_base)
+      {
+        va_component_base_ = va_component_base;
+      }
+
+      template <typename value_type>
+      value_type toComponentBase(value_type value) const
+      {
+        return value * (va_system_base_ / va_component_base_);
+      }
+
+      template <typename value_type>
+      value_type toSystemBase(value_type value) const
+      {
+        return value * (va_component_base_ / va_system_base_);
+      }
+
       // Enzyme derivatives of the derived model
 
       template <ComponentKernels<scalar_type, index_type> ModelT>
@@ -238,6 +289,9 @@ namespace GridKit
       using EvaluatorT::x_;
       using EvaluatorT::x_lower_;
       using EvaluatorT::x_upper_;
+
+      RealT va_system_base_{100.0e6};
+      RealT va_component_base_{0};
 
     private:
       template <typename ModelT>

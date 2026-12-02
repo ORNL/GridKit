@@ -16,6 +16,7 @@
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
@@ -367,6 +368,237 @@ namespace GridKit
         }
         success *= generator.jacobianEntries().nnz == 2;
         success *= generator.hessianEntries().nnz == 1;
+
+        return success.report(__func__);
+      }
+
+      /// Round-rotor machine equations, limit, loading, and power into the bus at round numbers
+      TestOutcome genrou()
+      {
+        TestStatus success = true;
+
+        auto system  = genrouSystem<RealT>(genrouData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* x     = system.x().getData();
+        const RealT* lower = system.gLower().getData();
+        const RealT* upper = system.gUpper().getData();
+
+        success *= isEqual(x[GENROU_EFD], ONE<RealT>);
+        for (const IdxT row : GENROU_EQUATION_ROWS)
+        {
+          success *= isEqual(lower[row], ZERO<RealT>) && isEqual(upper[row], ZERO<RealT>);
+        }
+        success *= lower[GENROU_LIMIT_ROW] == -OPF::UNBOUNDED<RealT> && isEqual(upper[GENROU_LIMIT_ROW], ONE<RealT>);
+
+        setVariables(system, GENROU_X);
+        success *= system.evaluateConstraints() == 0 && system.evaluateObjective() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        // Air-gap power 2 (0.5) = 1 against 0.9, and field voltage |1 + j 1.5 (0.5)| = 1.25 against 1
+        success *= isEqual(g[GENROU_EQUATION_ROWS[0]], 0.1, kTol);
+        success *= isEqual(g[GENROU_EQUATION_ROWS[1]], 0.25, kTol);
+        success *= isEqual(g[GENROU_EQUATION_ROWS[2]], 0.0, kTol);
+        success *= isEqual(g[GENROU_LIMIT_ROW], 0.25, kTol);
+        success *= isEqual(g[GENROU_BALANCE_ROWS[0]], 1.0, kTol);
+        success *= isEqual(g[GENROU_BALANCE_ROWS[1]], 0.0, kTol);
+        success *= isEqual(system.f(), 0.5, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// At no load the saturation is `S10` and the field voltage is one plus `S10`
+      TestOutcome genrouSaturation()
+      {
+        TestStatus success = true;
+
+        auto system  = genrouSystem<RealT>(saturatedGenrouData());
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENROU_NO_LOAD);
+        success *= system.evaluateConstraints() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        const RealT* g = system.g().getData();
+
+        for (const IdxT row : GENROU_EQUATION_ROWS)
+        {
+          success *= isEqual(g[row], ZERO<RealT>, kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Jacobian entries equal the dependency-tracking derivatives
+      TestOutcome genrouJacobian()
+      {
+        TestStatus success = true;
+
+        auto system   = genrouSystem<RealT>(saturatedGenrouData());
+        auto tracked  = genrouSystem<VariableT>(saturatedGenrouData());
+        success      *= system.allocate() == 0 && system.initialize() == 0;
+        success      *= tracked.allocate() == 0 && tracked.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENROU_POINT);
+        setVariables(tracked, GENROU_POINT);
+        success *= system.evaluateJacobian() == 0;
+        success *= tracked.evaluateJacobian() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const auto actual   = MapFromCsr(system.getCsrJacobian());
+        const auto expected = MapFromCsr(tracked.getCsrJacobian());
+        for (IdxT row = 0; row < system.sizeConstraints(); ++row)
+        {
+          success *= isEqual(actual.at(row), expected.at(row), kTol);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// Enzyme Hessian entries of the loading, the limit, and the powers equal the closed forms
+      TestOutcome genrouHessian()
+      {
+        TestStatus success = true;
+
+        auto  bus_owner    = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou_owner = std::make_unique<OPF::Genrou<RealT, IdxT>>(saturatedGenrouData());
+        auto& genrou       = *genrou_owner;
+        genrou.setSystemBase(VA_BASE);
+        success *= genrou.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(genrou_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        setVariables(system, GENROU_POINT);
+        setMultipliers(system, GENROU_LAMBDA);
+        success *= genrou.evaluateHessian(SIGMA) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT base       = MVA * MEGA<RealT> / VA_BASE;
+        const RealT mechanical = GENROU_LAMBDA[GENROU_EQUATION_ROWS[0]];
+        const RealT limit      = GENROU_LAMBDA[GENROU_LIMIT_ROW];
+        const RealT active     = GENROU_LAMBDA[GENROU_BALANCE_ROWS[0]];
+        const RealT reactive   = GENROU_LAMBDA[GENROU_BALANCE_ROWS[1]];
+
+        // The field and saturation equations have zero multipliers and keep their entries
+        const RealT    square = TWO<RealT> * (base * (SIGMA + mechanical * RA) + limit);
+        const EntryMap expected{{{GENROU_IR, GENROU_IR}, square},
+                                {{GENROU_II, GENROU_IR}, ZERO<RealT>},
+                                {{GENROU_II, GENROU_II}, square},
+                                {{GENROU_KSAT, GENROU_IR}, ZERO<RealT>},
+                                {{GENROU_KSAT, GENROU_II}, ZERO<RealT>},
+                                {{GENROU_KSAT, GENROU_KSAT}, ZERO<RealT>},
+                                {{GENROU_VR, GENROU_IR}, base * (mechanical + active)},
+                                {{GENROU_VR, GENROU_II}, -base * reactive},
+                                {{GENROU_VR, GENROU_KSAT}, ZERO<RealT>},
+                                {{GENROU_VR, GENROU_VR}, ZERO<RealT>},
+                                {{GENROU_VI, GENROU_IR}, base * reactive},
+                                {{GENROU_VI, GENROU_II}, base * (mechanical + active)},
+                                {{GENROU_VI, GENROU_KSAT}, ZERO<RealT>},
+                                {{GENROU_VI, GENROU_VR}, ZERO<RealT>},
+                                {{GENROU_VI, GENROU_VI}, ZERO<RealT>}};
+
+        success *= matches(sum(genrou.hessianEntries()), expected, kTol);
+        success *= genrou.hessianEntries().nnz == GENROU_HESSIAN_NNZ;
+
+        return success.report(__func__);
+      }
+
+      /// An out-of-service machine has zero current and loading and the same entries
+      TestOutcome outOfServiceGenrou()
+      {
+        TestStatus success = true;
+
+        auto data                                          = saturatedGenrouData();
+        data.parameters[OPF::GenrouParameters::in_service] = false;
+
+        auto  bus_owner    = std::make_unique<OPF::Bus<RealT, IdxT>>(busData(1));
+        auto  genrou_owner = std::make_unique<OPF::Genrou<RealT, IdxT>>(data);
+        auto& genrou       = *genrou_owner;
+        genrou.setSystemBase(VA_BASE);
+        success *= genrou.connect(0, *bus_owner) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto system  = makeSystem<RealT>(std::move(genrou_owner), std::move(bus_owner));
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT* lower = system.xLower().getData();
+        const RealT* upper = system.xUpper().getData();
+
+        success *= isEqual(lower[GENROU_IR], ZERO<RealT>) && isEqual(upper[GENROU_IR], ZERO<RealT>);
+        success *= isEqual(lower[GENROU_II], ZERO<RealT>) && isEqual(upper[GENROU_II], ZERO<RealT>);
+
+        setVariables(system, GENROU_POINT);
+        success *= genrou.evaluateObjective() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= isEqual(genrou.f(), ZERO<RealT>);
+
+        success *= genrou.evaluateJacobian() == 0;
+        success *= genrou.evaluateHessian(ONE<RealT>) == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= genrou.jacobianEntries().nnz == GENROU_JACOBIAN_NNZ;
+        success *= genrou.hessianEntries().nnz == GENROU_HESSIAN_NNZ;
+
+        return success.report(__func__);
+      }
+
+      /// The machine base is positive and real, and the service status is a boolean
+      TestOutcome genrouConfiguration()
+      {
+        TestStatus                   success = true;
+        OPF::GenrouData<RealT, IdxT> data;
+        success *= OPF::Genrou<RealT, IdxT>(data).verify().passed();
+
+        data.parameters  = {{OPF::GenrouParameters::mva, ZERO<RealT>}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Genrou<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{OPF::GenrouParameters::mva, true}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Genrou<RealT, IdxT>(data).verify(); });
+
+        data.parameters  = {{OPF::GenrouParameters::in_service, IdxT{1}}};
+        success         *= configurationRejected([&]()
+                                         { return OPF::Genrou<RealT, IdxT>(data).verify(); });
 
         return success.report(__func__);
       }
@@ -801,6 +1033,19 @@ namespace GridKit
       }
 
       template <typename ScalarT>
+      static OPF::SystemModel<ScalarT, IdxT> genrouSystem(const OPF::GenrouData<RealT, IdxT>& data)
+      {
+        auto bus    = std::make_unique<OPF::Bus<ScalarT, IdxT>>(busData(1));
+        auto genrou = std::make_unique<OPF::Genrou<ScalarT, IdxT>>(data);
+        genrou->setSystemBase(VA_BASE);
+        if (genrou->connect(0, *bus) != 0)
+        {
+          throw std::invalid_argument("Invalid genrou test connection");
+        }
+        return makeSystem<ScalarT>(std::move(genrou), std::move(bus));
+      }
+
+      template <typename ScalarT>
       static OPF::SystemModel<ScalarT, IdxT>
       branchSystem(std::unique_ptr<OPF::Branch<ScalarT, IdxT>> branch)
       {
@@ -845,6 +1090,32 @@ namespace GridKit
       static constexpr RealT C1    = 11.0;
       static constexpr RealT C2    = 0.7;
       static constexpr RealT SIGMA = 1.7;
+
+      static constexpr RealT VA_BASE = 100.0e6;
+      static constexpr RealT MVA     = 200.0;
+      static constexpr RealT RA      = 0.05;
+
+      /// Variables of a machine system: the current, mechanical power, field voltage, and saturation, then the bus voltage
+      static constexpr IdxT GENROU_IR   = 0;
+      static constexpr IdxT GENROU_II   = 1;
+      static constexpr IdxT GENROU_EFD  = 3;
+      static constexpr IdxT GENROU_KSAT = 4;
+      static constexpr IdxT GENROU_VR   = 5;
+      static constexpr IdxT GENROU_VI   = 6;
+
+      /// Constraints of a machine system: its three equations and its limit, then P, Q, and VM2 of the bus
+      static constexpr std::array<IdxT, 3> GENROU_EQUATION_ROWS{0, 1, 2};
+      static constexpr IdxT                GENROU_LIMIT_ROW = 3;
+      static constexpr std::array<IdxT, 2> GENROU_BALANCE_ROWS{4, 5};
+
+      static constexpr IdxT GENROU_JACOBIAN_NNZ = 26;
+      static constexpr IdxT GENROU_HESSIAN_NNZ  = 15;
+
+      /// Current 0.5 in phase with a voltage of one, mechanical power 0.9, field voltage 1, and no saturation
+      static constexpr std::array<RealT, 7> GENROU_X{0.5, 0.0, 0.9, 1.0, 0.0, 1.0, 0.0};
+      static constexpr std::array<RealT, 7> GENROU_NO_LOAD{0.0, 0.0, 0.0, 1.1, 0.1, 1.0, 0.0};
+      static constexpr std::array<RealT, 7> GENROU_POINT{0.4, -0.3, 0.7, 1.6, 0.08, 1.02, 0.05};
+      static constexpr std::array<RealT, 7> GENROU_LAMBDA{0.3, 0.0, 0.0, -0.4, 1.5, -0.7, 0.0};
 
       static constexpr RealT SHUNT_G = 0.05;
       static constexpr RealT SHUNT_B = 0.3;
@@ -903,6 +1174,35 @@ namespace GridKit
         data.parameters[OPF::GeneratorParameters::c0]   = C0;
         data.parameters[OPF::GeneratorParameters::c1]   = C1;
         data.parameters[OPF::GeneratorParameters::c2]   = C2;
+        return data;
+      }
+
+      /// No resistance, no saturation, and equal reactances on both axes, so the field voltage is |V + j Xd I|
+      static OPF::GenrouData<RealT, IdxT> genrouData()
+      {
+        OPF::GenrouData<RealT, IdxT> data;
+        data.id                                      = "1_1_genrou";
+        data.ports[OPF::GenrouPorts::bus]            = 1;
+        data.parameters[OPF::GenrouParameters::Ra]   = 0.0;
+        data.parameters[OPF::GenrouParameters::Xd]   = 1.5;
+        data.parameters[OPF::GenrouParameters::Xdpp] = 0.25;
+        data.parameters[OPF::GenrouParameters::Xq]   = 1.5;
+        data.parameters[OPF::GenrouParameters::Xqpp] = 0.25;
+        data.parameters[OPF::GenrouParameters::Xl]   = 0.15;
+        data.parameters[OPF::GenrouParameters::mva]  = MVA;
+        return data;
+      }
+
+      /// Saturation coefficients 0.8 and 2.5, so the saturation is 0.1 at a flux of one
+      static OPF::GenrouData<RealT, IdxT> saturatedGenrouData()
+      {
+        auto data                                    = genrouData();
+        data.parameters[OPF::GenrouParameters::Ra]   = RA;
+        data.parameters[OPF::GenrouParameters::Xd]   = 1.8;
+        data.parameters[OPF::GenrouParameters::Xdpp] = 0.2;
+        data.parameters[OPF::GenrouParameters::Xq]   = 1.7;
+        data.parameters[OPF::GenrouParameters::S10]  = 0.1;
+        data.parameters[OPF::GenrouParameters::S12]  = 0.4;
         return data;
       }
 

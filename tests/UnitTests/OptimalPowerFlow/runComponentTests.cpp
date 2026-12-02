@@ -11,6 +11,12 @@ int main()
   result += test.branchPattern();
   result += test.generator();
   result += test.outOfServiceGenerator();
+  result += test.genrou();
+  result += test.genrouSaturation();
+  result += test.genrouJacobian();
+  result += test.genrouHessian();
+  result += test.outOfServiceGenrou();
+  result += test.genrouConfiguration();
   result += test.bus();
   result += test.busShunt();
   result += test.loadConstantPower();

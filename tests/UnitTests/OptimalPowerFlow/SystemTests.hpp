@@ -327,10 +327,15 @@ namespace GridKit
         success *= data.generator.size() == 1 && !std::get<bool>(data.generator[0].parameters.at(OPF::GeneratorParameters::in_service));
         success *= data.load.size() == 1;
 
+        const auto machine  = parse(jsonCase(R"(, {"class": "Genrou", "id": "1_1_genrou", "ports": {"bus": 1}, "params": {"Xd": 1.8, "mva": 200.0}})"));
+        success            *= machine.genrou.size() == 1 && machine.genrou[0].ports.at(OPF::GenrouPorts::bus) == 1;
+        success            *= isEqual(std::get<RealT>(machine.genrou[0].parameters.at(OPF::GenrouParameters::mva)), 200.0);
+
         // An unknown device class, parameter, and port
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Transformer", "id": "t", "ports": {}, "params": {}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"bus": 2}, "params": {"Pd": 1.0}})"));
         success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Load", "id": "l", "ports": {"node": 2}, "params": {}})"));
+        success *= throws<std::invalid_argument>(parse, jsonCase(R"(, {"class": "Genrou", "id": "g", "ports": {"bus": 1}, "params": {"H": 3.0}})"));
 
         // A boolean real and a numeric service status are read, and rejected by the model
         success *= throws<std::invalid_argument>([&]()

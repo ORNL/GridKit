@@ -15,6 +15,7 @@
 - Added `Model::ParameterReader`
 - Added the `OptimalPowerFlow` model family, the `SteadyState::IpoptInterface`, and the `EconomicDispatch` example.
 - Added `ComponentManifest` with manifests (`IEEET1_MANIFEST` and `GENROU_MANIFEST`) for IEEET1 and GENROU, and the `ComponentLibrary` model list.
+- Added the `OptimalPowerFlow` `Genrou` model, the steady state of the PhasorDynamics GENROU.
 - Removed legacy PhasorDynamics component constructors in favor of constructors taking model data.
 - Added hierarchical PhasorDynamics system models.
 - Migrated PhasorDynamics models with real and Boolean parameters to `Model::ParameterReader`.

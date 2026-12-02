@@ -33,6 +33,7 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_subdirectory(Bus)
   add_subdirectory(Generator)
   add_subdirectory(Load)
+  add_subdirectory(SynchronousMachine)
 
   add_library(GridKit::optimal_power_flow_components ALIAS optimal_power_flow_components)
   add_library(GridKit::optimal_power_flow_components_dependency_tracking ALIAS

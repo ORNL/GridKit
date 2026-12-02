@@ -8,6 +8,7 @@
 Branch <Branch/README>
 Bus <Bus/README>
 Generator <Generator/README>
+GENROU <SynchronousMachine/GENROU/README>
 Load <Load/README>
 ```
 

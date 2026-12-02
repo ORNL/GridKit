@@ -99,6 +99,10 @@ namespace GridKit
         {
           data.generator.push_back(device.get<typename DataT::GeneratorDataT>());
         }
+        else if (kind == "Genrou")
+        {
+          data.genrou.push_back(device.get<typename DataT::GenrouDataT>());
+        }
         else if (kind == "Load")
         {
           data.load.push_back(device.get<typename DataT::LoadDataT>());

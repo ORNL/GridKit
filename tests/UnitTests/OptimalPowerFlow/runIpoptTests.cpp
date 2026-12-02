@@ -9,6 +9,7 @@ int main()
   result += test.solve();
   result += test.multipliers();
   result += test.marginalPrices();
+  result += test.genrou();
 
   return result.summary();
 }

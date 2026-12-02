@@ -156,6 +156,48 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// Two round-rotor machines supply the load from the flat start
+      TestOutcome genrou()
+      {
+        TestStatus success = true;
+
+        SystemT system(SystemTestData::machineData());
+        success *= system.allocate() == 0 && system.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        success *= optimize(system);
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        const RealT* g = system.g().getData();
+        for (const IdxT i : SystemTestData::BALANCE_ROWS)
+        {
+          success *= isEqual(g[i], ZERO<RealT>, kTol);
+        }
+
+        const auto* bus1     = system.getBus(1);
+        const auto* bus3     = system.getBus(3);
+        const auto* machine1 = system.getGenrou("1_1_genrou");
+        const auto* machine3 = system.getGenrou("3_1_genrou");
+
+        // Without resistance the mechanical power is the power into the bus
+        success *= isEqual(machine1->Pm(), bus1->Vr() * machine1->Ir() + bus1->Vi() * machine1->Ii(), kTol);
+        success *= isEqual(machine3->Pm(), bus3->Vr() * machine3->Ir() + bus3->Vi() * machine3->Ii(), kTol);
+
+        // The branches have losses, and the larger machine carries more
+        success *= machine1->Pm() + machine3->Pm() > SystemTestData::LOAD_P;
+        success *= machine1->Pm() > machine3->Pm();
+        success *= machine3->Pm() > ZERO<RealT>;
+        success *= machine1->Efd() > ZERO<RealT>;
+        success *= machine3->Efd() > ZERO<RealT>;
+
+        return success.report(__func__);
+      }
+
     private:
       static bool optimize(SystemT& system)
       {
