@@ -35,6 +35,8 @@ Name      | Port   | Description
 `iqcmd`   | Signal | Reactive-current command, given
 `pbranch` | Signal | Branch active power, given
 `qbranch` | Signal | Branch reactive power, given
+`ir`      | Signal | Branch real current, given
+`ii`      | Signal | Branch imaginary current, given
 
 ## Model Variables
 
@@ -49,6 +51,8 @@ $P^\mathrm{br}$    | [p.u.] | Branch active power            | System base
 $Q^\mathrm{br}$    | [p.u.] | Branch reactive power          | System base
 $I_p^\mathrm{cmd}$ | [p.u.] | Active-current command         | System base
 $I_q^\mathrm{cmd}$ | [p.u.] | Reactive-current command       | System base
+$I_\mathrm{r}^\mathrm{br}$ | [p.u.] | Branch real current   | System base
+$I_\mathrm{i}^\mathrm{br}$ | [p.u.] | Branch imaginary current | System base
 
 ### External Variables
 
@@ -77,7 +81,9 @@ f &\mathrel{+}= u \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} (I_\mathrm{r}^2 + I_\m
 0 &= -P^\mathrm{br} + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} (V_\mathrm{r} I_\mathrm{r} + V_\mathrm{i} I_\mathrm{i}) \\
 0 &= -Q^\mathrm{br} + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} (V_\mathrm{i} I_\mathrm{r} - V_\mathrm{r} I_\mathrm{i}) \\
 0 &= -V_T I_p^\mathrm{cmd} + P^\mathrm{br} \\
-0 &= -V_T I_q^\mathrm{cmd} + Q^\mathrm{br}
+0 &= -V_T I_q^\mathrm{cmd} + Q^\mathrm{br} \\
+0 &= -I_\mathrm{r}^\mathrm{br} + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_\mathrm{r} \\
+0 &= -I_\mathrm{i}^\mathrm{br} + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_\mathrm{i}
 \end{aligned}
 ```
 
@@ -135,6 +141,7 @@ I_\mathrm{r} &\leftarrow 0 \\
 I_\mathrm{i} &\leftarrow 0 \\
 V_T &\leftarrow 1 \\
 P^\mathrm{br}, Q^\mathrm{br} &\leftarrow 0 \\
-I_p^\mathrm{cmd}, I_q^\mathrm{cmd} &\leftarrow 0
+I_p^\mathrm{cmd}, I_q^\mathrm{cmd} &\leftarrow 0 \\
+I_\mathrm{r}^\mathrm{br}, I_\mathrm{i}^\mathrm{br} &\leftarrow 0
 \end{aligned}
 ```

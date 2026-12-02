@@ -28,6 +28,8 @@ namespace GridKit
         QBR,   ///< \f$Q^\mathrm{br}\f$ Branch reactive power on the system base [p.u.]
         IPCMD, ///< \f$I_p^\mathrm{cmd}\f$ Active-current command on the system base [p.u.]
         IQCMD, ///< \f$I_q^\mathrm{cmd}\f$ Reactive-current command on the system base [p.u.]
+        IRBR,  ///< \f$I_\mathrm{r}^\mathrm{br}\f$ Branch real current on the system base [p.u.]
+        IIBR,  ///< \f$I_\mathrm{i}^\mathrm{br}\f$ Branch imaginary current on the system base [p.u.]
       };
 
       /// External variables of a `Regca`, the voltage of its bus
@@ -40,12 +42,14 @@ namespace GridKit
       /// Internal constraints of a `Regca`, its steady-state equations first
       enum class RegcaInternalConstraints : size_t
       {
-        VOLTAGE,          ///< Terminal voltage magnitude of the bus voltage [p.u.]
-        ACTIVE_POWER,     ///< Branch active power of the terminal current [p.u.]
-        REACTIVE_POWER,   ///< Branch reactive power of the terminal current [p.u.]
-        ACTIVE_CURRENT,   ///< Active-current command that the branch power requires [p.u.]
-        REACTIVE_CURRENT, ///< Reactive-current command that the branch power requires [p.u.]
-        IM2,              ///< \f$I_\mathrm{r}^2 + I_\mathrm{i}^2\f$ Squared current magnitude [p.u.]
+        VOLTAGE,           ///< Terminal voltage magnitude of the bus voltage [p.u.]
+        ACTIVE_POWER,      ///< Branch active power of the terminal current [p.u.]
+        REACTIVE_POWER,    ///< Branch reactive power of the terminal current [p.u.]
+        ACTIVE_CURRENT,    ///< Active-current command that the branch power requires [p.u.]
+        REACTIVE_CURRENT,  ///< Reactive-current command that the branch power requires [p.u.]
+        REAL_CURRENT,      ///< Branch real current of the terminal current [p.u.]
+        IMAGINARY_CURRENT, ///< Branch imaginary current of the terminal current [p.u.]
+        IM2,               ///< \f$I_\mathrm{r}^2 + I_\mathrm{i}^2\f$ Squared current magnitude [p.u.]
       };
 
       /// External constraint contributions of a `Regca`, the power into its bus
@@ -91,7 +95,9 @@ namespace GridKit
             RegcaInternalVariables::IPCMD,
             RegcaInternalVariables::IQCMD,
             RegcaInternalVariables::PBR,
-            RegcaInternalVariables::QBR};
+            RegcaInternalVariables::QBR,
+            RegcaInternalVariables::IRBR,
+            RegcaInternalVariables::IIBR};
 
         explicit Regca(const ModelDataT& data);
 

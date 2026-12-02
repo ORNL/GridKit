@@ -40,6 +40,8 @@ namespace GridKit
         iqcmd,   ///< Reactive-current command
         pbranch, ///< Branch active power
         qbranch, ///< Branch reactive power
+        ir,      ///< Branch real current
+        ii,      ///< Branch imaginary current
       };
 
       /// Data of a `Regca`

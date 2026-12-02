@@ -17,10 +17,15 @@
 #include <GridKit/Model/OptimalPowerFlow/Branch/Branch.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/ComponentImpl.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REECB/Reecb.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REPCA/Repca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/Load.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
@@ -85,6 +90,24 @@ namespace GridKit
         regca_.emplace(regca.id, converter);
       }
 
+      // An electrical control reads its converter, and a plant control reads both
+      for (const auto& reecb : data.reecb)
+      {
+        ReecbT* const control = addDevice<ReecbT>(reecb);
+        addSignals(*control, reecb);
+        reecb_.emplace(reecb.id, control);
+      }
+
+      for (const auto& repca : data.repca)
+      {
+        repca_.emplace(repca.id, addDevice<RepcaT>(repca));
+      }
+
+      for (const auto& exciter : data.esdc1a)
+      {
+        esdc1a_.emplace(exciter.id, addDevice<Esdc1aT>(exciter));
+      }
+
       for (const auto& exciter : data.ieeet1)
       {
         ieeet1_.emplace(exciter.id, addDevice<Ieeet1T>(exciter));
@@ -93,6 +116,16 @@ namespace GridKit
       for (const auto& exciter : data.sexspti)
       {
         sexspti_.emplace(exciter.id, addDevice<SexsPtiT>(exciter));
+      }
+
+      for (const auto& governor : data.gastpti)
+      {
+        gastpti_.emplace(governor.id, addDevice<GastPtiT>(governor));
+      }
+
+      for (const auto& governor : data.hygov)
+      {
+        hygov_.emplace(governor.id, addDevice<HygovT>(governor));
       }
 
       for (const auto& governor : data.tgov1)
@@ -357,6 +390,46 @@ namespace GridKit
       return tgov1_.at(id);
     }
 
+    /// @throw std::out_of_range for an unknown exciter
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::Esdc1aT*
+    SystemModel<scalar_type, index_type>::getEsdc1a(const std::string& id)
+    {
+      return esdc1a_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown governor
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::GastPtiT*
+    SystemModel<scalar_type, index_type>::getGastPti(const std::string& id)
+    {
+      return gastpti_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown governor
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::HygovT*
+    SystemModel<scalar_type, index_type>::getHygov(const std::string& id)
+    {
+      return hygov_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown electrical control
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::ReecbT*
+    SystemModel<scalar_type, index_type>::getReecb(const std::string& id)
+    {
+      return reecb_.at(id);
+    }
+
+    /// @throw std::out_of_range for an unknown plant control
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::RepcaT*
+    SystemModel<scalar_type, index_type>::getRepca(const std::string& id)
+    {
+      return repca_.at(id);
+    }
+
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::addBus(const BusData<RealT, IdxT>& data)
     {
@@ -377,10 +450,9 @@ namespace GridKit
       using Ports   = typename DataT::Ports;
       using Signals = typename DataT::Signals;
 
-      constexpr auto num_buses   = Utilities::enum_size<Ports>();
-      constexpr auto num_signals = Utilities::enum_size<Signals>();
-      static_assert(ModelT::NUM_PORT_VARIABLES.size() == num_buses
-                    || ModelT::NUM_PORT_VARIABLES.size() == num_buses + num_signals);
+      constexpr auto num_buses = Utilities::enum_size<Ports>();
+      constexpr auto num_read  = ModelT::NUM_PORT_VARIABLES.size() - num_buses;
+      static_assert(num_read <= Utilities::enum_size<Signals>());
 
       auto device = std::make_unique<ModelT>(data);
       device->setSystemBase(this->va_system_base_);
@@ -406,11 +478,13 @@ namespace GridKit
         }
       }
 
-      if constexpr (ModelT::NUM_PORT_VARIABLES.size() > num_buses)
+      // A device reads the first signals of its enumeration and gives the rest
+      if constexpr (num_read > 0)
       {
-        for (const Signals signal : Utilities::enum_values<Signals>())
+        for (size_t index = 0; index < num_read; ++index)
         {
-          const auto id = data.signals.find(signal);
+          const auto signal = static_cast<Signals>(index);
+          const auto id     = data.signals.find(signal);
           if (id == data.signals.end())
           {
             throw std::invalid_argument(std::format("{}: port '{}' has no signal", data.id, Utilities::enum_name(signal)));
@@ -423,7 +497,7 @@ namespace GridKit
                 std::format("{}: port '{}' names unknown signal {}", data.id, Utilities::enum_name(signal), id->second));
           }
 
-          const IdxT port = static_cast<IdxT>(num_buses) + static_cast<IdxT>(signal);
+          const IdxT port = static_cast<IdxT>(num_buses + index);
           if (device->connect(port, *given->second.component, given->second.offset) != 0)
           {
             throw std::invalid_argument(
@@ -442,9 +516,19 @@ namespace GridKit
     template <typename ModelT, typename DataT>
     void SystemModel<scalar_type, index_type>::addSignals(ModelT& device, const DataT& data)
     {
+      constexpr auto num_given = ModelT::SIGNAL_VARIABLES.size();
+      constexpr auto num_read  = ModelT::NUM_PORT_VARIABLES.size() - Utilities::enum_size<typename DataT::Ports>();
+      static_assert(num_read + num_given == Utilities::enum_size<typename DataT::Signals>());
+
       for (const auto& [signal, id] : data.signals)
       {
-        const Block offset{static_cast<IdxT>(ModelT::SIGNAL_VARIABLES[static_cast<size_t>(signal)]), 0};
+        const auto index = static_cast<size_t>(signal);
+        if (index < num_read)
+        {
+          continue;
+        }
+
+        const Block offset{static_cast<IdxT>(ModelT::SIGNAL_VARIABLES[index - num_read]), 0};
         if (!signals_.emplace(id, Signal{&device, offset}).second)
         {
           throw std::invalid_argument(

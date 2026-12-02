@@ -13,10 +13,15 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/Bus.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Component.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REECB/Reecb.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REPCA/Repca.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/Regca.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/Generator.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPti.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENSAL/Gensal.hpp>
@@ -52,12 +57,17 @@ namespace GridKit
       using IndexVectorT  = LinearAlgebra::Vector<IdxT, IdxT>;
       using CsrMatrixT    = typename EvaluatorT::CsrMatrixT;
       using BusT          = Bus<ScalarT, IdxT>;
+      using Esdc1aT       = Exciter::Esdc1a<ScalarT, IdxT>;
+      using GastPtiT      = Governor::GastPti<ScalarT, IdxT>;
       using GenClassicalT = GenClassical<ScalarT, IdxT>;
       using GeneratorT    = Generator<ScalarT, IdxT>;
       using GenrouT       = Genrou<ScalarT, IdxT>;
       using GensalT       = Gensal<ScalarT, IdxT>;
+      using HygovT        = Governor::Hygov<ScalarT, IdxT>;
       using Ieeet1T       = Exciter::Ieeet1<ScalarT, IdxT>;
+      using ReecbT        = Controller::Reecb<ScalarT, IdxT>;
       using RegcaT        = Converter::Regca<ScalarT, IdxT>;
+      using RepcaT        = Controller::Repca<ScalarT, IdxT>;
       using SexsPtiT      = Exciter::SexsPti<ScalarT, IdxT>;
       using Tgov1T        = Governor::Tgov1<ScalarT, IdxT>;
       using Block         = typename ComponentT::Block;
@@ -97,6 +107,12 @@ namespace GridKit
       /// Bus by number, which views its solution after `allocate()`
       BusT* getBus(IdxT number);
 
+      /// IEEE Type DC1A exciter by case-file `id`, which views its solution after `allocate()`
+      Esdc1aT* getEsdc1a(const std::string& id);
+
+      /// Gas turbine-governor by case-file `id`, which views its solution after `allocate()`
+      GastPtiT* getGastPti(const std::string& id);
+
       /// Classical machine by case-file `id`, which views its solution after `allocate()`
       GenClassicalT* getGenClassical(const std::string& id);
 
@@ -109,11 +125,20 @@ namespace GridKit
       /// Salient-pole machine by case-file `id`, which views its solution after `allocate()`
       GensalT* getGensal(const std::string& id);
 
+      /// Hydro turbine-governor by case-file `id`, which views its solution after `allocate()`
+      HygovT* getHygov(const std::string& id);
+
       /// IEEE Type 1 exciter by case-file `id`, which views its solution after `allocate()`
       Ieeet1T* getIeeet1(const std::string& id);
 
+      /// REECB electrical control by case-file `id`, which views its solution after `allocate()`
+      ReecbT* getReecb(const std::string& id);
+
       /// REGCA converter by case-file `id`, which views its solution after `allocate()`
       RegcaT* getRegca(const std::string& id);
+
+      /// REPCA plant control by case-file `id`, which views its solution after `allocate()`
+      RepcaT* getRepca(const std::string& id);
 
       /// SEXS-PTI exciter by case-file `id`, which views its solution after `allocate()`
       SexsPtiT* getSexsPti(const std::string& id);
@@ -158,6 +183,12 @@ namespace GridKit
       /// Buses by number
       std::map<IdxT, BusT*> buses_;
 
+      /// IEEE Type DC1A exciters by id
+      std::map<std::string, Esdc1aT*> esdc1a_;
+
+      /// Gas turbine-governors by id
+      std::map<std::string, GastPtiT*> gastpti_;
+
       /// Classical machines by id
       std::map<std::string, GenClassicalT*> genclassical_;
 
@@ -170,11 +201,20 @@ namespace GridKit
       /// Salient-pole machines by id
       std::map<std::string, GensalT*> gensal_;
 
+      /// Hydro turbine-governors by id
+      std::map<std::string, HygovT*> hygov_;
+
       /// IEEE Type 1 exciters by id
       std::map<std::string, Ieeet1T*> ieeet1_;
 
+      /// REECB electrical controls by id
+      std::map<std::string, ReecbT*> reecb_;
+
       /// REGCA converters by id
       std::map<std::string, RegcaT*> regca_;
+
+      /// REPCA plant controls by id
+      std::map<std::string, RepcaT*> repca_;
 
       /// SEXS-PTI exciters by id
       std::map<std::string, SexsPtiT*> sexspti_;

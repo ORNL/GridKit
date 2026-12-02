@@ -38,19 +38,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::tagInequality()
       {
-        const auto VOLTAGE          = static_cast<size_t>(RegcaInternalConstraints::VOLTAGE);
-        const auto ACTIVE_POWER     = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_POWER);
-        const auto REACTIVE_POWER   = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_POWER);
-        const auto ACTIVE_CURRENT   = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_CURRENT);
-        const auto REACTIVE_CURRENT = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_CURRENT);
-        const auto IM2              = static_cast<size_t>(RegcaInternalConstraints::IM2);
+        const auto VOLTAGE           = static_cast<size_t>(RegcaInternalConstraints::VOLTAGE);
+        const auto ACTIVE_POWER      = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_POWER);
+        const auto REACTIVE_POWER    = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_POWER);
+        const auto ACTIVE_CURRENT    = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_CURRENT);
+        const auto REACTIVE_CURRENT  = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_CURRENT);
+        const auto REAL_CURRENT      = static_cast<size_t>(RegcaInternalConstraints::REAL_CURRENT);
+        const auto IMAGINARY_CURRENT = static_cast<size_t>(RegcaInternalConstraints::IMAGINARY_CURRENT);
+        const auto IM2               = static_cast<size_t>(RegcaInternalConstraints::IM2);
 
-        tag_[VOLTAGE]          = false;
-        tag_[ACTIVE_POWER]     = false;
-        tag_[REACTIVE_POWER]   = false;
-        tag_[ACTIVE_CURRENT]   = false;
-        tag_[REACTIVE_CURRENT] = false;
-        tag_[IM2]              = true;
+        tag_[VOLTAGE]           = false;
+        tag_[ACTIVE_POWER]      = false;
+        tag_[REACTIVE_POWER]    = false;
+        tag_[ACTIVE_CURRENT]    = false;
+        tag_[REACTIVE_CURRENT]  = false;
+        tag_[REAL_CURRENT]      = false;
+        tag_[IMAGINARY_CURRENT] = false;
+        tag_[IM2]               = true;
         return 0;
       }
 
@@ -109,21 +113,25 @@ namespace GridKit
                                                           const ScalarT* external,
                                                           ScalarT*       g) const
       {
-        const auto IR               = static_cast<size_t>(RegcaInternalVariables::IR);
-        const auto II               = static_cast<size_t>(RegcaInternalVariables::II);
-        const auto VT               = static_cast<size_t>(RegcaInternalVariables::VT);
-        const auto PBR              = static_cast<size_t>(RegcaInternalVariables::PBR);
-        const auto QBR              = static_cast<size_t>(RegcaInternalVariables::QBR);
-        const auto IPCMD            = static_cast<size_t>(RegcaInternalVariables::IPCMD);
-        const auto IQCMD            = static_cast<size_t>(RegcaInternalVariables::IQCMD);
-        const auto VR               = static_cast<size_t>(RegcaExternalVariables::VR);
-        const auto VI               = static_cast<size_t>(RegcaExternalVariables::VI);
-        const auto VOLTAGE          = static_cast<size_t>(RegcaInternalConstraints::VOLTAGE);
-        const auto ACTIVE_POWER     = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_POWER);
-        const auto REACTIVE_POWER   = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_POWER);
-        const auto ACTIVE_CURRENT   = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_CURRENT);
-        const auto REACTIVE_CURRENT = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_CURRENT);
-        const auto IM2              = static_cast<size_t>(RegcaInternalConstraints::IM2);
+        const auto IR                = static_cast<size_t>(RegcaInternalVariables::IR);
+        const auto II                = static_cast<size_t>(RegcaInternalVariables::II);
+        const auto VT                = static_cast<size_t>(RegcaInternalVariables::VT);
+        const auto PBR               = static_cast<size_t>(RegcaInternalVariables::PBR);
+        const auto QBR               = static_cast<size_t>(RegcaInternalVariables::QBR);
+        const auto IPCMD             = static_cast<size_t>(RegcaInternalVariables::IPCMD);
+        const auto IQCMD             = static_cast<size_t>(RegcaInternalVariables::IQCMD);
+        const auto IRBR              = static_cast<size_t>(RegcaInternalVariables::IRBR);
+        const auto IIBR              = static_cast<size_t>(RegcaInternalVariables::IIBR);
+        const auto VR                = static_cast<size_t>(RegcaExternalVariables::VR);
+        const auto VI                = static_cast<size_t>(RegcaExternalVariables::VI);
+        const auto VOLTAGE           = static_cast<size_t>(RegcaInternalConstraints::VOLTAGE);
+        const auto ACTIVE_POWER      = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_POWER);
+        const auto REACTIVE_POWER    = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_POWER);
+        const auto ACTIVE_CURRENT    = static_cast<size_t>(RegcaInternalConstraints::ACTIVE_CURRENT);
+        const auto REACTIVE_CURRENT  = static_cast<size_t>(RegcaInternalConstraints::REACTIVE_CURRENT);
+        const auto REAL_CURRENT      = static_cast<size_t>(RegcaInternalConstraints::REAL_CURRENT);
+        const auto IMAGINARY_CURRENT = static_cast<size_t>(RegcaInternalConstraints::IMAGINARY_CURRENT);
+        const auto IM2               = static_cast<size_t>(RegcaInternalConstraints::IM2);
 
         const ScalarT ir = x[IR];
         const ScalarT ii = x[II];
@@ -131,12 +139,14 @@ namespace GridKit
         const ScalarT vr = external[VR];
         const ScalarT vi = external[VI];
 
-        g[VOLTAGE]          = -vt * vt + vr * vr + vi * vi;
-        g[ACTIVE_POWER]     = -x[PBR] + this->toSystemBase(vr * ir + vi * ii);
-        g[REACTIVE_POWER]   = -x[QBR] + this->toSystemBase(vi * ir - vr * ii);
-        g[ACTIVE_CURRENT]   = -vt * x[IPCMD] + x[PBR];
-        g[REACTIVE_CURRENT] = -vt * x[IQCMD] + x[QBR];
-        g[IM2]              = ir * ir + ii * ii;
+        g[VOLTAGE]           = -vt * vt + vr * vr + vi * vi;
+        g[ACTIVE_POWER]      = -x[PBR] + this->toSystemBase(vr * ir + vi * ii);
+        g[REACTIVE_POWER]    = -x[QBR] + this->toSystemBase(vi * ir - vr * ii);
+        g[ACTIVE_CURRENT]    = -vt * x[IPCMD] + x[PBR];
+        g[REACTIVE_CURRENT]  = -vt * x[IQCMD] + x[QBR];
+        g[REAL_CURRENT]      = -x[IRBR] + this->toSystemBase(ir);
+        g[IMAGINARY_CURRENT] = -x[IIBR] + this->toSystemBase(ii);
+        g[IM2]               = ir * ir + ii * ii;
       }
 
       template <typename scalar_type, typename index_type>

@@ -12,10 +12,15 @@
 
 #include <GridKit/Model/OptimalPowerFlow/Branch/BranchData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Bus/BusData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REECB/ReecbData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Converter/REGCA/RegcaData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Exciter/SEXS-PTI/SexsPtiData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Generator/GeneratorData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/GASTPTI/GastPtiData.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Governor/HYGOV/HygovData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/OptimalPowerFlow/Load/LoadData.hpp>
 #include <GridKit/Model/OptimalPowerFlow/SynchronousMachine/GENROU/GenrouData.hpp>
@@ -34,13 +39,18 @@ namespace GridKit
       using IdxT              = index_type;
       using BusDataT          = BusData<RealT, IdxT>;
       using BranchDataT       = BranchData<RealT, IdxT>;
+      using Esdc1aDataT       = Exciter::Esdc1aData<RealT, IdxT>;
+      using GastPtiDataT      = Governor::GastPtiData<RealT, IdxT>;
       using GenClassicalDataT = GenClassicalData<RealT, IdxT>;
       using GeneratorDataT    = GeneratorData<RealT, IdxT>;
       using GenrouDataT       = GenrouData<RealT, IdxT>;
       using GensalDataT       = GensalData<RealT, IdxT>;
+      using HygovDataT        = Governor::HygovData<RealT, IdxT>;
       using Ieeet1DataT       = Exciter::Ieeet1Data<RealT, IdxT>;
       using LoadDataT         = LoadData<RealT, IdxT>;
+      using ReecbDataT        = Controller::ReecbData<RealT, IdxT>;
       using RegcaDataT        = Converter::RegcaData<RealT, IdxT>;
+      using RepcaDataT        = Controller::RepcaData<RealT, IdxT>;
       using SexsPtiDataT      = Exciter::SexsPtiData<RealT, IdxT>;
       using Tgov1DataT        = Governor::Tgov1Data<RealT, IdxT>;
 
@@ -48,13 +58,18 @@ namespace GridKit
 
       std::vector<BusDataT>          bus;
       std::vector<BranchDataT>       branch;
+      std::vector<Esdc1aDataT>       esdc1a;
+      std::vector<GastPtiDataT>      gastpti;
       std::vector<GenClassicalDataT> genclassical;
       std::vector<GeneratorDataT>    generator;
       std::vector<GenrouDataT>       genrou;
       std::vector<GensalDataT>       gensal;
+      std::vector<HygovDataT>        hygov;
       std::vector<Ieeet1DataT>       ieeet1;
       std::vector<LoadDataT>         load;
+      std::vector<ReecbDataT>        reecb;
       std::vector<RegcaDataT>        regca;
+      std::vector<RepcaDataT>        repca;
       std::vector<SexsPtiDataT>      sexspti;
       std::vector<Tgov1DataT>        tgov1;
     };
