@@ -584,7 +584,7 @@ namespace GridKit
           const RealT y0_exact = std::sinh(step_info.sim_time_);
           const RealT y1_exact = std::tanh(step_info.sim_time_);
           const RealT error    = std::sqrt(std::pow(y[0] - y0_exact, 2) + std::pow(y[1] - y1_exact, 2))
-                              / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
+                                 / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
 
           errors.push_back(error);
         };
@@ -618,7 +618,7 @@ namespace GridKit
                   << std::scientific << std::setprecision(5)
                   << max_error << "\n";
 
-        success *= max_error < 1e-5;
+        success *= max_error < rtol;
 
         return success.report(__func__);
       }
