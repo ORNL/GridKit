@@ -164,9 +164,10 @@ namespace AnalysisManager
       void      allocateStateVectors();
       void      createSolver(RealT t0);
       void      freeSolver();
-      void      configurePartitionSolvers(RealT t0, bool use_direct);
+      void      configurePartitionSolvers(RealT t0);
       void      configureTolerances();
-      void      solveConsistentState(RealT t0);
+      void      solveConsistentAlgebraic(RealT t0);
+      void      computeConsistentDerivatives(RealT t0);
       int       evaluateJacobianIfChanged(RealT t, RealT cj);
       SUNMatrix createBlockMatrix(const std::vector<IdxT>& block_indices, size_t block, RealT t0);
       void      fillBlockJacobian(size_t block, SUNMatrix jacobian);
@@ -220,7 +221,7 @@ namespace AnalysisManager
                                  int   steps) const;
 
       std::vector<Mask>                      component_masks_;
-      // Evaluate each partition's own equations (the full model does when empty)
+      // Evaluators of each partition's equations (the full model when none are given)
       std::vector<EvaluatorT*>               partition_models_;
       Mask                                   coupling_mask_;
       std::vector<std::vector<IdxT>>         differential_indices_;
@@ -228,6 +229,8 @@ namespace AnalysisManager
       std::vector<std::vector<IdxT>>         component_indices_;
       std::vector<IdxT>                      coupling_indices_;
       std::vector<IdxT>                      all_algebraic_indices_;
+      size_t                                 algebraic_block_{}; ///< Jacobian block of all algebraic variables
+      bool                                   use_direct_{false}; ///< KLU solvers and consistent restarts
       RealT                                  consistent_time_{};
       // Point of the cached Jacobian for Jacobian-vector products. The direct
       // solvers bypass the cache, which is safe because a run never mixes the two.

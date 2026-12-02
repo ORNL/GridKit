@@ -51,7 +51,7 @@ if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
 
   gridkit_add_library(
     solvers_partitioned
-    SOURCES Partitioned.cpp
+    SOURCES Partitioned.cpp ManyVectorKlu.cpp
     HEADERS Partitioned.hpp
     LINK_LIBRARIES
       ${_partitioned_solver_libraries}
