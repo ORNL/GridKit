@@ -212,10 +212,9 @@ namespace GridKit
                                               RealT              X,
                                               const std::string& ref_file)
       {
-        system_data.monitor_sink.emplace_back(VariableMonitorFormat::CSV, "mon.csv");
-
         // Create system model
         SystemModel<RealT, IdxT> sys(system_data);
+        sys.addMonitorSink({.format = VariableMonitorFormat::CSV, .file_name = "mon.csv"});
         sys.allocate();
 
         // Get access to the faulted bus

@@ -282,6 +282,13 @@ namespace GridKit
           data.partition_file = loc / data.partition_file;
         }
       }
+      if (!data.output_file.empty())
+      {
+        if (!data.output_file.is_absolute())
+        {
+          data.output_file = loc / data.output_file;
+        }
+      }
       if (!data.reference_file.empty())
       {
         if (!data.reference_file.is_absolute())
@@ -290,13 +297,17 @@ namespace GridKit
         }
       }
 
+      if (!data.reference_file.empty() && data.output_file.empty())
+      {
+        throw std::invalid_argument("reference_file requires output_file");
+      }
+
       // TODO: Support reference comparison for the long layout
       if (data.output_layout == ::GridKit::Model::VariableMonitorLayout::LONG && !data.reference_file.empty())
       {
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
       }
 
-      auto csv        = ::GridKit::Model::VariableMonitorFormat::CSV;
       data.model_data = parseSystemModelData(data.system_model_file);
       if (!data.state_file.empty())
       {
@@ -306,48 +317,6 @@ namespace GridKit
       {
         Log::summary() << "No state_file supplied. Using model defaults for initialization "
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
-      }
-
-      std::string model_output_file;
-      // Find output file (CSV) specified in model input file
-      for (const auto& sink : data.model_data.monitor_sink)
-      {
-        if (sink.format == csv && sink.delim == "," && sink.layout == data.output_layout)
-        {
-          model_output_file = sink.file_name;
-        }
-      }
-
-      if (model_output_file.empty())
-      {
-        if (!data.output_file.empty())
-        {
-          // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
-        }
-      }
-      else
-      {
-        if (data.output_file.empty())
-        {
-          data.output_file = model_output_file;
-        }
-        else
-        {
-          // If model file already specifies a CSV output file, then the study
-          // output file must be a symlink to the model output file
-          if (exists(data.output_file))
-          {
-            if ((!is_symlink(data.output_file)) || (read_symlink(data.output_file) != model_output_file))
-            {
-              Log::error() << "Study output file not usable" << std::endl;
-            }
-          }
-          else
-          {
-            fs::create_symlink(model_output_file, data.output_file);
-          }
-        }
       }
 
       return data;

@@ -7,6 +7,7 @@
         { "time": 1.0, "type": "fault_on", "bus": 0, "R": 0.0, "X": 0.001 },
         { "time": 1.1, "type": "fault_off", "bus": 0 }
     ],
+    "output_file": "TwoBusTgov1.csv",
     "reference_file": "reference/TwoBusTgov1.ref.csv",
     "error_type": "relative",
     "error_tolerance": [2.01e-4, 1e-4]

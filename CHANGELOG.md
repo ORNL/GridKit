@@ -36,6 +36,7 @@
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
+- Removed the `monitors` section from the PhasorDynamics case format in favor of the solver `output_file`, now relative to the solver file.
 
 ## v0.2
 
