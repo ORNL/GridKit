@@ -239,6 +239,7 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::consistentResidual(N_Vector u, N_Vector residual)
     {
+      // TODO: remove scattering
       scatter(u, all_algebraic_indices_, model_->y());
       model_->updateTime(consistent_time_, 0.0);
       const int retval = model_->evaluateResidual();
@@ -252,6 +253,7 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::consistentJacobian(N_Vector u, SUNMatrix jacobian)
     {
+      // TODO: remove scattering
       scatter(u, all_algebraic_indices_, model_->y());
       model_->updateTime(consistent_time_, 0.0);
       const int retval = model_->evaluateJacobian();
@@ -267,6 +269,7 @@ namespace AnalysisManager
         int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, SUNMatrix jacobian)
     {
       const auto  part      = static_cast<size_t>(partition);
+      // TODO: require partition models once each partition has its own storage
       EvaluatorT* evaluator = model_;
       if (!partition_models_.empty())
       {
@@ -341,6 +344,7 @@ namespace AnalysisManager
     SUNMatrix Partitioned<ScalarT, IdxT>::createBlockMatrix(
         const std::vector<IdxT>& block_indices, size_t block, RealT t0)
     {
+      // TODO: require partition models once each partition has its own storage
       EvaluatorT* evaluator = model_;
       if (block < partition_models_.size())
       {
@@ -421,6 +425,7 @@ namespace AnalysisManager
       {
         u = N_VNew_Serial(unknowns, context_);
         checkAllocation(u, "N_VNew_Serial");
+        // TODO: remove scattering
         gather(model_->y(), all_algebraic_indices_, u);
         scale = N_VClone(u);
         checkAllocation(scale, "N_VClone");
@@ -1072,6 +1077,7 @@ namespace AnalysisManager
         int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector residual)
     {
       const auto  part      = static_cast<size_t>(partition);
+      // TODO: require partition models once each partition has its own storage
       EvaluatorT* evaluator = model_;
       if (!partition_models_.empty())
       {
