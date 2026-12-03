@@ -32,7 +32,7 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    /// Component models with a manifest, in `SystemModel` construction order
+    /// Enumerates component model types that have a manifest.
     template <typename scalar_type = double, typename index_type = size_t>
     struct ComponentLibrary
     {

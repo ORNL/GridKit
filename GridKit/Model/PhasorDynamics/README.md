@@ -79,8 +79,7 @@ We recommend developers follow these steps when adding new component models:
        should ensure residual evaluates to zero within prescribed tolerance).
 5. Once model is tested, add it to the system composer. This requires following steps:
     1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
-       `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`, following
-       the order in which `SystemModel` constructs models in `SystemModelImpl.hpp`.
+       `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`.
     2. Modify `SystemModelDataJSONParser.hpp` so that `MyModel` is recognized by the
        parser.
     3. Modify `SystemModelData.hpp` so that `MyModelData` is visible to the system
