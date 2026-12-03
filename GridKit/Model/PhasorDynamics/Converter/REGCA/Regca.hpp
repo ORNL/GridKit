@@ -123,7 +123,7 @@ namespace GridKit
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT* y, const ScalarT* yp, const ScalarT* wb, const ScalarT* ws, ScalarT* f);
 
-        __attribute__((always_inline)) inline int evaluateBusResidual(
+        __attribute__((always_inline)) inline int evaluateExternalResidual(
             const ScalarT* y, const ScalarT* yp, const ScalarT* wb, ScalarT* h);
 
       private:

@@ -98,18 +98,18 @@ namespace GridKit
                                                                                                                  nnz_);
 
       GridKit::Enzyme::Sparse::DhDy<GridKit::PhasorDynamics::GenClassical<ScalarT, IdxT>,
-                                    GridKit::Enzyme::Sparse::MemberFunctions::BusResidual>::eval(this,
-                                                                                                 static_cast<size_t>(bus_->size()),
-                                                                                                 static_cast<size_t>(y_.getSize()),
-                                                                                                 (bus_->getResidualIndices()).data(),
-                                                                                                 (this->getVariableIndices()).data(),
-                                                                                                 y_.getData(),
-                                                                                                 yp_.getData(),
-                                                                                                 wb_.getData(),
-                                                                                                 J_rows_buffer_,
-                                                                                                 J_cols_buffer_,
-                                                                                                 J_vals_buffer_,
-                                                                                                 nnz_);
+                                    GridKit::Enzyme::Sparse::MemberFunctions::ExternalResidual>::eval(this,
+                                                                                                      static_cast<size_t>(bus_->size()),
+                                                                                                      static_cast<size_t>(y_.getSize()),
+                                                                                                      (bus_->getResidualIndices()).data(),
+                                                                                                      (this->getVariableIndices()).data(),
+                                                                                                      y_.getData(),
+                                                                                                      yp_.getData(),
+                                                                                                      wb_.getData(),
+                                                                                                      J_rows_buffer_,
+                                                                                                      J_cols_buffer_,
+                                                                                                      J_vals_buffer_,
+                                                                                                      nnz_);
 
       this->constructCoo();
 
