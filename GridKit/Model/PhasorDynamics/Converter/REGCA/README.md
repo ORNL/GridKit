@@ -210,6 +210,13 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+
 ### Input Initialization
 
 ```math

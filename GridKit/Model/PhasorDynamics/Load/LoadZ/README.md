@@ -85,6 +85,12 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
+### Initial Values
+
+None; LoadZ derives its terminal currents from the initial bus voltage.
+
+### Procedure
+
 The initial bus voltage determines the terminal currents:
 
 ```math
