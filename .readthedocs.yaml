@@ -10,6 +10,11 @@ build:
     pre_build:
       - rm -rf docs/xml && cd docs && doxygen Doxyfile
 
+submodules:
+  include:
+    - third-party/magic-enum
+    - third-party/nlohmann-json
+
 sphinx:
   configuration: docs/conf.py
 

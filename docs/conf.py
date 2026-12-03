@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 from exhale import utils as exhale_utils
@@ -6,8 +7,9 @@ project = "GridKit"
 author = "GridKit Developers"
 
 docs_dir = Path(__file__).parent.resolve()
+sys.path.insert(0, str(docs_dir / "_ext"))
 
-extensions = ["breathe", "exhale", "myst_parser", "sphinx_design"]
+extensions = ["breathe", "exhale", "myst_parser", "sphinx_design", "gridkit"]
 
 breathe_projects = {"GridKit": str(docs_dir / "xml")}
 breathe_default_project = "GridKit"
@@ -56,6 +58,7 @@ myst_heading_anchors = 5
 
 exclude_patterns = [
     "_build",
+    "_ext",
     "README.md",
 ]
 

@@ -172,5 +172,55 @@ namespace GridKit
         }
       }
     }
+
+    /// JSON writer function for the `ParameterEntry` class
+    template <Utilities::SizedEnum enum_type>
+    void to_json(json& j, const ParameterEntry<enum_type>& entry)
+    {
+      j = {{"name", entry.name()},
+           {"units", entry.units},
+           {"symbol", entry.symbol},
+           {"description", entry.description}};
+    }
+
+    /// JSON writer function for the `PortEntry` class
+    template <Utilities::SizedEnum enum_type>
+    void to_json(json& j, const PortEntry<enum_type>& entry)
+    {
+      j = {{"name", entry.name()},
+           {"description", entry.description}};
+    }
+
+    /// JSON writer function for the `MonitorEntry` class
+    template <Utilities::SizedEnum enum_type>
+    void to_json(json& j, const MonitorEntry<enum_type>& entry)
+    {
+      j = {{"name", entry.name()},
+           {"units", entry.units},
+           {"description", entry.description}};
+    }
+
+    /// JSON writer function for the `InitialValueEntry` class
+    template <Utilities::SizedEnum enum_type>
+    void to_json(json& j, const InitialValueEntry<enum_type>& entry)
+    {
+      j = {{"name", entry.name()},
+           {"units", entry.units},
+           {"description", entry.description}};
+    }
+
+    /// JSON writer function for the `ComponentManifest` class
+    template <Utilities::SizedEnum... enum_types>
+    void to_json(json& j, const ComponentManifest<enum_types...>& manifest)
+    {
+      j = {{"class", manifest.class_name},
+           {"description", manifest.description},
+           {"parameters", manifest.parameters},
+           {"buses", manifest.buses},
+           {"inputs", manifest.inputs},
+           {"outputs", manifest.outputs},
+           {"monitors", manifest.monitors},
+           {"initial_values", manifest.initial_values}};
+    }
   } // namespace PhasorDynamics
 } // namespace GridKit
