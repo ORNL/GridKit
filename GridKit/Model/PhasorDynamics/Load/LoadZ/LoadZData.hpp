@@ -68,5 +68,39 @@ namespace GridKit
                       LoadZSignalOutputs,
                       LoadZMonitorableVariables,
                       LoadZInitialValues>;
+
+    /// Type of the manifest of the LoadZ data
+    using LoadZManifest = ComponentManifest<LoadZParameters,
+                                            LoadZBuses,
+                                            LoadZSignalInputs,
+                                            LoadZSignalOutputs,
+                                            LoadZMonitorableVariables,
+                                            LoadZInitialValues>;
+
+    /// Units, symbols and descriptions of the LoadZ data
+    inline constexpr LoadZManifest LOADZ_MANIFEST{
+        .class_name     = "LoadZ",
+        .description    = "Static constant-impedance load model",
+        .parameters     = {{
+            {LoadZParameters::R, "p.u.", "R", "Load resistance"},
+            {LoadZParameters::X, "p.u.", "X", "Load reactance"},
+        }},
+        .buses          = {{
+            {LoadZBuses::bus, "Terminal bus"},
+        }},
+        .inputs         = {},
+        .outputs        = {},
+        .monitors       = {{
+            {LoadZMonitorableVariables::p, "p.u.", "Active power injected into the connected bus"},
+            {LoadZMonitorableVariables::q, "p.u.", "Reactive power injected into the connected bus"},
+        }},
+        .initial_values = {{
+            {LoadZInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+            {LoadZInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
+            {LoadZInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+        }},
+    };
+
+    static_assert(LOADZ_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

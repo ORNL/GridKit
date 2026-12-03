@@ -97,5 +97,70 @@ namespace GridKit
                       GensalSignalOutputs,
                       GensalMonitorableVariables,
                       GensalInitialValues>;
+
+    /// Type of the manifest of the GENSAL data
+    using GensalManifest = ComponentManifest<GensalParameters,
+                                             GensalBuses,
+                                             GensalSignalInputs,
+                                             GensalSignalOutputs,
+                                             GensalMonitorableVariables,
+                                             GensalInitialValues>;
+
+    /// Units, symbols and descriptions of the GENSAL data
+    inline constexpr GensalManifest GENSAL_MANIFEST{
+        .class_name     = "Gensal",
+        .description    = "Fifth-order salient-pole synchronous machine model",
+        .parameters     = {{
+            {GensalParameters::H, "s", "H", "Rotor inertia"},
+            {GensalParameters::D, "p.u.", "D", "Damping coefficient"},
+            {GensalParameters::Ra, "p.u.", "R_\\mathrm{a}", "Winding resistance"},
+            {GensalParameters::Tdop, "s", "T'_{d0}", "Open circuit direct axis transient time constant"},
+            {GensalParameters::Tdopp, "s", "T''_{d0}", "Open circuit direct axis sub-transient time constant"},
+            {GensalParameters::Tqopp, "s", "T''_{q0}", "Open circuit quadrature axis sub-transient time constant"},
+            {GensalParameters::Xd, "p.u.", "X_d", "Direct axis synchronous reactance"},
+            {GensalParameters::Xdp, "p.u.", "X'_d", "Direct axis transient reactance"},
+            {GensalParameters::Xdpp, "p.u.", "X''_d", "Direct axis sub-transient reactance"},
+            {GensalParameters::Xq, "p.u.", "X_q", "Quadrature axis synchronous reactance"},
+            {GensalParameters::Xl, "p.u.", "X_{\\ell}", "Stator leakage reactance"},
+            {GensalParameters::S10, "p.u.", "S_{10}", "Saturation factor at 1.0 pu flux"},
+            {GensalParameters::S12, "p.u.", "S_{12}", "Saturation factor at 1.2 pu flux"},
+            {GensalParameters::mva, "MVA", "S^\\mathrm{base}", "Machine power base"},
+        }},
+        .buses          = {{
+            {GensalBuses::bus, "Terminal bus voltage and current-balance residuals"},
+        }},
+        .inputs         = {{
+            {GensalSignalInputs::pmech, "Mechanical-power input on system base, held constant when unconnected"},
+            {GensalSignalInputs::efd, "Field-voltage input on machine base, held constant when unconnected"},
+        }},
+        .outputs        = {{
+            {GensalSignalOutputs::speed, "Machine speed-deviation output"},
+        }},
+        .monitors       = {{
+            {GensalMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
+            {GensalMonitorableVariables::ii, "p.u.", "Terminal current, imaginary component, system base"},
+            {GensalMonitorableVariables::p, "p.u.", "Active power, system base"},
+            {GensalMonitorableVariables::q, "p.u.", "Reactive power, system base"},
+            {GensalMonitorableVariables::delta, "rad", "Machine internal rotor angle"},
+            {GensalMonitorableVariables::omega, "p.u.", "Machine speed deviation"},
+            {GensalMonitorableVariables::speed, "p.u.", "Per-unit machine speed"},
+            {GensalMonitorableVariables::Eqp, "p.u.", "Quadrature-axis transient flux, machine base"},
+            {GensalMonitorableVariables::psidp, "p.u.", "Direct-axis transient flux, machine base"},
+            {GensalMonitorableVariables::psiqpp, "p.u.", "Total q-axis subtransient flux, machine base"},
+            {GensalMonitorableVariables::psidpp, "p.u.", "Total d-axis subtransient flux, machine base"},
+            {GensalMonitorableVariables::vd, "p.u.", "Machine internal voltage, d-axis, machine base"},
+            {GensalMonitorableVariables::vq, "p.u.", "Machine internal voltage, q-axis, machine base"},
+            {GensalMonitorableVariables::te, "p.u.", "Electrical torque, machine base"},
+            {GensalMonitorableVariables::id, "p.u.", "Terminal current, d-axis, machine base"},
+            {GensalMonitorableVariables::iq, "p.u.", "Terminal current, q-axis, machine base"},
+        }},
+        .initial_values = {{
+            {GensalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
+            {GensalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GensalInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+        }},
+    };
+
+    static_assert(GENSAL_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

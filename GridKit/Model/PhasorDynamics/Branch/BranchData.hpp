@@ -85,5 +85,56 @@ namespace GridKit
                       BranchSignalOutputs,
                       BranchMonitorableVariables,
                       BranchInitialValues>;
+
+    /// Type of the manifest of the Branch data
+    using BranchManifest = ComponentManifest<BranchParameters,
+                                             BranchBuses,
+                                             BranchSignalInputs,
+                                             BranchSignalOutputs,
+                                             BranchMonitorableVariables,
+                                             BranchInitialValues>;
+
+    /// Units, symbols and descriptions of the Branch data
+    inline constexpr BranchManifest BRANCH_MANIFEST{
+        .class_name     = "Branch",
+        .description    = "Two-terminal pi branch with an optional off-nominal tap and phase shift",
+        .parameters     = {{
+            {BranchParameters::R, "p.u.", "R", "Branch series resistance"},
+            {BranchParameters::X, "p.u.", "X", "Branch series reactance"},
+            {BranchParameters::G, "p.u.", "G", "Total line shunt conductance"},
+            {BranchParameters::B, "p.u.", "B", "Total line shunt susceptance"},
+            {BranchParameters::Gmag, "p.u.", "G_\\mathrm{mag}", "Magnetizing shunt conductance at bus 1"},
+            {BranchParameters::Bmag, "p.u.", "B_\\mathrm{mag}", "Magnetizing shunt susceptance at bus 1"},
+        }},
+        .buses          = {{
+            {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
+            {BranchBuses::bus2, "Required bus-2 terminal"},
+        }},
+        .inputs         = {},
+        .outputs        = {},
+        .monitors       = {{
+            {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
+            {BranchMonitorableVariables::ii1, "p.u.", "Terminal current into bus 1, imaginary component"},
+            {BranchMonitorableVariables::im1, "p.u.", "Terminal current magnitude, bus 1"},
+            {BranchMonitorableVariables::p1, "p.u.", "Active power entering bus 1"},
+            {BranchMonitorableVariables::q1, "p.u.", "Reactive power entering bus 1"},
+            {BranchMonitorableVariables::ir2, "p.u.", "Terminal current into bus 2, real component"},
+            {BranchMonitorableVariables::ii2, "p.u.", "Terminal current into bus 2, imaginary component"},
+            {BranchMonitorableVariables::im2, "p.u.", "Terminal current magnitude, bus 2"},
+            {BranchMonitorableVariables::p2, "p.u.", "Active power entering bus 2"},
+            {BranchMonitorableVariables::q2, "p.u.", "Reactive power entering bus 2"},
+        }},
+        .initial_values = {{
+            {BranchInitialValues::ir1, "p.u.", "Initial real current into bus 1 on system base"},
+            {BranchInitialValues::ii1, "p.u.", "Initial imaginary current into bus 1 on system base"},
+            {BranchInitialValues::ir2, "p.u.", "Initial real current into bus 2 on system base"},
+            {BranchInitialValues::ii2, "p.u.", "Initial imaginary current into bus 2 on system base"},
+            {BranchInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+            {BranchInitialValues::tap, "p.u.", "Initial off-nominal tap magnitude on the bus-1 side, defaults to one"},
+            {BranchInitialValues::phase, "rad", "Initial phase-shift angle, defaults to zero"},
+        }},
+    };
+
+    static_assert(BRANCH_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

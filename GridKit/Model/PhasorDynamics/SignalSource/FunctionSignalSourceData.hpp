@@ -45,5 +45,32 @@ namespace GridKit
                       FunctionSignalSourceMonitorableVariables,
                       FunctionSignalSourceInitialValues>;
 
+    /// Type of the manifest of the FunctionSignalSource data
+    using FunctionSignalSourceManifest = ComponentManifest<FunctionSignalSourceParameters,
+                                                           FunctionSignalSourceBuses,
+                                                           FunctionSignalSourceSignalInputs,
+                                                           FunctionSignalSourceSignalOutputs,
+                                                           FunctionSignalSourceMonitorableVariables,
+                                                           FunctionSignalSourceInitialValues>;
+
+    /// Units, symbols and descriptions of the FunctionSignalSource data
+    inline constexpr FunctionSignalSourceManifest FUNCTION_SIGNAL_SOURCE_MANIFEST{
+        .class_name     = "FunctionSignalSource",
+        .description    = "Time-dependent real and imaginary signal source",
+        .parameters     = {{
+            {FunctionSignalSourceParameters::Fr, "", "", "Time function for the real output (sin or cos)"},
+            {FunctionSignalSourceParameters::Fi, "", "", "Time function for the imaginary output (sin or cos)"},
+        }},
+        .buses          = {},
+        .inputs         = {},
+        .outputs        = {{
+            {FunctionSignalSourceSignalOutputs::sr, "Real function output"},
+            {FunctionSignalSourceSignalOutputs::si, "Imaginary function output"},
+        }},
+        .monitors       = {},
+        .initial_values = {},
+    };
+
+    static_assert(FUNCTION_SIGNAL_SOURCE_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

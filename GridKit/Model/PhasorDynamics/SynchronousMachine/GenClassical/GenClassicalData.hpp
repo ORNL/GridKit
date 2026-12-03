@@ -79,5 +79,52 @@ namespace GridKit
                       GenClassicalSignalOutputs,
                       GenClassicalMonitorableVariables,
                       GenClassicalInitialValues>;
+
+    /// Type of the manifest of the GenClassical data
+    using GenClassicalManifest = ComponentManifest<GenClassicalParameters,
+                                                   GenClassicalBuses,
+                                                   GenClassicalSignalInputs,
+                                                   GenClassicalSignalOutputs,
+                                                   GenClassicalMonitorableVariables,
+                                                   GenClassicalInitialValues>;
+
+    /// Units, symbols and descriptions of the GenClassical data
+    inline constexpr GenClassicalManifest GENCLASSICAL_MANIFEST{
+        .class_name     = "GenClassical",
+        .description    = "Second-order classical synchronous machine model",
+        .parameters     = {{
+            {GenClassicalParameters::H, "s", "H", "Rotor inertia"},
+            {GenClassicalParameters::D, "p.u.", "D", "Damping coefficient"},
+            {GenClassicalParameters::Ra, "p.u.", "R_\\mathrm{a}", "Armature resistance"},
+            {GenClassicalParameters::Xdp, "p.u.", "X'_d", "Direct-axis transient reactance"},
+            {GenClassicalParameters::mva, "MVA", "S^\\mathrm{base}", "GENCLS component power base"},
+        }},
+        .buses          = {{
+            {GenClassicalBuses::bus, "Terminal bus voltage"},
+        }},
+        .inputs         = {{
+            {GenClassicalSignalInputs::pmech, "Mechanical-power input, system base"},
+            {GenClassicalSignalInputs::efd, "Internal transient EMF input on machine base"},
+        }},
+        .outputs        = {{
+            {GenClassicalSignalOutputs::speed, "Speed-deviation output"},
+        }},
+        .monitors       = {{
+            {GenClassicalMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
+            {GenClassicalMonitorableVariables::ii, "p.u.", "Terminal current, imaginary component, system base"},
+            {GenClassicalMonitorableVariables::p, "p.u.", "Active power, system base"},
+            {GenClassicalMonitorableVariables::q, "p.u.", "Reactive power, system base"},
+            {GenClassicalMonitorableVariables::delta, "rad", "Machine internal rotor angle"},
+            {GenClassicalMonitorableVariables::omega, "p.u.", "Machine speed deviation"},
+            {GenClassicalMonitorableVariables::speed, "p.u.", "Per-unit machine speed"},
+        }},
+        .initial_values = {{
+            {GenClassicalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
+            {GenClassicalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GenClassicalInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+        }},
+    };
+
+    static_assert(GENCLASSICAL_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

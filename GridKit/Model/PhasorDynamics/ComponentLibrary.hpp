@@ -44,12 +44,60 @@ namespace GridKit
         using IdxT    = index_type;
         using RealT   = typename ScalarTraits<ScalarT>::RealT;
 
+        visit(std::type_identity<Converter::Regca<ScalarT, IdxT>>{},
+              std::type_identity<Converter::RegcaData<RealT, IdxT>>{},
+              Converter::REGCA_MANIFEST);
+        visit(std::type_identity<Branch<ScalarT, IdxT>>{},
+              std::type_identity<BranchData<RealT, IdxT>>{},
+              BRANCH_MANIFEST);
+        visit(std::type_identity<LoadZ<ScalarT, IdxT>>{},
+              std::type_identity<LoadZData<RealT, IdxT>>{},
+              LOADZ_MANIFEST);
+        visit(std::type_identity<LoadZIP<ScalarT, IdxT>>{},
+              std::type_identity<LoadZIPData<RealT, IdxT>>{},
+              LOADZIP_MANIFEST);
         visit(std::type_identity<Genrou<ScalarT, IdxT>>{},
               std::type_identity<GenrouData<RealT, IdxT>>{},
               GENROU_MANIFEST);
+        visit(std::type_identity<Gensal<ScalarT, IdxT>>{},
+              std::type_identity<GensalData<RealT, IdxT>>{},
+              GENSAL_MANIFEST);
+        visit(std::type_identity<GenClassical<ScalarT, IdxT>>{},
+              std::type_identity<GenClassicalData<RealT, IdxT>>{},
+              GENCLASSICAL_MANIFEST);
+        visit(std::type_identity<Controller::Reecb<ScalarT, IdxT>>{},
+              std::type_identity<Controller::ReecbData<RealT, IdxT>>{},
+              Controller::REECB_MANIFEST);
+        visit(std::type_identity<Governor::Tgov1<ScalarT, IdxT>>{},
+              std::type_identity<Governor::Tgov1Data<RealT, IdxT>>{},
+              Governor::TGOV1_MANIFEST);
+        visit(std::type_identity<Governor::GastPti<ScalarT, IdxT>>{},
+              std::type_identity<Governor::GastPtiData<RealT, IdxT>>{},
+              Governor::GASTPTI_MANIFEST);
+        visit(std::type_identity<Governor::Hygov<ScalarT, IdxT>>{},
+              std::type_identity<Governor::HygovData<RealT, IdxT>>{},
+              Governor::HYGOV_MANIFEST);
+        visit(std::type_identity<Stabilizer::Ieeest<ScalarT, IdxT>>{},
+              std::type_identity<Stabilizer::IeeestData<RealT, IdxT>>{},
+              Stabilizer::IEEEST_MANIFEST);
         visit(std::type_identity<Exciter::Ieeet1<ScalarT, IdxT>>{},
               std::type_identity<Exciter::Ieeet1Data<RealT, IdxT>>{},
               Exciter::IEEET1_MANIFEST);
+        visit(std::type_identity<Exciter::Esdc1a<ScalarT, IdxT>>{},
+              std::type_identity<Exciter::Esdc1aData<RealT, IdxT>>{},
+              Exciter::ESDC1A_MANIFEST);
+        visit(std::type_identity<Exciter::SexsPti<ScalarT, IdxT>>{},
+              std::type_identity<Exciter::SexsPtiData<RealT, IdxT>>{},
+              Exciter::SEXSPTI_MANIFEST);
+        visit(std::type_identity<Controller::Repca<ScalarT, IdxT>>{},
+              std::type_identity<Controller::RepcaData<RealT, IdxT>>{},
+              Controller::REPCA_MANIFEST);
+        visit(std::type_identity<ConstantSignalSource<ScalarT, IdxT>>{},
+              std::type_identity<ConstantSignalSourceData<RealT, IdxT>>{},
+              CONSTANT_SIGNAL_SOURCE_MANIFEST);
+        visit(std::type_identity<FunctionSignalSource<ScalarT, IdxT>>{},
+              std::type_identity<FunctionSignalSourceData<RealT, IdxT>>{},
+              FUNCTION_SIGNAL_SOURCE_MANIFEST);
       }
     };
   } // namespace PhasorDynamics

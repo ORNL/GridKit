@@ -87,6 +87,41 @@ namespace GridKit
                         Tgov1MonitorableVariables,
                         Tgov1InitialValues>;
 
+      /// Type of the manifest of the TGOV1 data
+      using Tgov1Manifest = ComponentManifest<Tgov1Parameters,
+                                              Tgov1Buses,
+                                              Tgov1SignalInputs,
+                                              Tgov1SignalOutputs,
+                                              Tgov1MonitorableVariables,
+                                              Tgov1InitialValues>;
+
+      /// Units, symbols and descriptions of the TGOV1 data
+      inline constexpr Tgov1Manifest TGOV1_MANIFEST{
+          .class_name     = "Tgov1",
+          .description    = "Steam turbine-governor model",
+          .parameters     = {{
+              {Tgov1Parameters::Trate, "MVA", "T_{\\mathrm{rate}}", "Governor component power base"},
+              {Tgov1Parameters::R, "p.u.", "R", "Permanent droop"},
+              {Tgov1Parameters::T1, "s", "T_1", "Steam-bowl time constant"},
+              {Tgov1Parameters::T2, "s", "T_2", "Turbine numerator time constant"},
+              {Tgov1Parameters::T3, "s", "T_3", "Reheater time constant"},
+              {Tgov1Parameters::Pvmax, "p.u.", "P_\\mathrm{v}^{\\max}", "Maximum valve position"},
+              {Tgov1Parameters::Pvmin, "p.u.", "P_\\mathrm{v}^{\\min}", "Minimum valve position"},
+              {Tgov1Parameters::Dt, "p.u.", "D_\\mathrm{t}", "Turbine damping coefficient"},
+          }},
+          .buses          = {},
+          .inputs         = {{
+              {Tgov1SignalInputs::speed, "Optional machine speed deviation, defaults to zero"},
+              {Tgov1SignalInputs::pref, "Optional governor reference on component base"},
+          }},
+          .outputs        = {{
+              {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
+          }},
+          .monitors       = {},
+          .initial_values = {},
+      };
+
+      static_assert(TGOV1_MANIFEST.complete());
     } // namespace Governor
   } // namespace PhasorDynamics
 } // namespace GridKit
