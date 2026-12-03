@@ -1,7 +1,7 @@
 /**
  * @file GenrouData.hpp
  * @author Slaven Peles (peless@ornl.gov)
- * @brief Modeling data for branches (transmission lines)
+ * @brief Modeling data and manifest for the GENROU synchronous machine
  *
  */
 #pragma once
@@ -91,5 +91,64 @@ namespace GridKit
                       GenrouSignalOutputs,
                       GenrouMonitorableVariables,
                       GenrouInitialValues>;
+
+    /// Type of the manifest of the GENROU data
+    using GenrouManifest = ComponentManifest<GenrouParameters,
+                                             GenrouBuses,
+                                             GenrouSignalInputs,
+                                             GenrouSignalOutputs,
+                                             GenrouMonitorableVariables,
+                                             GenrouInitialValues>;
+
+    /// Units, symbols and descriptions of the GENROU data
+    inline constexpr GenrouManifest GENROU_MANIFEST{
+        .class_name     = "Genrou",
+        .description    = "Round-rotor synchronous machine model",
+        .parameters     = {{
+            {GenrouParameters::H, "s", "H", "Rotor inertia"},
+            {GenrouParameters::D, "p.u.", "D", "Damping coefficient"},
+            {GenrouParameters::Ra, "p.u.", "R_\\mathrm{a}", "Winding resistance"},
+            {GenrouParameters::Tdop, "s", "T'_{d0}", "Open circuit direct axis transient time constant"},
+            {GenrouParameters::Tdopp, "s", "T''_{d0}", "Open circuit direct axis sub-transient time constant"},
+            {GenrouParameters::Tqop, "s", "T'_{q0}", "Open circuit quadrature axis transient time constant"},
+            {GenrouParameters::Tqopp, "s", "T''_{q0}", "Open circuit quadrature axis sub-transient time constant"},
+            {GenrouParameters::Xd, "p.u.", "X_d", "Direct axis synchronous reactance"},
+            {GenrouParameters::Xdp, "p.u.", "X'_{d}", "Direct axis transient reactance"},
+            {GenrouParameters::Xdpp, "p.u.", "X''_{d}", "Direct axis sub-transient reactance"},
+            {GenrouParameters::Xq, "p.u.", "X_q", "Quadrature axis synchronous reactance"},
+            {GenrouParameters::Xqp, "p.u.", "X'_{q}", "Quadrature axis transient reactance"},
+            {GenrouParameters::Xqpp, "p.u.", "X''_{q}", "Quadrature axis sub-transient reactance"},
+            {GenrouParameters::Xl, "p.u.", "X_{\\ell}", "Stator leakage reactance"},
+            {GenrouParameters::S10, "p.u.", "S_{10}", "Saturation factor at 1.0 pu flux"},
+            {GenrouParameters::S12, "p.u.", "S_{12}", "Saturation factor at 1.2 pu flux"},
+            {GenrouParameters::mva, "MVA", "S^\\mathrm{base}", "Machine power base"},
+        }},
+        .buses          = {{
+            {GenrouBuses::bus, "Terminal bus"},
+        }},
+        .inputs         = {{
+            {GenrouSignalInputs::pmech, "Mechanical-power input"},
+            {GenrouSignalInputs::efd, "Field-voltage input"},
+        }},
+        .outputs        = {{
+            {GenrouSignalOutputs::speed, "Machine speed-deviation output"},
+        }},
+        .monitors       = {{
+            {GenrouMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
+            {GenrouMonitorableVariables::ii, "p.u.", "Terminal current, imaginary component, system base"},
+            {GenrouMonitorableVariables::p, "p.u.", "Active power, system base"},
+            {GenrouMonitorableVariables::q, "p.u.", "Reactive power, system base"},
+            {GenrouMonitorableVariables::delta, "rad", "Machine internal rotor angle"},
+            {GenrouMonitorableVariables::omega, "p.u.", "Machine speed deviation"},
+            {GenrouMonitorableVariables::speed, "p.u.", "Per-unit machine speed"},
+        }},
+        .initial_values = {{
+            {GenrouInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
+            {GenrouInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GenrouInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+        }},
+    };
+
+    static_assert(GENROU_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

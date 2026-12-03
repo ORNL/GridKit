@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <type_traits>
+
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
@@ -23,3 +26,31 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/ScalarTraits.hpp>
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    /// Enumerates component model types that have a manifest.
+    template <typename scalar_type = double, typename index_type = size_t>
+    struct ComponentLibrary
+    {
+      /// Visit each component in the library, with the context of its model type, data type, and manifest.
+      template <typename visitor_type>
+      static constexpr void forEach(visitor_type&& visit)
+      {
+        using ScalarT = scalar_type;
+        using IdxT    = index_type;
+        using RealT   = typename ScalarTraits<ScalarT>::RealT;
+
+        visit(std::type_identity<Genrou<ScalarT, IdxT>>{},
+              std::type_identity<GenrouData<RealT, IdxT>>{},
+              GENROU_MANIFEST);
+        visit(std::type_identity<Exciter::Ieeet1<ScalarT, IdxT>>{},
+              std::type_identity<Exciter::Ieeet1Data<RealT, IdxT>>{},
+              Exciter::IEEET1_MANIFEST);
+      }
+    };
+  } // namespace PhasorDynamics
+} // namespace GridKit
