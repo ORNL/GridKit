@@ -75,8 +75,11 @@ namespace AnalysisManager
       return 0;
     }
 
+    /**
+     * @todo Find consistent initial conditions
+     */
     template <class ScalarT, typename IdxT>
-    int Partitioned<ScalarT, IdxT>::initializeSimulation(RealT t0)
+    int Partitioned<ScalarT, IdxT>::initializeSimulation(RealT t0, [[maybe_unused]] bool findConsistent)
     {
       // Honor state changes made between configureSimulation and initialization.
       for (size_t partition = 0; partition < component_masks_.size(); partition++)

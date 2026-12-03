@@ -69,7 +69,7 @@ namespace AnalysisManager
       ~Partitioned() override;
 
       int configureSimulation() override;
-      int initializeSimulation(RealT t0) override;
+      int initializeSimulation(RealT t0, bool findConsistent = true) override;
       int runSimulation(
           RealT                                     tf,
           RealT                                     dt_monitor    = 0,
