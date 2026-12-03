@@ -9,6 +9,7 @@
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
 #include <sundials/sundials_linearsolver.h>
+#include <sundials/sundials_matrix.h>
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/Dynamic/DynamicSolver.hpp>
@@ -47,6 +48,13 @@ namespace AnalysisManager
       }
     };
 
+    /**
+     * @brief Partitioned DAE integrator on the SUNDIALS partitioned stepper
+     *
+     * With GRIDKIT_ENABLE_SUNDIALS_SPARSE and a model Jacobian, partitions are
+     * solved with KLU and restarts recompute consistent algebraic variables.
+     * Otherwise partitions use GMRES and restarts keep the algebraic variables.
+     */
     template <class ScalarT, typename IdxT>
     class Partitioned : public DynamicSolver<ScalarT, IdxT>
     {
@@ -57,9 +65,10 @@ namespace AnalysisManager
       using VectorT    = typename EvaluatorT::VectorT;
 
     public:
-      Partitioned(EvaluatorT*       model,
-                  std::vector<Mask> component_masks,
-                  Mask              coupling_mask);
+      Partitioned(EvaluatorT*              model,
+                  std::vector<Mask>        component_masks,
+                  Mask                     coupling_mask,
+                  std::vector<EvaluatorT*> partition_models = {});
       ~Partitioned() override;
 
       int configureSimulation();
@@ -74,6 +83,10 @@ namespace AnalysisManager
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
       void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
       void setMaxSteps(IdxT max_steps) override;
+      void setMaxCouplingIterations(int max_iterations);
+      void setConsistentTolerance(ScalarT tolerance);
+      void setConsistentLineSearch(bool line_search);
+      void setConsistentMaxSetupCalls(long int max_setup_calls);
 
       PartitionedStats getStats() const;
 
@@ -133,12 +146,55 @@ namespace AnalysisManager
                             N_Vector w,
                             N_Vector v,
                             N_Vector Jv);
+      int componentJacobian(int       partition,
+                            RealT     t,
+                            RealT     cj,
+                            N_Vector  y,
+                            N_Vector  w,
+                            N_Vector  yp,
+                            SUNMatrix jacobian);
+      int algebraicJacobian(RealT     t,
+                            N_Vector  y,
+                            N_Vector  w,
+                            SUNMatrix jacobian);
+      int consistentResidual(N_Vector u, N_Vector residual);
+      int consistentJacobian(N_Vector u, SUNMatrix jacobian);
 
-      void validateAndBuildIndices();
-      void allocateStateVectors();
-      void createSolver(RealT t0);
-      void configurePartitionSolvers();
-      void configureTolerances();
+      void      validateAndBuildIndices();
+      void      allocateStateVectors();
+      void      createSolver(RealT t0);
+      void      freeSolver();
+      void      configurePartitionSolvers(RealT t0);
+      void      configureTolerances();
+      void      solveConsistentAlgebraic(RealT t0);
+      void      computeConsistentDerivatives(RealT t0);
+      int       evaluateJacobianIfChanged(RealT t, RealT cj);
+      SUNMatrix createBlockMatrix(const std::vector<IdxT>& block_indices, size_t block, RealT t0);
+      void      fillBlockJacobian(size_t block, SUNMatrix jacobian);
+
+      static int ComponentJacobian(int       partition,
+                                   RealT     t,
+                                   RealT     cj,
+                                   N_Vector  y,
+                                   N_Vector  w,
+                                   N_Vector  yp,
+                                   N_Vector  residual,
+                                   SUNMatrix jacobian,
+                                   void*     user_data);
+      static int AlgebraicJacobian(RealT     t,
+                                   N_Vector  y,
+                                   N_Vector  w,
+                                   SUNMatrix jacobian,
+                                   void*     user_data);
+
+      static int ConsistentResidual(N_Vector u, N_Vector residual, void* user_data);
+      static int ConsistentJacobian(N_Vector  u,
+                                    N_Vector  residual,
+                                    SUNMatrix jacobian,
+                                    void*     user_data,
+                                    N_Vector  tmp1,
+                                    N_Vector  tmp2);
+
       void updateModelState(RealT t);
       void scatterFullState(N_Vector y);
       void scatterAlgebraicState(N_Vector y, N_Vector w);
@@ -164,13 +220,28 @@ namespace AnalysisManager
                                  int   step,
                                  int   steps) const;
 
-      std::vector<Mask>              component_masks_;
-      Mask                           coupling_mask_;
-      std::vector<std::vector<IdxT>> differential_indices_;
-      std::vector<std::vector<IdxT>> algebraic_indices_;
-      std::vector<std::vector<IdxT>> component_indices_;
-      std::vector<IdxT>              coupling_indices_;
-      std::vector<IdxT>              all_algebraic_indices_;
+      std::vector<Mask>                      component_masks_;
+      // Evaluators of each partition's equations (the full model when none are given)
+      std::vector<EvaluatorT*>               partition_models_;
+      Mask                                   coupling_mask_;
+      std::vector<std::vector<IdxT>>         differential_indices_;
+      std::vector<std::vector<IdxT>>         algebraic_indices_;
+      std::vector<std::vector<IdxT>>         component_indices_;
+      std::vector<IdxT>                      coupling_indices_;
+      std::vector<IdxT>                      all_algebraic_indices_;
+      size_t                                 algebraic_block_{}; ///< Jacobian block of all algebraic variables
+      bool                                   use_direct_{false}; ///< KLU solvers and consistent restarts
+      RealT                                  consistent_time_{};
+      // Point of the cached Jacobian for Jacobian-vector products. The direct
+      // solvers bypass the cache, which is safe because a run never mixes the two.
+      bool                                   jacobian_is_current_{false};
+      RealT                                  jacobian_time_{};
+      RealT                                  jacobian_cj_{};
+      std::vector<RealT>                     jacobian_y_;
+      std::vector<RealT>                     jacobian_yp_;
+      std::vector<std::vector<sunindextype>> block_pointers_;
+      std::vector<std::vector<sunindextype>> block_columns_;
+      std::vector<std::vector<IdxT>>         block_entries_;
 
       SUNContext                   context_{};
       void*                        solver_{};
@@ -184,12 +255,20 @@ namespace AnalysisManager
       N_Vector                     yp_{};
       SUNLinearSolver              algebraic_linear_solver_{};
       std::vector<SUNLinearSolver> component_linear_solvers_;
+      SUNMatrix                    algebraic_matrix_{};
+      std::vector<SUNMatrix>       component_matrices_;
 
       RealT t_init_{};
       RealT time_step_{};
       RealT rel_tol_{1.0e-5};
       RealT abs_tol_override_{};
       IdxT  max_steps_{};
+      int   max_coupling_iterations_{16};
+
+      // Settings of the KINSOL solve for consistent algebraic variables at restarts
+      RealT    consistent_tolerance_{1.0e-10};
+      bool     consistent_line_search_{true};
+      long int consistent_max_setup_calls_{1};
     };
   } // namespace Sundials
 } // namespace AnalysisManager
