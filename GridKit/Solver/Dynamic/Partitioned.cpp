@@ -176,26 +176,6 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setFixedStep(ScalarT time_step)
-    {
-      time_step_ = static_cast<RealT>(time_step);
-    }
-
-    template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setTolerance(ScalarT rel_tol,
-                                                  ScalarT abs_tol_override)
-    {
-      rel_tol_          = static_cast<RealT>(rel_tol);
-      abs_tol_override_ = static_cast<RealT>(abs_tol_override);
-    }
-
-    template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setMaxSteps(IdxT max_steps)
-    {
-      max_steps_ = max_steps;
-    }
-
-    template <class ScalarT, typename IdxT>
     void Partitioned<ScalarT, IdxT>::validateAndBuildIndices()
     {
       const size_t size = static_cast<size_t>(model_->size());
@@ -317,7 +297,7 @@ namespace AnalysisManager
       solver_ = PDAEStepCreate(ComponentResidual, AlgebraicResidual, t0, y_, yp_, static_cast<int>(component_masks_.size()), context_);
       checkAllocation(solver_, "PartitionedCreate");
       checkOutput(ARKodeSetUserData(solver_, this), "ARKodeSetUserData");
-      checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
+      checkOutput(ARKodeSetFixedStep(solver_, fixed_time_step_), "ARKodeSetFixedStep");
       checkOutput(ARKodeSetMaxNumSteps(solver_, static_cast<long int>(max_steps_)),
                   "ARKodeSetMaxNumSteps");
       checkOutput(PDAEStepSetMaxNonlinIters(solver_, 16),
@@ -774,8 +754,8 @@ namespace AnalysisManager
       }
       const RealT estimate = (tf - t_init_) / dt_monitor;
       const RealT epsilon  = std::numeric_limits<RealT>::epsilon()
-                            * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
-                            / dt_monitor;
+                             * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
+                             / dt_monitor;
       return static_cast<int>(std::ceil(estimate - epsilon));
     }
 
