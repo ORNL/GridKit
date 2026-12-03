@@ -50,7 +50,13 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     class Partitioned : public DynamicSolver<ScalarT, IdxT>
     {
+      using DynamicSolver<ScalarT, IdxT>::DEFAULT_REL_TOL;
       using DynamicSolver<ScalarT, IdxT>::model_;
+      using DynamicSolver<ScalarT, IdxT>::consistent_ic_type_;
+      using DynamicSolver<ScalarT, IdxT>::max_steps_;
+      using DynamicSolver<ScalarT, IdxT>::fixed_time_step_;
+      using DynamicSolver<ScalarT, IdxT>::rel_tol_;
+      using DynamicSolver<ScalarT, IdxT>::abs_tol_override_;
 
       using EvaluatorT = GridKit::Model::Evaluator<ScalarT, IdxT>;
       using RealT      = typename GridKit::ScalarTraits<ScalarT>::RealT;
@@ -62,18 +68,15 @@ namespace AnalysisManager
                   Mask              coupling_mask);
       ~Partitioned() override;
 
-      int configureSimulation();
-      int initializeSimulation(RealT t0);
+      int configureSimulation() override;
+      int initializeSimulation(RealT t0, bool findConsistent = true) override;
       int runSimulation(
           RealT                                     tf,
           RealT                                     dt_monitor    = 0,
-          std::optional<std::function<void(RealT)>> step_callback = {});
+          std::optional<std::function<void(RealT)>> step_callback = {}) override;
       int deleteSimulation();
 
-      void setFixedStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
-      void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
-      void setMaxSteps(IdxT max_steps) override;
 
       PartitionedStats getStats() const;
 
@@ -186,10 +189,6 @@ namespace AnalysisManager
       std::vector<SUNLinearSolver> component_linear_solvers_;
 
       RealT t_init_{};
-      RealT time_step_{};
-      RealT rel_tol_{1.0e-5};
-      RealT abs_tol_override_{};
-      IdxT  max_steps_{};
     };
   } // namespace Sundials
 } // namespace AnalysisManager

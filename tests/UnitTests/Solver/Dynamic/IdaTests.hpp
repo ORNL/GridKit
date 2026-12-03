@@ -587,12 +587,12 @@ namespace GridKit
         // cannot be generated, and initialization will fail with bad initial guesses.
         static constexpr auto tol = 100.0 * std::numeric_limits<RealT>::epsilon();
 
-        // IdaConsistentICType::YA_YDP with non-steady-state initial guess for the derivatives
+        // ConsistentICType::YA_YDP with non-steady-state initial guess for the derivatives
         {
           Model::ConsistentICTypeEvaluator<ScalarT, IdxT> model(false);
 
           Ida<ScalarT, IdxT> ida(&model);
-          ida.setConsistentICType(AnalysisManager::Sundials::IdaConsistentICType::YA_YDP);
+          ida.setConsistentICType(AnalysisManager::ConsistentICType::YA_YDP);
           ida.setTolerance(tol);
           ida.configureSimulation();
           ida.initializeSimulation(0.0);
@@ -603,12 +603,12 @@ namespace GridKit
           success *= isEqual(model.y().getData()[1], 0.0, tol);
         }
 
-        // IdaConsistentICType::Y with steady-state initial guess for the derivatives
+        // ConsistentICType::Y with steady-state initial guess for the derivatives
         {
           Model::ConsistentICTypeEvaluator<ScalarT, IdxT> model(true);
 
           Ida<ScalarT, IdxT> ida(&model);
-          ida.setConsistentICType(AnalysisManager::Sundials::IdaConsistentICType::Y);
+          ida.setConsistentICType(AnalysisManager::ConsistentICType::Y);
           ida.setTolerance(tol);
           ida.configureSimulation();
           ida.initializeSimulation(0.0);
@@ -623,7 +623,7 @@ namespace GridKit
           Model::NullEvaluator<ScalarT, IdxT> model;
 
           Ida<ScalarT, IdxT> ida(&model);
-          ida.setConsistentICType(AnalysisManager::Sundials::IdaConsistentICType::Y);
+          ida.setConsistentICType(AnalysisManager::ConsistentICType::Y);
           ida.configureSimulation();
           ida.initializeSimulation(0.0);
 

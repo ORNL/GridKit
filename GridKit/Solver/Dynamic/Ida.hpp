@@ -40,16 +40,16 @@ namespace AnalysisManager
       std::string report() const;
     };
 
-    enum class IdaConsistentICType
-    {
-      Y,
-      YA_YDP
-    };
-
     template <class ScalarT, typename IdxT>
     class Ida : public DynamicSolver<ScalarT, IdxT>
     {
+      using DynamicSolver<ScalarT, IdxT>::DEFAULT_REL_TOL;
       using DynamicSolver<ScalarT, IdxT>::model_;
+      using DynamicSolver<ScalarT, IdxT>::consistent_ic_type_;
+      using DynamicSolver<ScalarT, IdxT>::max_steps_;
+      using DynamicSolver<ScalarT, IdxT>::fixed_time_step_;
+      using DynamicSolver<ScalarT, IdxT>::rel_tol_;
+      using DynamicSolver<ScalarT, IdxT>::abs_tol_override_;
 
       using EvaluatorT   = GridKit::Model::Evaluator<ScalarT, IdxT>;
       using RealT        = typename GridKit::ScalarTraits<ScalarT>::RealT;
@@ -60,18 +60,18 @@ namespace AnalysisManager
       Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model);
       ~Ida();
 
-      int configureSimulation();
+      int configureSimulation() override;
       int configureLinearSolver();
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       int configureLinearSolverSparse();
 #endif
       int configureLinearSolverDense();
       int getDefaultInitialCondition();
-      int initializeSimulation(RealT t0, bool findConsistent = true);
+      int initializeSimulation(RealT t0, bool findConsistent = true) override;
 
       int getStepCount(RealT tf, RealT dt) const;
 
-      int runSimulation(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {});
+      int runSimulation(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {}) override;
       int runSimulationStep(RealT                       tf,
                             RealT                       dt_monitor,
                             int                         step,
@@ -136,10 +136,8 @@ namespace AnalysisManager
       void printSpecial(RealT t, N_Vector x) const;
       void printFinalStats() const;
 
-      void setFixedStep(ScalarT time_step);
       void setBackwardFixedStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
-      void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
       void setBackwardTolerance(ScalarT rel_tol, ScalarT abs_tol_override = 0);
       void setQuadratureTolerance(ScalarT rel_tol,
                                   ScalarT abs_tol_override = 0);
@@ -147,10 +145,8 @@ namespace AnalysisManager
                                           ScalarT abs_tol_override = 0);
       void setSuppressAlgebraicErrors(bool suppress);
       void setBackwardSuppressAlgebraicErrors(bool suppress);
-      void setConsistentICType(IdaConsistentICType consistent_ic_type);
-      void setMaxSteps(IdxT maxSteps) override;
       void setBackwardMaxSteps(IdxT maxSteps);
-      void setMaxOrder(int max_order);
+      void setMaxOrder(int max_order) override;
       void setBackwardMaxOrder(int max_order);
 
       IdaStats getStats() const;
@@ -196,12 +192,10 @@ namespace AnalysisManager
                                   void*    user_data);
 
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
-      int   getIDAConsistentICType() const;
+      int   getConsistentICType() const;
       void  updateModelState(RealT t);
 
     private:
-      static constexpr ScalarT DEFAULT_REL_TOL = 1e-5;
-
       void*           solver_{};
       SUNContext      context_{};
       SUNMatrix       JacobianMat_{};
@@ -225,13 +219,8 @@ namespace AnalysisManager
 
       int backwardID_{};
 
-      RealT               time_step_{};
-      RealT               rel_tol_{DEFAULT_REL_TOL};
-      RealT               abs_tol_override_{};
-      IdxT                max_steps_{};
-      int                 max_order_{5};
-      bool                suppress_alg_{false};
-      IdaConsistentICType consistent_ic_type_{IdaConsistentICType::YA_YDP};
+      int  max_order_{5};
+      bool suppress_alg_{false};
 
       RealT backward_time_step_{};
       RealT backward_rel_tol_{DEFAULT_REL_TOL};

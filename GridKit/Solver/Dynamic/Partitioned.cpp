@@ -75,8 +75,11 @@ namespace AnalysisManager
       return 0;
     }
 
+    /**
+     * @todo Find consistent initial conditions
+     */
     template <class ScalarT, typename IdxT>
-    int Partitioned<ScalarT, IdxT>::initializeSimulation(RealT t0)
+    int Partitioned<ScalarT, IdxT>::initializeSimulation(RealT t0, [[maybe_unused]] bool findConsistent)
     {
       // Honor state changes made between configureSimulation and initialization.
       for (size_t partition = 0; partition < component_masks_.size(); partition++)
@@ -173,26 +176,6 @@ namespace AnalysisManager
       w_  = nullptr;
       wp_ = nullptr;
       return 0;
-    }
-
-    template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setFixedStep(ScalarT time_step)
-    {
-      time_step_ = static_cast<RealT>(time_step);
-    }
-
-    template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setTolerance(ScalarT rel_tol,
-                                                  ScalarT abs_tol_override)
-    {
-      rel_tol_          = static_cast<RealT>(rel_tol);
-      abs_tol_override_ = static_cast<RealT>(abs_tol_override);
-    }
-
-    template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setMaxSteps(IdxT max_steps)
-    {
-      max_steps_ = max_steps;
     }
 
     template <class ScalarT, typename IdxT>
@@ -317,7 +300,7 @@ namespace AnalysisManager
       solver_ = PDAEStepCreate(ComponentResidual, AlgebraicResidual, t0, y_, yp_, static_cast<int>(component_masks_.size()), context_);
       checkAllocation(solver_, "PartitionedCreate");
       checkOutput(ARKodeSetUserData(solver_, this), "ARKodeSetUserData");
-      checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
+      checkOutput(ARKodeSetFixedStep(solver_, fixed_time_step_), "ARKodeSetFixedStep");
       checkOutput(ARKodeSetMaxNumSteps(solver_, static_cast<long int>(max_steps_)),
                   "ARKodeSetMaxNumSteps");
       checkOutput(PDAEStepSetMaxNonlinIters(solver_, 16),
