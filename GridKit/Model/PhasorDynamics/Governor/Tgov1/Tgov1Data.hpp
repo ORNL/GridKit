@@ -22,7 +22,7 @@ namespace GridKit
        */
       enum class Tgov1Parameters : size_t
       {
-        Trate, ///< \f$T_\mathrm{rate}\f$ Turbine-rating power base
+        Trate, ///< \f$T^\mathrm{rate}\f$ Turbine-rating power base
         R,     ///< \f$R\f$ Permanent droop
         T1,    ///< \f$T_1\f$ Steam-bowl time constant
         T2,    ///< \f$T_2\f$ Turbine numerator time constant
@@ -45,7 +45,7 @@ namespace GridKit
       enum class Tgov1SignalInputs : size_t
       {
         speed, ///< \f$\omega\f$ Optional machine speed-deviation signal ID
-        pref,  ///< \f$P_\mathrm{ref}\f$ Optional governor-reference signal ID
+        pref,  ///< \f$P^\mathrm{ref}\f$ Optional governor-reference signal ID, system base
       };
 
       /**

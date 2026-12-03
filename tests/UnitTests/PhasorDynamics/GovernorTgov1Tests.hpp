@@ -174,6 +174,7 @@ namespace GridKit
 
         using BusType      = typename PhasorDynamics::BusData<ScalarT, IdxT>::BusType;
         using GenrouDataT  = PhasorDynamics::GenrouData<ScalarT, IdxT>;
+        using GovDataT     = PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>;
         using Parameter    = typename GenrouDataT::Parameters;
         using InitialValue = typename GenrouDataT::InitialValues;
         using Buses        = typename GenrouDataT::Buses;
@@ -188,6 +189,7 @@ namespace GridKit
         PhasorDynamics::GenrouData<ScalarT, IdxT> gendata;
         gendata.buses[Buses::bus] = 0;
 
+        gendata.parameters[Parameter::mva]   = 200.0;
         gendata.parameters[Parameter::H]     = 3.;
         gendata.parameters[Parameter::D]     = 0.;
         gendata.parameters[Parameter::Ra]    = 0.;
@@ -209,16 +211,24 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
+        GovDataT govdata;
+        govdata.parameters[GovDataT::Parameters::Trate] = 200.0;
+
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(busdata);
         PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
         PhasorDynamics::SignalNode<ScalarT, IdxT>      omega;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      pref;
         PhasorDynamics::Genrou<ScalarT, IdxT>          gen(&bus, gendata);
-        // Create governor to be tested
-        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
+        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(govdata);
         gen.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
         gen.getPorts().out.template port<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
         gov.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
+
+        ScalarT pref_value = 0.0;
+        IdxT    pref_index = 0;
+        pref.link(&pref_value, &pref_index);
+        gov.getPorts().in.template port<GovDataT::SignalInputs::pref>().connect(&pref);
 
         bus.allocate();
         gov.allocate();
@@ -226,7 +236,7 @@ namespace GridKit
 
         bus.initialize();
         gen.initialize();
-        gov.initialize();
+        success *= (gov.initialize() == 0);
 
         bus.evaluateResidual();
         gen.evaluateResidual();
@@ -242,6 +252,13 @@ namespace GridKit
           if (!isEqual(f_data[i], 0.0, tol))
             success = false;
         }
+
+        // On the 100 MVA system base, the 200 MVA turbine exports 2 * R * Pv.
+        success    *= isEqual(pref_value, 0.05, tol);
+        pref_value += 0.01;
+        gov.evaluateResidual();
+        const auto pv  = static_cast<size_t>(PhasorDynamics::Governor::Tgov1InternalVariables::PV);
+        success       *= isEqual(f_data[pv], 0.2, tol); // (0.01 / 2) / (R * T1)
 
         return success.report(__func__);
       }

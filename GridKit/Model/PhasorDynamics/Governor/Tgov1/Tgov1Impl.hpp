@@ -210,7 +210,7 @@ namespace GridKit
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
         const ScalarT pturb0 = pv0;
-        const ScalarT pref0  = omega0 + R_ * pv0;
+        const ScalarT pref0  = this->toSystemBase(omega0 + R_ * pv0);
 
         const RealT pv0_value       = static_cast<RealT>(pv0);
         const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
@@ -301,7 +301,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = ws[PREF];
+        const ScalarT pref  = this->toComponentBase(ws[PREF]);
 
         f[PTX] = -pturb_dot - (pturb - pv - T2_ * pv_dot) / T3_;
         f[PV]  = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;

@@ -12,7 +12,7 @@ Figure 1: Governor TGOV1 model. Figure courtesy of [PowerWorld](https://www.powe
 
 Symbol              | Units  | JSON    | Description                     | Typical Value | Note
 --------------------|--------|---------|---------------------------------|---------------|-----
-$T_{\mathrm{rate}}$ | [MVA]  | `Trate` | Governor component power base   | 100.0         |
+$T^\mathrm{rate}$   | [MVA]  | `Trate` | Governor component power base   | 100.0         |
 $R$                 | [p.u.] | `R`     | Permanent droop                 | 0.05          |
 $T_1$               | [s]    | `T1`    | Steam-bowl time constant        | 0.5           |
 $T_2$               | [s]    | `T2`    | Turbine numerator time constant | 2.5           |
@@ -26,10 +26,10 @@ $D_\mathrm{t}$               | [p.u.] | `Dt`    | Turbine damping coefficient   
 A valid TGOV1 parameter set must satisfy the following conditions:
 
 ```math
-T_\mathrm{rate},S_\mathrm{sys}>0,\qquad R\ne0,\qquad P_\mathrm{v}^{\min}\le P_\mathrm{v}^{\max}
+T^\mathrm{rate},S^\mathrm{sys}>0,\qquad R\ne0,\qquad P_\mathrm{v}^{\min}\le P_\mathrm{v}^{\max}
 ```
 
-Set $T_{\mathrm{rate}}$ equal to the connected machine MVA base. A zero
+Set $T^\mathrm{rate}$ equal to the connected machine MVA base. A zero
 component power base is not supported.
 
 ### Model Derived Parameters
@@ -41,16 +41,20 @@ raised to that floor in place, so every equation below uses the raised value:
 \begin{aligned}
   T_x
     &\leftarrow \max\!(T_x,\epsilon_T),
-       \quad x\in\{1,3\}
+       \quad x\in\{1,3\} \\
+  k_{\mathrm{base}}
+    &= \dfrac{S^\mathrm{sys}}{10^6\,T^\mathrm{rate}}
 \end{aligned}
 ```
+
+$S^\mathrm{sys}$ is the system power base in VA.
 
 ## Model Ports
 
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `speed` | Input  | Known   | Machine speed deviation; optional, defaults to zero
-`pref`  | Input  | Unknown | Governor reference; optional
+`pref`  | Input  | Unknown | Optional governor reference on system base
 `pmech` | Output | Known   | Mechanical-power signal seeded by the machine
 
 ## Model Variables
@@ -82,7 +86,7 @@ $\omega$  | [p.u.] | Machine speed deviation           | Optional `speed` input;
 
 Symbol          | Units  | Description                       | Note
 ----------------|--------|-----------------------------------|-------
-$P_\mathrm{ref}$ | [p.u.] | Governor reference               | Component base; optional `pref` input, otherwise held internally
+$P^\mathrm{ref}$ | [p.u.] | Governor reference               | System base; optional `pref` input, otherwise held internally
 
 ## Model Equations
 
@@ -91,7 +95,7 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 For readability, define:
 
 ```math
-g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R}
+g_v=-P_\mathrm{v}+\dfrac{k_{\mathrm{base}}P^\mathrm{ref}-\omega}{R}
 ```
 
 ### Internal Equations
@@ -110,7 +114,7 @@ g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R}
 #### Algebraic
 
 ```math
-0=-\dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}
+0=-k_{\mathrm{base}}P_\mathrm{m}
   +P_\mathrm{t}-D_\mathrm{t}\omega
 ```
 
@@ -124,9 +128,9 @@ The machine provides $P_\mathrm{m}$ on system base:
 
 ```math
 \begin{aligned}
-P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
+P_\mathrm{v} &\leftarrow k_{\mathrm{base}}P_\mathrm{m}+D_\mathrm{t}\omega \\
 P_\mathrm{t} &\leftarrow P_\mathrm{v} \\
-P_\mathrm{ref} &\leftarrow \omega+RP_\mathrm{v} \\
+P^\mathrm{ref} &\leftarrow \dfrac{\omega+RP_\mathrm{v}}{k_{\mathrm{base}}} \\
 \dot P_\mathrm{v},\dot P_\mathrm{t} &\leftarrow 0
 \end{aligned}
 ```

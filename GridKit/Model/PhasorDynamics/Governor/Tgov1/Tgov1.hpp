@@ -34,7 +34,7 @@ namespace GridKit
       enum class Tgov1ExternalVariables : size_t
       {
         DELTAOMEGA, ///< \f$\omega\f$ Machine speed deviation
-        PREF,       ///< \f$P_\mathrm{ref}\f$ Governor reference
+        PREF,       ///< \f$P^\mathrm{ref}\f$ Governor reference on system base
       };
 
       template <typename scalar_type, typename index_type>
