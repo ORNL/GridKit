@@ -754,8 +754,8 @@ namespace AnalysisManager
       }
       const RealT estimate = (tf - t_init_) / dt_monitor;
       const RealT epsilon  = std::numeric_limits<RealT>::epsilon()
-                             * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
-                             / dt_monitor;
+                            * std::max({std::abs(t_init_), std::abs(tf), RealT(1.0)})
+                            / dt_monitor;
       return static_cast<int>(std::ceil(estimate - epsilon));
     }
 
