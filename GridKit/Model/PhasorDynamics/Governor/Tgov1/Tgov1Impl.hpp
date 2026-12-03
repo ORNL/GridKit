@@ -122,6 +122,32 @@ namespace GridKit
       }
 
       /**
+       * @brief The pmech a connected machine seeded during this initialization
+       *
+       * A machine that initializes before TGOV1 writes pmech after allocate()
+       * seeded it. Once a machine has supplied pmech, a later pass keeps taking
+       * it from the machine, even if it rewrote the same value.
+       *
+       * Transitional: needed only while machines seed pmech by backward
+       * initialization (issues #405 and #656).
+       *
+       * @return The machine value, or nothing when no machine wrote pmech
+       */
+      template <typename scalar_type, typename index_type>
+      std::optional<typename Tgov1<scalar_type, index_type>::RealT>
+      Tgov1<scalar_type, index_type>::machineSeededPmech()
+      {
+        const auto  PM      = static_cast<size_t>(Tgov1InternalVariables::PM);
+        const RealT current = static_cast<RealT>(y_.getData()[PM]);
+
+        if (pmech_from_machine_ || !sameBits(current, pmech_seed_))
+        {
+          return current;
+        }
+        return std::nullopt;
+      }
+
+      /**
        * @brief Set the component ID
        */
       template <typename scalar_type, typename index_type>
@@ -255,6 +281,8 @@ namespace GridKit
           return 1;
         }
 
+        // pmech and pref are on system base at the ports; the valve
+        // equations use the component (Trate) base
         ScalarT pv0{ZERO<RealT>};
         ScalarT pref0{ZERO<RealT>};
         ScalarT pmech0{y[PM]};
@@ -262,45 +290,38 @@ namespace GridKit
 
         if (!hasStateInitialValues())
         {
-          // The connected machine seeds pmech on system base
-          const ScalarT pm0 = this->toComponentBase(pmech0);
-
-          pv0   = pm0 + Dt_ * omega0;
-          pref0 = omega0 + R_ * pv0;
+          // The connected machine seeds pmech
+          pv0   = this->toComponentBase(pmech0) + Dt_ * omega0;
+          pref0 = this->toSystemBase(omega0 + R_ * pv0);
         }
         else
         {
-          // A machine initialized after allocate() may have overwritten the
-          // seed. Once a machine has supplied pmech, a later pass keeps taking
-          // it from the machine, even if it rewrote the same value.
-          const RealT current = static_cast<RealT>(y[PM]);
-          const bool  changed = !sameBits(current, pmech_seed_);
-          machine_seeded      = pmech_from_machine_ || changed;
+          const std::optional<RealT> machine = machineSeededPmech();
+          machine_seeded                     = machine.has_value();
 
           std::optional<RealT> pmech_known;
           if (pmech_init_)
           {
-            if (machine_seeded && !agrees(current, *pmech_init_))
+            if (machine && !agrees(*machine, *pmech_init_))
             {
               Log::error() << "Tgov1: initial pmech " << *pmech_init_
-                           << " conflicts with pmech " << current
+                           << " conflicts with pmech " << *machine
                            << " seeded by the connected machine\n";
               return 1;
             }
             // Keep the machine's value so the coupled steady state is exact
-            pmech_known = machine_seeded ? current : *pmech_init_;
+            pmech_known = machine.value_or(*pmech_init_);
           }
-          else if (machine_seeded)
+          else
           {
-            pmech_known = current;
+            pmech_known = machine;
           }
 
           if (pmech_known)
           {
-            const ScalarT pm0 = this->toComponentBase(static_cast<ScalarT>(*pmech_known));
-
-            pv0   = pm0 + Dt_ * omega0;
-            pref0 = omega0 + R_ * pv0;
+            pmech0 = static_cast<ScalarT>(*pmech_known);
+            pv0    = this->toComponentBase(pmech0) + Dt_ * omega0;
+            pref0  = this->toSystemBase(omega0 + R_ * pv0);
 
             if (pref_init_ && !agrees(static_cast<RealT>(pref0), *pref_init_))
             {
@@ -309,15 +330,12 @@ namespace GridKit
                            << " required by pmech " << *pmech_known << "\n";
               return 1;
             }
-
-            pmech0 = static_cast<ScalarT>(*pmech_known);
           }
           else
           {
             // Only pref is known: invert the steady-state valve equation
-            pref0 = static_cast<ScalarT>(*pref_init_);
-            pv0   = (pref0 - omega0) / R_;
-
+            pref0  = static_cast<ScalarT>(*pref_init_);
+            pv0    = (this->toComponentBase(pref0) - omega0) / R_;
             pmech0 = this->toSystemBase(pv0 - Dt_ * omega0);
           }
         }
@@ -428,7 +446,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = ws[PREF];
+        const ScalarT pref  = this->toComponentBase(ws[PREF]);
 
         f[PTX] = -pturb_dot - (pturb - pv - T2_ * pv_dot) / T3_;
         f[PV]  = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;

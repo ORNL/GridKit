@@ -325,6 +325,10 @@ Initialization is atomic; candidates are validated before state or signal writes
 \end{aligned}
 ```
 
+### Initial Values
+
+None: `RepcaInitialValues` is empty.
+
 ## Monitors
 
 Monitor         | Units  | Description                         | Note

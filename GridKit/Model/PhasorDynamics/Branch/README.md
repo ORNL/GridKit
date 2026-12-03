@@ -242,6 +242,18 @@ parameter values. Terminal current and power monitor values are evaluated
 from the connected bus voltages and trip inputs when read. Parameter verification
 enforces the conditions in [Parameter Validation](#parameter-validation).
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_{r1}$ | [p.u.] | `ir1` | Initial real current into bus 1 | System base; not yet read by the model
+$I_{i1}$ | [p.u.] | `ii1` | Initial imaginary current into bus 1 | System base; not yet read by the model
+$I_{r2}$ | [p.u.] | `ir2` | Initial real current into bus 2 | System base; not yet read by the model
+$I_{i2}$ | [p.u.] | `ii2` | Initial imaginary current into bus 2 | System base; not yet read by the model
+— | binary | `in_service` | Initial service status | Not yet read by the model
+$\tau$ | [p.u.] | `tap` | Initial off-nominal tap magnitude on the bus-1 side | Defaults to one
+$\theta$ | [rad] | `phase` | Initial phase-shift angle | Defaults to zero
+
 ## Monitors
 
 Monitor | Units  | Description                                  | Note

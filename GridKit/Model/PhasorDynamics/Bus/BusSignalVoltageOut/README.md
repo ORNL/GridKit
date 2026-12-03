@@ -70,6 +70,13 @@ Both signal inlets must be connected; see `verify()`.
 
 Same as `Bus`.
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Defaults to one
+$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Defaults to zero
+
 ## Monitors
 
 Same as `Bus`.

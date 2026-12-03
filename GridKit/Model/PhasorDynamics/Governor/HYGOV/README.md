@@ -349,6 +349,10 @@ unchanged.
 \end{aligned}
 ```
 
+### Initial Values
+
+None: `HygovInitialValues` is empty.
+
 ## Monitors
 
 Monitor       | Units  | Description                  | Note

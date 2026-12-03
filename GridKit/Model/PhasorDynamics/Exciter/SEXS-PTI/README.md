@@ -133,6 +133,10 @@ V_{\mathrm{ref}} &\leftarrow E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_
 
 All derivatives initialize to zero.
 
+### Initial Values
+
+None: `SexsPtiInitialValues` is empty.
+
 ## Monitors
 
 Monitor | Units  | Description          | Note

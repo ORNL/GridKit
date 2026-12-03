@@ -25,6 +25,8 @@ int main()
   result += test.nonfiniteConnectedSignals();
   result += test.floatingPointOverflow();
   result += test.reversedOrderConflict();
+  result += test.prefSignalOnSystemBase();
+  result += test.generatorCoupledSystemBase();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
 #endif

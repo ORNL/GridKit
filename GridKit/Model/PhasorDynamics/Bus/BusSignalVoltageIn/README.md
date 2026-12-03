@@ -67,6 +67,13 @@ where $\mathcal{D}$ is the set of devices attached directly to the bus.
 Current sums are set to zero. The voltage is owned by the signal sources and
 is not initialized by the bus; the initial voltage in bus data is ignored.
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Not read; the signal sources own the voltage
+$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Not read; the signal sources own the voltage
+
 ## Monitors
 
 Same as `Bus`.

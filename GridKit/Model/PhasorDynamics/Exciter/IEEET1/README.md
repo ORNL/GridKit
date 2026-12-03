@@ -260,6 +260,10 @@ the $V_{\mathrm{tr}}$ equation:
 
 All internal derivatives initialize to zero.
 
+### Initial Values
+
+None: `Ieeet1InitialValues` is empty.
+
 ## Monitors
 
 Monitor | Units  | Description                              | Note

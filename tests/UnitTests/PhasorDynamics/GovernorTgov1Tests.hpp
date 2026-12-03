@@ -305,14 +305,15 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// pmech is on system base, pref and the valve on the Trate base
+      /// pmech and pref are on system base, the valve on the Trate base
       TestOutcome componentAndSystemBases()
       {
         TestStatus success = true;
 
-        // 0.4 p.u. on 100 MVA is 0.8 p.u. on a 50 MVA turbine
+        // 0.4 p.u. on 100 MVA is 0.8 p.u. on a 50 MVA turbine; the reference
+        // 0.05 * 0.8 = 0.04 on component base is 0.02 on system base
         auto from_pmech = govData({{InitialValue::pmech, RealT{0.4}}});
-        auto from_pref  = govData({{InitialValue::pref, RealT{0.04}}});
+        auto from_pref  = govData({{InitialValue::pref, RealT{0.02}}});
 
         from_pmech.parameters[Parameter::Trate] = 50.0;
         from_pref.parameters[Parameter::Trate]  = 50.0;
@@ -320,12 +321,17 @@ namespace GridKit
         const auto a = runStandalone(from_pmech);
         const auto b = runStandalone(from_pref);
 
-        success *= (a.status == 0) && isSteadyState(a, 0.8, 0.4, 0.04);
-        success *= (b.status == 0) && isSteadyState(b, 0.8, 0.4, 0.04);
+        success *= (a.status == 0) && isSteadyState(a, 0.8, 0.4, 0.02);
+        success *= (b.status == 0) && isSteadyState(b, 0.8, 0.4, 0.02);
 
         // The same pmech on a 200 MVA system base doubles the valve position
         const auto c  = runStandalone(govData({{InitialValue::pmech, RealT{0.4}}}), std::nullopt, std::nullopt, 200.0e6);
-        success      *= (c.status == 0) && isSteadyState(c, 0.8, 0.4, 0.04);
+        success      *= (c.status == 0) && isSteadyState(c, 0.8, 0.4, 0.02);
+
+        // With no speed deviation or damping, Pref = R * Pm on system base
+        // whatever the turbine rating
+        const auto d  = runStandalone(govData({{InitialValue::pref, RealT{0.02}}}), std::nullopt, std::nullopt, 200.0e6);
+        success      *= (d.status == 0) && isSteadyState(d, 0.8, 0.4, 0.02);
 
         return success.report(__func__);
       }
@@ -403,6 +409,15 @@ namespace GridKit
         success            *= (derived.status == 0) && isSteadyState(derived, 0.6, 0.6, 0.03);
         success            *= isEqual(derived.pref_source, RealT{0.03}, tol_);
 
+        // The source receives the reference on system base: 0.3 p.u. on 100 MVA
+        // is 0.6 on a 50 MVA turbine, so Pref is 0.03 on component base and
+        // 0.015 on system base
+        auto half_rating                          = govData({{InitialValue::pmech, RealT{0.3}}});
+        half_rating.parameters[Parameter::Trate]  = 50.0;
+        const auto scaled                         = runStandalone(half_rating, std::nullopt, source);
+        success                                  *= (scaled.status == 0) && isSteadyState(scaled, 0.6, 0.3, 0.015);
+        success                                  *= isEqual(scaled.pref_source, RealT{0.015}, tol_);
+
         // State pref with a connected pref: rejected, source left untouched
         const auto rejected  = runStandalone(govData({{InitialValue::pref, RealT{0.03}}}), std::nullopt, source);
         success             *= (rejected.status != 0);
@@ -470,7 +485,7 @@ namespace GridKit
 
         const json state = json::parse(R"({
           "buses": {},
-          "devices": {"gov": {"pmech": 0.4, "pref": 0.04}}
+          "devices": {"gov": {"pmech": 0.4, "pref": 0.02}}
         })");
 
         auto data = case_input.template get<DataT>();
@@ -484,7 +499,7 @@ namespace GridKit
           success            *= values.contains(InitialValue::pmech) && values.contains(InitialValue::pref);
 
           const auto result  = runStandalone(data.gov[0]);
-          success           *= (result.status == 0) && isSteadyState(result, 0.8, 0.4, 0.04);
+          success           *= (result.status == 0) && isSteadyState(result, 0.8, 0.4, 0.02);
         }
 
         return success.report(__func__);
@@ -588,6 +603,78 @@ namespace GridKit
 
         // Conflicting values: the second pass detects the machine's overwrite
         success *= (runCoupled(govData({{InitialValue::pmech, pmech + 0.1}}), true, 2).status != 0);
+
+        return success.report(__func__);
+      }
+
+      /// The residual reads a connected pref signal on system base
+      TestOutcome prefSignalOnSystemBase()
+      {
+        TestStatus success = true;
+
+        using namespace PhasorDynamics;
+        using namespace PhasorDynamics::Governor;
+
+        // 50 MVA turbine on a 100 MVA system with Pv = Pt = 0.8, Pm = 0.4
+        Tgov1DataT data                   = govData({});
+        data.parameters[Parameter::Trate] = 50.0;
+
+        SignalNode<ScalarT, IdxT> pmech_node;
+        SignalNode<ScalarT, IdxT> pref_node;
+        ScalarT                   pref_value = 0.0;
+        IdxT                      pref_index = 0;
+        pref_node.link(&pref_value, &pref_index);
+
+        Tgov1<ScalarT, IdxT> gov(data);
+        gov.getPorts().out.template port<Tgov1SignalOutputs::pmech>().connect(&pmech_node);
+        gov.getPorts().in.template port<Tgov1SignalInputs::pref>().connect(&pref_node);
+        gov.allocate();
+
+        auto* y = gov.y().getData();
+        y[PTX]  = 0.8;
+        y[PV]   = 0.8;
+        y[PM]   = 0.4;
+        gov.y().setDataUpdated();
+        gov.yp().setToConst(0.0);
+
+        // f_v = (-Pv + (S_sys / Trate) * Pref / R) / T1 with R = 0.05, T1 = 0.5
+        const auto residualFor = [&](RealT pref_system)
+        {
+          pref_value = pref_system;
+          gov.evaluateResidual();
+          return static_cast<RealT>(gov.getResidual().getData()[PV]);
+        };
+
+        // 0.02 on system base is 0.04 on component base: steady state
+        success *= std::abs(residualFor(0.02)) <= 100 * std::numeric_limits<RealT>::epsilon();
+        // 0.03 on system base is 0.06 on component base: (-0.8 + 1.2) / 0.5
+        success *= isEqual(residualFor(0.03), RealT{0.8}, tol_);
+
+        return success.report(__func__);
+      }
+
+      /// A machine-coupled governor rated differently from the system holds
+      /// its reference on system base
+      TestOutcome generatorCoupledSystemBase()
+      {
+        TestStatus success = true;
+
+        // GENROU seeds Pm = 0.7 on the 100 MVA system. A 200 MVA turbine has
+        // Pv = 0.35 and Pref = 0.0175 on component base, 0.035 on system base.
+        auto legacy                         = govData({});
+        legacy.parameters[Parameter::Trate] = 200.0;
+
+        const auto reference  = runCoupled(legacy);
+        success              *= (reference.status == 0) && isSteadyState(reference, 0.35, reference.y[PM], 0.035);
+
+        auto with_pref                          = govData({{InitialValue::pref, RealT{0.035}}});
+        with_pref.parameters[Parameter::Trate]  = 200.0;
+        success                                *= (runCoupled(with_pref).status == 0);
+
+        // The component-base value is now inconsistent and rejected
+        auto component_pref                          = govData({{InitialValue::pref, RealT{0.0175}}});
+        component_pref.parameters[Parameter::Trate]  = 200.0;
+        success                                     *= (runCoupled(component_pref).status != 0);
 
         return success.report(__func__);
       }
@@ -775,13 +862,22 @@ namespace GridKit
         return data;
       }
 
+      /// Component-to-system base ratio Trate / S_sys of a governor
+      static RealT baseRatio(const Tgov1DataT& data, RealT va_system_base)
+      {
+        const auto  it    = data.parameters.find(Parameter::Trate);
+        const RealT trate = (it == data.parameters.end()) ? 100.0 : std::get<RealT>(it->second);
+        return trate * 1.0e6 / va_system_base;
+      }
+
       /// Record the initialized state and residual, then recover the reference
       /// the governor holds from its valve residual at a probe valve position.
       ///
       /// With the default limits [0, 1] and T1 = 0.5, Pv = 0.5 is inside the
-      /// limits, so f_v = (-0.5 + (Pref - omega) / R) / T1.
+      /// limits, so f_v = (-0.5 + (Pref_c - omega) / R) / T1, where Pref_c is
+      /// the reference on component base. The result holds it on system base.
       template <typename GovT>
-      static void collect(GovT& gov, InitResult& result, RealT omega)
+      static void collect(GovT& gov, InitResult& result, RealT omega, RealT base_ratio)
       {
         const RealT R  = 0.05;
         const RealT T1 = 0.5;
@@ -800,7 +896,7 @@ namespace GridKit
         y[PV]            = 0.5;
         gov.y().setDataUpdated();
         gov.evaluateResidual();
-        result.pref = omega + R * (T1 * static_cast<RealT>(gov.getResidual().getData()[PV]) + 0.5);
+        result.pref = base_ratio * (omega + R * (T1 * static_cast<RealT>(gov.getResidual().getData()[PV]) + 0.5));
 
         y[PV] = pv;
         gov.y().setDataUpdated();
@@ -861,7 +957,7 @@ namespace GridKit
 
         if (result.status == 0)
         {
-          collect(gov, result, omega.value_or(0.0));
+          collect(gov, result, omega.value_or(0.0), baseRatio(data, va_system_base));
         }
         result.pref_source = static_cast<RealT>(pref_value);
 
@@ -941,7 +1037,7 @@ namespace GridKit
         {
           bus.evaluateResidual();
           gen.evaluateResidual();
-          collect(gov, result, static_cast<RealT>(omega.read()));
+          collect(gov, result, static_cast<RealT>(omega.read()), baseRatio(govdata, 100.0e6));
 
           // The machine must also be at steady state with the shared pmech
           gen.evaluateResidual();

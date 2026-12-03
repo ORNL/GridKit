@@ -170,6 +170,10 @@ V_{\mathrm{ss}} &\leftarrow \text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\
 \end{aligned}
 ```
 
+### Initial Values
+
+None: `IeeestInitialValues` is empty.
+
 ## Monitors
 
 Monitor | Units  | Description               | Note

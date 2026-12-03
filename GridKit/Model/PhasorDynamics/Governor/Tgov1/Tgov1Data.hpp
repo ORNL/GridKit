@@ -72,7 +72,7 @@ namespace GridKit
       enum class Tgov1InitialValues : size_t
       {
         pmech, ///< \f$P_m\f$ Initial mechanical-power output on system base [p.u.]
-        pref,  ///< \f$P_\mathrm{ref}\f$ Initial governor reference on component base [p.u.]
+        pref,  ///< \f$P_\mathrm{ref}\f$ Initial governor reference on system base [p.u.]
       };
 
       /**

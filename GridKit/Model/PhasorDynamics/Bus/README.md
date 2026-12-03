@@ -97,6 +97,15 @@ V_i &\leftarrow \text{bus voltage, imaginary component}
 
 The derivative vector entries initialize to zero.
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Defaults to one
+$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Defaults to zero
+
+A state file gives both entries for every bus, keyed by bus number.
+
 ## Monitors
 
 Monitor | Units  | Description                     | Note

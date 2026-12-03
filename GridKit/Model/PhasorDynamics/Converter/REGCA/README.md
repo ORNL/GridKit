@@ -249,6 +249,14 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
 \end{aligned}
 ```
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+— | binary | `in_service` | Initial service status | Not yet read by the model
+
 ## Monitors
 
 Monitor | Units  | Description                 | Note

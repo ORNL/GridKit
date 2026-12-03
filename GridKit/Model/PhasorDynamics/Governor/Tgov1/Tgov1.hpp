@@ -40,7 +40,7 @@ namespace GridKit
       enum class Tgov1ExternalVariables : size_t
       {
         DELTAOMEGA, ///< \f$\omega\f$ Machine speed deviation
-        PREF,       ///< \f$P_\mathrm{ref}\f$ Governor reference
+        PREF,       ///< \f$P_\mathrm{ref}\f$ Governor reference on system base
       };
 
       template <typename scalar_type, typename index_type>
@@ -115,7 +115,7 @@ namespace GridKit
         RealT Dt_{ZERO<RealT>};
 
         // Input States (which can be parameters)
-        ScalarT pref_set_{0};
+        ScalarT pref_set_{0}; ///< Governor reference on system base
 
         // Optional initial values from the state
         std::optional<RealT> pmech_init_;
@@ -163,6 +163,8 @@ namespace GridKit
         {
           return std::memcmp(&a, &b, sizeof(RealT)) == 0;
         }
+
+        std::optional<RealT> machineSeededPmech();
 
         bool hasStateInitialValues() const
         {
