@@ -17,8 +17,6 @@ namespace AnalysisManager
    * isn't exactly known - for instance if a dicontinuity is inserted into the solution
    * or if a simulation wants to start at steady state (whatever that is).
    *
-   * @todo Rename to something more appropriate
-   *
    * @sa DynamicSolver::initializeSimulation()
    */
   enum class ConsistentICType
