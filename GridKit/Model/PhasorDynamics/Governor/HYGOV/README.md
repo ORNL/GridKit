@@ -253,6 +253,10 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `HygovInitialValues` is empty.
+
 ### Input Initialization
 
 ```math
@@ -348,10 +352,6 @@ unchanged.
       \right]
 \end{aligned}
 ```
-
-### Initial Values
-
-None: `HygovInitialValues` is empty.
 
 ## Monitors
 

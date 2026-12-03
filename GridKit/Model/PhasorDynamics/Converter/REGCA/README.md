@@ -210,6 +210,13 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+
 ### Input Initialization
 
 ```math
@@ -248,14 +255,6 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
   I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
 \end{aligned}
 ```
-
-### Initial Values
-
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
-$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
-— | binary | `in_service` | Initial service status | Not yet read by the model
 
 ## Monitors
 

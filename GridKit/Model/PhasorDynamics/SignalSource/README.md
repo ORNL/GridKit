@@ -65,11 +65,13 @@ None.
 
 ## Initialization
 
-None.
-
 ### Initial Values
 
-None: `ConstantSignalSourceInitialValues` and `FunctionSignalSourceInitialValues` are empty.
+None; `ConstantSignalSourceInitialValues` and `FunctionSignalSourceInitialValues` are empty.
+
+### Procedure
+
+None.
 
 ## Monitors
 

@@ -101,6 +101,15 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+
+### Procedure
+
 ```math
 \begin{aligned}
     I_r, I_i &\leftarrow \text{state terminal current on system base}
@@ -110,14 +119,6 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 The state `ir` and `ii` default to zero.
 
 The derivative vector entries initialize to zero.
-
-### Initial Values
-
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
-$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
-— | binary | `in_service` | Initial service status | Not yet read by the model
 
 ## Monitors
 

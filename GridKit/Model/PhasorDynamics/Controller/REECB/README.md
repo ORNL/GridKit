@@ -233,6 +233,10 @@ None.
 
 REECB reconstructs a steady operating point. Arbitrary-state restart is unsupported.
 
+### Initial Values
+
+None; `ReecbInitialValues` is empty.
+
 ### Input Initialization
 
 ```math
@@ -363,10 +367,6 @@ limit, latch, or signal is changed.
 
 REECB writes the resolved references to attached signal inputs; unattached
 ports retain them as constant inputs.
-
-### Initial Values
-
-None: `ReecbInitialValues` is empty.
 
 ## Monitors
 

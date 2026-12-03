@@ -158,6 +158,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `IeeestInitialValues` is empty.
+
+### Procedure
+
 The initial input determines the steady state; all derivatives initialize to zero.
 
 ```math
@@ -169,10 +175,6 @@ v_7 &\leftarrow \begin{cases}0 & T_6\ne0 \\ K_\mathrm{s}u & T_6=0\end{cases} \\
 V_{\mathrm{ss}} &\leftarrow \text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
 \end{aligned}
 ```
-
-### Initial Values
-
-None: `IeeestInitialValues` is empty.
 
 ## Monitors
 

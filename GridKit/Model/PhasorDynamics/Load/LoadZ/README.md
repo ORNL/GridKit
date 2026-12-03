@@ -85,6 +85,12 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
+### Initial Values
+
+None; LoadZ derives its terminal currents from the initial bus voltage.
+
+### Procedure
+
 The initial bus voltage determines the terminal currents:
 
 ```math
@@ -95,16 +101,6 @@ I_i &\leftarrow -B V_r - G V_i
 ```
 
 The derivative vector entries initialize to zero.
-
-### Initial Values
-
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; not yet read by the model
-$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; not yet read by the model
-— | binary | `in_service` | Initial service status | Not yet read by the model
-
-LoadZ derives its terminal currents from the initial bus voltage.
 
 ## Monitors
 

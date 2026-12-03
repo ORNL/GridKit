@@ -36,9 +36,6 @@
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
-- Added optional TGOV1 state `pmech`/`pref` initial values, so TGOV1 initializes without a machine and rejects values that conflict with the machine or a connected `pref` signal.
-- TGOV1 initialization now rejects a nonfinite speed signal or machine-written `pmech`, and a `Trate` whose VA base overflows.
-- TGOV1 `pref` is now on system base at the port and in the state, matching HYGOV and GASTPTI. A connected `pref` source reads and supplies the system-base reference.
 
 ## v0.2
 

@@ -79,13 +79,4 @@ Use `ir`/`ii` for one terminal and `ir1`/`ii1`, `ir2`/`ii2` for multiple termina
 }
 ```
 
-Controllers without terminals give their initial signal values on the bases of the matching ports. A TGOV1 governor, for example, may give its mechanical-power output `pmech` and reference setting `pref`, both on system base; see the [TGOV1](Governor/Tgov1/README.md#initialization) model.
-
-```json
-"gov_1":{
-    "pmech": 0.4,
-    "pref": 0.02
-}
-```
-
 Each model's `<Model>InitialValues` enum lists the state entries it accepts. A model initializes from these values and its terminal voltage, derives anything missing, and checks its initialization equations.

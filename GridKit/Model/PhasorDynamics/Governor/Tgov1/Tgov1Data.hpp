@@ -65,14 +65,9 @@ namespace GridKit
 
       /**
        * @brief TGOV1 initial values.
-       *
-       * Both entries are optional. Without either, TGOV1 initializes from the
-       * mechanical power seeded by the connected machine.
        */
       enum class Tgov1InitialValues : size_t
       {
-        pmech, ///< \f$P_m\f$ Initial mechanical-power output on system base [p.u.]
-        pref,  ///< \f$P_\mathrm{ref}\f$ Initial governor reference on system base [p.u.]
       };
 
       /**

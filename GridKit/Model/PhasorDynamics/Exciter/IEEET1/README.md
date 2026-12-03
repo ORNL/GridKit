@@ -240,6 +240,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `Ieeet1InitialValues` is empty.
+
+### Procedure
+
 The machine initializes $E_{\mathrm{fd}}$ first. Set $V_\mathrm{ref}$ to close
 the $V_{\mathrm{tr}}$ equation:
 
@@ -259,10 +265,6 @@ the $V_{\mathrm{tr}}$ equation:
 ```
 
 All internal derivatives initialize to zero.
-
-### Initial Values
-
-None: `Ieeet1InitialValues` is empty.
 
 ## Monitors
 

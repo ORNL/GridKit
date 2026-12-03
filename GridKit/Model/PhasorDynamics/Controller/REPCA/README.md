@@ -246,6 +246,10 @@ None.
 
 REPCA reconstructs a steady operating point; arbitrary-state restart is unsupported.
 
+### Initial Values
+
+None; `RepcaInitialValues` is empty.
+
 ### Input Initialization
 
 ```math
@@ -324,10 +328,6 @@ Initialization is atomic; candidates are validated before state or signal writes
   f^\mathrm{ref} &\leftarrow f + \text{ideadband2}(0;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f})
 \end{aligned}
 ```
-
-### Initial Values
-
-None: `RepcaInitialValues` is empty.
 
 ## Monitors
 

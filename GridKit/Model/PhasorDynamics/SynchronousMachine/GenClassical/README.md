@@ -119,6 +119,13 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
+$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
+
 ### Input Initialization
 
 ```math
@@ -161,14 +168,6 @@ All internal derivatives are initialized to zero:
     &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
 \end{aligned}
 ```
-
-### Initial Values
-
-Symbol | Units | JSON | Description | Note
--------|-------|------|-------------|-----
-$I_r$ | [p.u.] | `ir` | Initial real terminal current into the bus | System base; defaults to zero
-$I_i$ | [p.u.] | `ii` | Initial imaginary terminal current into the bus | System base; defaults to zero
-— | binary | `in_service` | Initial service status | Not yet read by the model
 
 ## Monitors
 

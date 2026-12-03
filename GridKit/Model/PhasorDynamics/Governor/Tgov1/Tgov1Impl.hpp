@@ -10,8 +10,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
-#include <limits>
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
@@ -54,14 +52,9 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Parameter    = typename ModelDataT::Parameters;
-        using InitialValue = typename ModelDataT::InitialValues;
+        using Parameter = typename ModelDataT::Parameters;
 
-        const Model::ParameterReader    reader(data, "Tgov1");
-        const Model::InitialValueReader initial_values(data, "Tgov1");
-
-        pmech_init_ = initial_values.readReal(InitialValue::pmech);
-        pref_init_  = initial_values.readReal(InitialValue::pref);
+        const Model::ParameterReader reader(data, "Tgov1");
 
         Trate_ = reader.readReal(Parameter::Trate).value_or(Trate_);
         R_     = reader.readReal(Parameter::R).value_or(R_);
@@ -102,49 +95,6 @@ namespace GridKit
         T3_ = std::max(T3_, TIME_CONSTANT_MINIMUM);
 
         this->setComponentBase(Trate_ * static_cast<RealT>(1.0e6));
-      }
-
-      /**
-       * @brief Whether two initial values agree within INITIAL_VALUE_TOLERANCE
-       *
-       * The tolerance is relative to the larger magnitude, and absolute below one.
-       * Nonfinite values never agree.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Tgov1<scalar_type, index_type>::agrees(RealT a, RealT b)
-      {
-        if (!std::isfinite(a) || !std::isfinite(b))
-        {
-          return false;
-        }
-        const RealT scale = std::max({ONE<RealT>, std::abs(a), std::abs(b)});
-        return std::abs(a - b) <= INITIAL_VALUE_TOLERANCE * scale;
-      }
-
-      /**
-       * @brief The pmech a connected machine seeded during this initialization
-       *
-       * A machine that initializes before TGOV1 writes pmech after allocate()
-       * seeded it. Once a machine has supplied pmech, a later pass keeps taking
-       * it from the machine, even if it rewrote the same value.
-       *
-       * Transitional: needed only while machines seed pmech by backward
-       * initialization (issues #405 and #656).
-       *
-       * @return The machine value, or nothing when no machine wrote pmech
-       */
-      template <typename scalar_type, typename index_type>
-      std::optional<typename Tgov1<scalar_type, index_type>::RealT>
-      Tgov1<scalar_type, index_type>::machineSeededPmech()
-      {
-        const auto  PM      = static_cast<size_t>(Tgov1InternalVariables::PM);
-        const RealT current = static_cast<RealT>(y_.getData()[PM]);
-
-        if (pmech_from_machine_ || !sameBits(current, pmech_seed_))
-        {
-          return current;
-        }
-        return std::nullopt;
       }
 
       /**
@@ -197,18 +147,6 @@ namespace GridKit
               &y[static_cast<size_t>(PM)], &(this->getVariableIndex(PM)));
         }
 
-        // Seed the pmech output from the state. A machine that seeds pmech
-        // before initialize() overwrites this value, which initialize() detects.
-        if (hasStateInitialValues())
-        {
-          auto*      y  = y_.getData();
-          const auto PM = static_cast<size_t>(Tgov1InternalVariables::PM);
-
-          pmech_seed_         = pmech_init_.value_or(unseededPmech());
-          pmech_from_machine_ = false;
-          y[PM]               = static_cast<ScalarT>(pmech_seed_);
-        }
-
         allocated_ = true;
         return 0;
       }
@@ -222,7 +160,6 @@ namespace GridKit
         Model::ConfigurationChecks checks("Tgov1");
 
         checks.check(Trate_ > ZERO<RealT>, "Trate must be positive");
-        checks.check(std::isfinite(Trate_ * static_cast<RealT>(1.0e6)), "Trate must be finite in VA");
         checks.check(va_system_base_ > ZERO<RealT>, "system power base must be positive");
         checks.check(R_ != ZERO<RealT>, "R must be nonzero");
         checks.check(Pvmin_ <= Pvmax_, "Pvmin must be less than or equal to Pvmax");
@@ -239,12 +176,6 @@ namespace GridKit
         if (pref_port.connected() && !pref_port.linked())
         {
           checks.fail("pref signal attached with no linked source");
-        }
-
-        if (pref_port.connected() && pref_init_)
-        {
-          checks.fail("pref initial value given while the pref signal is connected; "
-                      "set the reference at its source");
         }
 
         return checks;
@@ -275,80 +206,11 @@ namespace GridKit
           omega0 = speed_port.readSignal();
         }
 
-        if (!std::isfinite(static_cast<RealT>(omega0)))
-        {
-          Log::error() << "Tgov1: speed signal is not finite\n";
-          return 1;
-        }
-
-        // pmech and pref are on system base at the ports; the valve
-        // equations use the component (Trate) base
-        ScalarT pv0{ZERO<RealT>};
-        ScalarT pref0{ZERO<RealT>};
-        ScalarT pmech0{y[PM]};
-        bool    machine_seeded = false;
-
-        if (!hasStateInitialValues())
-        {
-          // The connected machine seeds pmech
-          pv0   = this->toComponentBase(pmech0) + Dt_ * omega0;
-          pref0 = this->toSystemBase(omega0 + R_ * pv0);
-        }
-        else
-        {
-          const std::optional<RealT> machine = machineSeededPmech();
-          machine_seeded                     = machine.has_value();
-
-          std::optional<RealT> pmech_known;
-          if (pmech_init_)
-          {
-            if (machine && !agrees(*machine, *pmech_init_))
-            {
-              Log::error() << "Tgov1: initial pmech " << *pmech_init_
-                           << " conflicts with pmech " << *machine
-                           << " seeded by the connected machine\n";
-              return 1;
-            }
-            // Keep the machine's value so the coupled steady state is exact
-            pmech_known = machine.value_or(*pmech_init_);
-          }
-          else
-          {
-            pmech_known = machine;
-          }
-
-          if (pmech_known)
-          {
-            pmech0 = static_cast<ScalarT>(*pmech_known);
-            pv0    = this->toComponentBase(pmech0) + Dt_ * omega0;
-            pref0  = this->toSystemBase(omega0 + R_ * pv0);
-
-            if (pref_init_ && !agrees(static_cast<RealT>(pref0), *pref_init_))
-            {
-              Log::error() << "Tgov1: initial pref " << *pref_init_
-                           << " conflicts with pref " << static_cast<RealT>(pref0)
-                           << " required by pmech " << *pmech_known << "\n";
-              return 1;
-            }
-          }
-          else
-          {
-            // Only pref is known: invert the steady-state valve equation
-            pref0  = static_cast<ScalarT>(*pref_init_);
-            pv0    = (this->toComponentBase(pref0) - omega0) / R_;
-            pmech0 = this->toSystemBase(pv0 - Dt_ * omega0);
-          }
-        }
-
+        const ScalarT pmech0 = y[PM];
+        const ScalarT pm0    = this->toComponentBase(pmech0);
+        const ScalarT pv0    = pm0 + Dt_ * omega0;
         const ScalarT pturb0 = pv0;
-
-        if (!std::isfinite(static_cast<RealT>(pmech0))
-            || !std::isfinite(static_cast<RealT>(pv0))
-            || !std::isfinite(static_cast<RealT>(pref0)))
-        {
-          Log::error() << "Tgov1: initial pmech, valve position or pref is not finite\n";
-          return 1;
-        }
+        const ScalarT pref0  = omega0 + R_ * pv0;
 
         const RealT pv0_value       = static_cast<RealT>(pv0);
         const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
@@ -361,13 +223,6 @@ namespace GridKit
 
         y[PTX] = pturb0;
         y[PV]  = pv0;
-        y[PM]  = pmech0;
-
-        if (hasStateInitialValues())
-        {
-          pmech_seed_         = static_cast<RealT>(pmech0);
-          pmech_from_machine_ = machine_seeded;
-        }
 
         pref_set_ = static_cast<RealT>(pref0);
         if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
@@ -446,7 +301,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = this->toComponentBase(ws[PREF]);
+        const ScalarT pref  = ws[PREF];
 
         f[PTX] = -pturb_dot - (pturb - pv - T2_ * pv_dot) / T3_;
         f[PV]  = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;

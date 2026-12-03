@@ -309,6 +309,10 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `Esdc1aInitialValues` is empty.
+
 ### Input Initialization
 
 ```math
@@ -394,10 +398,6 @@ A rejected initialization leaves states and signals unchanged.
 ESDC1A writes the resolved voltage-control reference to an attached `vref`
 signal input. If no controller is connected, that value is used as a constant
 reference input.
-
-### Initial Values
-
-None: `Esdc1aInitialValues` is empty.
 
 ## Monitors
 

@@ -159,6 +159,10 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `GastPtiInitialValues` is empty.
+
 ### Input Initialization
 
 ```math
@@ -234,10 +238,6 @@ P^\mathrm{ref}
 Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
 attached `pref` signal receives the initialized reference; an unattached port
 latches that value for subsequent residual evaluations.
-
-### Initial Values
-
-None: `GastPtiInitialValues` is empty.
 
 ## Monitors
 

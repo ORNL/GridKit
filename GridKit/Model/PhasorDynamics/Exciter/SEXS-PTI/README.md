@@ -120,6 +120,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None; `SexsPtiInitialValues` is empty.
+
+### Procedure
+
 The generator initializes the EFD signal first. SEXS-PTI then reads that value
 and any attached $V_S$, $V_{\mathrm{oel}}$, and $V_{\mathrm{uel}}$ signals and assumes steady state:
 
@@ -132,10 +138,6 @@ V_{\mathrm{ref}} &\leftarrow E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_
 ```
 
 All derivatives initialize to zero.
-
-### Initial Values
-
-None: `SexsPtiInitialValues` is empty.
 
 ## Monitors
 
