@@ -67,7 +67,7 @@ None.
 
 ### Initial Values
 
-None; `ConstantSignalSourceInitialValues` and `FunctionSignalSourceInitialValues` are empty.
+None.
 
 ### Procedure
 

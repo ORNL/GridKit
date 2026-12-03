@@ -122,7 +122,7 @@ None.
 
 ### Initial Values
 
-None; `SexsPtiInitialValues` is empty.
+None.
 
 ### Procedure
 

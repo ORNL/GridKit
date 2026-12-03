@@ -255,7 +255,7 @@ None.
 
 ### Initial Values
 
-None; `HygovInitialValues` is empty.
+None.
 
 ### Input Initialization
 

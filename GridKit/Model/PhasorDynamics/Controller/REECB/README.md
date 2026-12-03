@@ -235,7 +235,7 @@ REECB reconstructs a steady operating point. Arbitrary-state restart is unsuppor
 
 ### Initial Values
 
-None; `ReecbInitialValues` is empty.
+None.
 
 ### Input Initialization
 

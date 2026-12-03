@@ -311,7 +311,7 @@ None.
 
 ### Initial Values
 
-None; `Esdc1aInitialValues` is empty.
+None.
 
 ### Input Initialization
 

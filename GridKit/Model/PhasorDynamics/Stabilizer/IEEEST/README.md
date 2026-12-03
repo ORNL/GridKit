@@ -160,7 +160,7 @@ None.
 
 ### Initial Values
 
-None; `IeeestInitialValues` is empty.
+None.
 
 ### Procedure
 

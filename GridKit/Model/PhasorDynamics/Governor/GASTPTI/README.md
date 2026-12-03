@@ -161,7 +161,7 @@ None.
 
 ### Initial Values
 
-None; `GastPtiInitialValues` is empty.
+None.
 
 ### Input Initialization
 

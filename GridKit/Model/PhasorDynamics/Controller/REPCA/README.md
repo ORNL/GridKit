@@ -248,7 +248,7 @@ REPCA reconstructs a steady operating point; arbitrary-state restart is unsuppor
 
 ### Initial Values
 
-None; `RepcaInitialValues` is empty.
+None.
 
 ### Input Initialization
 

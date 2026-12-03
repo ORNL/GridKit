@@ -122,7 +122,7 @@ None.
 
 ### Initial Values
 
-None; `Tgov1InitialValues` is empty.
+None.
 
 ### Procedure
 

@@ -242,7 +242,7 @@ None.
 
 ### Initial Values
 
-None; `Ieeet1InitialValues` is empty.
+None.
 
 ### Procedure
 
