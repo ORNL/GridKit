@@ -103,7 +103,9 @@ namespace GridKit
       return true;
     }
 
-    /// Units, symbols and descriptions of a component class, one entry per enumeration value
+    /// Metadata for component constituents.
+    ///
+    /// Specifies units, symbols, and descriptions for parameters, buses, inputs, outputs, monitors, and initial values.
     template <Utilities::SizedEnum parameters_type,
               Utilities::SizedEnum buses_type,
               Utilities::SizedEnum inputs_type,
