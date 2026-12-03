@@ -23,7 +23,9 @@ if(GRIDKIT_ENABLE_RESOLVE)
     test_rosenbrock
     GridKit::rosenbrock
     GridKit::testing
+    GridKit::adaptive_step
     GridKit::fixed_step
+    GridKit::inf_norm
     GridKit::resolve_system_solver
     ReSolve::ReSolve)
   add_test(NAME RosenbrockTest COMMAND $<TARGET_FILE:test_rosenbrock>)

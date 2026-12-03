@@ -7,7 +7,9 @@
 #include <GridKit/LinearAlgebra/Solver/ResolveSystemSolver.hpp>
 #include <GridKit/LinearAlgebra/SparseMatrix/CsrMatrix.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Solver/Dynamic/Native/AdaptiveStep.hpp>
 #include <GridKit/Solver/Dynamic/Native/FixedStep.hpp>
+#include <GridKit/Solver/Dynamic/Native/InfNorm.hpp>
 #include <GridKit/Solver/Dynamic/Rosenbrock.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -367,9 +369,13 @@ namespace GridKit
     template <class ScalarT, typename IdxT>
     class RosenbrockTests
     {
+
       using Rosenbrock = AnalysisManager::NativeDynamicSolver::Rosenbrock<ScalarT, IdxT>;
       using RealT      = typename GridKit::ScalarTraits<ScalarT>::RealT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
+
+    private:
+      std::vector<RealT> errors_;
 
     public:
       /**
@@ -501,6 +507,118 @@ namespace GridKit
         std::cout << "Empirical order: " << std::fixed << std::setprecision(5) << empirical_order << "\n"
                   << "Expected order: " << static_cast<unsigned>(expected_order) << "\n";
         success *= empirical_order > expected_order * 0.85;
+
+        return success.report(__func__);
+      }
+
+      TestOutcome test_adaptive(Rosenbrock::Tableau tab)
+      {
+        using namespace AnalysisManager::NativeDynamicSolver;
+
+        TestStatus success = true;
+
+        constexpr RealT atol = 1e-6;
+        constexpr RealT rtol = 1e-6;
+        constexpr RealT t0   = 0.5;
+        constexpr RealT t1   = 2.0;
+
+        constexpr auto memspace = GridKit::memory::HOST;
+
+        // Setup the model, linear solver, and integrator
+        Model::TrigonometricDaeEvaluator<ScalarT, IdxT> model;
+        model.allocate();
+        model.initialize();
+
+        ReSolve::LinAlgWorkspaceCpu                                linear_workspace;
+        ReSolve::SystemSolver                                      resolve_solver(&linear_workspace, "klu", "klu", "klu");
+        GridKit::LinearAlgebra::VectorHandler<ScalarT, IdxT>       vec_handler;
+        GridKit::LinearAlgebra::ResolveSystemSolver<ScalarT, IdxT> lin_solver(resolve_solver);
+
+        resolve_solver.initialize();
+
+        const size_t size = static_cast<size_t>(model.size());
+
+        typename InfNorm<ScalarT, IdxT>::Parameters norm_params;
+
+        norm_params.rel_tol_ = rtol;
+        norm_params.abs_tol_ = std::make_unique<VectorT>(size);
+
+        if (norm_params.abs_tol_->allocate(memspace))
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        norm_params.abs_tol_->setToConst(atol, memspace);
+
+        InfNorm<ScalarT, IdxT> error_norm(std::move(norm_params));
+
+        if (error_norm.allocate(size))
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        Rosenbrock integrator(std::move(tab), &model, lin_solver, vec_handler, &error_norm, memspace);
+        if (integrator.allocate())
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        typename AnalysisManager::NativeDynamicSolver::AdaptiveStep<RealT>::Parameters step_params;
+        AnalysisManager::NativeDynamicSolver::AdaptiveStep<RealT>                      step_controller(step_params);
+
+        std::vector<RealT> out_times;
+        std::vector<RealT> errors;
+
+        out_times.push_back(t1);
+
+        auto out_cb = [&]([[maybe_unused]] RealT t) {};
+
+        // Step callback to populate errors at every step the integrator takes.
+        auto step_cb = [&](AnalysisManager::NativeDynamicSolver::Rosenbrock<double, int>::StepInfo step_info)
+        {
+          const auto* y = model.y().getData();
+
+          const RealT y0_exact = std::sinh(step_info.sim_time_);
+          const RealT y1_exact = std::tanh(step_info.sim_time_);
+          const RealT error    = std::sqrt(std::pow(y[0] - y0_exact, 2) + std::pow(y[1] - y1_exact, 2))
+                              / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
+
+          errors.push_back(error);
+        };
+
+        model.initialize();
+        if (integrator.initializeSimulation(t0))
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        typename Rosenbrock::Parameters params;
+        params.starting_step_ = 3e-1;
+        params.max_steps_     = 10000;
+
+        if (integrator.integrate(out_times, step_controller, params, out_cb, step_cb))
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        RealT max_error = 0.0;
+
+        for (RealT error : errors)
+        {
+          success   *= std::isfinite(error);
+          max_error  = std::max(max_error, error);
+        }
+
+        std::cout << "\nMaximum relative error: "
+                  << std::scientific << std::setprecision(5)
+                  << max_error << "\n";
+
+        success *= max_error < rtol;
 
         return success.report(__func__);
       }
