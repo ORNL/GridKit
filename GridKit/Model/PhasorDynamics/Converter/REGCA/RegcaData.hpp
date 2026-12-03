@@ -96,6 +96,64 @@ namespace GridKit
                         RegcaSignalOutputs,
                         RegcaMonitorableVariables,
                         RegcaInitialValues>;
+
+      /// Type of the manifest of the REGCA data
+      using RegcaManifest = ComponentManifest<RegcaParameters,
+                                              RegcaBuses,
+                                              RegcaSignalInputs,
+                                              RegcaSignalOutputs,
+                                              RegcaMonitorableVariables,
+                                              RegcaInitialValues>;
+
+      /// Units, symbols and descriptions of the REGCA data
+      inline constexpr RegcaManifest REGCA_MANIFEST{
+          .class_name     = "Regca",
+          .description    = "WECC renewable generator/converter model",
+          .parameters     = {{
+              {RegcaParameters::mva, "MVA", "S^\\mathrm{base}", "REGCA component power base"},
+              {RegcaParameters::Tg, "s", "T_\\mathrm{g}", "Converter current-control lag time constant"},
+              {RegcaParameters::TM, "s", "T_M", "Terminal voltage sensor time constant"},
+              {RegcaParameters::Rqmax, "p.u./s", "R_q^{\\max}", "Reactive-current recovery positive rate limit"},
+              {RegcaParameters::Rqmin, "p.u./s", "R_q^{\\min}", "Reactive-current recovery negative rate limit"},
+              {RegcaParameters::Rpmax, "p.u./s", "R_p^{\\max}", "Active-current magnitude recovery rate limit"},
+              {RegcaParameters::sL, "binary", "s_L", "LVPL switch"},
+              {RegcaParameters::IL1, "p.u.", "I_{L1}", "LVPL upper-current ceiling"},
+              {RegcaParameters::VL0, "p.u.", "V_{L0}", "LVPL zero-crossing voltage"},
+              {RegcaParameters::VL1, "p.u.", "V_{L1}", "LVPL upper breakpoint voltage"},
+              {RegcaParameters::VA0, "p.u.", "V_{A0}", "LVACM lower breakpoint voltage"},
+              {RegcaParameters::VA1, "p.u.", "V_{A1}", "LVACM upper breakpoint voltage"},
+              {RegcaParameters::Vhvmax, "p.u.", "V_\\mathrm{hv}^{\\max}", "Terminal-voltage ceiling"},
+              {RegcaParameters::Qmin, "p.u.", "Q^{\\min}", "Optional case-file compatibility parameter, unused by the model"},
+              {RegcaParameters::Khv, "p.u.", "K_\\mathrm{hv}", "Optional case-file compatibility parameter, unused by the model"},
+              {RegcaParameters::Xe, "p.u.", "X_\\mathrm{e}", "Optional case-file compatibility parameter, unused by the model"},
+          }},
+          .buses          = {{
+              {RegcaBuses::bus, "Terminal bus voltage"},
+          }},
+          .inputs         = {{
+              {RegcaSignalInputs::ipcmd, "Active-current command input, system base"},
+              {RegcaSignalInputs::iqcmd, "Reactive-current command input, system base"},
+          }},
+          .outputs        = {{
+              {RegcaSignalOutputs::ir, "Terminal-current real-component output, system base"},
+              {RegcaSignalOutputs::ii, "Terminal-current imaginary-component output, system base"},
+              {RegcaSignalOutputs::pbranch, "Branch active-power output, system base"},
+              {RegcaSignalOutputs::qbranch, "Branch reactive-power output, system base"},
+          }},
+          .monitors       = {{
+              {RegcaMonitorableVariables::ir, "p.u.", "Real current injection, system base"},
+              {RegcaMonitorableVariables::ii, "p.u.", "Imaginary current injection, system base"},
+              {RegcaMonitorableVariables::p, "p.u.", "Active-power output, system base"},
+              {RegcaMonitorableVariables::q, "p.u.", "Reactive-power output, system base"},
+          }},
+          .initial_values = {{
+              {RegcaInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
+              {RegcaInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+              {RegcaInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+          }},
+      };
+
+      static_assert(REGCA_MANIFEST.complete());
     } // namespace Converter
   } // namespace PhasorDynamics
 } // namespace GridKit

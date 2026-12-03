@@ -68,6 +68,45 @@ namespace GridKit
                         SexsPtiMonitorableVariables,
                         SexsPtiInitialValues>;
 
+      /// Type of the manifest of the SEXS-PTI data
+      using SexsPtiManifest = ComponentManifest<SexsPtiParameters,
+                                                SexsPtiBuses,
+                                                SexsPtiSignalInputs,
+                                                SexsPtiSignalOutputs,
+                                                SexsPtiMonitorableVariables,
+                                                SexsPtiInitialValues>;
+
+      /// Units, symbols and descriptions of the SEXS-PTI data
+      inline constexpr SexsPtiManifest SEXSPTI_MANIFEST{
+          .class_name     = "SexsPti",
+          .description    = "Simplified excitation-system model",
+          .parameters     = {{
+              {SexsPtiParameters::Ta, "s", "T_A", "Numerator time constant of lead-lag block"},
+              {SexsPtiParameters::Tb, "s", "T_B", "Denominator time constant of lead-lag block"},
+              {SexsPtiParameters::Te, "s", "T_E", "Exciter field time constant"},
+              {SexsPtiParameters::K, "p.u.", "K", "Voltage regulator gain"},
+              {SexsPtiParameters::Efdmax, "p.u.", "E_{\\mathrm{fd}}^{\\max}", "Maximum excitation output"},
+              {SexsPtiParameters::Efdmin, "p.u.", "E_{\\mathrm{fd}}^{\\min}", "Minimum excitation output"},
+          }},
+          .buses          = {{
+              {SexsPtiBuses::bus, "Terminal bus voltage"},
+          }},
+          .inputs         = {{
+              {SexsPtiSignalInputs::vref, "Voltage-control reference"},
+              {SexsPtiSignalInputs::vs, "Stabilizer input signal"},
+              {SexsPtiSignalInputs::vuel, "Under-excitation limiter input"},
+              {SexsPtiSignalInputs::voel, "Over-excitation limiter input"},
+          }},
+          .outputs        = {{
+              {SexsPtiSignalOutputs::efd, "Required field-voltage output seeded by the machine"},
+          }},
+          .monitors       = {{
+              {SexsPtiMonitorableVariables::efd, "p.u.", "Field-voltage output"},
+          }},
+          .initial_values = {},
+      };
+
+      static_assert(SEXSPTI_MANIFEST.complete());
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

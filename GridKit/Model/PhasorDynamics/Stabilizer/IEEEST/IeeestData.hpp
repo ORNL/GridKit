@@ -94,6 +94,52 @@ namespace GridKit
                         IeeestMonitorableVariables,
                         IeeestInitialValues>;
 
+      /// Type of the manifest of the IEEEST data
+      using IeeestManifest = ComponentManifest<IeeestParameters,
+                                               IeeestBuses,
+                                               IeeestSignalInputs,
+                                               IeeestSignalOutputs,
+                                               IeeestMonitorableVariables,
+                                               IeeestInitialValues>;
+
+      /// Units, symbols and descriptions of the IEEEST data
+      inline constexpr IeeestManifest IEEEST_MANIFEST{
+          .class_name     = "Ieeest",
+          .description    = "IEEE power system stabilizer with a notch filter, lead-lag compensation, and washout",
+          .parameters     = {{
+              {IeeestParameters::A1, "s", "A_1", "Notch denominator coefficient"},
+              {IeeestParameters::A2, "s²", "A_2", "Notch denominator coefficient"},
+              {IeeestParameters::A3, "s", "A_3", "Notch denominator coefficient"},
+              {IeeestParameters::A4, "s²", "A_4", "Notch denominator coefficient"},
+              {IeeestParameters::A5, "s", "A_5", "Notch numerator coefficient"},
+              {IeeestParameters::A6, "s²", "A_6", "Notch numerator coefficient"},
+              {IeeestParameters::T1, "s", "T_1", "Lead-lag 1 numerator time constant"},
+              {IeeestParameters::T2, "s", "T_2", "Lead-lag 1 denominator time constant"},
+              {IeeestParameters::T3, "s", "T_3", "Lead-lag 2 numerator time constant"},
+              {IeeestParameters::T4, "s", "T_4", "Lead-lag 2 denominator time constant"},
+              {IeeestParameters::T5, "s", "T_5", "Washout numerator time constant"},
+              {IeeestParameters::T6, "s", "T_6", "Washout denominator time constant"},
+              {IeeestParameters::Ks, "p.u.", "K_\\mathrm{s}", "Stabilizer gain"},
+              {IeeestParameters::Lsmin, "p.u.", "L_\\mathrm{s}^{\\min}", "Minimum stabilizer output limit"},
+              {IeeestParameters::Lsmax, "p.u.", "L_\\mathrm{s}^{\\max}", "Maximum stabilizer output limit"},
+              {IeeestParameters::Vcl, "p.u.", "V_{\\mathrm{cl}}", "Unsupported lower input-cutout threshold"},
+              {IeeestParameters::Vcu, "p.u.", "V_{\\mathrm{cu}}", "Unsupported upper input-cutout threshold"},
+              {IeeestParameters::Tdelay, "s", "T_{\\mathrm{delay}}", "Unsupported input delay"},
+          }},
+          .buses          = {},
+          .inputs         = {{
+              {IeeestSignalInputs::input, "Required stabilizer input signal"},
+          }},
+          .outputs        = {{
+              {IeeestSignalOutputs::output, "Limited stabilizer output signal"},
+          }},
+          .monitors       = {{
+              {IeeestMonitorableVariables::vss, "p.u.", "Limited stabilizer signal"},
+          }},
+          .initial_values = {},
+      };
+
+      static_assert(IEEEST_MANIFEST.complete());
     } // namespace Stabilizer
   } // namespace PhasorDynamics
 } // namespace GridKit

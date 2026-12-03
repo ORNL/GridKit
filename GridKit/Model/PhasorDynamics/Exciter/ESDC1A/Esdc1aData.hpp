@@ -94,6 +94,63 @@ namespace GridKit
                         Esdc1aSignalOutputs,
                         Esdc1aMonitorableVariables,
                         Esdc1aInitialValues>;
+
+      /// Type of the manifest of the ESDC1A data
+      using Esdc1aManifest = ComponentManifest<Esdc1aParameters,
+                                               Esdc1aBuses,
+                                               Esdc1aSignalInputs,
+                                               Esdc1aSignalOutputs,
+                                               Esdc1aMonitorableVariables,
+                                               Esdc1aInitialValues>;
+
+      /// Units, symbols and descriptions of the ESDC1A data
+      inline constexpr Esdc1aManifest ESDC1A_MANIFEST{
+          .class_name     = "Esdc1a",
+          .description    = "IEEE DC1A excitation-system model",
+          .parameters     = {{
+              {Esdc1aParameters::Tr, "s", "T_R", "Voltage transducer time constant"},
+              {Esdc1aParameters::Ka, "p.u.", "K_A", "Voltage-regulator gain"},
+              {Esdc1aParameters::Ta, "s", "T_A", "Voltage-regulator time constant"},
+              {Esdc1aParameters::Tb, "s", "T_B", "Input lead-lag denominator time constant"},
+              {Esdc1aParameters::Tc, "s", "T_C", "Input lead-lag numerator time constant"},
+              {Esdc1aParameters::Vrmax, "p.u.", "V_R^{\\max}", "Maximum voltage-regulator output"},
+              {Esdc1aParameters::Vrmin, "p.u.", "V_R^{\\min}", "Minimum voltage-regulator output"},
+              {Esdc1aParameters::Ke, "p.u.", "K_E", "Exciter field resistance line slope margin, 0 requests automatic calculation"},
+              {Esdc1aParameters::Te, "s", "T_E", "Exciter time constant"},
+              {Esdc1aParameters::Kf, "p.u.", "K_F", "Stabilizing feedback gain"},
+              {Esdc1aParameters::Tf1, "s", "T_{F1}", "Stabilizing feedback time constant"},
+              {Esdc1aParameters::Spdmlt, "boolean", "s_{\\mathrm{spd}}", "Field-voltage speed-multiplier flag"},
+              {Esdc1aParameters::E1, "p.u.", "E_1", "First saturation voltage point"},
+              {Esdc1aParameters::Se1, "p.u.", "S_E(E_1)", "Saturation coefficient at E1"},
+              {Esdc1aParameters::E2, "p.u.", "E_2", "Second saturation voltage point"},
+              {Esdc1aParameters::Se2, "p.u.", "S_E(E_2)", "Saturation coefficient at E2"},
+              {Esdc1aParameters::UEL, "integer", "I_{\\mathrm{uel}}", "Under-excitation limiter input-routing selector"},
+              {Esdc1aParameters::exclim, "boolean", "s_{\\mathrm{lim}}", "Exciter field-voltage-state lower-limit flag"},
+          }},
+          .buses          = {{
+              {Esdc1aBuses::bus, "Terminal bus voltage"},
+          }},
+          .inputs         = {{
+              {Esdc1aSignalInputs::speed, "Machine speed deviation"},
+              {Esdc1aSignalInputs::vref, "Voltage-control reference"},
+              {Esdc1aSignalInputs::vs, "Stabilizer input signal"},
+              {Esdc1aSignalInputs::vuel, "Under-excitation limiter input"},
+          }},
+          .outputs        = {{
+              {Esdc1aSignalOutputs::efd, "Field-voltage output"},
+          }},
+          .monitors       = {{
+              {Esdc1aMonitorableVariables::efd, "p.u.", "Field-voltage output"},
+              {Esdc1aMonitorableVariables::vc, "p.u.", "Filtered terminal-voltage magnitude"},
+              {Esdc1aMonitorableVariables::vr, "p.u.", "Voltage-regulator output"},
+              {Esdc1aMonitorableVariables::vf, "p.u.", "Stabilizing feedback state"},
+              {Esdc1aMonitorableVariables::se, "p.u.", "Scaled-quadratic saturation contribution"},
+              {Esdc1aMonitorableVariables::vfe, "p.u.", "Exciter feedback drive"},
+          }},
+          .initial_values = {},
+      };
+
+      static_assert(ESDC1A_MANIFEST.complete());
     } // namespace Exciter
   } // namespace PhasorDynamics
 } // namespace GridKit

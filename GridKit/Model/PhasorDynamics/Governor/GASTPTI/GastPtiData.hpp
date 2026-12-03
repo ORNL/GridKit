@@ -81,6 +81,51 @@ namespace GridKit
                         GastPtiSignalOutputs,
                         GastPtiMonitorableVariables,
                         GastPtiInitialValues>;
+
+      /// Type of the manifest of the GASTPTI data
+      using GastPtiManifest = ComponentManifest<GastPtiParameters,
+                                                GastPtiBuses,
+                                                GastPtiSignalInputs,
+                                                GastPtiSignalOutputs,
+                                                GastPtiMonitorableVariables,
+                                                GastPtiInitialValues>;
+
+      /// Units, symbols and descriptions of the GASTPTI data
+      inline constexpr GastPtiManifest GASTPTI_MANIFEST{
+          .class_name     = "GastPti",
+          .description    = "Gas turbine-governor model with exhaust-temperature limiting",
+          .parameters     = {{
+              {GastPtiParameters::R, "p.u.", "R", "Permanent speed droop"},
+              {GastPtiParameters::T1, "s", "T_1", "Fuel-valve time constant"},
+              {GastPtiParameters::T2, "s", "T_2", "Fuel-flow time constant"},
+              {GastPtiParameters::T3, "s", "T_3", "Exhaust-temperature time constant"},
+              {GastPtiParameters::At, "p.u.", "A_T", "Ambient-temperature load limit"},
+              {GastPtiParameters::Kt, "p.u.", "K_T", "Exhaust-temperature feedback gain"},
+              {GastPtiParameters::Vmax, "p.u.", "V^{\\max}", "Upper valve response limit"},
+              {GastPtiParameters::Vmin, "p.u.", "V^{\\min}", "Lower valve response limit"},
+              {GastPtiParameters::Dturb, "p.u.", "D^\\mathrm{turb}", "Turbine damping coefficient"},
+              {GastPtiParameters::Trate, "MW", "T^\\mathrm{rate}", "Turbine rating"},
+          }},
+          .buses          = {},
+          .inputs         = {{
+              {GastPtiSignalInputs::speed, "Optional machine speed deviation, defaults to zero"},
+              {GastPtiSignalInputs::pref, "Optional load reference on system base, held at its initialized value when unconnected"},
+          }},
+          .outputs        = {{
+              {GastPtiSignalOutputs::pmech, "Required mechanical power output, system base"},
+          }},
+          .monitors       = {{
+              {GastPtiMonitorableVariables::pmech, "p.u.", "Mechanical-power output, system base"},
+              {GastPtiMonitorableVariables::xvalve, "p.u.", "Fuel-valve state, component base"},
+              {GastPtiMonitorableVariables::xflow, "p.u.", "Fuel-flow state, component base"},
+              {GastPtiMonitorableVariables::xtemp, "p.u.", "Exhaust-temperature feedback state, component base"},
+              {GastPtiMonitorableVariables::vload, "p.u.", "Speed/load fuel demand, component base"},
+              {GastPtiMonitorableVariables::vtemp, "p.u.", "Temperature-limit fuel demand, component base"},
+          }},
+          .initial_values = {},
+      };
+
+      static_assert(GASTPTI_MANIFEST.complete());
     } // namespace Governor
   } // namespace PhasorDynamics
 } // namespace GridKit

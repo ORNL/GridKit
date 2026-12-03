@@ -45,5 +45,32 @@ namespace GridKit
                       ConstantSignalSourceMonitorableVariables,
                       ConstantSignalSourceInitialValues>;
 
+    /// Type of the manifest of the ConstantSignalSource data
+    using ConstantSignalSourceManifest = ComponentManifest<ConstantSignalSourceParameters,
+                                                           ConstantSignalSourceBuses,
+                                                           ConstantSignalSourceSignalInputs,
+                                                           ConstantSignalSourceSignalOutputs,
+                                                           ConstantSignalSourceMonitorableVariables,
+                                                           ConstantSignalSourceInitialValues>;
+
+    /// Units, symbols and descriptions of the ConstantSignalSource data
+    inline constexpr ConstantSignalSourceManifest CONSTANT_SIGNAL_SOURCE_MANIFEST{
+        .class_name     = "ConstantSignalSource",
+        .description    = "Constant real and imaginary signal source",
+        .parameters     = {{
+            {ConstantSignalSourceParameters::Sr, "unspecified", "S_r", "Constant real output value"},
+            {ConstantSignalSourceParameters::Si, "unspecified", "S_i", "Constant imaginary output value"},
+        }},
+        .buses          = {},
+        .inputs         = {},
+        .outputs        = {{
+            {ConstantSignalSourceSignalOutputs::sr, "Constant real component"},
+            {ConstantSignalSourceSignalOutputs::si, "Constant imaginary component"},
+        }},
+        .monitors       = {},
+        .initial_values = {},
+    };
+
+    static_assert(CONSTANT_SIGNAL_SOURCE_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit

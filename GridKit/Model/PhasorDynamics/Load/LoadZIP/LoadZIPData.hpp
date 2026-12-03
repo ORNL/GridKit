@@ -66,5 +66,42 @@ namespace GridKit
                       LoadZIPSignalOutputs,
                       LoadZIPMonitorableVariables,
                       LoadZIPInitialValues>;
+
+    /// Type of the manifest of the LoadZIP data
+    using LoadZIPManifest = ComponentManifest<LoadZIPParameters,
+                                              LoadZIPBuses,
+                                              LoadZIPSignalInputs,
+                                              LoadZIPSignalOutputs,
+                                              LoadZIPMonitorableVariables,
+                                              LoadZIPInitialValues>;
+
+    /// Units, symbols and descriptions of the LoadZIP data
+    inline constexpr LoadZIPManifest LOADZIP_MANIFEST{
+        .class_name     = "LoadZIP",
+        .description    = "Static constant-impedance, constant-current, and constant-power load model",
+        .parameters     = {{
+            {LoadZIPParameters::alphaI, "-", "\\alpha_I", "Constant current load fraction"},
+            {LoadZIPParameters::alphaP, "-", "\\alpha_P", "Constant power load fraction"},
+        }},
+        .buses          = {{
+            {LoadZIPBuses::bus, "Terminal bus"},
+        }},
+        .inputs         = {},
+        .outputs        = {},
+        .monitors       = {{
+            {LoadZIPMonitorableVariables::ir, "p.u.", "Terminal current, real component"},
+            {LoadZIPMonitorableVariables::ii, "p.u.", "Terminal current, imaginary component"},
+            {LoadZIPMonitorableVariables::im, "p.u.", "Terminal current magnitude"},
+            {LoadZIPMonitorableVariables::p, "p.u.", "Active power injected into the connected bus"},
+            {LoadZIPMonitorableVariables::q, "p.u.", "Reactive power injected into the connected bus"},
+        }},
+        .initial_values = {{
+            {LoadZIPInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
+            {LoadZIPInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {LoadZIPInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+        }},
+    };
+
+    static_assert(LOADZIP_MANIFEST.complete());
   } // namespace PhasorDynamics
 } // namespace GridKit
