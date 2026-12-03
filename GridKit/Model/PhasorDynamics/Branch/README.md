@@ -228,6 +228,15 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$\tau$ | [p.u.] | `tap` | Initial off-nominal tap magnitude on the bus-1 side | Defaults to one
+$\theta$ | [rad] | `phase` | Initial phase-shift angle | Defaults to zero
+
+### Procedure
+
 ```math
 \begin{aligned}
   \tau, \theta &\leftarrow \text{state tap and phase}

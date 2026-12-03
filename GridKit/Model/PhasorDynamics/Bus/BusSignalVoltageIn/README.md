@@ -64,6 +64,12 @@ where $\mathcal{D}$ is the set of devices attached directly to the bus.
 
 ## Initialization
 
+### Initial Values
+
+None; the signal sources own the voltage.
+
+### Procedure
+
 Current sums are set to zero. The voltage is owned by the signal sources and
 is not initialized by the bus; the initial voltage in bus data is ignored.
 

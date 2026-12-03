@@ -240,6 +240,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None.
+
+### Procedure
+
 The machine initializes $E_{\mathrm{fd}}$ first. Set $V_\mathrm{ref}$ to close
 the $V_{\mathrm{tr}}$ equation:
 

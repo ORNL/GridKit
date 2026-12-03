@@ -84,6 +84,15 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Defaults to one
+$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Defaults to zero
+
+A state file gives both entries for every bus, keyed by bus number.
+
 ### Internal Initialization
 
 Bus initializes its algebraic voltage variables as
