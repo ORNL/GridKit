@@ -15,6 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Solver/Dynamic/DynamicSolver.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -45,7 +46,9 @@ namespace GridKit
       TestOutcome flatVsHierarchical()
       {
         using namespace GridKit::PhasorDynamics;
-        using namespace AnalysisManager::Sundials;
+        using AnalysisManager::ConsistentICType;
+        using AnalysisManager::Sundials::Ida;
+        using AnalysisManager::Sundials::SundialsException;
         using Log = GridKit::Utilities::Logger;
 
         TestStatus success = true;
