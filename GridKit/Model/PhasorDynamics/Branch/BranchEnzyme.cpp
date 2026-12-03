@@ -4,6 +4,8 @@
  *
  */
 
+#include <algorithm>
+
 #include <GridKit/AutomaticDifferentiation/Enzyme/SparseJacobians.hpp>
 
 #include "BranchImpl.hpp"
@@ -22,78 +24,34 @@ namespace GridKit
     {
       if (J_rows_buffer_ == nullptr)
       {
-        // Reserve space for the dense blocks.
-        // The size of the buffer is the sum of maximum capacities of the blocks.
-        // Enzyme will compute the appropriate nnz from sparsification.
-        auto bus1_size   = static_cast<size_t>(bus1_->size());
-        auto bus2_size   = static_cast<size_t>(bus2_->size());
-        auto buffer_size = (bus1_size + bus2_size) * (bus1_size + bus2_size);
-        J_rows_buffer_   = new IdxT[buffer_size];
-        J_cols_buffer_   = new IdxT[buffer_size];
-        J_vals_buffer_   = new RealT[buffer_size];
+        const auto size = static_cast<size_t>(bus1_->size() + bus2_->size());
+        J_rows_buffer_  = new IdxT[size * size];
+        J_cols_buffer_  = new IdxT[size * size];
+        J_vals_buffer_  = new RealT[size * size];
       }
 
+      constexpr IdxT invalid       = INVALID_INDEX<IdxT>;
+      IdxT           res_indices[] = {invalid, invalid, invalid, invalid};
+      IdxT           var_indices[] = {invalid, invalid, invalid, invalid};
+      std::ranges::copy(bus1_->getResidualIndices(), res_indices);
+      std::ranges::copy(bus2_->getResidualIndices(), res_indices + 2);
+      std::ranges::copy(bus1_->getVariableIndices(), var_indices);
+      std::ranges::copy(bus2_->getVariableIndices(), var_indices + 2);
+
       nnz_ = 0;
-
-      // Bus 1 diagonal Jacobian block owned by the bus
-      GridKit::Enzyme::Sparse::DhDwb<GridKit::PhasorDynamics::Branch<ScalarT, IdxT>,
-                                     GridKit::Enzyme::Sparse::MemberFunctions::BusResidual11>::eval(this,
-                                                                                                    static_cast<size_t>(bus1_->size()),
-                                                                                                    static_cast<size_t>((bus1_->y()).getSize()),
-                                                                                                    (bus1_->getResidualIndices()).data(),
-                                                                                                    (bus1_->getVariableIndices()).data(),
-                                                                                                    y_.getData(),
-                                                                                                    yp_.getData(),
-                                                                                                    bus1_->y().getData(),
-                                                                                                    J_rows_buffer_,
-                                                                                                    J_cols_buffer_,
-                                                                                                    J_vals_buffer_,
-                                                                                                    nnz_);
-
-      // Bus 2 diagonal Jacobian block owned by the bus
-      GridKit::Enzyme::Sparse::DhDwb<GridKit::PhasorDynamics::Branch<ScalarT, IdxT>,
-                                     GridKit::Enzyme::Sparse::MemberFunctions::BusResidual22>::eval(this,
-                                                                                                    static_cast<size_t>(bus2_->size()),
-                                                                                                    static_cast<size_t>((bus2_->y()).getSize()),
-                                                                                                    (bus2_->getResidualIndices()).data(),
-                                                                                                    (bus2_->getVariableIndices()).data(),
-                                                                                                    y_.getData(),
-                                                                                                    yp_.getData(),
-                                                                                                    bus2_->y().getData(),
-                                                                                                    J_rows_buffer_,
-                                                                                                    J_cols_buffer_,
-                                                                                                    J_vals_buffer_,
-                                                                                                    nnz_);
-
-      // Off-diagonal Jacobian block (Bus2 variables) owned by the branch
-      GridKit::Enzyme::Sparse::DhDwb<GridKit::PhasorDynamics::Branch<ScalarT, IdxT>,
-                                     GridKit::Enzyme::Sparse::MemberFunctions::BusResidual12>::eval(this,
-                                                                                                    static_cast<size_t>(bus1_->size()),
-                                                                                                    static_cast<size_t>((bus2_->y()).getSize()),
-                                                                                                    (bus1_->getResidualIndices()).data(),
-                                                                                                    (bus2_->getVariableIndices()).data(),
-                                                                                                    y_.getData(),
-                                                                                                    yp_.getData(),
-                                                                                                    bus2_->y().getData(),
-                                                                                                    J_rows_buffer_,
-                                                                                                    J_cols_buffer_,
-                                                                                                    J_vals_buffer_,
-                                                                                                    nnz_);
-
-      // Off-diagonal Jacobian block (Bus1 variables) owned by the branch
-      GridKit::Enzyme::Sparse::DhDwb<GridKit::PhasorDynamics::Branch<ScalarT, IdxT>,
-                                     GridKit::Enzyme::Sparse::MemberFunctions::BusResidual21>::eval(this,
-                                                                                                    static_cast<size_t>(bus2_->size()),
-                                                                                                    static_cast<size_t>((bus1_->y()).getSize()),
-                                                                                                    (bus2_->getResidualIndices()).data(),
-                                                                                                    (bus1_->getVariableIndices()).data(),
-                                                                                                    y_.getData(),
-                                                                                                    yp_.getData(),
-                                                                                                    bus1_->y().getData(),
-                                                                                                    J_rows_buffer_,
-                                                                                                    J_cols_buffer_,
-                                                                                                    J_vals_buffer_,
-                                                                                                    nnz_);
+      Enzyme::Sparse::DhDwb<Branch, Enzyme::Sparse::MemberFunctions::ExternalResidual>::eval(
+          this,
+          static_cast<size_t>(h_.getSize()),
+          static_cast<size_t>(wb_.getSize()),
+          res_indices,
+          var_indices,
+          nullptr,
+          nullptr,
+          wb_.getData(),
+          J_rows_buffer_,
+          J_cols_buffer_,
+          J_vals_buffer_,
+          nnz_);
 
       this->constructCoo();
 
