@@ -36,6 +36,7 @@
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
+- Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 
 ## v0.2
 
