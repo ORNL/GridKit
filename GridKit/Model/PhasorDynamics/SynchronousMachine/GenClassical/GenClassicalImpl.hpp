@@ -305,7 +305,7 @@ namespace GridKit
      *
      */
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline int GenClassical<scalar_type, index_type>::evaluateBusResidual(
+    __attribute__((always_inline)) inline int GenClassical<scalar_type, index_type>::evaluateExternalResidual(
         const ScalarT*                  y,
         [[maybe_unused]] const ScalarT* yp,
         [[maybe_unused]] const ScalarT* wb,
@@ -371,7 +371,7 @@ namespace GridKit
       auto*       f  = f_.getData();
       auto*       h  = h_.getData();
       evaluateInternalResidual(y, yp, wb, ws, f);
-      evaluateBusResidual(y, yp, wb, h);
+      evaluateExternalResidual(y, yp, wb, h);
 
       Ir() += h[0];
       Ii() += h[1];
