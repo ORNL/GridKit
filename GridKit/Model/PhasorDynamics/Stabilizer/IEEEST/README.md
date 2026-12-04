@@ -158,6 +158,12 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None.
+
+### Procedure
+
 The initial input determines the steady state; all derivatives initialize to zero.
 
 ```math
