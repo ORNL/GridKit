@@ -154,7 +154,7 @@ namespace GridKit
         }
 
         // In steady flow the potential falls linearly along the pipe
-        const ScalarT drop = potential(p0) - potential(pN);
+        const ScalarT drop = (p0 - pN) * meanDensity(p0, pN);
         ScalarT       phi  = std::sqrt(TWO<RealT> * D_ * std::abs(drop) / (lambda_ * L_));
         if (drop < ZERO<RealT>)
         {
