@@ -144,7 +144,6 @@ namespace GridKit
         RealT Wfnl_{0.0};
         RealT Tb_{0.0};
         RealT Tc_{0.0};
-        RealT Teng_{0.0};
         RealT Tfload_{0.0};
         RealT Kpload_{0.0};
         RealT Kiload_{0.0};

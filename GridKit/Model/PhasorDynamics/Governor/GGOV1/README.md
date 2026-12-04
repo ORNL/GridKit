@@ -6,7 +6,7 @@ control, load limiting, acceleration limiting, temperature limiting, actuator
 rate limits, turbine lag/lead dynamics, and optional diesel damping.
 
 > [!WARNING]
-> The damping, fuel-flow, PID, limiter, temperature, and transport-delay paths
+> The damping, fuel-flow, PID, limiter, and temperature paths
 > remain incomplete or unverified. The initialization below does not yet
 > establish a consistent steady state for the smooth selector paths.
 
@@ -49,7 +49,7 @@ $K_\mathrm{turb}$   | [p.u.]    | `Kturb`   | Turbine gain                      
 $W_\mathrm{fnl}$    | [p.u.]    | `Wfnl`    | No-load fuel flow                               | 0.0           |
 $T_B$               | [s]       | `Tb`      | Turbine lead–lag denominator time constant      | 0.0           | State 5 in Fig. 1
 $T_C$               | [s]       | `Tc`      | Turbine lead–lag numerator time constant        | 0.0           |
-$T_\mathrm{eng}$    | [s]       | `Teng`    | Engine transport lag                            | 0.0           | Source label: `e^{-sTeng}`; source transport delay is not represented as a differential state below
+$T_\mathrm{eng}$    | [s]       | `Teng`    | Engine transport delay                          | 0.0           | Unused in GridKit
 $T_\mathrm{fload}$  | [s]       | `Tfload`  | Load-limiter lag time constant                  | 0.0           | State 6 in Fig. 1
 $K_\mathrm{pload}$  | [p.u.]    | `Kpload`  | Load-limiter proportional gain                  | 0.0           | note path changes when zero
 $K_\mathrm{iload}$  | [p.u./s]  | `Kiload`  | Load-limiter integral gain                      | 0.0           | State 7 in Fig. 1
@@ -77,7 +77,7 @@ A valid GGOV1 parameter set must satisfy the following conditions:
 
 ```math
 \begin{aligned}
-  T_\mathrm{pelec}, T_\mathrm{dgov}, T_\mathrm{eng}, T_\mathrm{fload} &\ge 0 \\
+  T_\mathrm{pelec}, T_\mathrm{dgov}, T_\mathrm{fload} &\ge 0 \\
   T_A, T_\mathrm{sa}, T_\mathrm{sb}, T_C &\ge 0 \\
   T_\mathrm{act} &\gt 0 \\
   T_B &\gt 0\quad\text{or}\quad T_B = T_C = 0
@@ -155,7 +155,7 @@ $f_\mathrm{srt}$   | [p.u.]   | Temperature/load request                  | Low-
 $f_\mathrm{srl}$   | [p.u.]   | Acceleration/temperature low-value select | Lesser of $f_\mathrm{sra}$ and $f_\mathrm{srt}$
 $f_\mathrm{sr}$    | [p.u.]   | Low-value select output                   | Limited by $V^{\min}$ and $V^{\max}$
 $r_\mathrm{act}$   | [p.u./s] | Actuator rate-limited derivative          | Limited by $R_\mathrm{close}$ and $R_\mathrm{open}$
-$P_\mathrm{turb}$  | [p.u.]   | Turbine power before damping              | After turbine lead–lag and transport lag
+$P_\mathrm{turb}$  | [p.u.]   | Turbine power before damping              | After turbine lead–lag
 $P_\mathrm{damp}$  | [p.u.]   | Damping power term                        | Source label: `Dm`
 $P_\mathrm{m}$              | [p.u.]   | Mechanical-power output                   | Source label: `Pmech`
 

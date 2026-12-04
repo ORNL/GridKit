@@ -37,7 +37,7 @@ namespace GridKit
         Wfnl,    ///< \f$W_\mathrm{fnl}\f$ No-load fuel flow [p.u.]
         Tb,      ///< \f$T_B\f$ Turbine lead–lag denominator time constant [s]
         Tc,      ///< \f$T_C\f$ Turbine lead–lag numerator time constant [s]
-        Teng,    ///< \f$T_\mathrm{eng}\f$ Engine transport delay [s]
+        Teng,    ///< \f$T_\mathrm{eng}\f$ Engine transport delay (unused in GridKit) [s]
         Tfload,  ///< \f$T_\mathrm{fload}\f$ Load-limiter lag time constant [s]
         Kpload,  ///< \f$K_\mathrm{pload}\f$ Load-limiter proportional gain [p.u.]
         Kiload,  ///< \f$K_\mathrm{iload}\f$ Load-limiter integral gain [p.u./s]
@@ -143,7 +143,7 @@ namespace GridKit
               {Ggov1Parameters::Wfnl, "p.u.", "W_\\mathrm{fnl}", "No-load fuel flow"},
               {Ggov1Parameters::Tb, "s", "T_B", "Turbine lead–lag denominator time constant"},
               {Ggov1Parameters::Tc, "s", "T_C", "Turbine lead–lag numerator time constant"},
-              {Ggov1Parameters::Teng, "s", "T_\\mathrm{eng}", "Engine transport delay"},
+              {Ggov1Parameters::Teng, "s", "T_\\mathrm{eng}", "Engine transport delay (unused in GridKit)"},
               {Ggov1Parameters::Tfload, "s", "T_\\mathrm{fload}", "Load-limiter lag time constant"},
               {Ggov1Parameters::Kpload, "p.u.", "K_\\mathrm{pload}", "Load-limiter proportional gain"},
               {Ggov1Parameters::Kiload, "p.u./s", "K_\\mathrm{iload}", "Load-limiter integral gain"},
