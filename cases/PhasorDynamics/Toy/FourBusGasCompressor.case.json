@@ -1,0 +1,111 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "FourBusGasCompressor",
+    "case_description": "Four-bus gas network with a fixed-pressure supply, a compressor and two loads",
+    "case_comments": ""
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "monitors": [
+    {
+      "file_name": "mon.csv",
+      "format": "csv"
+    }
+  ],
+  "buses": [
+    {
+      "number": 1,
+      "class": "GasBusInfinite",
+      "name": "1",
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "number": 2,
+      "class": "GasBus",
+      "name": "2",
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "number": 3,
+      "class": "GasBus",
+      "name": "3",
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "number": 4,
+      "class": "GasBus",
+      "name": "4",
+      "mon": [
+        "p"
+      ]
+    }
+  ],
+  "devices": [
+    {
+      "class": "GasBranch",
+      "ports": {
+        "bus1": 1,
+        "bus2": 2
+      },
+      "id": "GP_1_2",
+      "params": {
+        "L": 5000.0,
+        "D": 0.3,
+        "lambda": 0.01,
+        "a": 371.6704307178358,
+        "b1": 1.00300865,
+        "b2": 2.96848838e-08,
+        "dxmax": 250.0
+      },
+      "mon": [
+        "q1",
+        "q2",
+        "linepack"
+      ]
+    },
+    {
+      "class": "GasCompressor",
+      "ports": {
+        "bus1": 2,
+        "bus2": 3
+      },
+      "id": "GC_2_3",
+      "params": {},
+      "mon": [
+        "q"
+      ]
+    },
+    {
+      "class": "GasBranch",
+      "ports": {
+        "bus1": 3,
+        "bus2": 4
+      },
+      "id": "GP_3_4",
+      "params": {
+        "L": 2000.0,
+        "D": 0.25,
+        "lambda": 0.01,
+        "a": 371.6704307178358,
+        "b1": 1.00300865,
+        "b2": 2.96848838e-08,
+        "dxmax": 250.0
+      },
+      "mon": [
+        "q1",
+        "q2",
+        "linepack"
+      ]
+    }
+  ]
+}

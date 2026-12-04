@@ -148,6 +148,7 @@ are specified:
   -------------|------------
   [Branch](Branch/README.md) | algebraic pi model for a line or off-nominal transformer branch
   [GasBranch](Gas/GasBranch/README.md) | Isothermal gas pipe
+  [GasCompressor](Gas/GasCompressor/README.md) | Ratio-controlled gas compressor
   [GasLoad](Gas/GasLoad/README.md) | Gas withdrawal proportional to turbine mechanical power
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model

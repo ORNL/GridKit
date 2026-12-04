@@ -10,6 +10,7 @@ int main()
 
   result += test.branch();
   result += test.gasBranch();
+  result += test.gasCompressor();
   result += test.bus();
   result += test.ieeet1();
   result += test.esdc1a();

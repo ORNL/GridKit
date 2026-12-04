@@ -88,6 +88,40 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome gasCompressor()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
+
+        PhasorDynamics::Gas::GasBusData<RealT, IdxT> bus1_data;
+        bus1_data.initial_values[PhasorDynamics::Gas::GasBusInitialValues::p] = RealT{4.0e6};
+
+        PhasorDynamics::Gas::GasBusData<RealT, IdxT> bus2_data;
+        bus2_data.initial_values[PhasorDynamics::Gas::GasBusInitialValues::p] = RealT{5.0e6};
+
+        PhasorDynamics::Gas::GasBusInfinite<ScalarT, IdxT> bus1(bus1_data);
+        PhasorDynamics::Gas::GasBus<ScalarT, IdxT>         bus2(bus2_data);
+        system->addComponent(&bus1);
+        system->addComponent(&bus2);
+
+        PhasorDynamics::Gas::GasCompressor<ScalarT, IdxT> compressor(&bus1,
+                                                                     &bus2,
+                                                                     PhasorDynamics::Gas::GasCompressorData<RealT, IdxT>{});
+        system->addComponent(&compressor);
+
+        success *= system->allocate() == 0;
+        success *= system->initialize() == 0;
+        success *= system->evaluateResidual() == 0;
+        success *= system->evaluateJacobian() == 0;
+        success *= system->size() == bus2.size() + compressor.size();
+
+        delete system;
+        system = nullptr;
+
+        return success.report(__func__);
+      }
+
       TestOutcome bus()
       {
         TestStatus success = true;

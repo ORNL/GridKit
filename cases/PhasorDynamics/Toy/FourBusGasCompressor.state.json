@@ -1,0 +1,28 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Steady flow of the FourBusGasCompressor case"
+    },
+    "buses": {
+        "1": {
+            "p": 5000000.0
+        },
+        "2": {
+            "p": 4868388.388905235,
+            "q": -8.0
+        },
+        "3": {
+            "p": 6085485.486131543
+        },
+        "4": {
+            "p": 6053553.175336907,
+            "q": -10.0
+        }
+    },
+    "devices": {
+        "GC_2_3": {
+            "q": 10.0
+        }
+    }
+}

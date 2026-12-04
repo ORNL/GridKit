@@ -130,6 +130,12 @@ namespace GridKit
           raw_component.get_to(gas_branch);
           sm.gas_branch.push_back(gas_branch);
         }
+        else if (kind == "GasCompressor")
+        {
+          typename SystemModelData<RealT, IdxT>::CompressorDataT gas_compressor;
+          raw_component.get_to(gas_compressor);
+          sm.gas_compressor.push_back(gas_compressor);
+        }
         else if (kind == "GasLoad")
         {
           raw_component.get_to(sm.gas_load.emplace_back());
@@ -348,6 +354,7 @@ namespace GridKit
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.branch);
       applyDeviceState(devices, sm.gas_branch);
+      applyDeviceState(devices, sm.gas_compressor);
       applyDeviceState(devices, sm.gas_load);
       applyDeviceState(devices, sm.regca);
       applyDeviceState(devices, sm.reecb);
