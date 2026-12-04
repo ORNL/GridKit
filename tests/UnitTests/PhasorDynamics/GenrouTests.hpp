@@ -142,6 +142,11 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(&bus, data);
 
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
+        success *= gen.size() == 17;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
+        success *= gen.size() == 18;
+
         bus.allocate();
         bus.initialize();
         bus.evaluateResidual();
@@ -169,6 +174,15 @@ namespace GridKit
         {
           success = false;
         }
+
+        const auto row         = static_cast<IdxT>(PhasorDynamics::GenrouInternalVariables::PE);
+        success               *= pe.getVariableIndex() == gen.getVariableIndex(row);
+        success               *= isEqual(pe.read(), 1.0, tol_);
+        success               *= isEqual(gen.getResidual().getData()[row], 0.0, tol_);
+        bus.Vi()               = 0.2;
+        gen.y().getData()[16]  = 0.5;
+        gen.evaluateResidual();
+        success *= isEqual(gen.getResidual().getData()[row], -0.05, tol_);
 
         return success.report(__func__);
       }
@@ -346,6 +360,9 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT> gen(&bus, makeGenrouData());
 
+        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT> pe;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
+
         bus.allocate();
         gen.allocate();
 
@@ -379,6 +396,9 @@ namespace GridKit
         ScalarT                               Vi1{0.0}; ///< Bus imaginary voltage
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(&bus, makeGenrouData());
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
 
         bus.allocate();
         gen.allocate();

@@ -57,6 +57,15 @@ namespace GridKit
         success *= (configured.getMonitor() != nullptr);
         success *= (configured.verify().passed());
 
+        auto signed_breakpoints                    = makeData();
+        signed_breakpoints.parameters[Params::VL0] = -9999.0;
+        signed_breakpoints.parameters[Params::VA0] = -0.4;
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> signed_model(&bus, signed_breakpoints);
+        success                                    *= signed_model.verify().passed();
+        signed_breakpoints.parameters[Params::VA1]  = 0.0;
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> zero_upper(&bus, signed_breakpoints);
+        success *= !zero_upper.verify().passed();
+
         const auto previous_verbosity = Log::verbosity();
         // Suppress expected errors and warnings from the invalid cases below.
         // Use EVERYTHING to inspect those diagnostics.

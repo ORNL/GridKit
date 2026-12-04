@@ -56,10 +56,10 @@ A valid REGCA parameter set must satisfy the following conditions:
     &> 0 \\
   s_L
     &\in \{0,1\} \\
-  0
-    &\le V_{L0} < V_{L1} \\
-  0
-    &\le V_{A0} < V_{A1} < V_\mathrm{hv}^{\max}
+  \max(0,V_{L0})
+    &< V_{L1} \\
+  \max(0,V_{A0})
+    &< V_{A1} < V_\mathrm{hv}^{\max}
 \end{aligned}
 ```
 

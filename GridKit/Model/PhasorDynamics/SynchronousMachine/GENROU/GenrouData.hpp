@@ -51,6 +51,7 @@ namespace GridKit
     enum class GenrouSignalOutputs : size_t
     {
       speed, ///< Unique ID of the signal receiving speed deviation
+      pe,    ///< Terminal active-power output on system base
     };
 
     /// Variables able to be monitored for a Genrou generator model
@@ -132,6 +133,7 @@ namespace GridKit
         }},
         .outputs        = {{
             {GenrouSignalOutputs::speed, "Machine speed-deviation output"},
+            {GenrouSignalOutputs::pe, "Terminal active power on system base"},
         }},
         .monitors       = {{
             {GenrouMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},
