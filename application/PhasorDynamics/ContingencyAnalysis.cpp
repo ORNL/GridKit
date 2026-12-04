@@ -9,6 +9,7 @@
 
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/Gas/GasBusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -64,6 +65,9 @@ TestStatus runStudy(StudyData study_data)
     case EventType::FAULT_ON:
       ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
       break;
+    case EventType::GAS_INJECTION:
+      ret = sys.getGasBus(event.bus)->setInjection(event.q);
+      break;
     case EventType::FAULT_OFF:
       ret = sys.getBus(event.bus)->clearFault();
       break;
@@ -77,7 +81,7 @@ TestStatus runStudy(StudyData study_data)
 
     if (ret != 0)
     {
-      Log::error() << "Fault event failed for bus " << event.bus
+      Log::error() << "Event failed for bus " << event.bus
                    << " at time " << event.time << '\n';
       return {false};
     }

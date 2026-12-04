@@ -16,6 +16,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
+#include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -34,11 +35,24 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Tgov1<scalar_type, index_type>::Tgov1(
           const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
 
         size_ = 3;
         setDerivedParams();
+
+        monitor_->set(Tgov1MonitorableVariables::pmech, [this]
+                      { return y_.getData()[static_cast<size_t>(Tgov1InternalVariables::PM)]; });
+      }
+
+      template <typename scalar_type, typename index_type>
+      Tgov1<scalar_type, index_type>::~Tgov1() = default;
+
+      template <typename scalar_type, typename index_type>
+      const Model::VariableMonitorBase* Tgov1<scalar_type, index_type>::getMonitor() const
+      {
+        return monitor_.get();
       }
 
       /**

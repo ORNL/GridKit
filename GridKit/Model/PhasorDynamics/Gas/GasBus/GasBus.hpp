@@ -59,6 +59,12 @@ namespace GridKit
 
         const Model::VariableMonitorBase* getMonitor() const override;
 
+        int setInjection(RealT q) override
+        {
+          q_ = q;
+          return 0;
+        }
+
         ScalarT& p() override
         {
           return y_.getData()[0];

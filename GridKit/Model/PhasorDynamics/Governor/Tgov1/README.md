@@ -135,4 +135,6 @@ Initialization rejects $P_\mathrm{v}$ outside the configured valve limits.
 
 ## Monitors
 
-None.
+Monitor | Units  | Description                           | Note
+--------|--------|---------------------------------------|------------
+`pmech` | [p.u.] | Mechanical-power output $P_\mathrm{m}$ | System base

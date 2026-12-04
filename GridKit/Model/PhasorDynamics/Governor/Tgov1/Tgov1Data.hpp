@@ -57,10 +57,11 @@ namespace GridKit
       };
 
       /**
-       * @brief Placeholder enum for TGOV1 monitorable variables.
+       * @brief TGOV1 monitorable variables.
        */
       enum class Tgov1MonitorableVariables : size_t
       {
+        pmech, ///< Mechanical-power output on system base
       };
 
       /**
@@ -117,7 +118,9 @@ namespace GridKit
           .outputs        = {{
               {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
           }},
-          .monitors       = {},
+          .monitors       = {{
+              {Tgov1MonitorableVariables::pmech, "p.u.", "Mechanical-power output, system base"},
+          }},
           .initial_values = {},
       };
 

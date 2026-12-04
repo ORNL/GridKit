@@ -35,6 +35,13 @@ namespace GridKit
         /// Mass-flow balance that connected devices add to [kg/s]
         virtual ScalarT& q() = 0;
 
+        /// Set the prescribed mass injection [kg/s], positive into the bus.
+        virtual int setInjection(RealT /* q */)
+        {
+          Log::error() << "Cannot prescribe injection at a fixed-pressure gas bus\n";
+          return 1;
+        }
+
         IdxT busID() const
         {
           return bus_id_;

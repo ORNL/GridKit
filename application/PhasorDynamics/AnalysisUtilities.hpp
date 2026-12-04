@@ -40,19 +40,22 @@ namespace GridKit
         FAULT_ON,
         FAULT_OFF,
         IN_SERVICE,
-        OUT_OF_SERVICE
+        OUT_OF_SERVICE,
+        GAS_INJECTION
       };
 
       /// Time event takes place
       double      time;
       /// Event type
       Type        type;
-      /// Faulted bus
+      /// Bus targeted by a fault or gas injection
       std::size_t bus;
       /// Fault resistance [p.u.]
       double      R{0.0};
       /// Fault reactance [p.u.]
       double      X{0.0};
+      /// Prescribed gas injection [kg/s], positive into the bus
+      double      q{0.0};
       /// Case-file `id` of the branch to put in or out of service
       std::string device;
     };
@@ -171,6 +174,11 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
+        }
+        else if (event.type == EventType::GAS_INJECTION)
+        {
+          raw_event.at("bus").get_to(event.bus);
+          raw_event.at("q").get_to(event.q);
         }
       }
 

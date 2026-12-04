@@ -79,6 +79,11 @@ namespace GridKit
 
         success *= isEqual(bus.q(), ScalarT{-1.5});
 
+        success *= (bus.setInjection(RealT{-5.0}) == 0);
+        bus.evaluateResidual();
+        success *= isEqual(bus.q(), ScalarT{-5.0});
+        success *= isEqual(bus.p(), ScalarT{4.0e6});
+
         return success.report(__func__);
       }
 
@@ -119,6 +124,7 @@ namespace GridKit
         bus.allocate();
         bus.initialize();
 
+        success *= (bus.setInjection(RealT{-5.0}) != 0);
         success *= (bus.size() == 0);
         success *= isEqual(bus.p(), ScalarT{5.0e6});
 

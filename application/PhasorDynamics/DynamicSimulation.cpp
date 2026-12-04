@@ -4,6 +4,7 @@
 
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/Gas/GasBusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionPlacement.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
@@ -84,6 +85,9 @@ int runApplication(int argc, const char* argv[])
     case EventType::FAULT_ON:
       ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
       break;
+    case EventType::GAS_INJECTION:
+      ret = sys.getGasBus(event.bus)->setInjection(event.q);
+      break;
     case EventType::FAULT_OFF:
       ret = sys.getBus(event.bus)->clearFault();
       break;
@@ -97,7 +101,7 @@ int runApplication(int argc, const char* argv[])
 
     if (ret != 0)
     {
-      Log::error() << "Fault event failed for bus " << event.bus
+      Log::error() << "Event failed for bus " << event.bus
                    << " at time " << event.time << '\n';
       return 1;
     }

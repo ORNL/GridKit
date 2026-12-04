@@ -9,12 +9,15 @@
 
 #pragma once
 
+#include <memory>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Stabilizer/IEEEST/IeeestData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
+#include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
 {
@@ -67,13 +70,14 @@ namespace GridKit
         using IdxT           = index_type;
         using RealT          = typename Component<ScalarT, IdxT>::RealT;
         using ModelDataT     = Tgov1Data<RealT, IdxT>;
+        using MonitorT       = Model::VariableMonitor<Tgov1, Tgov1Data>;
         using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
         using SignalNodeT    = SignalNodeSetT::SignalNodeT;
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
       public:
         Tgov1(const ModelDataT& data);
-        ~Tgov1() = default;
+        ~Tgov1();
 
         int setGridKitComponentID(IdxT) override final;
         int allocate() override final;
@@ -87,6 +91,8 @@ namespace GridKit
 
         // Still to be implemented
         int evaluateJacobian() override final;
+
+        const Model::VariableMonitorBase* getMonitor() const override;
 
         SignalPortsT& getPorts()
         {
@@ -113,6 +119,8 @@ namespace GridKit
 
         // Component ports
         SignalPortsT ports_;
+
+        std::unique_ptr<MonitorT> monitor_;
 
         // Parameter initialization function
         void initializeParameters(const ModelDataT& data);
