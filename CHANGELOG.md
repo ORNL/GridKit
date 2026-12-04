@@ -36,6 +36,7 @@
 - Added the `PartitionedDynamicSimulation` application for the SUNDIALS partitioned DAE integrator.
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
+- Added `GasBus`, `GasBusInfinite` and `GasBranch` gas network models and the `FourBusGas` case.
 
 ## v0.2
 

@@ -129,6 +129,44 @@ namespace GridKit
         addComponent(branch, branchdata.label());
       }
 
+      // Add gas buses before the gas branches that add to their balances
+      for (const auto& gasbusdata : data.gas_bus)
+      {
+        GasBusT* bus = nullptr;
+        if (gasbusdata.device_class == "GasBusInfinite")
+        {
+          bus = new Gas::GasBusInfinite<ScalarT, IdxT>(gasbusdata);
+        }
+        else
+        {
+          bus = new Gas::GasBus<ScalarT, IdxT>(gasbusdata);
+        }
+        gridkit_gas_bus_indices_[bus->busID()] = static_cast<IdxT>(gas_buses_.size());
+        gas_buses_.push_back(bus);
+        addComponent(bus);
+      }
+
+      // Add gas branches
+      for (const auto& gasbranchdata : data.gas_branch)
+      {
+        IdxT bus1_index = 0;
+        if (gasbranchdata.buses.contains(Gas::GasBranchBuses::bus1))
+        {
+          bus1_index = gasbranchdata.buses.at(Gas::GasBranchBuses::bus1);
+        }
+
+        IdxT bus2_index = 0;
+        if (gasbranchdata.buses.contains(Gas::GasBranchBuses::bus2))
+        {
+          bus2_index = gasbranchdata.buses.at(Gas::GasBranchBuses::bus2);
+        }
+
+        auto* gasbranch = new Gas::GasBranch<ScalarT, IdxT>(getGasBus(bus1_index),
+                                                            getGasBus(bus2_index),
+                                                            gasbranchdata);
+        addComponent(gasbranch, gasbranchdata.label());
+      }
+
       // Add loads
       /// @todo Add loads to JSON parser
       for (const auto& loaddata : data.loadz)
@@ -1040,6 +1078,14 @@ namespace GridKit
           }
         }
 
+        for (const auto* bus : system->gas_buses_)
+        {
+          if (!bus_ids.insert(bus->busID()).second)
+          {
+            checks.fail(std::format("Duplicate bus ID {}", bus->busID()));
+          }
+        }
+
         for (const auto* node : system->signal_nodes_.nodes())
         {
           if (!signal_ids.insert(node->signalId()).second)
@@ -1103,6 +1149,22 @@ namespace GridKit
         throw std::runtime_error("SystemModel bus lookup failed");
       }
       return bus;
+    }
+
+    /**
+     * @brief Return pointer to a gas bus of this system
+     */
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::GasBusT*
+    SystemModel<scalar_type, index_type>::getGasBus(IdxT bus_id)
+    {
+      const auto it = gridkit_gas_bus_indices_.find(bus_id);
+      if (it == gridkit_gas_bus_indices_.end())
+      {
+        Log::error() << "Unknown gas bus " << bus_id << "\n";
+        throw std::runtime_error("SystemModel gas bus lookup failed");
+      }
+      return gas_buses_[it->second];
     }
 
     /**

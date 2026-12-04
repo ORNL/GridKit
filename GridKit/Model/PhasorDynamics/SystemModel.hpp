@@ -30,6 +30,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class SignalNode;
 
+    namespace Gas
+    {
+      template <typename scalar_type, typename index_type>
+      class GasBusBase;
+    }
+
     /**
      * @brief Prototype for a system model class
      *
@@ -74,6 +80,7 @@ namespace GridKit
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using BusT           = BusBase<ScalarT, IdxT>;
+      using GasBusT        = Gas::GasBusBase<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using ComponentT     = Component<ScalarT, IdxT>;
@@ -120,6 +127,7 @@ namespace GridKit
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
       BusT*        getBus(IdxT bus_id);
+      GasBusT*     getGasBus(IdxT bus_id);
       SignalNodeT* getSignalNode(IdxT signal_id);
       ComponentT*  getComponent(IdxT gridkit_component_id);
       ComponentT*  getComponent(const std::string& label);
@@ -159,6 +167,9 @@ namespace GridKit
       std::map<IdxT, IdxT>  gridkit_bus_indices_;    ///< Map between gridkit_bus_id and bus_id
       std::map<IdxT, BusT*> external_buses_;         ///< Parent's buses by bus_id, not owned
       std::vector<BusT*>    ordered_external_buses_; ///< External buses in construction order, not owned
+
+      std::vector<GasBusT*> gas_buses_;               ///< Gas buses in construction order, owned as components
+      std::map<IdxT, IdxT>  gridkit_gas_bus_indices_; ///< Map between gas bus_id and its index in gas_buses_
 
       std::string id_;                  ///< Subsystem ID from the input data, empty if none
       IdxT        offset_{0};           ///< Global index of this system's first variable

@@ -41,6 +41,10 @@ namespace GridKit
       : data_(data),
         checks_("Partition file")
     {
+      // Partition bus lists hold electrical buses only
+      checks_.check(data_.gas_bus.empty() && data_.gas_branch.empty(),
+                    "gas networks cannot be partitioned");
+
       // Buses and their signals
       for (IdxT bus = 0; bus < data_.bus.size(); ++bus)
       {

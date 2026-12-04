@@ -55,6 +55,18 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 }
 ```
 
+### Gas State (PhasorDynamics)
+
+Gas bus entries give the pressure `p` [Pa] and the injection `q` [kg/s]. `q` is
+positive into the network and defaults to zero.
+
+```json
+"3":{
+    "p": 4827144.144662677,
+    "q": -10.0
+}
+```
+
 ## Devices
 
 Device entries give initial outputs and settings such as `in_service`, `tap`, and `phase`.

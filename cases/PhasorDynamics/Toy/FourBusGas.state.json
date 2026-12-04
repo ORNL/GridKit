@@ -1,0 +1,24 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Steady flow of the FourBusGas case"
+    },
+    "buses": {
+        "1": {
+            "p": 5000000.0
+        },
+        "2": {
+            "p": 4868388.388905235
+        },
+        "3": {
+            "p": 4827144.144662677,
+            "q": -10.0
+        },
+        "4": {
+            "p": 4828801.528390171,
+            "q": -8.0
+        }
+    },
+    "devices": {}
+}

@@ -13,3 +13,4 @@ Two- to four-bus cases used by the PhasorDynamics examples and integration tests
 - [ThreeBusConstantSource](./ThreeBusConstantSource.case.json): GENROU machine on a `SignalVoltageOut` bus fed by a constant signal source.
 - [ThreeBusZipLoad](./ThreeBusZipLoad.case.json): Classical machines and a ZIP load.
 - [FourBusLimits](./FourBusLimits.case.json): GENROU with ESDC1A and a REGCA/REECB/REPCA plant beside a long charged line.
+- [FourBusGas](./FourBusGas.case.json): Gas network with a fixed-pressure supply, a junction and two loads.

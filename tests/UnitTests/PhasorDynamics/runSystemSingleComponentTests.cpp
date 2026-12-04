@@ -9,6 +9,7 @@ int main()
   GridKit::Testing::SystemSingleComponentTests<double, size_t> test;
 
   result += test.branch();
+  result += test.gasBranch();
   result += test.bus();
   result += test.ieeet1();
   result += test.esdc1a();

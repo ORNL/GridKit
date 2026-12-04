@@ -35,3 +35,41 @@ Gas law     | $b_1$                   | $b_2$ [1/Pa]
 Ideal       | 1                       | 0
 Simple CNGA | 1.00300865              | 2.96848838e-8
 Full CNGA   | $1 + c\,p_\mathrm{atm}$ | $c$
+
+## Interface with Electrical Generation
+
+Let $q$ be the gas flow (sometimes $\dot{m}$), which is analogous to a current injection into a node. Then let $P_e$ be the electrical load a gas turbine generator. And let $h_L\approx 47.1 \text{[MJ/kg]}$ be the specific lower heating value 
+
+$$
+\begin{aligned}
+  \dot{Q}_{fuel} &= q \cdot h_L\quad \text{[MJ/s]} \\ 
+  \dot{Q}_{fuel} &= P_e \cdot H \quad \text{[MMBtu/h]}
+\end{aligned}
+$$
+
+This gives the relation between electrical power and gas flow (be careful with units)
+
+$$
+\boxed{
+\begin{aligned}
+  P_e &= \dfrac{h_L}{H} \, q \\
+  P_e\,[\mathrm{MW}] &= \dfrac{160.712}{H\,[\mathrm{MMBtu/MWh}]}\,q\,[\mathrm{kg/s}]
+\end{aligned}
+}
+$$
+
+Where $H$ is the heat-rate, and varies by generator.
+
+Similarly we may relate the cost of gas to the cost of electricity by the heatrate
+
+$$
+c_e=Hc_g
+$$
+
+And so the cost of the fuel as a differential equation can be tracked by
+
+$$
+\boxed{
+0=-\dot{C}_{fuel} + c_g H P_e 
+}
+$$

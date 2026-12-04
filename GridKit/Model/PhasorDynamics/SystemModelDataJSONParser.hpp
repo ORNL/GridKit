@@ -10,6 +10,7 @@
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/Gas/GasBus/GasBusDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Utilities/Enum.hpp>
@@ -93,8 +94,19 @@ namespace GridKit
     template <typename RealT, typename IdxT>
     void parseSystemContents(const json& j, SystemModelData<RealT, IdxT>& sm)
     {
-      /// Gets all electrical buses
-      j.at("buses").get_to(sm.bus);
+      /// Gets all electrical and gas buses
+      for (const auto& raw_bus : j.at("buses"))
+      {
+        const auto bus_class = raw_bus.at("class").get<std::string>();
+        if (bus_class == "GasBus" || bus_class == "GasBusInfinite")
+        {
+          raw_bus.get_to(sm.gas_bus.emplace_back());
+        }
+        else
+        {
+          raw_bus.get_to(sm.bus.emplace_back());
+        }
+      }
 
       /// Gets all signal nodes (allows for systems without signals)
       if (j.contains("signals"))
@@ -111,6 +123,12 @@ namespace GridKit
           typename SystemModelData<RealT, IdxT>::BranchDataT branch;
           raw_component.get_to(branch);
           sm.branch.push_back(branch);
+        }
+        else if (kind == "GasBranch")
+        {
+          typename SystemModelData<RealT, IdxT>::GasBranchDataT gas_branch;
+          raw_component.get_to(gas_branch);
+          sm.gas_branch.push_back(gas_branch);
         }
         else if (kind == "Genrou")
         {
@@ -307,8 +325,19 @@ namespace GridKit
         bus.initial_values[BusInitialValues::Vi] = initial.at("Vi").template get<RealT>();
       }
 
+      for (auto& bus : sm.gas_bus)
+      {
+        const auto& initial                             = buses.at(std::to_string(bus.bus_id));
+        bus.initial_values[Gas::GasBusInitialValues::p] = initial.at("p").template get<RealT>();
+        if (initial.contains("q"))
+        {
+          bus.initial_values[Gas::GasBusInitialValues::q] = initial.at("q").template get<RealT>();
+        }
+      }
+
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.branch);
+      applyDeviceState(devices, sm.gas_branch);
       applyDeviceState(devices, sm.regca);
       applyDeviceState(devices, sm.reecb);
       applyDeviceState(devices, sm.repca);

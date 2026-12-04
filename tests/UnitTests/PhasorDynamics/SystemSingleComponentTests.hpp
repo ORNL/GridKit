@@ -51,6 +51,43 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome gasBranch()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
+
+        using Parameter = PhasorDynamics::Gas::GasBranchParameters;
+
+        PhasorDynamics::Gas::GasBusData<RealT, IdxT> bus_data;
+        bus_data.initial_values[PhasorDynamics::Gas::GasBusInitialValues::p] = RealT{5.0e6};
+
+        PhasorDynamics::Gas::GasBusInfinite<ScalarT, IdxT> bus1(bus_data);
+        PhasorDynamics::Gas::GasBus<ScalarT, IdxT>         bus2(bus_data);
+        system->addComponent(&bus1);
+        system->addComponent(&bus2);
+
+        PhasorDynamics::Gas::GasBranchData<RealT, IdxT> data;
+        data.parameters[Parameter::L]      = RealT{2000.0};
+        data.parameters[Parameter::D]      = RealT{0.25};
+        data.parameters[Parameter::lambda] = RealT{0.01};
+        data.parameters[Parameter::a]      = RealT{500.0};
+
+        PhasorDynamics::Gas::GasBranch<ScalarT, IdxT> branch(&bus1, &bus2, data);
+        system->addComponent(&branch);
+
+        success *= system->allocate() == 0;
+        success *= system->initialize() == 0;
+        success *= system->evaluateResidual() == 0;
+        success *= system->evaluateJacobian() == 0;
+        success *= system->size() == bus2.size() + branch.size();
+
+        delete system;
+        system = nullptr;
+
+        return success.report(__func__);
+      }
+
       TestOutcome bus()
       {
         TestStatus success = true;

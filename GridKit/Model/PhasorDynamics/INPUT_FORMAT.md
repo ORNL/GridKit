@@ -90,7 +90,7 @@ a bus and has the following fields:
   `number`           | Unique non-negative integer identifying the bus
   `class`            | A string indicating the class of node. See the table below for more information
   `name`             | String containing the name of the node. This may be empty or non-unique. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
-  `params`           | Object mapping bus parameter names to values. Supported parameter: `kv`, the bus voltage base in kV.
+  `params`           | Object mapping bus parameter names to values. Supported parameter: `kv`, the bus voltage base in kV. Gas buses take none.
   `mon`              | Optional array of variables to monitor. See the bus classes below.
   `extension`        | Optional field containing an object with implementation-defined keys
 
@@ -103,9 +103,12 @@ specified:
   -------------------|------------------------------------------------------------|-------------------------
   `Bus`              | Positive-sequence, AC phasor domain bus                    | `Vr`, `Vi`, `Vm`, `Va`
   `BusInfinite`      | Positive-sequence, AC phasor domain bus with fixed voltage | `Vr`, `Vi`, `Vm`, `Va`
+  `GasBus`           | Gas network junction with a mass-flow balance              | `p`
+  `GasBusInfinite`   | Gas network bus with fixed pressure                        | `p`
 
 Set initial bus voltages in the [state file](STATE.md#bus).
 Without a state file, these buses start at `Vr = 1.0`, `Vi = 0.0`.
+Set gas bus pressures and injections in the [state file](STATE.md#gas-state-phasordynamics); gas buses require one.
 
 ### Signals
 
@@ -144,6 +147,7 @@ are specified:
   Device class | Description
   -------------|------------
   [Branch](Branch/README.md) | algebraic pi model for a line or off-nominal transformer branch
+  [GasBranch](Gas/GasBranch/README.md) | Isothermal gas pipe
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model
   [Genrou](SynchronousMachine/GENROU/README.md) | 6th order machine model
