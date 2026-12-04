@@ -1,0 +1,35 @@
+\documentclass[tikz,border=12pt]{standalone}
+\input{../../EMT/diagram-style.tex}
+\usetikzlibrary{shapes.geometric}
+
+\begin{document}
+\begin{tikzpicture}[emt diagram]
+
+% Terminal pressure and mass flow entering the bus.
+\coordinate (terminal) at (0, 1.15);
+\node[signal, label={[sig]above:$p$}] at (-1.85, 1.15) {};
+\draw[->, line] (terminal) -- (-2.75, 1.15);
+\node[sig, anchor=east] at (-2.95, 1.15) {$q$};
+
+% Dependent current source directed from the bus to ground.
+\node[draw, semithick, fill=white, diamond, aspect=0.8,
+      minimum width=1.0cm, minimum height=1.0cm, inner sep=0pt]
+    (source) at (0, -0.1) {};
+\draw[line] (terminal) -- (source.north);
+\draw[->, line] ($(source.center)+(0,0.32)$) -- ($(source.center)+(0,-0.32)$);
+
+% Mechanical-power input.
+\node[signal, label={[sig]above:$P_\mathrm{m}$}] (pmech) at (1.85, -0.1) {};
+\draw[line] (2.65, -0.1) -- (pmech);
+\draw[->, line] (pmech) -- (source.east);
+
+% Ground reference.
+\draw[line] (source.south) -- (0, -1.40);
+\draw[semithick] (-0.35, -1.40) -- (0.35, -1.40);
+\draw[semithick] (-0.22, -1.55) -- (0.22, -1.55);
+\draw[semithick] (-0.09, -1.70) -- (0.09, -1.70);
+
+\draw[enclosure] (-1.05, -2.1) rectangle (1.05, 1.75);
+
+\end{tikzpicture}
+\end{document}
