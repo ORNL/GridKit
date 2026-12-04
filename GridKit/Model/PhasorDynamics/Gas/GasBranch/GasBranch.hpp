@@ -6,6 +6,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Gas/GasBranch/GasBranchData.hpp>
@@ -22,7 +23,7 @@ namespace GridKit
        * @brief Isothermal gas pipe between two gas buses, divided into N
        * equal segments.
        *
-       * The local layout is the interior node pressures p_1 ... p_{N-1}
+       * The local layout is the interior pressure deviations [MPa]
        * followed by the segment mass fluxes phi_1 ... phi_N. Terminal mass
        * flows are oriented entering the buses.
        */
@@ -109,6 +110,8 @@ namespace GridKit
         IdxT  N_{1};
         RealT dx_{ZERO<RealT>};
         RealT A_{ZERO<RealT>};
+
+        std::vector<RealT> initial_pressure_; ///< Initial interior node pressures [Pa]
 
         /// Bus pressure derivatives seen by the bus residual
         VectorT wbp_;

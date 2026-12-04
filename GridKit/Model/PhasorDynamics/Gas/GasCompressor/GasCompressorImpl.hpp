@@ -152,17 +152,8 @@ namespace GridKit
       {
         auto* wbp = wbp_.getData();
 
-        wbp[0] = ZERO<RealT>;
-        if (bus1_->size() > 0)
-        {
-          wbp[0] = bus1_->yp().getData()[0];
-        }
-
-        wbp[1] = ZERO<RealT>;
-        if (bus2_->size() > 0)
-        {
-          wbp[1] = bus2_->yp().getData()[0];
-        }
+        wbp[0] = bus1_->pressureDerivative();
+        wbp[1] = bus2_->pressureDerivative();
       }
 
       /**

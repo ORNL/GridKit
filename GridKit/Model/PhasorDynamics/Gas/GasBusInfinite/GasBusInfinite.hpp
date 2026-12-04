@@ -55,7 +55,7 @@ namespace GridKit
 
         const Model::VariableMonitorBase* getMonitor() const override;
 
-        ScalarT& p() override
+        ScalarT p() const override
         {
           return p_;
         }

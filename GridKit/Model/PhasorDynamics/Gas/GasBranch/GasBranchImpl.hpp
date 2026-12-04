@@ -105,6 +105,7 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
+        initial_pressure_.resize(static_cast<size_t>(N_ - 1));
         wb_.resize(2);
         wbp_.resize(2);
         h_.resize(2);
@@ -165,7 +166,10 @@ namespace GridKit
         auto* yp = yp_.getData();
         for (IdxT j = 1; j < N_; ++j)
         {
-          y[pIndex(j)] = pressureAtPotential(potential(p0) - static_cast<RealT>(j) / static_cast<RealT>(N_) * drop);
+          const IdxT    i                           = pIndex(j);
+          const ScalarT target                      = potential(p0) - static_cast<RealT>(j) / static_cast<RealT>(N_) * drop;
+          initial_pressure_[static_cast<size_t>(i)] = static_cast<RealT>(pressureAtPotential(target));
+          y[i]                                      = ZERO<RealT>;
         }
         for (IdxT k = 1; k <= N_; ++k)
         {
@@ -198,8 +202,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Scale the tolerances by the mean terminal pressure and the sonic
-       * mass flux a rho at that pressure
+       * @brief Tolerances for pressure deviation [MPa] and sonic mass flux
        *
        * A pipe without flow then keeps the same flux tolerance as one with flow.
        */
@@ -212,7 +215,7 @@ namespace GridKit
         auto* abs_tol = abs_tol_.getData();
         for (IdxT j = 1; j < N_; ++j)
         {
-          abs_tol[pIndex(j)] = static_cast<ScalarT>(rel_tol * p_ref);
+          abs_tol[pIndex(j)] = static_cast<ScalarT>(PRESSURE_ABS_TOL_PA / PASCALS_PER_MPA);
         }
         for (IdxT k = 1; k <= N_; ++k)
         {
@@ -247,7 +250,7 @@ namespace GridKit
         {
           return wb[1];
         }
-        return y[pIndex(j)];
+        return initial_pressure_[static_cast<size_t>(pIndex(j))] + PASCALS_PER_MPA * y[pIndex(j)];
       }
 
       /// Gas density at pressure p
@@ -310,17 +313,8 @@ namespace GridKit
         wb[0] = bus1_->p();
         wb[1] = bus2_->p();
 
-        wbp[0] = ZERO<RealT>;
-        if (bus1_->size() > 0)
-        {
-          wbp[0] = bus1_->yp().getData()[0];
-        }
-
-        wbp[1] = ZERO<RealT>;
-        if (bus2_->size() > 0)
-        {
-          wbp[1] = bus2_->yp().getData()[0];
-        }
+        wbp[0] = bus1_->pressureDerivative();
+        wbp[1] = bus2_->pressureDerivative();
       }
 
       /**
@@ -335,7 +329,7 @@ namespace GridKit
         for (IdxT j = 1; j < N_; ++j)
         {
           f[pIndex(j)] = -yp[pIndex(j)]
-                         + (y[phiIndex(j)] - y[phiIndex(j + 1)]) / (densitySlope(y[pIndex(j)]) * dx_);
+                         + (y[phiIndex(j)] - y[phiIndex(j + 1)]) / (PASCALS_PER_MPA * densitySlope(nodePressure(j, y, wb)) * dx_);
         }
 
         for (IdxT k = 1; k <= N_; ++k)
@@ -481,7 +475,7 @@ namespace GridKit
                         ScalarT     density_sum = HALF<RealT> * (density(wb[0]) + density(wb[1]));
                         for (IdxT j = 1; j < N_; ++j)
                         {
-                          density_sum += density(y[pIndex(j)]);
+                          density_sum += density(nodePressure(j, y, wb));
                         }
                         return A_ * dx_ * density_sum; });
       }

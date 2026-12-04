@@ -57,6 +57,9 @@ add_subdirectory(OptimalPowerFlow)
 
 if(TARGET SUNDIALS::idas)
   add_subdirectory(PhasorDynamics)
+  if(GRIDKIT_ENABLE_ENZYME)
+    add_subdirectory(Gas)
+  endif()
   add_subdirectory(Network)
 endif()
 

@@ -33,8 +33,9 @@ Each event group describes a system event that occurs at a given time point
    Name              | Value
  --------------------|-------------------------------------------------------
   `time`             | A floating point value for time event occurs
-  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service" })
-  `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
+  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service", "gas_injection" })
+  `bus`              | Gas bus number for "gas_injection", or the faulted electrical bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
+  `q`                | Prescribed injection [kg/s] at a GasBus for "gas_injection". Positive supplies gas and negative withdraws it. The value replaces the previous fixed injection.
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem

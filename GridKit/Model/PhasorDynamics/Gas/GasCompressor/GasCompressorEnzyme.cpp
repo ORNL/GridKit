@@ -36,8 +36,8 @@ namespace GridKit
 
         const IdxT row  = this->getResidualIndex(0);
         const IdxT flow = this->getVariableIndex(0);
-        addEntry(row, busColumn(bus2_), -alpha_);
-        addEntry(row, busColumn(bus1_), alpha_ * ratio_);
+        addEntry(row, busColumn(bus2_), -PASCALS_PER_MPA * alpha_);
+        addEntry(row, busColumn(bus1_), PASCALS_PER_MPA * alpha_ * ratio_);
         addEntry(busRow(bus1_), flow, -ONE<RealT>);
         addEntry(busRow(bus2_), flow, ONE<RealT>);
 

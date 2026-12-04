@@ -44,13 +44,13 @@ namespace GridKit
 
         for (IdxT j = 1; j < N_; ++j)
         {
-          const RealT slope  = densitySlope(y[pIndex(j)]);
+          const RealT slope  = densitySlope(nodePressure(j, y, wb));
           const RealT inflow = (y[phiIndex(j)] - y[phiIndex(j + 1)]) / dx_;
 
           const IdxT row = this->getResidualIndex(pIndex(j));
           addEntry(row, this->getVariableIndex(pIndex(j)), -alpha_ - curvature * inflow / (slope * slope));
-          addEntry(row, this->getVariableIndex(phiIndex(j)), ONE<RealT> / (slope * dx_));
-          addEntry(row, this->getVariableIndex(phiIndex(j + 1)), -ONE<RealT> / (slope * dx_));
+          addEntry(row, this->getVariableIndex(phiIndex(j)), ONE<RealT> / (PASCALS_PER_MPA * slope * dx_));
+          addEntry(row, this->getVariableIndex(phiIndex(j + 1)), -ONE<RealT> / (PASCALS_PER_MPA * slope * dx_));
         }
 
         for (IdxT k = 1; k <= N_; ++k)
@@ -68,16 +68,16 @@ namespace GridKit
 
           const IdxT row = this->getResidualIndex(phiIndex(k));
           addEntry(row, this->getVariableIndex(phiIndex(k)), -alpha_ - dfriction_dphi);
-          addEntry(row, nodeColumn(k - 1), ONE<RealT> / dx_ + friction / rho_bar * drho_dfrom);
-          addEntry(row, nodeColumn(k), -ONE<RealT> / dx_ + friction / rho_bar * drho_dto);
+          addEntry(row, nodeColumn(k - 1), PASCALS_PER_MPA * (ONE<RealT> / dx_ + friction / rho_bar * drho_dfrom));
+          addEntry(row, nodeColumn(k), PASCALS_PER_MPA * (-ONE<RealT> / dx_ + friction / rho_bar * drho_dto));
         }
 
         // The half-segment storage depends on the bus pressure and its derivative
         const RealT half_volume = HALF<RealT> * A_ * dx_;
         addEntry(busRow(bus1_), this->getVariableIndex(phiIndex(1)), -A_);
-        addEntry(busRow(bus1_), busColumn(bus1_), -half_volume * (alpha_ * densitySlope(wb[0]) + curvature * wbp[0]));
+        addEntry(busRow(bus1_), busColumn(bus1_), -PASCALS_PER_MPA * half_volume * (alpha_ * densitySlope(wb[0]) + curvature * wbp[0]));
         addEntry(busRow(bus2_), this->getVariableIndex(phiIndex(N_)), A_);
-        addEntry(busRow(bus2_), busColumn(bus2_), -half_volume * (alpha_ * densitySlope(wb[1]) + curvature * wbp[1]));
+        addEntry(busRow(bus2_), busColumn(bus2_), -PASCALS_PER_MPA * half_volume * (alpha_ * densitySlope(wb[1]) + curvature * wbp[1]));
 
         return this->constructCoo();
       }

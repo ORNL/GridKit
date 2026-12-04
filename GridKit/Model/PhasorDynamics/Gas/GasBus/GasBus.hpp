@@ -65,9 +65,9 @@ namespace GridKit
           return 0;
         }
 
-        ScalarT& p() override
+        ScalarT p() const override
         {
-          return y_.getData()[0];
+          return p_ + PASCALS_PER_MPA * y_.getData()[0];
         }
 
         ScalarT& q() override

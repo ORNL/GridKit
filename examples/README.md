@@ -8,6 +8,7 @@ GridKit™ usage examples are organized as follows:
 optimization.
 - `LinearAlgebra` has examples and tests for dense and sparse matrices in
 GridKit™.
+- [Gas](Gas/README.md) contains coupled gas and electric transient studies.
 - [OptimalPowerFlow](OptimalPowerFlow/README.md) contains examples of AC optimal
 power flow with GridKit™.
 - [PhasorDynamics](PhasorDynamics/README.md) contains examples describing use of

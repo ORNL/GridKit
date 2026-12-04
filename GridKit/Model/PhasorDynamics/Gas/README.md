@@ -5,7 +5,10 @@ of bus voltage, and mass flow plays the role of current.
 
 ## Conventions
 
-- Quantities are in SI units.
+- Quantities are in SI units. Pressures in case files, state files, and monitors are in Pa.
+- The solver advances pressure deviations from the initial operating point in MPa.
+  A scalar `abs_tol` gives a pressure floor of `1e6 * abs_tol` Pa.
+  With model-supplied tolerances, the pressure floor is 0.001 Pa.
 - Mass flow entering a bus is positive.
 
 ## Types

@@ -55,9 +55,12 @@ namespace GridKit
         GasBusT bus(busData(4.0e6));
         bus.allocate();
 
-        success *= (bus.initialize() == 0);
-        success *= isEqual(bus.p(), ScalarT{4.0e6});
-        success *= isEqual(bus.yp().getData()[0], ScalarT{0.0});
+        success              *= (bus.initialize() == 0);
+        success              *= isEqual(bus.y().getData()[0], ScalarT{0.0});
+        success              *= isEqual(bus.p(), ScalarT{4.0e6});
+        bus.y().getData()[0]  = -0.005;
+        success              *= isEqual(bus.p(), ScalarT{3995000.0});
+        success              *= isEqual(bus.yp().getData()[0], ScalarT{0.0});
 
         return success.report(__func__);
       }
@@ -100,7 +103,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The pressure tolerance scales with the initial pressure
+      /// The tolerance floor applies to the pressure change in MPa
       TestOutcome absoluteTolerance()
       {
         TestStatus success = true;
@@ -110,7 +113,7 @@ namespace GridKit
         bus.initialize();
         bus.setAbsoluteTolerance(1.0e-4);
 
-        success *= isEqual(bus.absoluteTolerance().getData()[0], ScalarT{400.0});
+        success *= isEqual(bus.absoluteTolerance().getData()[0], ScalarT{1.0e-9});
 
         return success.report(__func__);
       }

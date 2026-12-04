@@ -94,8 +94,8 @@ namespace GridKit
                            PhasorDynamics::Gas::GasBus<T, IdxT>&        bus2,
                            PhasorDynamics::Gas::GasCompressor<T, IdxT>& compressor)
       {
-        assign(bus1.yp().getData()[0], 2000.0);
-        assign(bus2.yp().getData()[0], 2500.0);
+        assign(bus1.yp().getData()[0], 0.002);
+        assign(bus2.yp().getData()[0], 0.0025);
         assign(compressor.y().getData()[0], 10.0);
       }
 

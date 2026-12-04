@@ -1,0 +1,17 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "No flow at 6.5 MPa"
+    },
+    "buses": {
+        "1": {
+            "p": 6500000.0
+        },
+        "2": {
+            "p": 6500000.0,
+            "q": 0.0
+        }
+    },
+    "devices": {}
+}

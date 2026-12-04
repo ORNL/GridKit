@@ -98,7 +98,7 @@ namespace GridKit
         auto* y  = y_.getData();
         auto* yp = yp_.getData();
 
-        y[0]  = p_;
+        y[0]  = ZERO<RealT>;
         yp[0] = ZERO<RealT>;
 
         y_.setDataUpdated();
@@ -123,11 +123,11 @@ namespace GridKit
         return 0;
       }
 
-      /// The pressure tolerance scales with the initial pressure
+      /// Absolute tolerance of the pressure deviation [MPa]
       template <typename scalar_type, typename index_type>
-      int GasBus<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      int GasBus<scalar_type, index_type>::setAbsoluteTolerance(RealT)
       {
-        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol * p_));
+        abs_tol_.setToConst(static_cast<ScalarT>(PRESSURE_ABS_TOL_PA / PASCALS_PER_MPA));
         return 0;
       }
 

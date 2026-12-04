@@ -113,15 +113,15 @@ namespace GridKit
                            PhasorDynamics::Gas::GasBus<T, IdxT>&    bus2,
                            PhasorDynamics::Gas::GasBranch<T, IdxT>& branch)
       {
-        assign(bus1.yp().getData()[0], 2000.0);
-        assign(bus2.yp().getData()[0], -3000.0);
+        assign(bus1.yp().getData()[0], 0.002);
+        assign(bus2.yp().getData()[0], -0.003);
 
         auto* y  = branch.y().getData();
         auto* yp = branch.yp().getData();
-        assign(y[0], 4.0e6);
+        assign(y[0], 4.0 - std::sqrt(22.5)); // 4 MPa with the ideal gas law
         assign(y[1], 100.0);
         assign(y[2], -70.0);
-        assign(yp[0], 10.0);
+        assign(yp[0], 1.0e-5);
         assign(yp[1], 1.0);
         assign(yp[2], 2.0);
       }
@@ -194,7 +194,7 @@ namespace GridKit
         branch.evaluateResidual();
 
         const auto* f  = branch.getResidual().getData();
-        success       *= isEqual(f[0], ScalarT{42490.0}, tol_); // -10 + 250 (100 + 70)
+        success       *= isEqual(f[0], ScalarT{0.04249}, tol_); // [-10 + 250 (100 + 70)] Pa/s
         success       *= isEqual(f[1], ScalarT{1989.0}, tol_);  // -1 + 2000 - 10
         success       *= isEqual(f[2], ScalarT{1005.0}, tol_);  // -2 + 1000 + 7
 
@@ -205,7 +205,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Initialization gives the steady flow, with p^2 falling linearly along the pipe
+      /// Initialization centers every interior pressure at its own steady value
       TestOutcome initialization()
       {
         TestStatus success = true;
@@ -224,7 +224,7 @@ namespace GridKit
         }
         for (IdxT j = 1; j < 4; ++j)
         {
-          success *= isEqual(y[j - 1] * y[j - 1], ScalarT{3.6e13 - 0.5e13 * static_cast<RealT>(j)}, tol_);
+          success *= isEqual(y[j - 1], ScalarT{0.0}, tol_);
         }
         for (IdxT i = 0; i < branch.size(); ++i)
         {
@@ -260,7 +260,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Tolerances scale with the 5 MPa mean terminal pressure and the sonic mass flux p/a
+      /// Tolerances use a 0.001 Pa pressure floor and the sonic mass flux p/a
       TestOutcome absoluteTolerance()
       {
         TestStatus success = true;
@@ -275,7 +275,7 @@ namespace GridKit
         const auto* abs_tol = branch.absoluteTolerance().getData();
         for (IdxT j = 0; j < 3; ++j)
         {
-          success *= isEqual(abs_tol[j], ScalarT{500.0}, tol_);
+          success *= isEqual(abs_tol[j], ScalarT{1.0e-9}, tol_);
         }
         for (IdxT k = 3; k < 7; ++k)
         {
@@ -295,7 +295,7 @@ namespace GridKit
         GasBranchT branch(&bus1, &bus2, branchData(1000.0));
         connect(bus1, bus2, branch);
         setState(bus1, bus2, branch);
-        assign(branch.yp().getData()[0], 42500.0);
+        assign(branch.yp().getData()[0], 0.0425);
 
         bus1.evaluateResidual();
         bus2.evaluateResidual();

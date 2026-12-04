@@ -13,6 +13,11 @@ namespace GridKit
   {
     namespace Gas
     {
+      inline constexpr double PASCALS_PER_MPA = 1.0e6;
+
+      /// Model-supplied absolute tolerance for pressure [Pa].
+      inline constexpr double PRESSURE_ABS_TOL_PA = 1.0e-3;
+
       /**
        * @brief Gas bus interface seen by connected devices.
        *
@@ -30,7 +35,17 @@ namespace GridKit
         virtual ~GasBusBase() = default;
 
         /// Bus pressure [Pa]
-        virtual ScalarT& p() = 0;
+        virtual ScalarT p() const = 0;
+
+        /// Bus pressure derivative [Pa/s]
+        ScalarT pressureDerivative() const
+        {
+          if (this->size_ == 0)
+          {
+            return ScalarT{0.0};
+          }
+          return PASCALS_PER_MPA * this->yp().getData()[0];
+        }
 
         /// Mass-flow balance that connected devices add to [kg/s]
         virtual ScalarT& q() = 0;

@@ -1,0 +1,15 @@
+{
+    "system_model_file": "OnePipeFast.case.json",
+    "state_file": "OnePipeFast.state.json",
+    "output_file": "OnePipeFast.csv",
+    "dt_monitor": 1.0,
+    "tmax": 3600.0,
+    "rel_tol": 1e-3,
+    "events": [
+        { "time": 600.0, "type": "gas_injection", "bus": 2, "q": -787.63 },
+        { "time": 1800.0, "type": "gas_injection", "bus": 2, "q": -78.76 }
+    ],
+    "reference_file": "reference/OnePipeFast.ref.csv",
+    "error_type": "relative",
+    "error_tolerance": [3e-2, 5e-2]
+}
