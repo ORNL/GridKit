@@ -22,8 +22,8 @@ namespace GridKit
         return 0;
       }
 
-      template int Ggov1<double, long int>::evaluateJacobian();
-      template int Ggov1<double, size_t>::evaluateJacobian();
+      template class Ggov1<double, long int>;
+      template class Ggov1<double, size_t>;
     } // namespace Governor
   } // namespace PhasorDynamics
 } // namespace GridKit

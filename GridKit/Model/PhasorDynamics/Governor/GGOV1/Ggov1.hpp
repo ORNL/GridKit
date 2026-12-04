@@ -30,32 +30,23 @@ namespace GridKit
         XLOAD,      ///< \f$x_\mathrm{load}\f$ Load-limiter lag (state 6)
         XLDINT,     ///< \f$x_\mathrm{ldint}\f$ Load-limiter integral control (state 7)
         XMW,        ///< \f$x_\mathrm{mw}\f$ Supervisory MW control (state 8)
-        XACC,       ///< \f$x_\mathrm{acc}\f$ Acceleration measurement (state 9)
+        XACC,       ///< \f$x_\mathrm{acc}\f$ Filtered speed deviation (state 9)
         XTEMP,      ///< \f$x_\mathrm{temp}\f$ Temperature detection (state 10)
-        PMWREF,     ///< \f$P_\mathrm{mwref}\f$ Supervisory power reference
-        YR,         ///< \f$y_R\f$ Selected droop feedback
-        EG,         ///< \f$e_G\f$ Limited governor error
-        FPID,       ///< \f$f_\mathrm{pid}\f$ Governor PID output
+        XTRACK,     ///< \f$x_\mathrm{track}\f$ Selected fuel command tracking state
         FSRN,       ///< \f$f_\mathrm{srn}\f$ Normal governor request
-        FSRA,       ///< \f$f_\mathrm{sra}\f$ Acceleration-control request
-        FSRT,       ///< \f$f_\mathrm{srt}\f$ Load-limiter request
-        FSRL,       ///< \f$f_\mathrm{srl}\f$ Lower of acceleration and load-limiter requests
-        FSR,        ///< \f$f_\mathrm{sr}\f$ Selected governor request
-        RACT,       ///< \f$r_\mathrm{act}\f$ Valve stroke rate [p.u./s]
-        PTURB,      ///< \f$P_\mathrm{turb}\f$ Turbine power before shaft damping
-        PDAMP,      ///< \f$P_\mathrm{damp}\f$ Shaft damping power
+        FSR,        ///< \f$f_\mathrm{sr}\f$ Selected governor request closing the feedback paths
         PMECH,      ///< \f$P_\mathrm{m}\f$ Mechanical power output on system base
       };
 
       /// External variables supplied through the GGOV1 input signals.
       enum class Ggov1ExternalVariables : size_t
       {
-        PREF,   ///< \f$P_\mathrm{ref}\f$ Governor reference
-        PAUX,   ///< \f$P_\mathrm{aux}\f$ Auxiliary power reference
-        PMWSET, ///< \f$P_\mathrm{mwset}\f$ Supervisory power setpoint
-        PELEC,  ///< \f$P_\mathrm{elec}\f$ Electrical active power
-        LDREF,  ///< \f$L_\mathrm{dref}\f$ Load-limiter reference
-        OMEGA,  ///< \f$\omega\f$ Machine speed deviation
+        PREF   = static_cast<size_t>(Ggov1SignalInputs::pref),   ///< \f$P_\mathrm{ref}\f$ Governor reference
+        PAUX   = static_cast<size_t>(Ggov1SignalInputs::paux),   ///< \f$P_\mathrm{aux}\f$ Auxiliary power reference
+        PMWSET = static_cast<size_t>(Ggov1SignalInputs::pmwset), ///< \f$P_\mathrm{mwset}\f$ Supervisory power setpoint
+        PELEC  = static_cast<size_t>(Ggov1SignalInputs::pelec),  ///< \f$P_\mathrm{elec}\f$ Electrical active power
+        LDREF  = static_cast<size_t>(Ggov1SignalInputs::ldref),  ///< \f$L_\mathrm{dref}\f$ Load-limiter reference
+        OMEGA  = static_cast<size_t>(Ggov1SignalInputs::speed),  ///< \f$\omega\f$ Machine speed deviation
       };
 
       /**
@@ -124,6 +115,30 @@ namespace GridKit
         /// Bind monitor selections to governor quantities.
         void initializeMonitor();
 
+        struct FuelRequests
+        {
+          ScalarT acceleration;
+          ScalarT load;
+          ScalarT normal;
+          ScalarT governor_error;
+          ScalarT load_error;
+        };
+
+        /// Fuel requests shared by the residual, initialization and monitors.
+        [[gnu::always_inline]] inline FuelRequests fuelRequests(const ScalarT* y, const ScalarT* ws) const;
+        /// Apply the enabled low-value selectors and valve limits.
+        [[gnu::always_inline]] inline ScalarT      selectFuel(ScalarT normal, ScalarT load, ScalarT acceleration) const;
+        /// Read connected signals and fill unconnected inputs with their operating values.
+        void                                       readSignals(ScalarT* ws) const;
+
+        // Parameter-only coefficients for the residual and sparse differentiation.
+        RealT electrical_feedback_{}, valve_feedback_{}, governor_feedback_{};
+        RealT governor_tracking_{}, governor_integral_{}, load_tracking_{}, load_integral_{};
+        RealT derivative_gain_{}, temperature_lead_{}, turbine_lead_{}, acceleration_gain_{};
+        RealT load_enabled_{}, acceleration_enabled_{}, tracking_time_{};
+
+        RealT pref_set_{0.0};
+        RealT pmwset_{0.0};
         RealT Trate_{0.0};
         int   Rselect_{1};
         bool  Flag_{true};
@@ -153,6 +168,7 @@ namespace GridKit
         RealT Aset_{0.0};
         RealT Ka_{0.0};
         RealT Ta_{0.0};
+        RealT T_track_{0.01};
         RealT Tsa_{0.0};
         RealT Tsb_{0.0};
 

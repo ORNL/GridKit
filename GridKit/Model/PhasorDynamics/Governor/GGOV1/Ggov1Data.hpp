@@ -44,9 +44,10 @@ namespace GridKit
         Ldref,   ///< \f$L_\mathrm{dref}\f$ Load reference [p.u.]
         Dm,      ///< \f$D_\mathrm{m}\f$ Speed dependence of shaft damping or load-limit feedback [p.u.]
         Kimw,    ///< \f$K_\mathrm{imw}\f$ Supervisory load-control integral gain [p.u./s]
-        Aset,    ///< \f$A_\mathrm{set}\f$ Acceleration-control reference [p.u.]
+        Aset,    ///< \f$A_\mathrm{set}\f$ Acceleration-control reference [p.u./s]
         Ka,      ///< \f$K_A\f$ Acceleration-control gain [p.u.]
         Ta,      ///< \f$T_A\f$ Acceleration measurement time constant [s]
+        T_track, ///< \f$T_\mathrm{track}\f$ Fuel command tracking time [s]
         Tsa,     ///< \f$T_\mathrm{sa}\f$ Temperature-detection numerator time constant [s]
         Tsb,     ///< \f$T_\mathrm{sb}\f$ Temperature-detection denominator time constant [s]
         Rup,     ///< \f$R_\mathrm{up}\f$ Upward load-limit ramp rate (unused in PowerWorld) [p.u./s]
@@ -150,9 +151,10 @@ namespace GridKit
               {Ggov1Parameters::Ldref, "p.u.", "L_\\mathrm{dref}", "Load reference"},
               {Ggov1Parameters::Dm, "p.u.", "D_\\mathrm{m}", "Speed dependence of shaft damping or load-limit feedback"},
               {Ggov1Parameters::Kimw, "p.u./s", "K_\\mathrm{imw}", "Supervisory load-control integral gain"},
-              {Ggov1Parameters::Aset, "p.u.", "A_\\mathrm{set}", "Acceleration-control reference"},
+              {Ggov1Parameters::Aset, "p.u./s", "A_\\mathrm{set}", "Acceleration-control reference"},
               {Ggov1Parameters::Ka, "p.u.", "K_A", "Acceleration-control gain"},
               {Ggov1Parameters::Ta, "s", "T_A", "Acceleration measurement time constant"},
+              {Ggov1Parameters::T_track, "s", "T_\\mathrm{track}", "Fuel command tracking time"},
               {Ggov1Parameters::Tsa, "s", "T_\\mathrm{sa}", "Temperature-detection numerator time constant"},
               {Ggov1Parameters::Tsb, "s", "T_\\mathrm{sb}", "Temperature-detection denominator time constant"},
               {Ggov1Parameters::Rup, "p.u./s", "R_\\mathrm{up}", "Upward load-limit ramp rate (unused in PowerWorld)"},

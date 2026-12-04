@@ -91,7 +91,8 @@ namespace GridKit
         return 0;
       }
 
-      // Instantiate the real-scalar models here once Enzyme can see the residual definition.
+      template class Ggov1<double, long int>;
+      template class Ggov1<double, size_t>;
     } // namespace Governor
   } // namespace PhasorDynamics
 } // namespace GridKit

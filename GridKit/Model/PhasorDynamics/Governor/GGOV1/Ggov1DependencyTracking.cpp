@@ -29,8 +29,8 @@ namespace GridKit
       }
 
       // Available template instantiations
-      template int Ggov1<DependencyTracking::Variable, long int>::evaluateJacobian();
-      template int Ggov1<DependencyTracking::Variable, size_t>::evaluateJacobian();
+      template class Ggov1<DependencyTracking::Variable, long int>;
+      template class Ggov1<DependencyTracking::Variable, size_t>;
 
     } // namespace Governor
   } // namespace PhasorDynamics

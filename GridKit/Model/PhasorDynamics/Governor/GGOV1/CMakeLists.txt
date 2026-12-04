@@ -42,3 +42,10 @@ gridkit_add_library(
     GridKit::phasor_dynamics_core
     PUBLIC
     GridKit::phasor_dynamics_signal_dependency_tracking)
+
+target_link_libraries(
+  phasor_dynamics_components
+  INTERFACE GridKit::phasor_dynamics_governor_ggov1)
+target_link_libraries(
+  phasor_dynamics_components_dependency_tracking
+  INTERFACE GridKit::phasor_dynamics_governor_ggov1_dependency_tracking)
