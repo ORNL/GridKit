@@ -56,7 +56,7 @@ def plot(study_path, destination):
         ("Gas pressure", r"$\Delta p$ (kPa)", pressure, .01),
     ]
     destination.mkdir(parents=True, exist_ok=True)
-    stem = study_path.name.removesuffix(".solver.json")
+    stem = study_path.name.removesuffix(".solver.json").removesuffix(f".{time[-1]:g}s")
     events = study["events"]
     fig, axes = plt.subplots(2, 2, figsize=(11.6, 6.8), sharex=True, layout="constrained")
     for axis, (title, unit, values, floor) in zip(axes.flat, panels):
