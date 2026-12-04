@@ -2,10 +2,6 @@
 
 GasLoad withdraws gas from a gas bus in proportion to turbine mechanical power.
 
-## Notes
-
-- The gas lower heating value is $h_L = 47.1\ \mathrm{MJ/kg}$.
-
 ## Block Diagram
 
 ![GasLoad model block diagram](../../../../../docs/Figures/PhasorDynamics/GasLoad/diagram.png)
@@ -16,7 +12,7 @@ Figure 1: GasLoad model.
 
 Symbol | Units       | JSON | Description       | Typical Value | Note
 -------|-------------|------|-------------------|---------------|----------------------
-$H$    | [MMBtu/MWh] | `H`  | Turbine heat rate | Required      | Per MWh of shaft work
+$H$    | [MMBtu/MWh] | `H`  | Turbine heat rate | Required      | Per MWh of shaft work, with gas lower heating value $h_L = 47.1\ \mathrm{MJ/kg}$
 
 ### Parameter Validation
 

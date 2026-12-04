@@ -130,6 +130,10 @@ namespace GridKit
           raw_component.get_to(gas_branch);
           sm.gas_branch.push_back(gas_branch);
         }
+        else if (kind == "GasLoad")
+        {
+          raw_component.get_to(sm.gas_load.emplace_back());
+        }
         else if (kind == "Genrou")
         {
           typename SystemModelData<RealT, IdxT>::GenrouDataT genrou;
@@ -344,6 +348,7 @@ namespace GridKit
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.branch);
       applyDeviceState(devices, sm.gas_branch);
+      applyDeviceState(devices, sm.gas_load);
       applyDeviceState(devices, sm.regca);
       applyDeviceState(devices, sm.reecb);
       applyDeviceState(devices, sm.repca);

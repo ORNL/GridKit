@@ -60,6 +60,17 @@ target_link_libraries(
   GridKit::phasor_dynamics_gas_bus_infinite_dependency_tracking
   GridKit::testing)
 
+add_executable(test_phasor_gas_load runGasLoadTests.cpp)
+target_link_libraries(
+  test_phasor_gas_load
+  GridKit::definitions
+  GridKit::phasor_dynamics_systemmodel
+  GridKit::phasor_dynamics_systemmodel_dependency_tracking
+  GridKit::testing)
+target_include_directories(
+  test_phasor_gas_load
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/single_include)
+
 add_executable(test_phasor_loadz runLoadZTests.cpp)
 target_link_libraries(
   test_phasor_loadz
@@ -277,6 +288,7 @@ add_test(NAME PhasorDynamicsBusSignalVoltageInTest COMMAND test_phasor_bus_signa
 add_test(NAME PhasorDynamicsBranchTest COMMAND test_phasor_branch)
 add_test(NAME PhasorDynamicsGasBusTest COMMAND test_phasor_gas_bus)
 add_test(NAME PhasorDynamicsGasBranchTest COMMAND test_phasor_gas_branch)
+add_test(NAME PhasorDynamicsGasLoadTest COMMAND test_phasor_gas_load)
 add_test(NAME PhasorDynamicsGenrouTest COMMAND test_phasor_genrou)
 add_test(NAME PhasorDynamicsGovernorTgov1Test COMMAND test_phasor_governor_tgov1)
 add_test(NAME PhasorDynamicsGovernorGastPtiTest COMMAND test_phasor_governor_gastpti)
@@ -313,6 +325,7 @@ install(
           test_phasor_branch
           test_phasor_gas_bus
           test_phasor_gas_branch
+          test_phasor_gas_load
           test_phasor_loadz
           test_phasor_loadzip
           test_phasor_genrou

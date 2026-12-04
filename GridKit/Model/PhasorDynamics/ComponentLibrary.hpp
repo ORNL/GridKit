@@ -17,6 +17,7 @@
 #include <GridKit/Model/PhasorDynamics/Gas/GasBranch/GasBranch.hpp>
 #include <GridKit/Model/PhasorDynamics/Gas/GasBus/GasBus.hpp>
 #include <GridKit/Model/PhasorDynamics/Gas/GasBusInfinite/GasBusInfinite.hpp>
+#include <GridKit/Model/PhasorDynamics/Gas/GasLoad/GasLoad.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GGOV1/Ggov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
@@ -57,6 +58,9 @@ namespace GridKit
         visit(std::type_identity<Gas::GasBranch<ScalarT, IdxT>>{},
               std::type_identity<Gas::GasBranchData<RealT, IdxT>>{},
               Gas::GAS_BRANCH_MANIFEST);
+        visit(std::type_identity<Gas::GasLoad<ScalarT, IdxT>>{},
+              std::type_identity<Gas::GasLoadData<RealT, IdxT>>{},
+              Gas::GAS_LOAD_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{},
               std::type_identity<LoadZData<RealT, IdxT>>{},
               LOADZ_MANIFEST);

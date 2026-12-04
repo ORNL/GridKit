@@ -129,7 +129,7 @@ namespace GridKit
         addComponent(branch, branchdata.label());
       }
 
-      // Add gas buses before the gas branches that add to their balances
+      // Add gas buses before the devices that add to their balances
       for (const auto& gasbusdata : data.gas_bus)
       {
         GasBusT* bus = nullptr;
@@ -165,6 +165,16 @@ namespace GridKit
                                                             getGasBus(bus2_index),
                                                             gasbranchdata);
         addComponent(gasbranch, gasbranchdata.label());
+      }
+
+      // Add gas loads
+      for (const auto& gasloaddata : data.gas_load)
+      {
+        const auto terminal = gasloaddata.buses.find(Gas::GasLoadBuses::bus);
+        auto*      bus      = terminal == gasloaddata.buses.end() ? nullptr : getGasBus(terminal->second);
+        auto*      load     = new Gas::GasLoad<ScalarT, IdxT>(bus, gasloaddata);
+        addComponent(load, gasloaddata.label());
+        load->getPorts().connect(gasloaddata, signal_nodes_);
       }
 
       // Add loads

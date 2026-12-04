@@ -13,6 +13,7 @@ of bus voltage, and mass flow plays the role of current.
 - [GasBranch](GasBranch/README.md): Pipe
 - [GasBus](GasBus/README.md): Junction mass balance
 - [GasBusInfinite](GasBusInfinite/README.md): Fixed-pressure supply
+- [GasLoad](GasLoad/README.md): Turbine fuel withdrawal
 
 ## Gas Laws
 
