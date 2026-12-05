@@ -37,8 +37,8 @@ namespace GridKit
 
         auto* bus = new PhasorDynamics::Bus<ScalarT, IdxT>(1.0, 0.0);
 
-        PhasorDynamics::Component<ScalarT, IdxT>* load =
-            new PhasorDynamics::LoadZ<ScalarT, IdxT>(bus, DataT{});
+        auto* load = new PhasorDynamics::LoadZ<ScalarT, IdxT>(DataT{});
+        load->getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(bus);
 
         success *= (load != nullptr);
 
@@ -47,8 +47,9 @@ namespace GridKit
           delete load;
         }
 
-        auto                                      data = makeData();
-        PhasorDynamics::LoadZ<ScalarT, IdxT>      monitored_load(bus, data);
+        auto                                 data = makeData();
+        PhasorDynamics::LoadZ<ScalarT, IdxT> monitored_load(data);
+        monitored_load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(bus);
         PhasorDynamics::Component<ScalarT, IdxT>& monitored_component  = monitored_load;
         success                                                       *= (monitored_component.getMonitor() != nullptr);
 
@@ -71,7 +72,8 @@ namespace GridKit
         const ScalarT Ii{0.0};  ///< Solution imaginary current
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(Vr, Vi);
-        PhasorDynamics::LoadZ<ScalarT, IdxT>       load(&bus, loadZData(R, X));
+        PhasorDynamics::LoadZ<ScalarT, IdxT>       load(loadZData(R, X));
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
 
         bus.allocate();
         load.allocate();
@@ -99,7 +101,8 @@ namespace GridKit
         DependencyTracking::Variable Vi{20.0}; ///< Bus imaginary voltage
 
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>   bus(Vr, Vi);
-        PhasorDynamics::LoadZ<DependencyTracking::Variable, IdxT> load(&bus, loadZData(R, X));
+        PhasorDynamics::LoadZ<DependencyTracking::Variable, IdxT> load(loadZData(R, X));
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
 
         bus.allocate();
         load.allocate();
@@ -138,7 +141,8 @@ namespace GridKit
 
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(10.0, 20.0);
         auto                                       data = makeData();
-        PhasorDynamics::LoadZ<ScalarT, IdxT>       load(&bus, data);
+        PhasorDynamics::LoadZ<ScalarT, IdxT>       load(data);
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
 
         bus.allocate();
         load.allocate();
@@ -181,7 +185,8 @@ namespace GridKit
         ScalarT Vi{20.0}; ///< Bus imaginary voltage
 
         PhasorDynamics::Bus<ScalarT, IdxT>   bus(Vr, Vi);
-        PhasorDynamics::LoadZ<ScalarT, IdxT> load(&bus, loadZData(R, X));
+        PhasorDynamics::LoadZ<ScalarT, IdxT> load(loadZData(R, X));
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
 
         bus.allocate();
         load.allocate();

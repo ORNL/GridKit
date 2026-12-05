@@ -29,10 +29,8 @@ namespace GridKit
      * @param data - branch parameters and monitored-variable selections
      */
     template <typename scalar_type, typename index_type>
-    Branch<scalar_type, index_type>::Branch(BusT* bus1, BusT* bus2, const ModelDataT& data)
-      : bus1_(bus1),
-        bus2_(bus2),
-        monitor_(std::make_unique<MonitorT>(data))
+    Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -106,8 +104,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Branch");
 
-      checks.check(bus1_ != nullptr, "bus1 pointer is null");
-      checks.check(bus2_ != nullptr, "bus2 pointer is null");
+      bus_ports_.verify(checks);
 
       checks.check(std::isfinite(R_), "R must be finite");
       checks.check(std::isfinite(X_), "X must be finite");
@@ -268,13 +265,13 @@ namespace GridKit
       Ir2() += ir2;
       Ii2() += ii2;
 
-      if (bus1_->size() > 0)
+      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
       {
-        bus1_->getResidual().setDataUpdated();
+        bus->getResidual().setDataUpdated();
       }
-      if (bus2_->size() > 0)
+      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus2>(); bus->size() > 0)
       {
-        bus2_->getResidual().setDataUpdated();
+        bus->getResidual().setDataUpdated();
       }
 
       return 0;

@@ -139,7 +139,7 @@ namespace GridKit
         ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
-        if (auto pmech_port = ports_.out.template port<Tgov1SignalOutputs::pmech>())
+        if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
         {
           auto*      y  = y_.getData();
           const auto PM = static_cast<IdxT>(Tgov1InternalVariables::PM);
@@ -163,16 +163,16 @@ namespace GridKit
         checks.check(va_system_base_ > ZERO<RealT>, "system power base must be positive");
         checks.check(R_ != ZERO<RealT>, "R must be nonzero");
         checks.check(Pvmin_ <= Pvmax_, "Pvmin must be less than or equal to Pvmax");
-        checks.check(ports_.out.template port<Tgov1SignalOutputs::pmech>().connected(),
+        checks.check(ports_.out.template get<Tgov1SignalOutputs::pmech>().connected(),
                      "pmech output signal must be assigned");
 
-        auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>();
+        auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>();
         if (speed_port.connected() && !speed_port.linked())
         {
           checks.fail("speed signal attached with no linked generator");
         }
 
-        auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>();
+        auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>();
         if (pref_port.connected() && !pref_port.linked())
         {
           checks.fail("pref signal attached with no linked source");
@@ -201,7 +201,7 @@ namespace GridKit
         auto* y = y_.getData();
 
         ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {
           omega0 = speed_port.readSignal();
         }
@@ -224,7 +224,7 @@ namespace GridKit
         y[PV]    = pv0;
 
         pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
         }
@@ -322,12 +322,12 @@ namespace GridKit
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
 
-        if (auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {
           ws_indices_[DELTAOMEGA] = speed_port.signalVariableIndex();
         }
 
-        if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
           ws_indices_[PREF] = pref_port.signalVariableIndex();
         }
@@ -350,12 +350,12 @@ namespace GridKit
         ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
         ws[PREF]       = pref_set_;
 
-        if (auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {
           ws[DELTAOMEGA] = speed_port.readSignal();
         }
 
-        if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
           ws[PREF] = pref_port.readSignal();
         }

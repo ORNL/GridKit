@@ -97,7 +97,7 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        if (auto port = ports_.out.template port<HygovSignalOutputs::pmech>())
+        if (auto port = ports_.out.template get<HygovSignalOutputs::pmech>())
         {
           auto* y = y_.getData();
           port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
@@ -195,7 +195,7 @@ namespace GridKit
           }
         }
 
-        checks.check(ports_.out.template port<HygovSignalOutputs::pmech>().connected(),
+        checks.check(ports_.out.template get<HygovSignalOutputs::pmech>().connected(),
                      "pmech output signal must be assigned");
 
         // An attached port must resolve to readable signal storage. The
@@ -203,8 +203,8 @@ namespace GridKit
         auto check_attached_signal =
             [&]<HygovSignalInputs variable>(const char* name)
         {
-          if (ports_.in.template port<variable>().connected()
-              && !ports_.in.template port<variable>().linked())
+          if (ports_.in.template get<variable>().connected()
+              && !ports_.in.template get<variable>().linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
           }
@@ -270,13 +270,13 @@ namespace GridKit
         const ScalarT pmech0_system = y[PMECH];
 
         ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template port<HygovSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
         {
           omega0 = omega_port.readSignal();
         }
 
         ScalarT paux0_system{ZERO<RealT>};
-        if (auto paux_port = ports_.in.template port<HygovSignalInputs::paux>())
+        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
         {
           paux0_system = paux_port.readSignal();
         }
@@ -383,7 +383,7 @@ namespace GridKit
         pref_set_      = static_cast<RealT>(pref0);
         paux_set_      = static_cast<RealT>(paux0_system);
 
-        if (auto pref_port = ports_.in.template port<HygovSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
         }
@@ -466,15 +466,15 @@ namespace GridKit
         const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template port<HygovSignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<HygovSignalInputs::speed>())
         {
           ws_indices_[OMEGA] = speed_port.signalVariableIndex();
         }
-        if (auto pref_port = ports_.in.template port<HygovSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
         {
           ws_indices_[PREF] = pref_port.signalVariableIndex();
         }
-        if (auto paux_port = ports_.in.template port<HygovSignalInputs::paux>())
+        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
         {
           ws_indices_[PAUX] = paux_port.signalVariableIndex();
         }
@@ -506,15 +506,15 @@ namespace GridKit
         ws[PREF]  = pref_set_;
         ws[PAUX]  = paux_set_;
 
-        if (auto omega_port = ports_.in.template port<HygovSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
         {
           ws[OMEGA] = omega_port.readSignal();
         }
-        if (auto pref_port = ports_.in.template port<HygovSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
         {
           ws[PREF] = pref_port.readSignal();
         }
-        if (auto paux_port = ports_.in.template port<HygovSignalInputs::paux>())
+        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
         {
           ws[PAUX] = paux_port.readSignal();
         }

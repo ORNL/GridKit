@@ -59,16 +59,18 @@ namespace GridKit
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
         PhasorDynamics::SignalNode<ScalarT, IdxT> efd;
-        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(&bus, PhasorDynamics::GenrouData<RealT, IdxT>{});
+        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
+        machine.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
         exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
         exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
 
-        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(&bus, exciter_data);
+        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
 
-        machine.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::efd>().connect(&efd);
-        exciter.getPorts().out.template port<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
+        machine.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::efd>().connect(&efd);
+        exciter.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
 
         system.addBus(&bus);
         system.addComponent(&machine);
@@ -107,7 +109,8 @@ namespace GridKit
             static_cast<ScalarT>(1.0),
             static_cast<ScalarT>(0.0));
         PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
-        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(&bus, PhasorDynamics::GenrouData<RealT, IdxT>{});
+        PhasorDynamics::Genrou<ScalarT, IdxT>     machine(PhasorDynamics::GenrouData<RealT, IdxT>{});
+        machine.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         PhasorDynamics::Governor::HygovData<RealT, IdxT> governor_data;
         governor_data.parameters[GovernorParams::Trate] = static_cast<RealT>(100.0);
@@ -115,8 +118,8 @@ namespace GridKit
 
         PhasorDynamics::Governor::Hygov<ScalarT, IdxT> governor(governor_data);
 
-        machine.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
-        governor.getPorts().out.template port<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
+        machine.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
+        governor.getPorts().out.template get<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
 
         system.addBus(&bus);
         system.addComponent(&machine);
@@ -155,16 +158,18 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> efd;
 
         PhasorDynamics::GenClassicalData<RealT, IdxT> machine_data;
-        PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(&bus, machine_data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(machine_data);
+        machine.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
         exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
         exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
 
-        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(&bus, exciter_data);
+        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
 
-        machine.getPorts().in.template port<PhasorDynamics::GenClassicalSignalInputs::efd>().connect(&efd);
-        exciter.getPorts().out.template port<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
+        machine.getPorts().in.template get<PhasorDynamics::GenClassicalSignalInputs::efd>().connect(&efd);
+        exciter.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
 
         system.addBus(&bus);
         system.addComponent(&machine);
@@ -203,7 +208,8 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
 
         PhasorDynamics::GenClassicalData<RealT, IdxT> machine_data;
-        PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(&bus, machine_data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT>   machine(machine_data);
+        machine.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         PhasorDynamics::Governor::HygovData<RealT, IdxT> governor_data;
         governor_data.parameters[GovernorParams::Trate] = static_cast<RealT>(100.0);
@@ -211,8 +217,8 @@ namespace GridKit
 
         PhasorDynamics::Governor::Hygov<ScalarT, IdxT> governor(governor_data);
 
-        machine.getPorts().in.template port<PhasorDynamics::GenClassicalSignalInputs::pmech>().connect(&pmech);
-        governor.getPorts().out.template port<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
+        machine.getPorts().in.template get<PhasorDynamics::GenClassicalSignalInputs::pmech>().connect(&pmech);
+        governor.getPorts().out.template get<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
 
         system.addBus(&bus);
         system.addComponent(&machine);
@@ -279,17 +285,19 @@ namespace GridKit
         plant_data.parameters[PlantParams::mva] = static_cast<RealT>(50.0);
         plant_data.parameters[PlantParams::Tp]  = static_cast<RealT>(0.05);
 
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT>  converter(&bus, converter_data);
-        PhasorDynamics::Controller::Repca<ScalarT, IdxT> plant(&bus, plant_data);
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
+        converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
+        PhasorDynamics::Controller::Repca<ScalarT, IdxT> plant(plant_data);
+        plant.getBusPorts().template get<GridKit::PhasorDynamics::Controller::RepcaBuses::bus>().connect(&bus);
 
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::ir>().connect(&ir);
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::ii>().connect(&ii);
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::pbranch>().connect(&p);
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::qbranch>().connect(&q);
-        plant.getPorts().in.template port<PhasorDynamics::Controller::RepcaSignalInputs::ir>().connect(&ir);
-        plant.getPorts().in.template port<PhasorDynamics::Controller::RepcaSignalInputs::ii>().connect(&ii);
-        plant.getPorts().in.template port<PhasorDynamics::Controller::RepcaSignalInputs::p>().connect(&p);
-        plant.getPorts().in.template port<PhasorDynamics::Controller::RepcaSignalInputs::q>().connect(&q);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::ir>().connect(&ir);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::ii>().connect(&ii);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::pbranch>().connect(&p);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::qbranch>().connect(&q);
+        plant.getPorts().in.template get<PhasorDynamics::Controller::RepcaSignalInputs::ir>().connect(&ir);
+        plant.getPorts().in.template get<PhasorDynamics::Controller::RepcaSignalInputs::ii>().connect(&ii);
+        plant.getPorts().in.template get<PhasorDynamics::Controller::RepcaSignalInputs::p>().connect(&p);
+        plant.getPorts().in.template get<PhasorDynamics::Controller::RepcaSignalInputs::q>().connect(&q);
 
         system.addBus(&bus);
         system.addComponent(&converter);
@@ -368,7 +376,8 @@ namespace GridKit
         converter_data.initial_values[ConverterInitialValue::ir] = static_cast<RealT>(0.375);
         converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.0625);
 
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(&bus, converter_data);
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
+        converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
 
         PhasorDynamics::Controller::ReecbData<RealT, IdxT> controller_data;
         controller_data.parameters[ControllerParams::mva]    = static_cast<RealT>(100.0);
@@ -380,16 +389,17 @@ namespace GridKit
         controller_data.parameters[ControllerParams::Vmin]   = static_cast<RealT>(0.5);
         controller_data.parameters[ControllerParams::Vmax]   = static_cast<RealT>(1.5);
 
-        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> controller(&bus, controller_data);
+        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> controller(controller_data);
+        controller.getBusPorts().template get<GridKit::PhasorDynamics::Controller::ReecbBuses::bus>().connect(&bus);
 
-        controller.getPorts().out.template port<PhasorDynamics::Controller::ReecbSignalOutputs::ipcmd>().connect(&ipcmd);
-        controller.getPorts().out.template port<PhasorDynamics::Controller::ReecbSignalOutputs::iqcmd>().connect(&iqcmd);
-        converter.getPorts().in.template port<PhasorDynamics::Converter::RegcaSignalInputs::ipcmd>().connect(&ipcmd);
-        converter.getPorts().in.template port<PhasorDynamics::Converter::RegcaSignalInputs::iqcmd>().connect(&iqcmd);
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::pbranch>().connect(&pe);
-        converter.getPorts().out.template port<PhasorDynamics::Converter::RegcaSignalOutputs::qbranch>().connect(&qgen);
-        controller.getPorts().in.template port<PhasorDynamics::Controller::ReecbSignalInputs::pe>().connect(&pe);
-        controller.getPorts().in.template port<PhasorDynamics::Controller::ReecbSignalInputs::qgen>().connect(&qgen);
+        controller.getPorts().out.template get<PhasorDynamics::Controller::ReecbSignalOutputs::ipcmd>().connect(&ipcmd);
+        controller.getPorts().out.template get<PhasorDynamics::Controller::ReecbSignalOutputs::iqcmd>().connect(&iqcmd);
+        converter.getPorts().in.template get<PhasorDynamics::Converter::RegcaSignalInputs::ipcmd>().connect(&ipcmd);
+        converter.getPorts().in.template get<PhasorDynamics::Converter::RegcaSignalInputs::iqcmd>().connect(&iqcmd);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::pbranch>().connect(&pe);
+        converter.getPorts().out.template get<PhasorDynamics::Converter::RegcaSignalOutputs::qbranch>().connect(&qgen);
+        controller.getPorts().in.template get<PhasorDynamics::Controller::ReecbSignalInputs::pe>().connect(&pe);
+        controller.getPorts().in.template get<PhasorDynamics::Controller::ReecbSignalInputs::qgen>().connect(&qgen);
 
         system.addBus(&bus);
         system.addComponent(&converter);
@@ -525,11 +535,11 @@ namespace GridKit
         auto& governor_ports = governor->getPorts();
 
         const bool ports_connected =
-            machine_ports.out.template port<speed_port_variable>().connected()
-            && machine_ports.in.template port<pmech_port_variable>().connected()
-            && governor_ports.in.template port<GastPtiSignalInputs::speed>().connected()
-            && governor_ports.in.template port<GastPtiSignalInputs::pref>().connected()
-            && governor_ports.out.template port<GastPtiSignalOutputs::pmech>().connected();
+            machine_ports.out.template get<speed_port_variable>().connected()
+            && machine_ports.in.template get<pmech_port_variable>().connected()
+            && governor_ports.in.template get<GastPtiSignalInputs::speed>().connected()
+            && governor_ports.in.template get<GastPtiSignalInputs::pref>().connected()
+            && governor_ports.out.template get<GastPtiSignalOutputs::pmech>().connected();
         success *= ports_connected;
         if (!ports_connected)
         {
@@ -544,16 +554,16 @@ namespace GridKit
         success *= speed_index
                    == machine->getVariableIndex(static_cast<IdxT>(speed_state_variable));
         success *= speed_index
-                   == governor_ports.in.template port<GastPtiSignalInputs::speed>()
+                   == governor_ports.in.template get<GastPtiSignalInputs::speed>()
                           .signalVariableIndex();
         success *= pmech_index
-                   == machine_ports.in.template port<pmech_port_variable>()
+                   == machine_ports.in.template get<pmech_port_variable>()
                           .signalVariableIndex();
         success *= pmech_index
                    == governor->getVariableIndex(
                        static_cast<IdxT>(GastPtiInternalVariables::PMECH));
         success *= pref_index
-                   == governor_ports.in.template port<GastPtiSignalInputs::pref>()
+                   == governor_ports.in.template get<GastPtiSignalInputs::pref>()
                           .signalVariableIndex();
 
         return success.report(test_name);

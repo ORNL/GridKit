@@ -118,11 +118,11 @@ namespace GridKit
       }
 
       // Publish bus voltage on the signal outlets
-      if (auto vr_port = ports_.out.template port<BusSignalOutputs::vr>())
+      if (auto vr_port = ports_.out.template get<BusSignalOutputs::vr>())
       {
         vr_port.link(&y_.getData()[0], &(this->getVariableIndex(0)));
       }
-      if (auto vi_port = ports_.out.template port<BusSignalOutputs::vi>())
+      if (auto vi_port = ports_.out.template get<BusSignalOutputs::vi>())
       {
         vi_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
       }
@@ -147,7 +147,7 @@ namespace GridKit
 
       auto check_input = [&]<BusSignalInputs input>(const char* name)
       {
-        const auto& port = ports_.in.template port<input>();
+        const auto& port = ports_.in.template get<input>();
         if (!port.connected())
         {
           checks.fail(std::format("{} signal inlet is not connected; a default current is not allowed", name));
@@ -160,7 +160,7 @@ namespace GridKit
 
       auto check_output = [&]<BusSignalOutputs output>(const char* name)
       {
-        const auto& port = ports_.out.template port<output>();
+        const auto& port = ports_.out.template get<output>();
         if (port.connected() && !port.linked())
         {
           checks.fail(std::format("{} signal attached but not linked; connect signal ports before allocate()", name));
@@ -253,8 +253,8 @@ namespace GridKit
     {
       auto* f = f_.getData();
 
-      f[0] = ports_.in.template port<BusSignalInputs::ir>().readSignal();
-      f[1] = ports_.in.template port<BusSignalInputs::ii>().readSignal();
+      f[0] = ports_.in.template get<BusSignalInputs::ir>().readSignal();
+      f[1] = ports_.in.template get<BusSignalInputs::ii>().readSignal();
 
       f_.setDataUpdated();
       return 0;

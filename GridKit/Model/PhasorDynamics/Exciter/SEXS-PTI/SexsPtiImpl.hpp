@@ -27,9 +27,8 @@ namespace GridKit
       using Log = ::GridKit::Utilities::Logger;
 
       template <typename scalar_type, typename index_type>
-      SexsPti<scalar_type, index_type>::SexsPti(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      SexsPti<scalar_type, index_type>::SexsPti(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initModelParams(data);
         initializeMonitor();
@@ -76,7 +75,7 @@ namespace GridKit
         ws_.setToZero();
         ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
-        if (auto efd_port = ports_.out.template port<SexsPtiSignalOutputs::efd>())
+        if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
           efd_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
         }
@@ -90,10 +89,8 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("SexsPti");
 
-        if (bus_ == nullptr)
-        {
-          checks.fail("bus pointer is null");
-        }
+        bus_ports_.verify(checks);
+
         if (Ta_ < 0.0)
         {
           checks.fail("Ta must be non-negative");
@@ -115,7 +112,7 @@ namespace GridKit
           checks.fail("Efdmin must be less than Efdmax");
         }
 
-        auto efd_port = ports_.out.template port<SexsPtiSignalOutputs::efd>();
+        auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>();
         if (!efd_port.connected() || !efd_port.linked())
         {
           checks.fail("required EFD signal is not assigned");
@@ -124,7 +121,7 @@ namespace GridKit
         auto check_attached_signal =
             [&]<SexsPtiSignalInputs input>(const char* name)
         {
-          auto port = ports_.in.template port<input>();
+          auto port = ports_.in.template get<input>();
           if (port.connected() && !port.linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
@@ -146,7 +143,7 @@ namespace GridKit
         auto*   y  = y_.getData();
         auto*   yp = yp_.getData();
 
-        if (ports_.out.template port<SexsPtiSignalOutputs::efd>())
+        if (ports_.out.template get<SexsPtiSignalOutputs::efd>())
         {
           efd0 = y[1];
         }
@@ -154,7 +151,7 @@ namespace GridKit
         // Setpoint members provide the defaults for unattached signals.
         auto read_signal = [&]<SexsPtiSignalInputs input>(const ScalarT& default_value) -> ScalarT
         {
-          if (auto port = ports_.in.template port<input>())
+          if (auto port = ports_.in.template get<input>())
           {
             return port.readSignal();
           }
@@ -166,19 +163,20 @@ namespace GridKit
         const ScalarT voel = read_signal.template operator()<SexsPtiSignalInputs::voel>(voel_set_);
 
         uel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<SexsPtiSignalInputs::vuel>())
+        if (ports_.in.template get<SexsPtiSignalInputs::vuel>())
         {
           uel_on_ = ONE<RealT>;
         }
 
         oel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<SexsPtiSignalInputs::voel>())
+        if (ports_.in.template get<SexsPtiSignalInputs::voel>())
         {
           oel_on_ = ONE<RealT>;
         }
 
-        ScalarT vreal = bus_->Vr();
-        ScalarT vimag = bus_->Vi();
+        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
+        ScalarT vreal = bus->Vr();
+        ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
         ScalarT vtr   = efd0 / K_;
         ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
@@ -197,7 +195,7 @@ namespace GridKit
         vuel_set_ = static_cast<RealT>(vuel);
         voel_set_ = static_cast<RealT>(voel);
 
-        if (auto vref_port = ports_.in.template port<SexsPtiSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
           vref_port.writeValue(vref_set_);
         }
@@ -291,19 +289,19 @@ namespace GridKit
         const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto vref_port = ports_.in.template port<SexsPtiSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
           ws_indices_[VREF] = vref_port.signalVariableIndex();
         }
-        if (auto vs_port = ports_.in.template port<SexsPtiSignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
         {
           ws_indices_[VS] = vs_port.signalVariableIndex();
         }
-        if (auto vuel_port = ports_.in.template port<SexsPtiSignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
         {
           ws_indices_[VUEL] = vuel_port.signalVariableIndex();
         }
-        if (auto voel_port = ports_.in.template port<SexsPtiSignalInputs::voel>())
+        if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
         {
           ws_indices_[VOEL] = voel_port.signalVariableIndex();
         }
@@ -327,26 +325,28 @@ namespace GridKit
         ws[VUEL] = vuel_set_;
         ws[VOEL] = voel_set_;
 
-        if (auto vref_port = ports_.in.template port<SexsPtiSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
         {
           ws[VREF] = vref_port.readSignal();
         }
-        if (auto vs_port = ports_.in.template port<SexsPtiSignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
         {
           ws[VS] = vs_port.readSignal();
         }
-        if (auto vuel_port = ports_.in.template port<SexsPtiSignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
         {
           ws[VUEL] = vuel_port.readSignal();
         }
-        if (auto voel_port = ports_.in.template port<SexsPtiSignalInputs::voel>())
+        if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
         {
           ws[VOEL] = voel_port.readSignal();
         }
 
-        auto* wb = wb_.getData();
-        wb[0]    = bus_->Vr();
-        wb[1]    = bus_->Vi();
+        auto* wb  = wb_.getData();
+        auto  bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+        wb[0] = bus->Vr();
+        wb[1] = bus->Vi();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();

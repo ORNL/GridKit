@@ -7,10 +7,10 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/ModelData.hpp>
-#include <GridKit/Model/PhasorDynamics/PortGroup.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalIn.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalOut.hpp>
+#include <GridKit/Utilities/EnumMap.hpp>
 
 namespace GridKit
 {
@@ -29,8 +29,8 @@ namespace GridKit
       using SignalOutT     = SignalOut<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
 
-      PortGroup<SignalInT, SignalInEnumT>   in;
-      PortGroup<SignalOutT, SignalOutEnumT> out;
+      Utilities::EnumMap<SignalInEnumT, SignalInT>   in;
+      Utilities::EnumMap<SignalOutEnumT, SignalOutT> out;
 
       SignalPorts() = default;
 

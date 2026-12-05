@@ -15,7 +15,8 @@ gridkit_add_library(
           ComponentLibrary.hpp
           ModelData.hpp
           Port.hpp
-          PortGroup.hpp
+          BusPorts.hpp
+          BusPort.hpp
           SignalIn.hpp
           SignalOut.hpp
           SignalPorts.hpp

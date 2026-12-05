@@ -91,10 +91,10 @@ namespace GridKit
         ii_node.link(&Ii, &ii_index);
 
         BusT bus(Vr, Vi);
-        bus.getPorts().out.template port<SignalOut::vr>().connect(&vr_node);
-        bus.getPorts().out.template port<SignalOut::vi>().connect(&vi_node);
-        bus.getPorts().in.template port<SignalIn::ir>().connect(&ir_node);
-        bus.getPorts().in.template port<SignalIn::ii>().connect(&ii_node);
+        bus.getPorts().out.template get<SignalOut::vr>().connect(&vr_node);
+        bus.getPorts().out.template get<SignalOut::vi>().connect(&vi_node);
+        bus.getPorts().in.template get<SignalIn::ir>().connect(&ir_node);
+        bus.getPorts().in.template get<SignalIn::ii>().connect(&ii_node);
 
         success *= vr_node.assigned();
         success *= vi_node.assigned();
@@ -151,8 +151,8 @@ namespace GridKit
         ii_node.link(&Ii, &ii_index);
 
         BusT bus(Vr, Vi);
-        bus.getPorts().in.template port<SignalIn::ir>().connect(&ir_node);
-        bus.getPorts().in.template port<SignalIn::ii>().connect(&ii_node);
+        bus.getPorts().in.template get<SignalIn::ir>().connect(&ir_node);
+        bus.getPorts().in.template get<SignalIn::ii>().connect(&ii_node);
         bus.allocate();
         bus.initialize();
         success *= (bus.verify().passed());
@@ -192,8 +192,8 @@ namespace GridKit
         auto ii_node = SignalT({.name = "ii", .signal_id = 3});
 
         BusT bus(1.0, 0.0);
-        bus.getPorts().in.template port<SignalIn::ir>().connect(&ir_node);
-        bus.getPorts().in.template port<SignalIn::ii>().connect(&ii_node);
+        bus.getPorts().in.template get<SignalIn::ir>().connect(&ir_node);
+        bus.getPorts().in.template get<SignalIn::ii>().connect(&ii_node);
         bus.allocate();
         bus.initialize();
 
@@ -239,8 +239,8 @@ namespace GridKit
         ii_node.link(&Ii, &ii_index);
 
         DtBusT bus(VariableT{0.93}, VariableT{-0.27});
-        bus.getPorts().in.template port<SignalIn::ir>().connect(&ir_node);
-        bus.getPorts().in.template port<SignalIn::ii>().connect(&ii_node);
+        bus.getPorts().in.template get<SignalIn::ir>().connect(&ir_node);
+        bus.getPorts().in.template get<SignalIn::ii>().connect(&ii_node);
         bus.allocate();
         bus.setVariableIndex(0, 3);
         bus.setVariableIndex(1, 4);
@@ -279,8 +279,8 @@ namespace GridKit
         ii_node.link(&Ii, &ii_index);
 
         BusT bus(0.93, -0.27);
-        bus.getPorts().in.template port<SignalIn::ir>().connect(&ir_node);
-        bus.getPorts().in.template port<SignalIn::ii>().connect(&ii_node);
+        bus.getPorts().in.template get<SignalIn::ir>().connect(&ir_node);
+        bus.getPorts().in.template get<SignalIn::ii>().connect(&ii_node);
         bus.allocate();
         for (IdxT i = 0; i < bus.size(); ++i)
         {

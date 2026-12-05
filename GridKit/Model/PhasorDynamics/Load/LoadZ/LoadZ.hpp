@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -44,7 +45,18 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZ, LoadZData>;
 
     public:
-      LoadZ(BusT* bus, const ModelDataT& data);
+      explicit LoadZ(const ModelDataT& data);
+
+      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      {
+        return bus_ports_;
+      }
+
+      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      {
+        return bus_ports_;
+      }
+
       virtual ~LoadZ();
 
       virtual int setGridKitComponentID(IdxT) override final;
@@ -57,7 +69,9 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override final
       {
-        return {};
+        Model::ConfigurationChecks checks("LoadZ");
+        bus_ports_.verify(checks);
+        return checks;
       }
 
     public:
@@ -79,22 +93,22 @@ namespace GridKit
 
       ScalarT& Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       ScalarT& Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
       ScalarT& Ir()
       {
-        return bus_->Ir();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
       }
 
       ScalarT& Ii()
       {
-        return bus_->Ii();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;
@@ -106,9 +120,9 @@ namespace GridKit
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
-      BusT* bus_{nullptr};
-      RealT R_{0.1};
-      RealT X_{0.01};
+      BusPorts<ScalarT, ModelDataT> bus_ports_;
+      RealT                         R_{0.1};
+      RealT                         X_{0.01};
 
       /* Derived parameters */
       RealT b_;

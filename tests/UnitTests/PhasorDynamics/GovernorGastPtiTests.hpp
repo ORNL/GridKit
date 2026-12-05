@@ -75,7 +75,7 @@ namespace GridKit
         bound_abs_tol.resize(bound_size);
         PhasorDynamics::SignalNode<ScalarT, IdxT> bound_pmech;
         GastPtiT                                  bound(makeData());
-        bound.getPorts().out.template port<SignalOutputs::pmech>().connect(&bound_pmech);
+        bound.getPorts().out.template get<SignalOutputs::pmech>().connect(&bound_pmech);
         success *= (bound.bind(bound_y, bound_yp, bound_f, bound_abs_tol, 0) == 0);
         success *= (bound.verify().passed());
 
@@ -978,7 +978,7 @@ namespace GridKit
           : gastpti(data)
         {
           gastpti.setSystemBase(60.0, system_va_base);
-          gastpti.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech_node_);
+          gastpti.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_node_);
         }
 
         Fixture(const Fixture&)            = delete;
@@ -997,9 +997,9 @@ namespace GridKit
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
 
-          gastpti.getPorts().in.template port<SignalInputs::speed>().connect(
+          gastpti.getPorts().in.template get<SignalInputs::speed>().connect(
               &input_nodes_[index(External::speed)]);
-          gastpti.getPorts().in.template port<SignalInputs::pref>().connect(
+          gastpti.getPorts().in.template get<SignalInputs::pref>().connect(
               &input_nodes_[index(External::pref)]);
         }
 
@@ -1238,7 +1238,7 @@ namespace GridKit
       {
         PhasorDynamics::SignalNode<ScalarT, IdxT>        pmech;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(data);
-        model.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech);
+        model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech);
         return model.verify();
       }
 
@@ -1248,8 +1248,8 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT>        unlinked_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT>        pmech_node;
         PhasorDynamics::Governor::GastPti<ScalarT, IdxT> model(makeData());
-        model.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech_node);
-        model.getPorts().in.template port<variable>().connect(&unlinked_node);
+        model.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_node);
+        model.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !model.verify().passed();
       }
 
@@ -1262,8 +1262,8 @@ namespace GridKit
 
         NodeT  pmech_pref;
         ModelT pref_alias(makeData());
-        pref_alias.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech_pref);
-        pref_alias.getPorts().in.template port<SignalInputs::pref>().connect(&pmech_pref);
+        pref_alias.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_pref);
+        pref_alias.getPorts().in.template get<SignalInputs::pref>().connect(&pmech_pref);
         if (pref_alias.allocate() != 0)
         {
           success = false;
@@ -1275,8 +1275,8 @@ namespace GridKit
 
         NodeT  pmech_speed;
         ModelT speed_alias(makeData());
-        speed_alias.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech_speed);
-        speed_alias.getPorts().in.template port<SignalInputs::speed>().connect(&pmech_speed);
+        speed_alias.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_speed);
+        speed_alias.getPorts().in.template get<SignalInputs::speed>().connect(&pmech_speed);
         if (speed_alias.allocate() != 0)
         {
           success = false;
@@ -1293,9 +1293,9 @@ namespace GridKit
         shared_input.link(&shared_value, &shared_index);
 
         ModelT input_alias(makeData());
-        input_alias.getPorts().out.template port<SignalOutputs::pmech>().connect(&pmech);
-        input_alias.getPorts().in.template port<SignalInputs::speed>().connect(&shared_input);
-        input_alias.getPorts().in.template port<SignalInputs::pref>().connect(&shared_input);
+        input_alias.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech);
+        input_alias.getPorts().in.template get<SignalInputs::speed>().connect(&shared_input);
+        input_alias.getPorts().in.template get<SignalInputs::pref>().connect(&shared_input);
         if (input_alias.allocate() != 0)
         {
           success = false;

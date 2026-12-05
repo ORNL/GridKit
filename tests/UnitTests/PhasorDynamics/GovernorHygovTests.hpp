@@ -985,7 +985,7 @@ namespace GridKit
           : hygov(withParameters(data, overrides))
         {
           hygov.setSystemBase(60.0, system_va_base);
-          hygov.getPorts().out.template port<Data::SignalOutputs::pmech>().connect(&pmech_node_);
+          hygov.getPorts().out.template get<Data::SignalOutputs::pmech>().connect(&pmech_node_);
         }
 
         Fixture(const Fixture&)            = delete;
@@ -1002,11 +1002,11 @@ namespace GridKit
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
 
-          hygov.getPorts().in.template port<Data::SignalInputs::speed>().connect(
+          hygov.getPorts().in.template get<Data::SignalInputs::speed>().connect(
               &input_nodes_[static_cast<size_t>(External::speed)]);
-          hygov.getPorts().in.template port<Data::SignalInputs::pref>().connect(
+          hygov.getPorts().in.template get<Data::SignalInputs::pref>().connect(
               &input_nodes_[static_cast<size_t>(External::pref)]);
-          hygov.getPorts().in.template port<Data::SignalInputs::paux>().connect(
+          hygov.getPorts().in.template get<Data::SignalInputs::paux>().connect(
               &input_nodes_[static_cast<size_t>(External::paux)]);
         }
 
@@ -1286,7 +1286,7 @@ namespace GridKit
       {
         PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
         Fixture<ScalarT>                          fixture(makeData());
-        fixture.hygov.getPorts().in.template port<variable>().connect(&unlinked_node);
+        fixture.hygov.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.hygov.verify().passed();
       }
 

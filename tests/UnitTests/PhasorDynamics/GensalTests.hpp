@@ -68,8 +68,8 @@ namespace GridKit
         auto* bus  = new PhasorDynamics::Bus<ScalarT, IdxT>(1.0, 0.0);
         auto  data = makeGensalData();
 
-        PhasorDynamics::Component<ScalarT, IdxT>* machine =
-            new PhasorDynamics::Gensal<ScalarT, IdxT>(bus, data);
+        auto* machine = new PhasorDynamics::Gensal<ScalarT, IdxT>(data);
+        machine->getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(bus);
 
         success *= (machine != nullptr);
 
@@ -91,7 +91,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         auto                                  data = makeGensalData();
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -135,7 +136,8 @@ namespace GridKit
         data.initial_values[InitialValue::ii] = RealT{-0.12} / RealT{1.01};
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.1);
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -168,7 +170,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
         auto                                  data = makeGensalData();
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -207,7 +210,8 @@ namespace GridKit
         data.monitored_variables.insert(Variable::p);
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.0);
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -268,7 +272,8 @@ namespace GridKit
         ScalarT Vi1{1.0};
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         const std::vector<ScalarT> res_answer = {
             0.0,
@@ -365,7 +370,8 @@ namespace GridKit
         DependencyTracking::Variable                               Vi1{0.0};
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>    bus(Vr1, Vi1);
         auto                                                       data = makeGensalData();
-        PhasorDynamics::Gensal<DependencyTracking::Variable, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<DependencyTracking::Variable, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         gen.allocate();
@@ -400,7 +406,8 @@ namespace GridKit
         ScalarT                               Vi1{0.0};
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         auto                                  data = makeGensalData();
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
 
         bus.allocate();
         gen.allocate();

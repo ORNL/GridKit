@@ -65,11 +65,11 @@ namespace GridKit
     {
       using SignalOut = ConstantSignalSourceSignalOutputs;
 
-      if (auto sr_port = ports_.out.template port<SignalOut::sr>())
+      if (auto sr_port = ports_.out.template get<SignalOut::sr>())
       {
         sr_port.link(&s_real_, &sr_index_);
       }
-      if (auto si_port = ports_.out.template port<SignalOut::si>())
+      if (auto si_port = ports_.out.template get<SignalOut::si>())
       {
         si_port.link(&s_imag_, &si_index_);
       }

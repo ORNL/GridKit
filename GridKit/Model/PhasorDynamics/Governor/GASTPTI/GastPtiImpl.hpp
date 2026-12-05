@@ -101,7 +101,7 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto pmech_port = ports_.out.template port<GastPtiSignalOutputs::pmech>())
+        if (auto pmech_port = ports_.out.template get<GastPtiSignalOutputs::pmech>())
         {
           pmech_port.link(&y[PMECH],
                           &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
@@ -160,14 +160,14 @@ namespace GridKit
                        "system/component power-base conversion ratios must be finite and positive");
         }
 
-        checks.check(ports_.out.template port<GastPtiSignalOutputs::pmech>().connected(),
+        checks.check(ports_.out.template get<GastPtiSignalOutputs::pmech>().connected(),
                      "pmech output must be assigned");
 
         // An attached port must resolve to writable signal storage.
         auto check_attached_signal =
             [&]<GastPtiSignalInputs variable>(const char* name) -> bool
         {
-          auto port = ports_.in.template port<variable>();
+          auto port = ports_.in.template get<variable>();
 
           if (port.connected())
           {
@@ -196,21 +196,21 @@ namespace GridKit
 
           if (omega_linked)
           {
-            auto omega = ports_.in.template port<GastPtiSignalInputs::speed>();
+            auto omega = ports_.in.template get<GastPtiSignalInputs::speed>();
             checks.check(omega.signalVariableIndex() != pmech_index,
                          "speed and pmech ports must use distinct signals");
           }
           if (pref_linked)
           {
-            auto pref = ports_.in.template port<GastPtiSignalInputs::pref>();
+            auto pref = ports_.in.template get<GastPtiSignalInputs::pref>();
             checks.check(pref.signalVariableIndex() != pmech_index,
                          "pref and pmech ports must use distinct signals");
           }
           if (omega_linked && pref_linked)
           {
-            auto omega       = ports_.in.template port<GastPtiSignalInputs::speed>();
+            auto omega       = ports_.in.template get<GastPtiSignalInputs::speed>();
             auto omega_index = omega.signalVariableIndex();
-            auto pref        = ports_.in.template port<GastPtiSignalInputs::pref>();
+            auto pref        = ports_.in.template get<GastPtiSignalInputs::pref>();
             auto pref_index  = pref.signalVariableIndex();
 
             if (omega_index != INVALID_INDEX<IdxT>
@@ -278,7 +278,7 @@ namespace GridKit
         }
 
         RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template port<GastPtiSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
           omega0 = static_cast<RealT>(omega_port.readSignal());
         }
@@ -368,7 +368,7 @@ namespace GridKit
         y[VLV]    = static_cast<ScalarT>(vlv0);
 
         pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template port<GastPtiSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
         }
@@ -432,11 +432,11 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template port<GastPtiSignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
           ws_indices_[OMEGA] = speed_port.signalVariableIndex();
         }
-        if (auto pref_port = ports_.in.template port<GastPtiSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
         {
           ws_indices_[PREF] = pref_port.signalVariableIndex();
         }
@@ -464,11 +464,11 @@ namespace GridKit
         ws[OMEGA] = ZERO<RealT>;
         ws[PREF]  = pref_set_;
 
-        if (auto omega_port = ports_.in.template port<GastPtiSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
           ws[OMEGA] = omega_port.readSignal();
         }
-        if (auto pref_port = ports_.in.template port<GastPtiSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
         {
           ws[PREF] = pref_port.readSignal();
         }

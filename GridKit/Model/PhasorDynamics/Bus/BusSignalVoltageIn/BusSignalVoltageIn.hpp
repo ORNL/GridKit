@@ -150,7 +150,7 @@ namespace GridKit
       template <BusSignalInputs input>
       const ScalarT& readVoltage(const char* name) const
       {
-        const auto& port = ports_.in.template port<input>();
+        const auto& port = ports_.in.template get<input>();
         if (!port.linked())
         {
           Log::error() << "BusSignalVoltageIn: voltage inlet " << name

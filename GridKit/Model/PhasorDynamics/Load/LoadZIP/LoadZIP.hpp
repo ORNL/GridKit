@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIPData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -44,7 +45,18 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
     public:
-      LoadZIP(BusT* bus, const ModelDataT& data);
+      explicit LoadZIP(const ModelDataT& data);
+
+      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      {
+        return bus_ports_;
+      }
+
+      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      {
+        return bus_ports_;
+      }
+
       ~LoadZIP();
 
       int setGridKitComponentID(IdxT) override final;
@@ -57,7 +69,9 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override final
       {
-        return {};
+        Model::ConfigurationChecks checks("LoadZIP");
+        bus_ports_.verify(checks);
+        return checks;
       }
 
     public:
@@ -80,22 +94,22 @@ namespace GridKit
 
       ScalarT& Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       ScalarT& Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
       ScalarT& Ir()
       {
-        return bus_->Ir();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
       }
 
       ScalarT& Ii()
       {
-        return bus_->Ii();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;
@@ -107,17 +121,17 @@ namespace GridKit
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
-      BusT* bus_{nullptr};
+      BusPorts<ScalarT, ModelDataT> bus_ports_;
       /// Initial terminal current on system base
-      RealT ir_{0};
-      RealT ii_{0};
+      RealT                         ir_{0};
+      RealT                         ii_{0};
       /// ZIP anchor voltage, derived from the bus voltage at initialization
-      RealT Vnom_{1.0};
-      RealT alphaI_{0};
-      RealT alphaP_{0};
-      RealT G_{0};
-      RealT B_{0};
-      RealT alphaZ_{1.0};
+      RealT                         Vnom_{1.0};
+      RealT                         alphaI_{0};
+      RealT                         alphaP_{0};
+      RealT                         G_{0};
+      RealT                         B_{0};
+      RealT                         alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
     };
