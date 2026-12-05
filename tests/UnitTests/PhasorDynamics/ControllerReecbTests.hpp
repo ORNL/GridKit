@@ -57,7 +57,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 0.0);
 
-        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> empty(&bus, Data{});
+        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> empty(Data{});
+        empty.getBusPorts().template get<GridKit::PhasorDynamics::Controller::ReecbBuses::bus>().connect(&bus);
         success *= (empty.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
 
         const std::array<Vars, Utilities::enum_size<Vars>()> row_order{{
@@ -228,7 +229,7 @@ namespace GridKit
           }
         }
 
-        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> busless(nullptr, makeData());
+        PhasorDynamics::Controller::Reecb<ScalarT, IdxT> busless(makeData());
         busless.setSystemBase(kNominalFrequency, kSystemBaseVa);
         success *= (!busless.verify().passed());
 
@@ -1837,13 +1838,14 @@ namespace GridKit
                          bool        assign_commands = true)
           : commands_assigned_(assign_commands),
             bus(static_cast<T>(vr), static_cast<T>(vi)),
-            reecb(&bus, data)
+            reecb(data)
         {
+          reecb.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
           reecb.setSystemBase(kNominalFrequency, system_va_base);
           if (commands_assigned_)
           {
-            reecb.getPorts().out.template port<Data::SignalOutputs::iqcmd>().connect(&iqcmd_node_);
-            reecb.getPorts().out.template port<Data::SignalOutputs::ipcmd>().connect(&ipcmd_node_);
+            reecb.getPorts().out.template get<Data::SignalOutputs::iqcmd>().connect(&iqcmd_node_);
+            reecb.getPorts().out.template get<Data::SignalOutputs::ipcmd>().connect(&ipcmd_node_);
           }
         }
 
@@ -1861,11 +1863,11 @@ namespace GridKit
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
 
-          reecb.getPorts().in.template port<Ext::pe>().connect(&input_nodes_[index(Ext::pe)]);
-          reecb.getPorts().in.template port<Ext::qgen>().connect(&input_nodes_[index(Ext::qgen)]);
-          reecb.getPorts().in.template port<Ext::qext>().connect(&input_nodes_[index(Ext::qext)]);
-          reecb.getPorts().in.template port<Ext::pfaref>().connect(&input_nodes_[index(Ext::pfaref)]);
-          reecb.getPorts().in.template port<Ext::pref>().connect(&input_nodes_[index(Ext::pref)]);
+          reecb.getPorts().in.template get<Ext::pe>().connect(&input_nodes_[index(Ext::pe)]);
+          reecb.getPorts().in.template get<Ext::qgen>().connect(&input_nodes_[index(Ext::qgen)]);
+          reecb.getPorts().in.template get<Ext::qext>().connect(&input_nodes_[index(Ext::qext)]);
+          reecb.getPorts().in.template get<Ext::pfaref>().connect(&input_nodes_[index(Ext::pfaref)]);
+          reecb.getPorts().in.template get<Ext::pref>().connect(&input_nodes_[index(Ext::pref)]);
         }
 
         void setCommands(RealT iqcmd, RealT ipcmd)
@@ -2318,7 +2320,7 @@ namespace GridKit
       {
         PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
         Fixture<ScalarT>                          fixture(makeData());
-        fixture.reecb.getPorts().in.template port<variable>().connect(&unlinked_node);
+        fixture.reecb.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.reecb.verify().passed();
       }
 

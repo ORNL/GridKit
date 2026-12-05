@@ -54,7 +54,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 0.0);
 
-        PhasorDynamics::Controller::Repca<ScalarT, IdxT> empty(&bus, Data{});
+        PhasorDynamics::Controller::Repca<ScalarT, IdxT> empty(Data{});
+        empty.getBusPorts().template get<GridKit::PhasorDynamics::Controller::RepcaBuses::bus>().connect(&bus);
         success *= (empty.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
         success *= (!empty.verify().passed());
 
@@ -82,7 +83,8 @@ namespace GridKit
         integer_parameter.attachAllInputs();
         success *= (integer_parameter.repca.verify().passed());
 
-        PhasorDynamics::Controller::Repca<ScalarT, IdxT> missing_signals(&bus, makeData());
+        PhasorDynamics::Controller::Repca<ScalarT, IdxT> missing_signals(makeData());
+        missing_signals.getBusPorts().template get<GridKit::PhasorDynamics::Controller::RepcaBuses::bus>().connect(&bus);
         success *= (!missing_signals.verify().passed());
 
         success *= invalidParameterCase(Params::mva, 0.0);
@@ -204,7 +206,7 @@ namespace GridKit
           }
         }
 
-        PhasorDynamics::Controller::Repca<ScalarT, IdxT> busless(nullptr, makeData());
+        PhasorDynamics::Controller::Repca<ScalarT, IdxT> busless(makeData());
         success *= (!busless.verify().passed());
 
         success *= unlinkedSignalRejected<Ext::ir>();
@@ -1352,13 +1354,14 @@ namespace GridKit
                          RealT       system_va_base         = 100.0e6,
                          bool        assign_command_outputs = true)
           : bus(static_cast<T>(vr), static_cast<T>(vi)),
-            repca(&bus, data)
+            repca(data)
         {
+          repca.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
           repca.setSystemBase(60.0, system_va_base);
           if (assign_command_outputs)
           {
-            repca.getPorts().out.template port<Data::SignalOutputs::qext>().connect(&qext_node_);
-            repca.getPorts().out.template port<Data::SignalOutputs::pext>().connect(&pext_node_);
+            repca.getPorts().out.template get<Data::SignalOutputs::qext>().connect(&qext_node_);
+            repca.getPorts().out.template get<Data::SignalOutputs::pext>().connect(&pext_node_);
           }
         }
 
@@ -1376,10 +1379,10 @@ namespace GridKit
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
 
-          repca.getPorts().in.template port<Data::SignalInputs::ir>().connect(&input_nodes_[index(Ext::ir)]);
-          repca.getPorts().in.template port<Data::SignalInputs::ii>().connect(&input_nodes_[index(Ext::ii)]);
-          repca.getPorts().in.template port<Data::SignalInputs::p>().connect(&input_nodes_[index(Ext::p)]);
-          repca.getPorts().in.template port<Data::SignalInputs::q>().connect(&input_nodes_[index(Ext::q)]);
+          repca.getPorts().in.template get<Data::SignalInputs::ir>().connect(&input_nodes_[index(Ext::ir)]);
+          repca.getPorts().in.template get<Data::SignalInputs::ii>().connect(&input_nodes_[index(Ext::ii)]);
+          repca.getPorts().in.template get<Data::SignalInputs::p>().connect(&input_nodes_[index(Ext::p)]);
+          repca.getPorts().in.template get<Data::SignalInputs::q>().connect(&input_nodes_[index(Ext::q)]);
         }
 
         void attachAllInputs(RealT initial_value    = 0.0,
@@ -1389,12 +1392,12 @@ namespace GridKit
 
           if (attach_frequency)
           {
-            repca.getPorts().in.template port<Data::SignalInputs::freq>().connect(&input_nodes_[index(Ext::freq)]);
+            repca.getPorts().in.template get<Data::SignalInputs::freq>().connect(&input_nodes_[index(Ext::freq)]);
           }
-          repca.getPorts().in.template port<Data::SignalInputs::vref>().connect(&input_nodes_[index(Ext::vref)]);
-          repca.getPorts().in.template port<Data::SignalInputs::pref>().connect(&input_nodes_[index(Ext::pref)]);
-          repca.getPorts().in.template port<Data::SignalInputs::qref>().connect(&input_nodes_[index(Ext::qref)]);
-          repca.getPorts().in.template port<Data::SignalInputs::freqref>().connect(&input_nodes_[index(Ext::freqref)]);
+          repca.getPorts().in.template get<Data::SignalInputs::vref>().connect(&input_nodes_[index(Ext::vref)]);
+          repca.getPorts().in.template get<Data::SignalInputs::pref>().connect(&input_nodes_[index(Ext::pref)]);
+          repca.getPorts().in.template get<Data::SignalInputs::qref>().connect(&input_nodes_[index(Ext::qref)]);
+          repca.getPorts().in.template get<Data::SignalInputs::freqref>().connect(&input_nodes_[index(Ext::freqref)]);
         }
 
         void setCommands(RealT qext, RealT pext)
@@ -1745,7 +1748,7 @@ namespace GridKit
         Fixture<ScalarT> fixture(makeData());
         fixture.attachAllInputs();
         PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
-        fixture.repca.getPorts().in.template port<variable>().connect(&unlinked_node);
+        fixture.repca.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.repca.verify().passed();
       }
 

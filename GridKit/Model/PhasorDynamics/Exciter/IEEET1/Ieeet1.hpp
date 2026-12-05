@@ -10,6 +10,7 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -82,7 +83,17 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
 
       public:
-        Ieeet1(BusT* bus, const ModelDataT& data);
+        explicit Ieeet1(const ModelDataT& data);
+
+        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        {
+          return bus_ports_;
+        }
+
+        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        {
+          return bus_ports_;
+        }
         ~Ieeet1();
 
         int setGridKitComponentID(IdxT) override final;
@@ -111,7 +122,7 @@ namespace GridKit
         static void            logTimeConstantWarning();
 
         // Signal pointers
-        BusT* bus_;
+        BusPorts<ScalarT, ModelDataT> bus_ports_;
 
         // Model Input parameters
         RealT Tr_{0.0};      ///< Time constant for voltage sensing

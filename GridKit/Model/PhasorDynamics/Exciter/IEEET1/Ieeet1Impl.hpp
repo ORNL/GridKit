@@ -36,9 +36,8 @@ namespace GridKit
        * @param data  Data object to store parameters
        */
       template <typename scalar_type, typename index_type>
-      Ieeet1<scalar_type, index_type>::Ieeet1(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      Ieeet1<scalar_type, index_type>::Ieeet1(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         // Parse data struct into model
         this->initModelParams(data);
@@ -106,7 +105,7 @@ namespace GridKit
         ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
-        if (auto efd_port = ports_.out.template port<Ieeet1SignalOutputs::efd>())
+        if (auto efd_port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
           efd_port.link(&y_.getData()[7], &(this->getVariableIndex(7)));
         }
@@ -122,6 +121,8 @@ namespace GridKit
       Model::ConfigurationChecks Ieeet1<scalar_type, index_type>::verify() const
       {
         Model::ConfigurationChecks checks("Ieeet1");
+
+        bus_ports_.verify(checks);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(Vrmin_ <= Vrmax_, "Vrmin must be less than or equal to Vrmax");
@@ -145,7 +146,7 @@ namespace GridKit
         auto check_attached_signal =
             [&]<Ieeet1SignalInputs input>(const char* name)
         {
-          auto port = ports_.in.template port<input>();
+          auto port = ports_.in.template get<input>();
           if (port.connected() && !port.linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
@@ -205,7 +206,7 @@ namespace GridKit
         // TODO: Build protections in system initialization call to
         // ensure Efd is initialized externally before the exciter initializes
         // other variables.
-        if (ports_.out.template port<Ieeet1SignalOutputs::efd>())
+        if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
           efd0 = y[7]; ///<- generator needs to be initialized first
         }
@@ -213,7 +214,7 @@ namespace GridKit
         // Setpoint members provide the defaults for unattached signals.
         auto read_signal = [&]<Ieeet1SignalInputs input>(const ScalarT& default_value) -> ScalarT
         {
-          if (auto port = ports_.in.template port<input>())
+          if (auto port = ports_.in.template get<input>())
           {
             return port.readSignal();
           }
@@ -226,20 +227,21 @@ namespace GridKit
         const ScalarT voel  = read_signal.template operator()<Ieeet1SignalInputs::voel>(voel_set_);
 
         uel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<Ieeet1SignalInputs::vuel>())
+        if (ports_.in.template get<Ieeet1SignalInputs::vuel>())
         {
           uel_on_ = ONE<RealT>;
         }
 
         oel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<Ieeet1SignalInputs::voel>())
+        if (ports_.in.template get<Ieeet1SignalInputs::voel>())
         {
           oel_on_ = ONE<RealT>;
         }
 
         // Terminal Voltage
-        ScalarT vreal = bus_->Vr();
-        ScalarT vimag = bus_->Vi();
+        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
+        ScalarT vreal = bus->Vr();
+        ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
@@ -289,7 +291,7 @@ namespace GridKit
         vuel_set_  = static_cast<RealT>(vuel);
         voel_set_  = static_cast<RealT>(voel);
 
-        if (auto vref_port = ports_.in.template port<Ieeet1SignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
         {
           vref_port.writeValue(vref_set_);
         }
@@ -426,23 +428,23 @@ namespace GridKit
         const auto VOEL  = static_cast<size_t>(Ieeet1ExternalVariables::VOEL);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template port<Ieeet1SignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
           ws_indices_[OMEGA] = speed_port.signalVariableIndex();
         }
-        if (auto vref_port = ports_.in.template port<Ieeet1SignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
         {
           ws_indices_[VREF] = vref_port.signalVariableIndex();
         }
-        if (auto vs_port = ports_.in.template port<Ieeet1SignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<Ieeet1SignalInputs::vs>())
         {
           ws_indices_[VS] = vs_port.signalVariableIndex();
         }
-        if (auto vuel_port = ports_.in.template port<Ieeet1SignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<Ieeet1SignalInputs::vuel>())
         {
           ws_indices_[VUEL] = vuel_port.signalVariableIndex();
         }
-        if (auto voel_port = ports_.in.template port<Ieeet1SignalInputs::voel>())
+        if (auto voel_port = ports_.in.template get<Ieeet1SignalInputs::voel>())
         {
           ws_indices_[VOEL] = voel_port.signalVariableIndex();
         }
@@ -472,31 +474,32 @@ namespace GridKit
         ws[VUEL]  = vuel_set_;
         ws[VOEL]  = voel_set_;
 
-        if (auto speed_port = ports_.in.template port<Ieeet1SignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
           ws[OMEGA] = speed_port.readSignal();
         }
-        if (auto vref_port = ports_.in.template port<Ieeet1SignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
         {
           ws[VREF] = vref_port.readSignal();
         }
-        if (auto vs_port = ports_.in.template port<Ieeet1SignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<Ieeet1SignalInputs::vs>())
         {
           ws[VS] = vs_port.readSignal();
         }
-        if (auto vuel_port = ports_.in.template port<Ieeet1SignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<Ieeet1SignalInputs::vuel>())
         {
           ws[VUEL] = vuel_port.readSignal();
         }
-        if (auto voel_port = ports_.in.template port<Ieeet1SignalInputs::voel>())
+        if (auto voel_port = ports_.in.template get<Ieeet1SignalInputs::voel>())
         {
           ws[VOEL] = voel_port.readSignal();
         }
 
         // Bus voltages
-        auto* wb = wb_.getData();
-        wb[0]    = bus_->Vr();
-        wb[1]    = bus_->Vi();
+        auto* wb  = wb_.getData();
+        auto  bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+        wb[0]     = bus->Vr();
+        wb[1]     = bus->Vi();
 
         // Residual evaluation
         const auto* y  = y_.getData();

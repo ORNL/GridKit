@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -94,7 +95,17 @@ namespace GridKit
         using ExternalVariablesT = Esdc1aExternalVariables;
 
       public:
-        Esdc1a(BusT* bus, const ModelDataT& data);
+        explicit Esdc1a(const ModelDataT& data);
+
+        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        {
+          return bus_ports_;
+        }
+
+        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        {
+          return bus_ports_;
+        }
         ~Esdc1a();
 
         int setGridKitComponentID(IdxT component_id) override final;
@@ -142,7 +153,7 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
-        BusT* bus_{nullptr};
+        BusPorts<ScalarT, ModelDataT> bus_ports_;
 
         RealT Tr_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(40.0)};

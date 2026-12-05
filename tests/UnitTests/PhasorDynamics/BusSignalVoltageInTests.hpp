@@ -94,8 +94,8 @@ namespace GridKit
         vi_node.link(&Vi, &vi_index);
 
         BusT bus;
-        bus.getPorts().in.template port<SignalIn::vr>().connect(&vr_node);
-        bus.getPorts().in.template port<SignalIn::vi>().connect(&vi_node);
+        bus.getPorts().in.template get<SignalIn::vr>().connect(&vr_node);
+        bus.getPorts().in.template get<SignalIn::vi>().connect(&vi_node);
         bus.allocate();
         bus.initialize();
         success *= (bus.verify().passed());
@@ -155,10 +155,10 @@ namespace GridKit
         auto ii_node = SignalT({.name = "ii", .signal_id = 3});
 
         BusT bus;
-        bus.getPorts().in.template port<SignalIn::vr>().connect(&vr_node);
-        bus.getPorts().in.template port<SignalIn::vi>().connect(&vi_node);
-        bus.getPorts().out.template port<SignalOut::ir>().connect(&ir_node);
-        bus.getPorts().out.template port<SignalOut::ii>().connect(&ii_node);
+        bus.getPorts().in.template get<SignalIn::vr>().connect(&vr_node);
+        bus.getPorts().in.template get<SignalIn::vi>().connect(&vi_node);
+        bus.getPorts().out.template get<SignalOut::ir>().connect(&ir_node);
+        bus.getPorts().out.template get<SignalOut::ii>().connect(&ii_node);
 
         success *= ir_node.assigned();
         success *= !ir_node.linked();
@@ -204,7 +204,7 @@ namespace GridKit
         auto vi_node = SignalT({.name = "vi", .signal_id = 1});
 
         BusT bus;
-        bus.getPorts().in.template port<SignalIn::vr>().connect(&vr_node);
+        bus.getPorts().in.template get<SignalIn::vr>().connect(&vr_node);
         bus.allocate();
         bus.initialize();
 
@@ -216,7 +216,7 @@ namespace GridKit
         vr_node.link(&Vr, &vr_index);
         success *= !bus.verify().passed();
 
-        bus.getPorts().in.template port<SignalIn::vi>().connect(&vi_node);
+        bus.getPorts().in.template get<SignalIn::vi>().connect(&vi_node);
         success *= !bus.verify().passed();
 
         ScalarT Vi{0.2};
@@ -254,8 +254,8 @@ namespace GridKit
         vi_node.link(&Vi, &vi_index);
 
         DtBusT bus;
-        bus.getPorts().in.template port<SignalIn::vr>().connect(&vr_node);
-        bus.getPorts().in.template port<SignalIn::vi>().connect(&vi_node);
+        bus.getPorts().in.template get<SignalIn::vr>().connect(&vr_node);
+        bus.getPorts().in.template get<SignalIn::vi>().connect(&vi_node);
         bus.allocate();
         bus.initialize();
         bus.evaluateResidual();

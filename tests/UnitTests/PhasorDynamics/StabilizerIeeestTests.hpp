@@ -70,8 +70,8 @@ namespace GridKit
         auto stab = Ieeest<ScalarT, IdxT>(data);
 
         // Wire: stabilizer reads u_node as input, writes vss_node as output
-        stab.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
-        stab.getPorts().out.template port<IeeestSignalOutputs::output>().connect(&vss_node);
+        stab.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
+        stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
         success *= (stab.verify().passed());
@@ -125,8 +125,8 @@ namespace GridKit
         data.parameters[IeeestParameters::T4] = 0.5;
         auto stab                             = Ieeest<ScalarT, IdxT>(data);
 
-        stab.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
-        stab.getPorts().out.template port<IeeestSignalOutputs::output>().connect(&vss_node);
+        stab.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
+        stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
         stab.initialize();
@@ -236,8 +236,8 @@ namespace GridKit
         using namespace GridKit::PhasorDynamics::Stabilizer;
 
         auto stab = Ieeest<DepVar, IdxT>(ieeestdata);
-        stab.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
-        stab.getPorts().out.template port<IeeestSignalOutputs::output>().connect(&vss_node);
+        stab.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
+        stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
         stab.initialize();
@@ -274,8 +274,8 @@ namespace GridKit
         using namespace GridKit::PhasorDynamics::Stabilizer;
 
         auto stab = Ieeest<ScalarT, IdxT>(ieeestdata);
-        stab.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
-        stab.getPorts().out.template port<IeeestSignalOutputs::output>().connect(&vss_node);
+        stab.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
+        stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
         stab.initialize();

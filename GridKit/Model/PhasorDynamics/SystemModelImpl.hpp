@@ -92,17 +92,15 @@ namespace GridKit
         }
       }
 
+      const auto lookup_bus = [this](IdxT bus_id)
+      { return getBus(bus_id); };
+
       // Add REGCA converters
       for (const auto& regcadata : data.regca)
       {
-        IdxT bus_index = 0;
-        if (regcadata.buses.contains(RegcaBuses::bus))
-        {
-          bus_index = regcadata.buses.at(RegcaBuses::bus);
-        }
-
-        auto* regca = new Regca<ScalarT, IdxT>(getBus(bus_index), regcadata);
+        auto* regca = new Regca<ScalarT, IdxT>(regcadata);
         addComponent(regca, regcadata.label());
+        regca->getBusPorts().connect(regcadata, lookup_bus);
 
         regca->getPorts().connect(regcadata, signal_nodes_);
       }
@@ -110,89 +108,53 @@ namespace GridKit
       // Add branches
       for (const auto& branchdata : data.branch)
       {
-        IdxT bus1_index = 0;
-        if (branchdata.buses.contains(BranchBuses::bus1))
-        {
-          bus1_index = branchdata.buses.at(BranchBuses::bus1);
-        }
-
-        IdxT bus2_index = 0;
-        if (branchdata.buses.contains(BranchBuses::bus2))
-        {
-          bus2_index = branchdata.buses.at(BranchBuses::bus2);
-        }
-
-        auto* branch = new BranchT(getBus(bus1_index),
-                                   getBus(bus2_index),
-                                   branchdata);
-
+        auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
+        branch->getBusPorts().connect(branchdata, lookup_bus);
       }
 
       // Add loads
       /// @todo Add loads to JSON parser
       for (const auto& loaddata : data.loadz)
       {
-        IdxT bus_index = 0;
-        if (loaddata.buses.contains(LoadZBuses::bus))
-        {
-          bus_index = loaddata.buses.at(LoadZBuses::bus);
-        }
-        auto* load = new LoadZ<ScalarT, IdxT>(getBus(bus_index), loaddata);
+        auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
         addComponent(load, loaddata.label());
+        load->getBusPorts().connect(loaddata, lookup_bus);
       }
 
       // Add zip loads
       /// @todo Add zip loads to JSON parser
       for (const auto& loadzipdata : data.loadzip)
       {
-        IdxT bus_index = 0;
-        if (loadzipdata.buses.contains(LoadZIPBuses::bus))
-        {
-          bus_index = loadzipdata.buses.at(LoadZIPBuses::bus);
-        }
-        auto* loadzip = new LoadZIP<ScalarT, IdxT>(getBus(bus_index),
-                                                   loadzipdata);
+        auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
         addComponent(loadzip, loadzipdata.label());
+        loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
       }
 
       // Add GENROU generators
       for (const auto& gendata : data.genrou)
       {
-        IdxT bus_index = 0;
-        if (gendata.buses.contains(GenrouBuses::bus))
-        {
-          bus_index = gendata.buses.at(GenrouBuses::bus);
-        }
-        auto* gen = new Genrou<ScalarT, IdxT>(getBus(bus_index), gendata);
+        auto* gen = new Genrou<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
+        gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
       // Add GENSAL generators
       for (const auto& gendata : data.gensal)
       {
-        IdxT bus_index = 0;
-        if (gendata.buses.contains(GensalBuses::bus))
-        {
-          bus_index = gendata.buses.at(GensalBuses::bus);
-        }
-
-        auto* gen = new Gensal<ScalarT, IdxT>(getBus(bus_index), gendata);
+        auto* gen = new Gensal<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
+        gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
       // Add classical generators
       for (const auto& gendata : data.genclassical)
       {
-        IdxT bus_index = 0;
-        if (gendata.buses.contains(GenClassicalBuses::bus))
-        {
-          bus_index = gendata.buses.at(GenClassicalBuses::bus);
-        }
-        auto* gen = new GenClassical<ScalarT, IdxT>(getBus(bus_index), gendata);
+        auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
+        gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
@@ -200,14 +162,9 @@ namespace GridKit
       // components initialize in insertion order.
       for (const auto& reecbdata : data.reecb)
       {
-        BusT* bus = nullptr;
-        if (reecbdata.buses.contains(ReecbBuses::bus))
-        {
-          bus = getBus(reecbdata.buses.at(ReecbBuses::bus));
-        }
-
-        auto* reecb = new Reecb<ScalarT, IdxT>(bus, reecbdata);
+        auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
         addComponent(reecb, reecbdata.label());
+        reecb->getBusPorts().connect(reecbdata, lookup_bus);
 
         reecb->getPorts().connect(reecbdata, signal_nodes_);
       }
@@ -250,42 +207,27 @@ namespace GridKit
 
       for (const auto& excitedata : data.exciter)
       {
-        IdxT bus_index = 0;
-        if (excitedata.buses.contains(Ieeet1Buses::bus))
-        {
-          bus_index = excitedata.buses.at(Ieeet1Buses::bus);
-        }
-
-        auto* exciter = new Ieeet1<ScalarT, IdxT>(getBus(bus_index), excitedata);
+        auto* exciter = new Ieeet1<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
+        exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
       for (const auto& excitedata : data.esdc1a)
       {
-        BusT* bus = nullptr;
-        if (excitedata.buses.contains(Esdc1aBuses::bus))
-        {
-          bus = getBus(excitedata.buses.at(Esdc1aBuses::bus));
-        }
-
-        auto* exciter = new Esdc1a<ScalarT, IdxT>(bus, excitedata);
+        auto* exciter = new Esdc1a<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
+        exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
       for (const auto& excitedata : data.sexspti)
       {
-        IdxT bus_index = 0;
-        if (excitedata.buses.contains(SexsPtiBuses::bus))
-        {
-          bus_index = excitedata.buses.at(SexsPtiBuses::bus);
-        }
-
-        auto* exciter = new SexsPti<ScalarT, IdxT>(getBus(bus_index), excitedata);
+        auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);
         addComponent(exciter, excitedata.label());
+        exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
@@ -294,14 +236,9 @@ namespace GridKit
       // initialization
       for (const auto& repcadata : data.repca)
       {
-        BusT* bus = nullptr;
-        if (repcadata.buses.contains(RepcaBuses::bus))
-        {
-          bus = getBus(repcadata.buses.at(RepcaBuses::bus));
-        }
-
-        auto* repca = new Repca<ScalarT, IdxT>(bus, repcadata);
+        auto* repca = new Repca<ScalarT, IdxT>(repcadata);
         addComponent(repca, repcadata.label());
+        repca->getBusPorts().connect(repcadata, lookup_bus);
 
         repca->getPorts().connect(repcadata, signal_nodes_);
       }

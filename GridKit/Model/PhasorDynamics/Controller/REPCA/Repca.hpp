@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -116,7 +117,17 @@ namespace GridKit
       public:
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
 
-        Repca(BusT* bus, const ModelDataT& data);
+        explicit Repca(const ModelDataT& data);
+
+        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        {
+          return bus_ports_;
+        }
+
+        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        {
+          return bus_ports_;
+        }
         ~Repca();
 
         int setGridKitComponentID(IdxT component_id) override final;
@@ -166,7 +177,7 @@ namespace GridKit
 
         static constexpr RealT INITIALIZATION_LIMIT_OFFSET = static_cast<RealT>(0.1);
 
-        BusT* bus_{nullptr};
+        BusPorts<ScalarT, ModelDataT> bus_ports_;
 
         RealT mva_base_{static_cast<RealT>(100.0)};
         bool  VcompFlag_{true};

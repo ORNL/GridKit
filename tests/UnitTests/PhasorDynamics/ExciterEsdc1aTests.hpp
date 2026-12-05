@@ -56,7 +56,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 0.0);
 
-        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> empty(&bus, Data{});
+        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> empty(Data{});
+        empty.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
         success *= (empty.size() == static_cast<IdxT>(Utilities::enum_size<Internal>()));
         success *= (!empty.verify().passed());
 
@@ -72,7 +73,8 @@ namespace GridKit
         success *= defaultsMatchDocumentedValues();
 
         // A model without the required efd output assignment is rejected.
-        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> unassigned(&bus, makeData());
+        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> unassigned(makeData());
+        unassigned.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
         success *= (!unassigned.verify().passed());
 
         success *= invalidParameterCase(Params::Ka, 0.0);
@@ -166,8 +168,8 @@ namespace GridKit
         success *= (!speed_required_fixture.esdc1a.verify().passed());
 
         PhasorDynamics::SignalNode<ScalarT, IdxT>      busless_efd_node;
-        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> busless(nullptr, makeData());
-        busless.getPorts().out.template port<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&busless_efd_node);
+        PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> busless(makeData());
+        busless.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&busless_efd_node);
         success *= (!busless.verify().passed());
 
         success *= unlinkedSignalRejected<External::speed>();
@@ -905,9 +907,10 @@ namespace GridKit
       public:
         explicit Fixture(const Data& data, RealT vr = 0.8, RealT vi = 0.6)
           : bus(static_cast<T>(vr), static_cast<T>(vi)),
-            esdc1a(&bus, data)
+            esdc1a(data)
         {
-          esdc1a.getPorts().out.template port<Data::SignalOutputs::efd>().connect(&efd_node_);
+          esdc1a.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
+          esdc1a.getPorts().out.template get<Data::SignalOutputs::efd>().connect(&efd_node_);
         }
 
         Fixture(const Fixture&)            = delete;
@@ -926,13 +929,13 @@ namespace GridKit
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
 
-          esdc1a.getPorts().in.template port<External::speed>().connect(
+          esdc1a.getPorts().in.template get<External::speed>().connect(
               &input_nodes_[static_cast<size_t>(External::speed)]);
-          esdc1a.getPorts().in.template port<External::vref>().connect(
+          esdc1a.getPorts().in.template get<External::vref>().connect(
               &input_nodes_[static_cast<size_t>(External::vref)]);
-          esdc1a.getPorts().in.template port<External::vs>().connect(
+          esdc1a.getPorts().in.template get<External::vs>().connect(
               &input_nodes_[static_cast<size_t>(External::vs)]);
-          esdc1a.getPorts().in.template port<External::vuel>().connect(
+          esdc1a.getPorts().in.template get<External::vuel>().connect(
               &input_nodes_[static_cast<size_t>(External::vuel)]);
         }
 
@@ -1214,7 +1217,7 @@ namespace GridKit
       {
         PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
         Fixture<ScalarT>                          fixture(makeData());
-        fixture.esdc1a.getPorts().in.template port<variable>().connect(&unlinked_node);
+        fixture.esdc1a.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.esdc1a.verify().passed();
       }
 

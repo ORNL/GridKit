@@ -21,10 +21,8 @@ namespace GridKit
      * @brief Constructor for a GENROU generator model with saturation
      */
     template <typename scalar_type, typename index_type>
-    Genrou<scalar_type, index_type>::Genrou(BusT*             bus,
-                                            const ModelDataT& data)
-      : bus_(bus),
-        monitor_(std::make_unique<MonitorT>(data))
+    Genrou<scalar_type, index_type>::Genrou(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -145,7 +143,7 @@ namespace GridKit
       ws_indices_[1] = INVALID_INDEX<IdxT>;
 
       // Set output signals
-      if (auto speed_port = ports_.out.template port<GenrouSignalOutputs::speed>())
+      if (auto speed_port = ports_.out.template get<GenrouSignalOutputs::speed>())
       {
         speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
       }
@@ -162,13 +160,15 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Genrou");
 
-      auto pmech_port = ports_.in.template port<GenrouSignalInputs::pmech>();
+      bus_ports_.verify(checks);
+
+      auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
       {
         checks.fail("pmech signal attached with no linked governor");
       }
 
-      auto efd_port = ports_.in.template port<GenrouSignalInputs::efd>();
+      auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>();
       if (efd_port.connected() && !efd_port.linked())
       {
         checks.fail("efd signal attached with no linked exciter");
@@ -242,13 +242,13 @@ namespace GridKit
       // Convert Te to system base for governor PM signal.
       ScalarT Te = y[12];
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template port<GenrouSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
       }
 
       efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
-      if (auto efd_port = ports_.in.template port<GenrouSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         efd_port.writeValue(efd_set_);
       }
@@ -404,13 +404,13 @@ namespace GridKit
     int Genrou<scalar_type, index_type>::setSignalIndices()
     {
       ws_indices_[0] = INVALID_INDEX<IdxT>;
-      if (auto pmech_port = ports_.in.template port<GenrouSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         ws_indices_[0] = pmech_port.signalVariableIndex();
       }
 
       ws_indices_[1] = INVALID_INDEX<IdxT>;
-      if (auto efd_port = ports_.in.template port<GenrouSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         ws_indices_[1] = efd_port.signalVariableIndex();
       }
@@ -429,14 +429,14 @@ namespace GridKit
 
       // Mechanical Power
       ws[0] = pmech_set_;
-      if (auto pmech_port = ports_.in.template port<GenrouSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         ws[0] = pmech_port.readSignal();
       }
 
       // Exciter Efield
       ws[1] = efd_set_;
-      if (auto efd_port = ports_.in.template port<GenrouSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         ws[1] = efd_port.readSignal();
       }
@@ -458,9 +458,9 @@ namespace GridKit
       Ir() += h[0];
       Ii() += h[1];
 
-      if (bus_->size() > 0)
+      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
       {
-        bus_->getResidual().setDataUpdated();
+        bus->getResidual().setDataUpdated();
       }
       f_.setDataUpdated();
 
