@@ -11,24 +11,37 @@ namespace GridKit
   {
     namespace Gas
     {
-      /// The bus balance depends linearly on the driving signal's system variable.
+      /// Derivatives of the withdrawal and optional pressure output.
       template <typename scalar_type, typename index_type>
       int GasLoad<scalar_type, index_type>::evaluateJacobian()
       {
-        this->nnz_        = 0;
+        if (this->J_rows_buffer_ == nullptr)
+        {
+          this->J_rows_buffer_ = new IdxT[3];
+          this->J_cols_buffer_ = new IdxT[3];
+          this->J_vals_buffer_ = new RealT[3];
+        }
+        this->nnz_          = 0;
+        const auto addEntry = [this](IdxT row, IdxT column, RealT value)
+        {
+          this->J_rows_buffer_[this->nnz_] = row;
+          this->J_cols_buffer_[this->nnz_] = column;
+          this->J_vals_buffer_[this->nnz_] = value;
+          ++this->nnz_;
+        };
         const IdxT column = this->ws_indices_[0];
         if (bus_->size() > 0 && column != INVALID_INDEX<IdxT>)
         {
-          if (this->J_rows_buffer_ == nullptr)
+          addEntry(bus_->getResidualIndex(0), column, terminalFlow(ONE<RealT>));
+        }
+        if (ports_.out[GasLoadSignalOutputs::pgas])
+        {
+          const IdxT row = this->getResidualIndex(0);
+          addEntry(row, this->getVariableIndex(0), -ONE<RealT> / PASCALS_PER_MPA);
+          if (bus_->size() > 0)
           {
-            this->J_rows_buffer_ = new IdxT[1];
-            this->J_cols_buffer_ = new IdxT[1];
-            this->J_vals_buffer_ = new RealT[1];
+            addEntry(row, bus_->getVariableIndex(0), ONE<RealT>);
           }
-          this->J_rows_buffer_[0] = bus_->getResidualIndex(0);
-          this->J_cols_buffer_[0] = column;
-          this->J_vals_buffer_[0] = terminalFlow(ONE<RealT>);
-          this->nnz_              = 1;
         }
         return this->constructCoo();
       }

@@ -36,6 +36,7 @@ namespace GridKit
         FSRN,       ///< \f$f_\mathrm{srn}\f$ Normal governor request
         FSR,        ///< \f$f_\mathrm{sr}\f$ Selected governor request closing the feedback paths
         PMECH,      ///< \f$P_\mathrm{m}\f$ Mechanical power output on system base
+        QFUEL,      ///< Optional fuel mass-flow output [kg/s]
       };
 
       /// External variables supplied through the GGOV1 input signals.
@@ -47,6 +48,7 @@ namespace GridKit
         PELEC  = static_cast<size_t>(Ggov1SignalInputs::pelec),  ///< \f$P_\mathrm{elec}\f$ Electrical active power
         LDREF  = static_cast<size_t>(Ggov1SignalInputs::ldref),  ///< \f$L_\mathrm{dref}\f$ Load-limiter reference
         OMEGA  = static_cast<size_t>(Ggov1SignalInputs::speed),  ///< \f$\omega\f$ Machine speed deviation
+        PGAS   = static_cast<size_t>(Ggov1SignalInputs::pgas),   ///< Absolute gas supply pressure [Pa]
       };
 
       /**
@@ -72,7 +74,9 @@ namespace GridKit
 
         /// Assign the component ID used by the system model.
         int                        setGridKitComponentID(IdxT component_id) override final;
-        /// Allocate model vectors and link the mechanical-power output.
+        /// Include the fuel mass-flow row when its output is connected.
+        IdxT                       size() override final;
+        /// Allocate model vectors and link outputs.
         int                        allocate() override final;
         /// Check parameter ranges, power bases, and port connections.
         Model::ConfigurationChecks verify() const override final;
@@ -103,7 +107,7 @@ namespace GridKit
          * @param[in] y Internal variables.
          * @param[in] yp Time derivatives of the internal variables.
          * @param[in] wb Unused bus variables.
-         * @param[in] ws Input signals on system base.
+         * @param[in] ws Input signals in port units.
          * @param[out] f Internal residual rows.
          */
         [[gnu::always_inline]] inline int evaluateInternalResidual(
@@ -128,6 +132,8 @@ namespace GridKit
         [[gnu::always_inline]] inline FuelRequests fuelRequests(const ScalarT* y, const ScalarT* ws) const;
         /// Apply the enabled low-value selectors and valve limits.
         [[gnu::always_inline]] inline ScalarT      selectFuel(ScalarT normal, ScalarT load, ScalarT acceleration) const;
+        /// Fraction of regulated fuel flow delivered at the supply pressure.
+        [[gnu::always_inline]] inline ScalarT      pressureFactor(const ScalarT& pgas) const;
         /// Read connected signals and fill unconnected inputs with their operating values.
         void                                       readSignals(ScalarT* ws) const;
 
@@ -136,6 +142,8 @@ namespace GridKit
         RealT governor_tracking_{}, governor_integral_{}, load_tracking_{}, load_integral_{};
         RealT derivative_gain_{}, temperature_lead_{}, turbine_lead_{}, acceleration_gain_{};
         RealT load_enabled_{}, acceleration_enabled_{}, tracking_time_{};
+        bool  pressure_enabled_{false};
+        RealT pressure_reference_{1.0};
 
         RealT pref_set_{0.0};
         RealT pmwset_{0.0};
@@ -157,6 +165,8 @@ namespace GridKit
         RealT Rclose_{-1.0};
         RealT Kturb_{1.0};
         RealT Wfnl_{0.0};
+        RealT Preg_{0.0};
+        RealT Qbase_{0.0};
         RealT Tb_{0.0};
         RealT Tc_{0.0};
         RealT Tfload_{0.0};

@@ -82,6 +82,8 @@ $q$    | [kg/s] | `q`  | Initial injection    | Defaults to zero
 
 A state file gives these entries for every gas bus, keyed by bus number.
 
+The solver advances $\Delta p$ in MPa. Devices read $p=p_0+10^6\Delta p$ in Pa.
+
 ### Internal Initialization
 
 The derivative vector entries initialize to zero.

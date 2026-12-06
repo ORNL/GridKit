@@ -42,6 +42,8 @@ $R_\mathrm{open}$   | [p.u./s]  | `Ropen`   | Maximum actuator opening rate     
 $R_\mathrm{close}$  | [p.u./s]  | `Rclose`  | Maximum actuator closing rate                   | -1.0          |
 $K_\mathrm{turb}$   | [p.u.]    | `Kturb`   | Turbine gain                                    | 1.0           |
 $W_\mathrm{fnl}$    | [p.u.]    | `Wfnl`    | No-load fuel flow                               | 0.0           |
+$p^\mathrm{reg}$      | [Pa]      | `Preg`    | Regulated absolute fuel-header pressure         |               | Required with `pgas`
+$Q_\mathrm{base}$    | [kg/s]    | `Qbase`   | Fuel mass flow at $w_f=1$                      |               | Required with `qfuel`
 $T_B$               | [s]       | `Tb`      | Turbine lead–lag denominator time constant      | 0.0           | State 5 in Fig. 1
 $T_C$               | [s]       | `Tc`      | Turbine lead–lag numerator time constant        | 0.0           |
 $T_\mathrm{eng}$    | [s]       | `Teng`    | Engine transport delay                          | 0.0           | Unused in GridKit
@@ -93,6 +95,8 @@ A valid GGOV1 parameter set must satisfy the following conditions:
 
 The governor and load PI gains, $K_\mathrm{dgov}$, $K_A$, $K_\mathrm{imw}$ and $W_\mathrm{fnl}$ are nonnegative.
 
+Connected gas ports require $p^\mathrm{reg}>0$ for `pgas` and $Q_\mathrm{base}>0$ for `qfuel`.
+
 ### Model Derived Parameters
 
 ```math
@@ -114,6 +118,8 @@ Name       | Port   | Init    | Description
 `ldref`    | Input  | Known   | Load reference, defaults to parameter `Ldref` divided by $k_{\mathrm{base}}$
 `speed`    | Input  | Known   | Machine speed deviation, defaults to zero
 `pmech`    | Output | Known   | Mechanical power seeded by the machine
+`pgas`     | Input  | Known   | Optional absolute gas supply pressure [Pa]
+`qfuel`    | Output | Unknown | Optional turbine fuel mass flow [kg/s], initialized by GGOV1
 
 ## Model Variables
 
@@ -144,6 +150,7 @@ Symbol           | Units  | Description                 | Note
 $f_\mathrm{srn}$ | [p.u.] | Normal governor request     | PID output
 $f_\mathrm{sr}$  | [p.u.] | Selected governor request   | Closes governor and limiter feedback
 $P_\mathrm{m}$   | [p.u.] | Mechanical power            | System base
+$q_\mathrm{fuel}$ | [kg/s] | Turbine fuel mass flow | When `qfuel` is connected
 
 ### External Variables
 
@@ -161,6 +168,7 @@ $P_\mathrm{mwset}$               | [p.u.]   | Supervisory MW setpoint           
 $P_\mathrm{elec}$                | [p.u.]   | Electrical active power               | Source label: `Pelec`
 $L_\mathrm{dref}$                | [p.u.]   | Load reference input                  | Source label: `Ldref`
 $\omega$                         | [p.u.]   | Machine speed deviation               | Source label: `Speed`
+$p_\mathrm{gas}$                 | [Pa]     | Absolute fuel supply pressure         | Optional
 
 ## Model Equations
 
@@ -190,12 +198,18 @@ The selector omits the acceleration request when $K_A=0$ and the load request wh
 
 ```math
 \begin{aligned}
-  w_f &= x_\mathrm{act}(1+s_\mathrm{flag}\omega) \\
+  h &= \begin{cases}
+    \text{min}(1,p_\mathrm{gas}/p^\mathrm{reg}) & \text{with pressure feedback} \\
+    1 & \text{otherwise}
+  \end{cases} \\
+  w_f &= h x_\mathrm{act}(1+s_\mathrm{flag}\omega) \\
   P_\mathrm{turb} &= K_\mathrm{turb}(w_f-W_\mathrm{fnl}) \\
   w_\mathrm{exh} &= w_f(1+\omega)^{\min(D_\mathrm{m},0)} \\
   w_\mathrm{temp} &= x_\mathrm{temp}+(T_\mathrm{sa}/T_\mathrm{sb})(w_\mathrm{exh}-x_\mathrm{temp})
 \end{aligned}
 ```
+
+The pressure factor assumes a regulated fuel header and choked valve flow at constant gas temperature. Use the plant regulator setpoint for `Preg`.
 
 ### Internal Equations
 
@@ -237,6 +251,8 @@ With $R=0$, the supervisory integrator is held at zero. When $K_A=0$, the tracki
 \end{aligned}
 ```
 
+With `qfuel` connected, $0=-q_\mathrm{fuel}+Q_\mathrm{base}w_f$. Calibrate $Q_\mathrm{base}=q_{\mathrm{fuel},0}/w_{f,0}$ at a known positive fuel-flow point.
+
 ### External Equations
 
 None.
@@ -248,8 +264,10 @@ At nominal speed, set all derivatives and $x_\mathrm{mw},x_\mathrm{acc}$ to zero
 ```math
 \begin{aligned}
   x_\mathrm{turb} &\leftarrow k_{\mathrm{base}}P_\mathrm{m} \\
-  x_\mathrm{act} &\leftarrow W_\mathrm{fnl}+x_\mathrm{turb}/K_\mathrm{turb} \\
-  x_\mathrm{temp},x_\mathrm{load} &\leftarrow x_\mathrm{act} \\
+  w_f &\leftarrow W_\mathrm{fnl}+x_\mathrm{turb}/K_\mathrm{turb} \\
+  x_\mathrm{act} &\leftarrow w_f/h \\
+  x_\mathrm{temp},x_\mathrm{load} &\leftarrow w_f \\
+  q_\mathrm{fuel} &\leftarrow Q_\mathrm{base} w_f \quad\text{when connected} \\
   P_\mathrm{elec}^\mathrm{meas} &\leftarrow k_{\mathrm{base}}P_\mathrm{elec}
 \end{aligned}
 ```

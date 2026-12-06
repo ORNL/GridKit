@@ -32,7 +32,7 @@ namespace GridKit
       {
         initializeParameters(data);
         initializeMonitor();
-        this->size_ = static_cast<IdxT>(Utilities::enum_size<Ggov1InternalVariables>());
+        size();
       }
 
       template <typename scalar_type, typename index_type>
@@ -46,10 +46,21 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      index_type Ggov1<scalar_type, index_type>::size()
+      {
+        constexpr auto qfuel = static_cast<IdxT>(Ggov1InternalVariables::QFUEL);
+        return this->size_   = ports_.out[Ggov1SignalOutputs::qfuel] ? qfuel + 1 : qfuel;
+      }
+
+      template <typename scalar_type, typename index_type>
       int Ggov1<scalar_type, index_type>::allocate()
       {
         constexpr auto PMECH = static_cast<size_t>(Ggov1InternalVariables::PMECH);
+        constexpr auto QFUEL = static_cast<IdxT>(Ggov1InternalVariables::QFUEL);
 
+        this->size();
+        pressure_enabled_   = ports_.in[Ggov1SignalInputs::pgas].connected();
+        pressure_reference_ = pressure_enabled_ ? Preg_ : ONE<RealT>;
         this->setComponentBase(Trate_ == 0 ? this->va_system_base_ : Trate_ * 1.0e6);
         if (!this->allocated_)
         {
@@ -71,6 +82,10 @@ namespace GridKit
         if (auto port = ports_.out[Ggov1SignalOutputs::pmech])
         {
           port.link(&this->y_.getData()[PMECH], &this->getVariableIndex(static_cast<IdxT>(PMECH)));
+        }
+        if (auto port = ports_.out[Ggov1SignalOutputs::qfuel])
+        {
+          port.link(&this->y_.getData()[QFUEL], &this->getVariableIndex(QFUEL));
         }
         this->allocated_ = true;
         return 0;
@@ -94,6 +109,8 @@ namespace GridKit
         checks.check(Tdgov_ > 0 || Kdgov_ == 0, "Kdgov requires a positive Tdgov");
         checks.check(Ta_ > 0 || Ka_ == 0, "Ka requires a positive Ta");
         checks.check(ports_.out[Ggov1SignalOutputs::pmech].connected(), "pmech output must be assigned");
+        checks.check(!ports_.in[Ggov1SignalInputs::pgas] || Preg_ > 0, "pgas requires positive Preg");
+        checks.check(!ports_.out[Ggov1SignalOutputs::qfuel] || Qbase_ > 0, "qfuel requires positive Qbase");
         checks.check(R_ == 0 || (Rselect_ != 1 && Kimw_ == 0) || ports_.in[Ggov1SignalInputs::pelec].connected(),
                      "electrical feedback requires the pelec input");
         for (auto input : Utilities::enum_values<Ggov1SignalInputs>())
@@ -107,6 +124,9 @@ namespace GridKit
           if (this->variable_indices_.size() == static_cast<size_t>(this->size_) && port.linked())
           {
             checks.check(port.signalVariableIndex() != this->variable_indices_[PMECH], "pmech cannot drive a governor input");
+            constexpr auto qfuel = static_cast<size_t>(Ggov1InternalVariables::QFUEL);
+            checks.check(this->variable_indices_.size() <= qfuel || port.signalVariableIndex() != this->variable_indices_[qfuel],
+                         "qfuel cannot drive a governor input");
           }
         }
         return checks;
@@ -147,6 +167,11 @@ namespace GridKit
       int Ggov1<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
       {
         this->abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
+        if (ports_.out[Ggov1SignalOutputs::qfuel])
+        {
+          this->abs_tol_.getData()[static_cast<size_t>(Ggov1InternalVariables::QFUEL)] = Qbase_ * rel_tol;
+          this->abs_tol_.setDataUpdated();
+        }
         return 0;
       }
 
@@ -170,6 +195,7 @@ namespace GridKit
         constexpr auto PELEC  = static_cast<size_t>(Ggov1ExternalVariables::PELEC);
         constexpr auto LDREF  = static_cast<size_t>(Ggov1ExternalVariables::LDREF);
         constexpr auto OMEGA  = static_cast<size_t>(Ggov1ExternalVariables::OMEGA);
+        constexpr auto PGAS   = static_cast<size_t>(Ggov1ExternalVariables::PGAS);
 
         ws[PREF]   = pref_set_;
         ws[PAUX]   = 0;
@@ -177,6 +203,7 @@ namespace GridKit
         ws[PELEC]  = 0;
         ws[LDREF]  = this->toSystemBase(Ldref_);
         ws[OMEGA]  = 0;
+        ws[PGAS]   = 0;
         for (auto input : Utilities::enum_values<Ggov1SignalInputs>())
         {
           if (const auto& port = ports_.in[input])
@@ -239,6 +266,12 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] inline auto Ggov1<scalar_type, index_type>::pressureFactor(const ScalarT& pgas) const -> ScalarT
+      {
+        return ONE<RealT> - pressure_enabled_ * Math::ramp(ONE<RealT> - pgas / pressure_reference_);
+      }
+
+      template <typename scalar_type, typename index_type>
       [[gnu::always_inline]] inline int Ggov1<scalar_type, index_type>::evaluateInternalResidual(const ScalarT* y, const ScalarT* yp, const ScalarT*, const ScalarT* ws, ScalarT* f)
       {
         constexpr auto PELEC_MEAS = static_cast<size_t>(Ggov1InternalVariables::PELEC_MEAS);
@@ -255,13 +288,15 @@ namespace GridKit
         constexpr auto FSRN       = static_cast<size_t>(Ggov1InternalVariables::FSRN);
         constexpr auto FSR        = static_cast<size_t>(Ggov1InternalVariables::FSR);
         constexpr auto PMECH      = static_cast<size_t>(Ggov1InternalVariables::PMECH);
+        constexpr auto QFUEL      = static_cast<IdxT>(Ggov1InternalVariables::QFUEL);
         constexpr auto PMWSET     = static_cast<size_t>(Ggov1ExternalVariables::PMWSET);
         constexpr auto PELEC      = static_cast<size_t>(Ggov1ExternalVariables::PELEC);
         constexpr auto OMEGA      = static_cast<size_t>(Ggov1ExternalVariables::OMEGA);
+        constexpr auto PGAS       = static_cast<size_t>(Ggov1ExternalVariables::PGAS);
 
         const ScalarT omega         = ws[OMEGA];
         const auto    fuel          = fuelRequests(y, ws);
-        const ScalarT flow          = y[XACT] * (ONE<RealT> + Flag_ * omega);
+        const ScalarT flow          = pressureFactor(ws[PGAS]) * y[XACT] * (ONE<RealT> + Flag_ * omega);
         const ScalarT turbine_input = Kturb_ * (flow - Wfnl_);
         const ScalarT turbine       = y[XTURB] + turbine_lead_ * (turbine_input - y[XTURB]);
         const ScalarT exhaust       = flow * std::exp(std::min(Dm_, ZERO<RealT>) * std::log1p((Dm_ < 0) * omega));
@@ -282,6 +317,10 @@ namespace GridKit
         f[FSRN]                     = -y[FSRN] + fuel.normal;
         f[FSR]                      = -y[FSR] + selectFuel(y[FSRN], fuel.load, fuel.acceleration);
         f[PMECH]                    = -this->toComponentBase(y[PMECH]) + turbine - std::max(Dm_, ZERO<RealT>) * omega;
+        if (this->size_ > QFUEL)
+        {
+          f[QFUEL] = -y[QFUEL] + Qbase_ * flow;
+        }
         return 0;
       }
 
@@ -300,11 +339,13 @@ namespace GridKit
         constexpr auto FSRN       = static_cast<size_t>(Ggov1InternalVariables::FSRN);
         constexpr auto FSR        = static_cast<size_t>(Ggov1InternalVariables::FSR);
         constexpr auto PMECH      = static_cast<size_t>(Ggov1InternalVariables::PMECH);
+        constexpr auto QFUEL      = static_cast<IdxT>(Ggov1InternalVariables::QFUEL);
         constexpr auto PREF       = static_cast<size_t>(Ggov1ExternalVariables::PREF);
         constexpr auto PAUX       = static_cast<size_t>(Ggov1ExternalVariables::PAUX);
         constexpr auto PMWSET     = static_cast<size_t>(Ggov1ExternalVariables::PMWSET);
         constexpr auto PELEC      = static_cast<size_t>(Ggov1ExternalVariables::PELEC);
         constexpr auto OMEGA      = static_cast<size_t>(Ggov1ExternalVariables::OMEGA);
+        constexpr auto PGAS       = static_cast<size_t>(Ggov1ExternalVariables::PGAS);
 
         if (!this->allocated_ || !this->verifyAndLog())
         {
@@ -317,7 +358,15 @@ namespace GridKit
         readSignals(ws.data());
         const RealT pmech   = static_cast<RealT>(this->y_.getData()[PMECH]);
         const RealT turbine = this->toComponentBase(pmech);
-        const RealT valve   = Wfnl_ + turbine / Kturb_;
+        const RealT flow    = Wfnl_ + turbine / Kturb_;
+        const RealT pgas    = static_cast<RealT>(ws[PGAS]);
+        const RealT h       = static_cast<RealT>(pressureFactor(ws[PGAS]));
+        if (pressure_enabled_ && (!(pgas > 0) || !std::isfinite(pgas) || !(h > 0)))
+        {
+          Log::error() << "Ggov1: initial gas pressure must give a positive fuel-flow factor\n";
+          return 1;
+        }
+        const RealT valve = flow / h;
         if (ws[OMEGA] != 0 || !std::isfinite(valve) || valve < Vmin_ || valve > Vmax_)
         {
           Log::error() << "Ggov1: power-flow initialization requires nominal speed and a feasible valve stroke\n";
@@ -355,12 +404,16 @@ namespace GridKit
         y[PELEC_MEAS] = this->toComponentBase(ws[PELEC]);
         y[XACT]       = valve;
         y[XTURB]      = turbine;
-        y[XTEMP]      = valve;
-        y[XLOAD]      = valve;
+        y[XTEMP]      = flow;
+        y[XLOAD]      = flow;
         y[XTRACK]     = selected;
         y[XLDINT]     = Kpload_ == 0 ? ONE<RealT> : selected;
 
         y[FSR] = selected;
+        if (this->size_ > QFUEL)
+        {
+          y[QFUEL] = Qbase_ * flow;
+        }
 
         // Only the normal request is unknown once the limiter states are seated.
         const auto fuel   = fuelRequests(y.data(), ws.data());
@@ -386,17 +439,17 @@ namespace GridKit
           ws[PMWSET] = ws[PELEC];
         }
         evaluateInternalResidual(y.data(), yp.data(), nullptr, ws.data(), residual.data());
-        for (auto variable : Utilities::enum_values<Ggov1InternalVariables>())
+        for (size_t i = 0; i < static_cast<size_t>(this->size_); ++i)
         {
-          const RealT value = static_cast<RealT>(residual[static_cast<size_t>(variable)]);
+          const RealT value = static_cast<RealT>(residual[i]);
           if (!std::isfinite(value) || std::abs(value) > 1e-10)
           {
-            Log::error() << "Ggov1: no steady operating point for " << Utilities::enum_name(variable) << " (residual " << value << ")\n";
+            Log::error() << "Ggov1: no steady operating point for " << Utilities::enum_name(static_cast<Ggov1InternalVariables>(i)) << " (residual " << value << ")\n";
             return 1;
           }
         }
 
-        std::copy(y.begin(), y.end(), this->y_.getData());
+        std::copy_n(y.begin(), this->size_, this->y_.getData());
         this->y_.setDataUpdated();
         this->yp_.setToZero();
         pref_set_ = pref;
@@ -461,6 +514,8 @@ namespace GridKit
         Rclose_  = reader.readReal(P::Rclose).value_or(Rclose_);
         Kturb_   = reader.readNonNegative(P::Kturb).value_or(Kturb_);
         Wfnl_    = reader.readNonNegative(P::Wfnl).value_or(Wfnl_);
+        Preg_    = reader.readNonNegative(P::Preg).value_or(Preg_);
+        Qbase_   = reader.readNonNegative(P::Qbase).value_or(Qbase_);
         Tb_      = reader.readNonNegative(P::Tb).value_or(Tb_);
         Tc_      = reader.readNonNegative(P::Tc).value_or(Tc_);
         Tfload_  = reader.readNonNegative(P::Tfload).value_or(Tfload_);

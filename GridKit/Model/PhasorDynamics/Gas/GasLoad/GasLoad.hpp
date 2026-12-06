@@ -19,7 +19,7 @@ namespace GridKit
   {
     namespace Gas
     {
-      /// Gas withdrawal proportional to turbine mechanical power.
+      /// Turbine fuel withdrawal with an optional terminal-pressure output.
       template <typename scalar_type, typename index_type>
       class GasLoad : public Component<scalar_type, index_type>
       {
@@ -35,14 +35,15 @@ namespace GridKit
         GasLoad(GasBusT* bus, const ModelDataT& data);
         ~GasLoad();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int setSignalIndices() override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        IdxT size() override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  setSignalIndices() override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
 
@@ -54,7 +55,8 @@ namespace GridKit
         }
 
       private:
-        ScalarT terminalFlow(const ScalarT& pmech) const;
+        const SignalIn<ScalarT, IdxT>& withdrawalInput() const;
+        ScalarT                        terminalFlow(const ScalarT& input) const;
 
         GasBusT*                  bus_;
         SignalPortsT              ports_;

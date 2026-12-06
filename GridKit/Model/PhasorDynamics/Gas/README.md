@@ -43,35 +43,21 @@ Full CNGA   | $1 + c\,p_\mathrm{atm}$ | $c$
 
 ## Interface with Electrical Generation
 
-Let $q$ be the gas flow (sometimes $\dot{m}$), which is analogous to a current injection into a node. Then let $P_e$ be the electrical load a gas turbine generator. And let $h_L\approx 47.1 \text{[MJ/kg]}$ be the specific lower heating value 
+[GasLoad](GasLoad/README.md) can withdraw turbine fuel mass flow directly from
+[GGOV1](../Governor/GGOV1/README.md) and return absolute bus pressure to the governor.
+With the mechanical-power input, the withdrawal magnitude is
 
-$$
-\begin{aligned}
-  \dot{Q}_{fuel} &= q \cdot h_L\quad \text{[MJ/s]} \\ 
-  \dot{Q}_{fuel} &= P_e \cdot H \quad \text{[MMBtu/h]}
-\end{aligned}
-$$
+```math
+q\,[\mathrm{kg/s}] = \dfrac{H\,[\mathrm{MMBtu/MWh}]}{160.712} P_\mathrm{m}\,[\mathrm{MW}]
+```
 
-This gives the relation between electrical power and gas flow (be careful with units)
-
-$$
-\boxed{
-\begin{aligned}
-  P_e &= \dfrac{h_L}{H} \, q \\
-  P_e\,[\mathrm{MW}] &= \dfrac{160.712}{H\,[\mathrm{MMBtu/MWh}]}\,q\,[\mathrm{kg/s}]
-\end{aligned}
-}
-$$
-
-Where $H$ is the heat-rate, and varies by generator.
-
-Similarly we may relate the cost of gas to the cost of electricity by the heatrate
+For gas price $c_g$ and heat rate $H$ per MWh of electrical energy, the fuel cost per MWh is
 
 $$
 c_e=Hc_g
 $$
 
-And so the cost of the fuel as a differential equation can be tracked by
+At electrical output $P_e$, the accumulated fuel cost satisfies
 
 $$
 \boxed{

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <vector>
 
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GGOV1/Ggov1.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -21,7 +22,7 @@ namespace
   template <class ScalarT = double>
   struct Fixture
   {
-    explicit Fixture(const Data& data)
+    explicit Fixture(const Data& data, bool pressure_connected = false)
       : model(data)
     {
       model.setSystemBase(60, 100e6);
@@ -30,6 +31,10 @@ namespace
       {
         const auto i = static_cast<size_t>(input);
         indices[i]   = model.size() + i;
+        if (input == In::pgas && !pressure_connected)
+        {
+          continue;
+        }
         nodes[i].link(&signals[i], &indices[i]);
         model.getPorts().in[input].connect(&nodes[i]);
       }
@@ -166,6 +171,27 @@ namespace
     return success.report(__func__);
   }
 
+  TestOutcome fuelPressure()
+  {
+    auto       data = turbine();
+    Fixture    missing(data, true);
+    TestStatus success = !missing.model.verify().passed();
+
+    data.parameters[P::Preg] = 5.0e6;
+    Fixture regulated(data, true);
+    regulated.signal(In::pgas)  = 5.0e6;
+    success                    *= regulated.model.initialize() == 0;
+    const double h              = 1.0 - std::log(2.0) / Math::MU<double>;
+    success                    *= std::abs(regulated.state(State::XACT) - 0.3 / h) < 1.0e-12;
+    regulated.signal(In::pgas)  = 1.0e6;
+    success                    *= regulated.model.initialize() != 0;
+
+    Fixture disconnected(data);
+    success *= disconnected.model.initialize() == 0;
+    success *= disconnected.state(State::XACT) == 0.1 + 0.4 / 2.0;
+    return success.report(__func__);
+  }
+
 #ifdef GRIDKIT_ENABLE_ENZYME
   TestOutcome jacobian()
   {
@@ -233,6 +259,7 @@ int main()
 {
   GridKit::Testing::TestingResults results;
   results += operatingPointAndControls();
+  results += fuelPressure();
 #ifdef GRIDKIT_ENABLE_ENZYME
   results += jacobian();
 #endif

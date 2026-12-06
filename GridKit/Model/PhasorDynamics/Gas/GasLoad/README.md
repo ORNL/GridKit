@@ -1,6 +1,6 @@
 # GasLoad
 
-GasLoad withdraws gas from a gas bus in proportion to turbine mechanical power.
+GasLoad withdraws turbine fuel from a gas bus and can publish the terminal pressure.
 
 ## Block Diagram
 
@@ -12,12 +12,12 @@ Figure 1: GasLoad model.
 
 Symbol | Units       | JSON | Description       | Typical Value | Note
 -------|-------------|------|-------------------|---------------|----------------------
-$H$    | [MMBtu/MWh] | `H`  | Turbine heat rate | Required      | Per MWh of shaft work, with gas lower heating value $h_L = 47.1\ \mathrm{MJ/kg}$
+$H$    | [MMBtu/MWh] | `H`  | Turbine heat rate | With `pmech`  | Per MWh of shaft work, with gas lower heating value $h_L = 47.1\ \mathrm{MJ/kg}$
 
 ### Parameter Validation
 
 ```math
-H > 0
+H > 0 \quad\text{with mechanical-power input}
 ```
 
 ### Model Derived Parameters
@@ -32,7 +32,11 @@ k_f\,[\mathrm{kg/MJ}] = \dfrac{H\,[\mathrm{MMBtu/MWh}]}{160.712}
 Name    | Port   | Init  | Description
 --------|--------|-------|----------------------------------
 `bus`   | GasBus | Known | Required gas-bus terminal
-`pmech` | Input  | Known | Required mechanical power on system base [p.u.]
+`pmech` | Input  | Known | Mechanical power on system base [p.u.]
+`qfuel` | Input  | Known | Turbine fuel mass flow [kg/s]
+`pgas`  | Output | Known | Optional absolute gas-bus pressure [Pa]
+
+Connect exactly one of `pmech` and `qfuel`. Governors on the same gas bus can share one `pgas` output.
 
 ## Model Variables
 
@@ -44,19 +48,20 @@ None.
 
 #### Algebraic
 
-None.
+$p_\mathrm{gas}$ [Pa] when the pressure output is connected.
 
 ### External Variables
 
 #### Differential
 
-None.
+Terminal pressure $p$ [Pa] at a dynamic gas bus. A fixed-pressure bus prescribes $p$.
 
 #### Algebraic
 
 Symbol         | Units | Description              | Note
 ---------------|-------|--------------------------|------------------------
 $P_\mathrm{m}$ | [MW]  | Turbine mechanical power | `pmech` converted to MW
+$q_\mathrm{fuel}$ | [kg/s] | Turbine fuel mass flow | `qfuel` input
 
 ## Model Equations
 
@@ -68,19 +73,22 @@ None.
 
 #### Algebraic
 
-None.
+With `pgas` connected, $0=(p-p_\mathrm{gas})/10^6$.
 
 ### External Equations
 
 ```math
 \begin{aligned}
-  \Delta q^\mathrm{bus} &+= -k_f P_\mathrm{m}
+  \Delta q^\mathrm{bus} &+= \begin{cases}
+    -q_\mathrm{fuel} & \text{with fuel-flow input} \\
+    -k_f P_\mathrm{m} & \text{with mechanical-power input}
+  \end{cases}
 \end{aligned}
 ```
 
 ## Initialization
 
-None.
+Set $p_\mathrm{gas}\leftarrow p$ when connected.
 
 ## Monitors
 

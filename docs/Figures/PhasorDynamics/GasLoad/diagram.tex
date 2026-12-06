@@ -10,6 +10,8 @@
 \node[signal, label={[sig]above:$p$}] at (-1.85, 1.15) {};
 \draw[->, line] (terminal) -- (-2.75, 1.15);
 \node[sig, anchor=east] at (-2.95, 1.15) {$q$};
+\draw[->, line] (terminal) -- (2.65, 1.15);
+\node[signal, label={[sig]above:$p_\mathrm{gas}$}] at (1.85, 1.15) {};
 
 % Dependent current source directed from the bus to ground.
 \node[draw, semithick, fill=white, diamond, aspect=0.8,
@@ -18,10 +20,10 @@
 \draw[line] (terminal) -- (source.north);
 \draw[->, line] ($(source.center)+(0,0.32)$) -- ($(source.center)+(0,-0.32)$);
 
-% Mechanical-power input.
-\node[signal, label={[sig]above:$P_\mathrm{m}$}] (pmech) at (1.85, -0.1) {};
-\draw[line] (2.65, -0.1) -- (pmech);
-\draw[->, line] (pmech) -- (source.east);
+% Withdrawal input.
+\node[signal, label={[sig]below:{$q_\mathrm{fuel}$ or $P_\mathrm{m}$}}] (input) at (1.85, -0.1) {};
+\draw[line] (2.65, -0.1) -- (input);
+\draw[->, line] (input) -- (source.east);
 
 % Ground reference.
 \draw[line] (source.south) -- (0, -1.40);

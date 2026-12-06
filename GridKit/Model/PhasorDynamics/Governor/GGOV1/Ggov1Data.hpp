@@ -52,6 +52,8 @@ namespace GridKit
         Tsb,     ///< \f$T_\mathrm{sb}\f$ Temperature-detection denominator time constant [s]
         Rup,     ///< \f$R_\mathrm{up}\f$ Upward load-limit ramp rate (unused in PowerWorld) [p.u./s]
         Rdown,   ///< \f$R_\mathrm{down}\f$ Downward load-limit ramp rate (unused in PowerWorld) [p.u./s]
+        Preg,    ///< Regulated absolute fuel-header pressure [Pa]
+        Qbase,   ///< Fuel mass flow at unit fuel flow [kg/s]
       };
 
       /// GGOV1 has signal ports only.
@@ -59,7 +61,7 @@ namespace GridKit
       {
       };
 
-      /// Input signals in per unit on system base.
+      /// Governor input signals.
       enum class Ggov1SignalInputs : size_t
       {
         pref,   ///< Governor power reference on system base
@@ -68,12 +70,14 @@ namespace GridKit
         pelec,  ///< Electrical active power on system base
         ldref,  ///< Load-limiter reference on system base
         speed,  ///< Machine speed deviation
+        pgas,   ///< Absolute gas supply pressure [Pa]
       };
 
-      /// Output signals in per unit on system base.
+      /// Governor output signals.
       enum class Ggov1SignalOutputs : size_t
       {
         pmech, ///< Mechanical power on system base
+        qfuel, ///< Turbine fuel mass flow [kg/s]
       };
 
       /// Quantities available through the GGOV1 monitor.
@@ -159,6 +163,8 @@ namespace GridKit
               {Ggov1Parameters::Tsb, "s", "T_\\mathrm{sb}", "Temperature-detection denominator time constant"},
               {Ggov1Parameters::Rup, "p.u./s", "R_\\mathrm{up}", "Upward load-limit ramp rate (unused in PowerWorld)"},
               {Ggov1Parameters::Rdown, "p.u./s", "R_\\mathrm{down}", "Downward load-limit ramp rate (unused in PowerWorld)"},
+              {Ggov1Parameters::Preg, "Pa", "p^\\mathrm{reg}", "Regulated absolute fuel-header pressure"},
+              {Ggov1Parameters::Qbase, "kg/s", "Q_\\mathrm{base}", "Fuel mass flow at unit fuel flow"},
           }},
           .buses          = {},
           .inputs         = {{
@@ -168,9 +174,11 @@ namespace GridKit
               {Ggov1SignalInputs::pelec, "Electrical active power on system base"},
               {Ggov1SignalInputs::ldref, "Load-limiter reference on system base"},
               {Ggov1SignalInputs::speed, "Machine speed deviation"},
+              {Ggov1SignalInputs::pgas, "Absolute gas supply pressure [Pa]"},
           }},
           .outputs        = {{
               {Ggov1SignalOutputs::pmech, "Mechanical power on system base"},
+              {Ggov1SignalOutputs::qfuel, "Turbine fuel mass flow [kg/s]"},
           }},
           .monitors       = {{
               {Ggov1MonitorableVariables::pmech, "p.u.", "Mechanical-power output"},

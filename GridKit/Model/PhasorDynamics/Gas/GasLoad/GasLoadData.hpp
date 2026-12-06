@@ -28,12 +28,14 @@ namespace GridKit
       /// Signal inputs supported for a gas load
       enum class GasLoadSignalInputs : size_t
       {
-        pmech, ///< Required mechanical power on system base [p.u.]
+        pmech, ///< Mechanical power on system base [p.u.]
+        qfuel, ///< Turbine fuel mass flow [kg/s]
       };
 
       /// Signal outputs supported for a gas load
       enum class GasLoadSignalOutputs : size_t
       {
+        pgas, ///< Absolute gas-bus pressure [Pa]
       };
 
       /// Variables able to be monitored for a gas load
@@ -75,7 +77,7 @@ namespace GridKit
       /// Units, symbols and descriptions of the GasLoad data
       inline constexpr GasLoadManifest GAS_LOAD_MANIFEST{
           .class_name     = "GasLoad",
-          .description    = "Gas withdrawal proportional to turbine mechanical power",
+          .description    = "Turbine fuel withdrawal from a gas bus",
           .parameters     = {{
               {GasLoadParameters::H, "MMBtu/MWh", "H", "Turbine heat rate per MWh of shaft work"},
           }},
@@ -83,9 +85,12 @@ namespace GridKit
               {GasLoadBuses::bus, "Required gas-bus terminal"},
           }},
           .inputs         = {{
-              {GasLoadSignalInputs::pmech, "Required mechanical power on system base"},
+              {GasLoadSignalInputs::pmech, "Mechanical power on system base"},
+              {GasLoadSignalInputs::qfuel, "Turbine fuel mass flow [kg/s]"},
           }},
-          .outputs        = {},
+          .outputs        = {{
+              {GasLoadSignalOutputs::pgas, "Absolute gas-bus pressure [Pa]"},
+          }},
           .monitors       = {{
               {GasLoadMonitorableVariables::q, "kg/s", "Terminal mass flow entering the bus"},
           }},
