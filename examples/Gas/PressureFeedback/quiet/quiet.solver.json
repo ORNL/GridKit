@@ -1,0 +1,10 @@
+{
+  "system_model_file": "../models/coupled.case.json",
+  "state_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.state.json",
+  "output_file": "quiet.csv",
+  "tmax": 900,
+  "dt_monitor": 2,
+  "rel_tol": 1e-06,
+  "max_order": 2,
+  "events": []
+}

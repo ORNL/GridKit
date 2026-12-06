@@ -1,0 +1,91 @@
+{
+  "samples": 451,
+  "channels": 13380,
+  "initial_fuel_error_kg_s": 3.552713678800501e-15,
+  "max_fuel_equation_error_kg_s": 1.4210854715202004e-14,
+  "minimum_bus_voltage_pu": 0.961888018163354,
+  "time_min_voltage": 894.0,
+  "minimum_h": 0.9989087922176674,
+  "p1_drop_kPa": 3.91155481338501e-11,
+  "p3_drop_kPa": 9.313225746154785e-13,
+  "p1_end_delta_kPa": 1.0710209608078003e-11,
+  "p3_end_delta_kPa": 3.259629011154175e-12,
+  "shaft_node1_min": -1.709743457922741e-10,
+  "shaft_node1_max": 3.526068326209497e-11,
+  "shaft_node1_final": -1.709743457922741e-10,
+  "fuel_node1_min": -4.941824727211497e-12,
+  "fuel_node1_max": 7.851497230149107e-13,
+  "fuel_node1_final": -4.941824727211497e-12,
+  "shaft_node3_min": -1.1692868895352149e-10,
+  "shaft_node3_max": 9.869882688917642e-12,
+  "shaft_node3_final": -1.1692868895352149e-10,
+  "fuel_node3_min": -3.4878766541623918e-12,
+  "fuel_node3_max": 2.1316282072803006e-13,
+  "fuel_node3_final": -3.4878766541623918e-12,
+  "families": {
+    "pressure": {
+      "traces": 2427,
+      "signal": "Gas Load 362",
+      "time_s": 2.0,
+      "signed_peak": 5.820766091346741e-10,
+      "min": -5.508773028850556e-10,
+      "max": 5.820766091346741e-10
+    },
+    "factor": {
+      "traces": 418,
+      "signal": "160246_1_ggov1",
+      "time_s": 2.0,
+      "signed_peak": -1.0436096431476471e-12,
+      "min": -1.0436096431476471e-12,
+      "max": 4.996003610813204e-13
+    },
+    "fuel": {
+      "traces": 418,
+      "signal": "111180_1_gasload",
+      "time_s": 900.0,
+      "signed_peak": -3.495870259939693e-12,
+      "min": -3.495870259939693e-12,
+      "max": 1.8829382497642655e-12
+    },
+    "stroke": {
+      "traces": 421,
+      "signal": "150488_1_ggov1",
+      "time_s": 900.0,
+      "signed_peak": -1.7208456881689926e-13,
+      "min": -1.7208456881689926e-13,
+      "max": 1.525446435834965e-13
+    },
+    "shaft": {
+      "traces": 463,
+      "signal": "111217_1_ieeeg1",
+      "time_s": 900.0,
+      "signed_peak": -1.270095140171179e-10,
+      "min": -1.270095140171179e-10,
+      "max": 6.252776074688882e-11
+    },
+    "frequency": {
+      "traces": 463,
+      "signal": "220134_1_genrou",
+      "time_s": 900.0,
+      "signed_peak": 2.5111827803759433e-10,
+      "min": -4.221980493353198e-11,
+      "max": 2.5111827803759433e-10
+    },
+    "voltage": {
+      "traces": 6717,
+      "signal": "PANHANDLE 6 2",
+      "time_s": 900.0,
+      "signed_peak": 1.8055779094083846e-11,
+      "min": -5.553335569175033e-13,
+      "max": 1.8055779094083846e-11
+    },
+    "linepack": {
+      "traces": 2471,
+      "signal": "pipe_757_6_1",
+      "time_s": 32.0,
+      "signed_peak": -1.2747477740049362e-08,
+      "min": -1.2747477740049362e-08,
+      "max": 4.94765117764473e-09
+    }
+  }
+}

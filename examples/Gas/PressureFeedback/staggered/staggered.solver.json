@@ -1,0 +1,37 @@
+{
+  "system_model_file": "../models/coupled.case.json",
+  "state_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.state.json",
+  "output_file": "staggered.csv",
+  "tmax": 900,
+  "dt_monitor": 2,
+  "rel_tol": 1e-05,
+  "max_order": 2,
+  "events": [
+    {
+      "time": 2,
+      "type": "gas_injection",
+      "bus": 1,
+      "q": -80.0
+    },
+    {
+      "time": 122,
+      "type": "gas_injection",
+      "bus": 3,
+      "q": -60.0
+    },
+    {
+      "time": 362,
+      "type": "gas_injection",
+      "bus": 1,
+      "q": 0.0
+    },
+    {
+      "time": 542,
+      "type": "gas_injection",
+      "bus": 3,
+      "q": 0.0
+    }
+  ],
+  "max_steps": 2000,
+  "dt_fixed": 0.05
+}

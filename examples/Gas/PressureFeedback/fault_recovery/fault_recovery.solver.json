@@ -1,0 +1,24 @@
+{
+  "system_model_file": "../models/coupled.case.json",
+  "state_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.state.json",
+  "output_file": "fault_recovery.csv",
+  "tmax": 60,
+  "dt_monitor": 0.05,
+  "rel_tol": 0.001,
+  "max_order": 5,
+  "max_steps": 2000,
+  "events": [
+    {
+      "time": 6,
+      "type": "fault_on",
+      "bus": 140241,
+      "R": 0.0,
+      "X": 0.01
+    },
+    {
+      "time": 6.15,
+      "type": "fault_off",
+      "bus": 140241
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "samples": 604,
+  "channels": 13380,
+  "initial_fuel_error_kg_s": 3.552713678800501e-15,
+  "max_fuel_equation_error_kg_s": 8.570204318658625e-06,
+  "minimum_bus_voltage_pu": 0.9617785365307169,
+  "time_min_voltage": 148.75,
+  "minimum_h": 0.9667523771107625,
+  "p1_drop_kPa": 113.88931806114829,
+  "p3_drop_kPa": 0.006750035261735321,
+  "p1_end_delta_kPa": -24.499370417916218,
+  "p3_end_delta_kPa": 0.0007305658156983554,
+  "shaft_node1_min": -30.472989800585815,
+  "shaft_node1_max": 10.14818876338719,
+  "shaft_node1_final": -2.6895304625138117,
+  "fuel_node1_min": -0.8765972660349313,
+  "fuel_node1_max": 0.2863012784394954,
+  "fuel_node1_final": -0.06889258412253696,
+  "shaft_node3_min": -0.2552840344121232,
+  "shaft_node3_max": 0.3287032151773839,
+  "shaft_node3_final": 0.13216462598759637,
+  "fuel_node3_min": -0.007846244964118565,
+  "fuel_node3_max": 0.01035641916720631,
+  "fuel_node3_final": 0.0019953327339976568,
+  "families": {
+    "pressure": {
+      "traces": 2427,
+      "signal": "Electric Load 1",
+      "time_s": 25.0,
+      "signed_peak": -113.88931806114829,
+      "min": -113.88931806114829,
+      "max": 107.15778415688686
+    },
+    "factor": {
+      "traces": 418,
+      "signal": "111180_1_ggov1",
+      "time_s": 25.0,
+      "signed_peak": -3.215641510691536,
+      "min": -3.215641510691536,
+      "max": 0.10909876237494842
+    },
+    "fuel": {
+      "traces": 418,
+      "signal": "111180_1_gasload",
+      "time_s": 24.25,
+      "signed_peak": -0.48549570893816707,
+      "min": -0.48549570893816707,
+      "max": 0.1575037095709675
+    },
+    "stroke": {
+      "traces": 421,
+      "signal": "111181_1_ggov1",
+      "time_s": 25.75,
+      "signed_peak": 0.0144012023391078,
+      "min": -0.0008538683939484648,
+      "max": 0.0144012023391078
+    },
+    "shaft": {
+      "traces": 463,
+      "signal": "111181_1_ggov1",
+      "time_s": 24.5,
+      "signed_peak": -15.661167562002287,
+      "min": -15.661167562002287,
+      "max": 5.41994761116058
+    },
+    "frequency": {
+      "traces": 463,
+      "signal": "111181_1_genrou",
+      "time_s": 24.0,
+      "signed_peak": -2.8534927405096258,
+      "min": -2.8534927405096258,
+      "max": 2.283951258435989
+    },
+    "voltage": {
+      "traces": 6717,
+      "signal": "MOBEETIE 1 2",
+      "time_s": 147.5,
+      "signed_peak": 0.048360217501971725,
+      "min": -0.0431767536342047,
+      "max": 0.048360217501971725
+    },
+    "linepack": {
+      "traces": 2471,
+      "signal": "pipe_809_1_1",
+      "time_s": 17.5,
+      "signed_peak": 525.1248755024753,
+      "min": -381.8374541731937,
+      "max": 525.1248755024753
+    }
+  }
+}

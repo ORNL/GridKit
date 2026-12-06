@@ -1,0 +1,11 @@
+{
+  "system_model_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.case.json",
+  "state_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.state.json",
+  "output_file": "canonical_check.csv",
+  "tmax": 60,
+  "dt_monitor": 1,
+  "rel_tol": 1e-05,
+  "max_order": 2,
+  "events": [],
+  "max_steps": 2000
+}

@@ -1,0 +1,22 @@
+reference,extended,window_s,matched_times,family,unit,reference_max_change,max_difference,difference_time_s,difference_signal
+pulse,pulse_long,60.0,121,p,kPa,55.13388491327269,0.6278704535802826,38.5,GasBus_Electric Load 1_p
+pulse,pulse_long,60.0,121,q,kg/s,0.19185544919308484,0.0027533554172194386,45.0,GasLoad_111180_1_gasload_q
+pulse,pulse_long,60.0,121,valve,pu,0.00548437194903556,7.422437945253657e-05,46.0,Ggov1_111181_1_ggov1_valve
+pulse,pulse_long,60.0,121,pmech,MW,6.025874905503503,0.08215555937347574,45.0,Ggov1_111180_1_ggov1_pmech
+pulse,pulse_long,60.0,121,omega,mHz,1.0506034938567337,0.1980840954453724,32.5,Genrou_111180_1_genrou_omega
+pulse,pulse_long,60.0,121,Vm,pu,0.0001957253159836636,1.614810272743128e-05,39.0,Bus_PRAIRIE VIEW 1 1_Vm
+pulse,pulse_long,60.0,121,linepack,kg,1302.034085760577,0.8193181944807293,58.0,GasBranch_pipe_807_30_1_linepack
+balanced,balanced_long,60.0,61,p,kPa,113.88931806114829,2.3909360511903652,60.0,GasBus_Electric Load 1_p
+balanced,balanced_long,60.0,61,q,kg/s,0.46692673239267535,0.011985796419651251,60.0,GasLoad_111180_1_gasload_q
+balanced,balanced_long,60.0,61,valve,pu,0.014209772450401004,0.000275249730618099,25.0,Ggov1_111181_1_ggov1_valve
+balanced,balanced_long,60.0,61,pmech,MW,13.773608314909946,0.4451676643739688,60.0,Ggov1_111181_1_ggov1_pmech
+balanced,balanced_long,60.0,61,omega,mHz,2.8534927405096258,0.5083072785619382,14.0,Genrou_111180_1_genrou_omega
+balanced,balanced_long,60.0,61,Vm,pu,0.0005330922804471783,4.647566368909395e-05,19.0,Bus_RIVERSIDE 1 1_Vm
+balanced,balanced_long,60.0,61,linepack,kg,518.3634142572773,3.104753926698322,56.0,GasBranch_pipe_809_1_1_linepack
+fault,fault_long,14.9,61,p,kPa,0.19668831435171888,0.003001230577472597,14.4,GasBus_Electric Load 24_p
+fault,fault_long,14.9,61,q,kg/s,0.3762680298164618,0.002597856005291277,12.15,GasLoad_111181_1_gasload_q
+fault,fault_long,14.9,61,valve,pu,0.010540837137179238,0.00012667334425631172,14.4,Ggov1_200168_1_ggov1_valve
+fault,fault_long,14.9,61,pmech,MW,11.07696033355765,0.06674383264773098,12.15,Ggov1_111180_1_ggov1_pmech
+fault,fault_long,14.9,61,omega,mHz,214.46707508890978,2.8560347189567894,7.9,Gensal_140321_1_gensal_omega
+fault,fault_long,14.9,61,Vm,pu,0.6908708113415443,0.0001461209012609821,14.65,Bus_PORT LAVACA 1 1_Vm
+fault,fault_long,14.9,61,linepack,kg,0.4968536827873322,0.001327979058260098,12.4,GasBranch_pipe_809_1_1_linepack

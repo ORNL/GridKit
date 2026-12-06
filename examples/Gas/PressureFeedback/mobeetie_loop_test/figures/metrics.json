@@ -1,0 +1,211 @@
+{
+  "voltage": {
+    "traces": 6717,
+    "signal": "PANHANDLE 5 2",
+    "time_s": 281.25,
+    "signed_peak": -0.04572183431335952,
+    "min": -0.04572183431335952,
+    "max": 0.037623996590531616,
+    "windows": {
+      "10-60": {
+        "signal": "BAYTOWN 10 2",
+        "peak_to_peak": 0.0002334248679884965
+      },
+      "60-120": {
+        "signal": "BAYTOWN 10 2",
+        "peak_to_peak": 0.00012456696442453286
+      },
+      "120-180": {
+        "signal": "PANHANDLE 5 2",
+        "peak_to_peak": 0.0011610611419128336
+      },
+      "180-240": {
+        "signal": "PANHANDLE 5 2",
+        "peak_to_peak": 0.04716351036152999
+      },
+      "240-300": {
+        "signal": "PANHANDLE 5 2",
+        "peak_to_peak": 0.08334583090389114
+      }
+    },
+    "top5": [
+      {
+        "signal": "PANHANDLE 5 2",
+        "excursion": 0.04572183431335952
+      },
+      {
+        "signal": "PANHANDLE 5 1",
+        "excursion": 0.027412949975722967
+      },
+      {
+        "signal": "AMARILLO 16 1",
+        "excursion": 0.018953522800921663
+      },
+      {
+        "signal": "CANYON 6 1",
+        "excursion": 0.017194598519775894
+      },
+      {
+        "signal": "CANYON 3 1",
+        "excursion": 0.015531802112625392
+      }
+    ],
+    "mobeetie_dominant_Hz": 0.0997920997920998
+  },
+  "qext": {
+    "traces": 146,
+    "signal": "190134_1_repca",
+    "time_s": 294.0,
+    "signed_peak": 122.7203989085374,
+    "min": -94.38343110487963,
+    "max": 122.7203989085374,
+    "windows": {
+      "10-60": {
+        "signal": "160278_1_repca",
+        "peak_to_peak": 0.05476279192107025
+      },
+      "60-120": {
+        "signal": "190139_1_repca",
+        "peak_to_peak": 0.1206915262094941
+      },
+      "120-180": {
+        "signal": "190134_1_repca",
+        "peak_to_peak": 2.8702271090012332
+      },
+      "180-240": {
+        "signal": "190134_1_repca",
+        "peak_to_peak": 105.27146470385169
+      },
+      "240-300": {
+        "signal": "190134_1_repca",
+        "peak_to_peak": 217.10383001341705
+      }
+    },
+    "top5": [
+      {
+        "signal": "190134_1_repca",
+        "excursion": 122.7203989085374
+      },
+      {
+        "signal": "190132_1_repca",
+        "excursion": 18.804802434006263
+      },
+      {
+        "signal": "190185_1_repca",
+        "excursion": 5.899031523949672
+      },
+      {
+        "signal": "190209_1_repca",
+        "excursion": 5.331803587450949
+      },
+      {
+        "signal": "190155_1_repca",
+        "excursion": 4.616469722294866
+      }
+    ]
+  },
+  "iqcmd": {
+    "traces": 160,
+    "signal": "190134_1_reeca",
+    "time_s": 281.5,
+    "signed_peak": -0.6649756440562508,
+    "min": -0.6649756440562508,
+    "max": 0.5770618761520713,
+    "windows": {
+      "10-60": {
+        "signal": "160278_1_reeca",
+        "peak_to_peak": 0.000517690064484419
+      },
+      "60-120": {
+        "signal": "190134_1_reeca",
+        "peak_to_peak": 0.0005735862979657502
+      },
+      "120-180": {
+        "signal": "190134_1_reeca",
+        "peak_to_peak": 0.017797812965514692
+      },
+      "180-240": {
+        "signal": "190134_1_reeca",
+        "peak_to_peak": 0.7079495648161516
+      },
+      "240-300": {
+        "signal": "190134_1_reeca",
+        "peak_to_peak": 1.242037520208322
+      }
+    },
+    "top5": [
+      {
+        "signal": "190134_1_reeca",
+        "excursion": 0.6649756440562508
+      },
+      {
+        "signal": "190132_1_reeca",
+        "excursion": 0.35962212659701287
+      },
+      {
+        "signal": "190136_1_reeca",
+        "excursion": 0.0779532271445261
+      },
+      {
+        "signal": "190185_1_reeca",
+        "excursion": 0.056752743256427665
+      },
+      {
+        "signal": "190155_1_reeca",
+        "excursion": 0.05618576511544725
+      }
+    ]
+  },
+  "qconv": {
+    "traces": 167,
+    "signal": "190134_1_regca",
+    "time_s": 281.5,
+    "signed_peak": -65.65853310045652,
+    "min": -65.65853310045652,
+    "max": 61.7646760878015,
+    "windows": {
+      "10-60": {
+        "signal": "160278_1_regca",
+        "peak_to_peak": 0.053862361516577445
+      },
+      "60-120": {
+        "signal": "190134_1_regca",
+        "peak_to_peak": 0.059233850951793954
+      },
+      "120-180": {
+        "signal": "190134_1_regca",
+        "peak_to_peak": 1.8377946870631074
+      },
+      "180-240": {
+        "signal": "190134_1_regca",
+        "peak_to_peak": 72.88515869086595
+      },
+      "240-300": {
+        "signal": "190134_1_regca",
+        "peak_to_peak": 127.42320918825803
+      }
+    },
+    "top5": [
+      {
+        "signal": "190134_1_regca",
+        "excursion": 65.65853310045652
+      },
+      {
+        "signal": "190132_1_regca",
+        "excursion": 37.36622338783492
+      },
+      {
+        "signal": "190136_1_regca",
+        "excursion": 8.089628873255206
+      },
+      {
+        "signal": "190185_1_regca",
+        "excursion": 5.903305618532846
+      },
+      {
+        "signal": "190155_1_regca",
+        "excursion": 5.83086707119566
+      }
+    ]
+  }
+}

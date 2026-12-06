@@ -1,0 +1,25 @@
+{
+  "system_model_file": "../models/coupled.case.json",
+  "state_file": "../../../../cases/PhasorDynamics/Texas7k/Texas7k.state.json",
+  "output_file": "pulse_long.csv",
+  "tmax": 600,
+  "dt_monitor": 0.5,
+  "rel_tol": 1e-05,
+  "max_order": 2,
+  "max_steps": 2000,
+  "events": [
+    {
+      "time": 2,
+      "type": "gas_injection",
+      "bus": 1,
+      "q": -80
+    },
+    {
+      "time": 32,
+      "type": "gas_injection",
+      "bus": 1,
+      "q": 0
+    }
+  ],
+  "dt_fixed": 0.1
+}

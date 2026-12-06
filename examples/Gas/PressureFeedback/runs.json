@@ -1,0 +1,425 @@
+[
+  {
+    "name": "quiet",
+    "title": "Undisturbed operating point",
+    "case": "coupled",
+    "tmax": 900,
+    "dt": 2,
+    "events": [],
+    "rtol": 1e-06
+  },
+  {
+    "name": "fault",
+    "title": "Cedar Park electrical fault",
+    "case": "coupled",
+    "tmax": 15,
+    "dt": 0.025,
+    "events": [
+      {
+        "time": 6,
+        "type": "fault_on",
+        "bus": 140241,
+        "R": 0.0,
+        "X": 0.01
+      },
+      {
+        "time": 6.15,
+        "type": "fault_off",
+        "bus": 140241
+      }
+    ],
+    "rtol": 0.001
+  },
+  {
+    "name": "fault_open",
+    "title": "Electrical fault \u00b7 pressure feedback off",
+    "case": "open",
+    "tmax": 15,
+    "dt": 0.025,
+    "events": [
+      {
+        "time": 6,
+        "type": "fault_on",
+        "bus": 140241,
+        "R": 0.0,
+        "X": 0.01
+      },
+      {
+        "time": 6.15,
+        "type": "fault_off",
+        "bus": 140241
+      }
+    ],
+    "rtol": 0.001
+  },
+  {
+    "name": "pulse",
+    "title": "30-second gas demand pulse",
+    "case": "coupled",
+    "tmax": 90,
+    "dt": 0.25,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      },
+      {
+        "time": 32,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0.0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "compound",
+    "title": "Gas pulse with a cleared electrical fault",
+    "case": "coupled",
+    "tmax": 60,
+    "dt": 0.05,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      },
+      {
+        "time": 6,
+        "type": "fault_on",
+        "bus": 140241,
+        "R": 0.0,
+        "X": 0.01
+      },
+      {
+        "time": 6.15,
+        "type": "fault_off",
+        "bus": 140241
+      },
+      {
+        "time": 32,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0.0
+      }
+    ],
+    "rtol": 1e-05
+  },
+  {
+    "name": "hold",
+    "title": "Sustained gas demand",
+    "case": "coupled",
+    "tmax": 300,
+    "dt": 1,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "hold_open",
+    "title": "Sustained demand \u00b7 pressure feedback off",
+    "case": "open",
+    "tmax": 300,
+    "dt": 1,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "hold_wide",
+    "title": "Sustained demand \u00b7 wider regulator margin",
+    "case": "wide",
+    "tmax": 300,
+    "dt": 1,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "staggered",
+    "title": "Two gas demand steps and recovery",
+    "case": "coupled",
+    "tmax": 900,
+    "dt": 2,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80.0
+      },
+      {
+        "time": 122,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": -60.0
+      },
+      {
+        "time": 362,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0.0
+      },
+      {
+        "time": 542,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": 0.0
+      }
+    ],
+    "rtol": 1e-05
+  },
+  {
+    "name": "two_pulses",
+    "title": "Two delivery buses \u00b7 successive pulses",
+    "case": "coupled",
+    "tmax": 150,
+    "dt": 0.5,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80
+      },
+      {
+        "time": 22,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      },
+      {
+        "time": 42,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": -60
+      },
+      {
+        "time": 62,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "balanced",
+    "title": "Withdrawal followed by gas replenishment",
+    "case": "coupled",
+    "tmax": 150,
+    "dt": 0.25,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80
+      },
+      {
+        "time": 12,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 80
+      },
+      {
+        "time": 22,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "surplus",
+    "title": "Gas supply pulse at the turbine header",
+    "case": "coupled",
+    "tmax": 90,
+    "dt": 0.25,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 80
+      },
+      {
+        "time": 32,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "transfer",
+    "title": "Temporary gas transfer between two turbine hubs",
+    "case": "coupled",
+    "tmax": 120,
+    "dt": 0.25,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 60
+      },
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": -60
+      },
+      {
+        "time": 22,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      },
+      {
+        "time": 22,
+        "type": "gas_injection",
+        "bus": 3,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-06
+  },
+  {
+    "name": "reclose",
+    "title": "Round Rock\u2013Cedar Park circuit opening and reclosing",
+    "case": "coupled",
+    "tmax": 75,
+    "dt": 0.1,
+    "events": [
+      {
+        "time": 4,
+        "type": "out_of_service",
+        "device": "branch_140186_140243_1"
+      },
+      {
+        "time": 14,
+        "type": "in_service",
+        "device": "branch_140186_140243_1"
+      }
+    ],
+    "rtol": 0.0001
+  },
+  {
+    "name": "fault_recovery",
+    "title": "Cedar Park fault and one-minute recovery",
+    "case": "coupled",
+    "tmax": 60,
+    "dt": 0.05,
+    "events": [
+      {
+        "time": 6,
+        "type": "fault_on",
+        "bus": 140241,
+        "R": 0.0,
+        "X": 0.01
+      },
+      {
+        "time": 6.15,
+        "type": "fault_off",
+        "bus": 140241
+      }
+    ],
+    "rtol": 0.001
+  },
+  {
+    "name": "pulse_long",
+    "title": "Gas demand pulse \u00b7 ten-minute recovery",
+    "case": "coupled",
+    "tmax": 600,
+    "dt": 0.5,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80
+      },
+      {
+        "time": 32,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-05
+  },
+  {
+    "name": "balanced_long",
+    "title": "Withdrawal and replenishment \u00b7 ten-minute recovery",
+    "case": "coupled",
+    "tmax": 600,
+    "dt": 1,
+    "events": [
+      {
+        "time": 2,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": -80
+      },
+      {
+        "time": 12,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 80
+      },
+      {
+        "time": 22,
+        "type": "gas_injection",
+        "bus": 1,
+        "q": 0
+      }
+    ],
+    "rtol": 1e-05
+  },
+  {
+    "name": "fault_long",
+    "title": "Cedar Park fault \u00b7 five-minute recovery",
+    "case": "coupled",
+    "tmax": 300,
+    "dt": 0.25,
+    "events": [
+      {
+        "time": 6,
+        "type": "fault_on",
+        "bus": 140241,
+        "R": 0.0,
+        "X": 0.01
+      },
+      {
+        "time": 6.15,
+        "type": "fault_off",
+        "bus": 140241
+      }
+    ],
+    "rtol": 0.001
+  }
+]

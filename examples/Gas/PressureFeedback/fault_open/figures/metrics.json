@@ -1,0 +1,91 @@
+{
+  "samples": 603,
+  "channels": 13380,
+  "initial_fuel_error_kg_s": 3.552713678800501e-15,
+  "max_fuel_equation_error_kg_s": 3.10656056434766e-08,
+  "minimum_bus_voltage_pu": 0.3090476062214991,
+  "time_min_voltage": 6.15,
+  "minimum_h": 1.0,
+  "p1_drop_kPa": 0.1418435889049433,
+  "p3_drop_kPa": 0.030156478638295084,
+  "p1_end_delta_kPa": -0.008302161286585032,
+  "p3_end_delta_kPa": 0.0038494671150110663,
+  "shaft_node1_min": -19.88277536681089,
+  "shaft_node1_max": 12.39774262429263,
+  "shaft_node1_final": -0.18194757985092735,
+  "fuel_node1_min": -0.6920500146863695,
+  "fuel_node1_max": 0.5035927291752564,
+  "fuel_node1_final": 0.012390786484068883,
+  "shaft_node3_min": -3.3945760107925773,
+  "shaft_node3_max": 0.7169352883152069,
+  "shaft_node3_final": 0.049754673289126305,
+  "fuel_node3_min": -0.12871239902546594,
+  "fuel_node3_max": 0.030830114658705554,
+  "fuel_node3_final": 0.002983340074879104,
+  "families": {
+    "pressure": {
+      "traces": 2427,
+      "signal": "Electric Load 1",
+      "time_s": 7.5,
+      "signed_peak": 0.2003160087731667,
+      "min": -0.1418435889049433,
+      "max": 0.2003160087731667
+    },
+    "factor": {
+      "traces": 418,
+      "signal": "111180_1_ggov1",
+      "time_s": 0.0,
+      "signed_peak": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "fuel": {
+      "traces": 418,
+      "signal": "111181_1_gasload",
+      "time_s": 7.0,
+      "signed_peak": -0.3910733411660594,
+      "min": -0.3910733411660594,
+      "max": 0.3301747496580525
+    },
+    "stroke": {
+      "traces": 421,
+      "signal": "170530_2_ggov1",
+      "time_s": 6.65,
+      "signed_peak": -0.010538592377398404,
+      "min": -0.010538592377398404,
+      "max": 0.008053371069477011
+    },
+    "shaft": {
+      "traces": 463,
+      "signal": "111181_1_ggov1",
+      "time_s": 7.275,
+      "signed_peak": -11.654855416059817,
+      "min": -11.654855416059817,
+      "max": 9.199549203725876
+    },
+    "frequency": {
+      "traces": 463,
+      "signal": "140314_1_gensal",
+      "time_s": 6.125,
+      "signed_peak": 216.13845143611618,
+      "min": -197.70265515266132,
+      "max": 216.13845143611618
+    },
+    "voltage": {
+      "traces": 6717,
+      "signal": "CEDAR PARK 16 1",
+      "time_s": 6.15,
+      "signed_peak": -0.6944873208722211,
+      "min": -0.6944873208722211,
+      "max": 0.07256039841372641
+    },
+    "linepack": {
+      "traces": 2471,
+      "signal": "pipe_809_1_1",
+      "time_s": 7.550000000000001,
+      "signed_peak": 0.506771489574021,
+      "min": -0.17256438816548325,
+      "max": 0.506771489574021
+    }
+  }
+}

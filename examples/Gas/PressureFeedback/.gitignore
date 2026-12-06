@@ -1,0 +1,9 @@
+*.log
+*.csv
+!models/*.calibration.csv
+!extrema.csv
+!recovery.csv
+!solver_comparison.csv
+models/*.case.json
+mobeetie_loop_test/*.case.json
+solver_trials/
