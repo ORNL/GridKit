@@ -285,8 +285,8 @@ namespace GridKit
         f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
         f[6]  = -T6_ * x7_dot - x7 + v6;
         f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
-        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, use_T2_block_ * T1_, t2) + bypass_T2_block_ * v4;
-        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, use_T4_block_ * T3_, t4) + bypass_T4_block_ * v5;
+        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
+        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
         f[10] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
         f[11] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
 
