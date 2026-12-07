@@ -41,7 +41,7 @@ Define the phase-index set
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$, $\mathbf{i}$ | `bus` | Terminal | [V], [A] | Reads the bus voltage and injects the source current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the source current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -51,19 +51,13 @@ $\mathbf{y}$ | Terminal admittance | [VectorFit](../../../Operators/Rational/Vec
 
 ### Submodel Validation
 
-The admittance is $N$ by $N$. The branch voltage is differential when
-$\mathbf{E}^{\mathbf{y}}$ is nonsingular and algebraic when
-$\mathbf{E}^{\mathbf{y}}=\mathbf{0}$.
-
-```math
-\mathbf{E}^{\mathbf{y}}=\mathbf{0}
-\qquad \text{or} \qquad
-\mathrm{rank}(\mathbf{E}^{\mathbf{y}})=N
-```
+The admittance is $N$ by $N$.
 
 ### Submodel Wiring
 
-None.
+The input of $\mathbf{y}$ reads $\mathbf{u}$, and its output is added to the
+residual of $\mathbf{i}$. The admittance contributes the derivative of $u_k$
+when column $k$ of $\mathbf{E}^{\mathbf{y}}$ is nonzero.
 
 ## Model Variables
 
@@ -73,14 +67,14 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}$ | [V] | Branch voltage | $\mathbf{u} \in \mathbb{R}^N$, $\mathrm{rank}(\mathbf{E}^{\mathbf{y}})=N$
+$u_k$ | [V] | Branch voltage | A residual uses $\mathrm{d}u_k/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}$ | [V] | Branch voltage | $\mathbf{u} \in \mathbb{R}^N$, $\mathbf{E}^{\mathbf{y}}=\mathbf{0}$
-$\mathbf{i}$ | [A] | Current injection from source into EMT bus | $\mathbf{i} \in \mathbb{R}^N$
+$u_k$ | [V] | Branch voltage | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$i_k$ | [A] | Current injection from source into EMT bus |
 
 ### External Variables
 
@@ -88,11 +82,13 @@ $\mathbf{i}$ | [A] | Current injection from source into EMT bus | $\mathbf{i} \i
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 
@@ -103,25 +99,25 @@ e_n(t) = \sqrt{2}E_n\cos(\omega t + \phi_n),
 
 ### Internal Equations
 
-#### Differential
-
-For $\mathrm{rank}(\mathbf{E}^{\mathbf{y}})=N$,
-
 ```math
 0 = -\mathbf{i} + \mathbf{y}[\mathbf{u}]
 ```
 
+#### Differential
+
+Current residual $n$ is differential when row $n$ of $\mathbf{E}^{\mathbf{y}}$ is nonzero.
+
 #### Algebraic
+
+Current residual $n$ is algebraic when row $n$ of $\mathbf{E}^{\mathbf{y}}$ is zero.
 
 ```math
 0 = -\mathbf{u} + \mathbf{e}(t) - \mathbf{v}
 ```
 
-For $\mathbf{E}^{\mathbf{y}}=\mathbf{0}$, the current residual is also algebraic.
-
 ### External Equations
 
-The source supplies input $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+The source is device $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
 
 ```math
 \mathbf{i}_d \leftarrow \mathbf{i}

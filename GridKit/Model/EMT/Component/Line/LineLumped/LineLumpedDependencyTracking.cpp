@@ -12,10 +12,16 @@ namespace GridKit
 {
   namespace EMT
   {
+    /**
+     * @brief Allocate the derivative entries and store the partials, which
+     *        are constant.
+     *
+     * @return 0.
+     */
     template <typename scalar_type, typename index_type>
-    int LineLumped<scalar_type, index_type>::tagDifferentiable()
+    int LineLumped<scalar_type, index_type>::allocate()
     {
-      return ComponentT::tagDifferentiable(*this);
+      return ComponentT::allocate(*this);
     }
 
     // Available template instantiations

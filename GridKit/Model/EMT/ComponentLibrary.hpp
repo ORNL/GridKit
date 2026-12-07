@@ -29,11 +29,11 @@ namespace GridKit
       static void forEach(VisitorT&& visit)
       {
         visit(std::type_identity<Bus<ScalarT, IdxT>>{}, BUS_MANIFEST);
-        visit(std::type_identity<LineLumped<ScalarT, IdxT>>{});
+        visit(std::type_identity<LineLumped<ScalarT, IdxT>>{}, LINELUMPED_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
         visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
         visit(std::type_identity<VectorFit<ScalarT, IdxT>>{}, VECTORFIT_MANIFEST);
-        visit(std::type_identity<VoltageSource<ScalarT, IdxT>>{});
+        visit(std::type_identity<VoltageSource<ScalarT, IdxT>>{}, VOLTAGESOURCE_MANIFEST);
       }
 
       /// Calls `visitor` with `component` as its library model

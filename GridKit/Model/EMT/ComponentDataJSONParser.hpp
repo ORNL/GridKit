@@ -12,6 +12,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -35,19 +36,40 @@ namespace GridKit
       return value.get<IdxT>();
     }
 
+    template <typename MemberT>
+    void readParameterValue(const json& value, std::string_view name, MemberT& member)
+    {
+      if constexpr (std::unsigned_integral<MemberT> && !std::same_as<MemberT, bool>)
+      {
+        member = readIndex<MemberT>(value, name);
+      }
+      else
+      {
+        value.get_to(member);
+      }
+    }
+
+    /// Apply the same range check to each phase index of a conductor list.
+    template <std::unsigned_integral IdxT>
+    void readParameterValue(const json& value, std::string_view name, std::vector<IdxT>& indices)
+    {
+      if (!value.is_array())
+      {
+        throw std::invalid_argument(std::format("{} must be an array of indices", name));
+      }
+      indices.clear();
+      for (const auto& index : value)
+      {
+        indices.push_back(readIndex<IdxT>(index, name));
+      }
+    }
+
     template <typename KeyT, typename DataT, typename MemberT>
     void readParameter(const json& value, KeyT key, const Parameter<KeyT, DataT, MemberT>& parameter, DataT& data)
     {
       if (parameter.key == key)
       {
-        if constexpr (std::unsigned_integral<MemberT> && !std::same_as<MemberT, bool>)
-        {
-          data.*parameter.member = readIndex<MemberT>(value, Utilities::enum_name(key));
-        }
-        else
-        {
-          value.get_to(data.*parameter.member);
-        }
+        readParameterValue(value, Utilities::enum_name(key), data.*parameter.member);
       }
     }
 

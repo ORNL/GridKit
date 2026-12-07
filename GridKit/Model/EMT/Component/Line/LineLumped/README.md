@@ -57,8 +57,8 @@ P_{\phi,nk} =
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Terminal | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Terminal | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
+$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -75,11 +75,11 @@ independent states. A line without `Yp` has no shunt admittances.
 
 Each submodel is $K$ by $K$.
 
-```math
-\mathrm{rank}(\mathbf{E}^{\mathbf{z}}) = K
-```
-
 ### Submodel Wiring
+
+The input of $\mathbf{z}$ reads $\mathbf{i}_{12}$, and its output is added to
+the residual of $\mathbf{i}_{12}$. The impedance contributes the derivative
+of $i_{12,k}$ when column $k$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
 
 $\mathbf{y}_1$ and $\mathbf{y}_2$ read the conductor voltages at their
 terminals and add their shunt currents to the bus current balances.
@@ -92,11 +92,13 @@ terminals and add their shunt currents to the bus current balances.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}_{12}$ | [A] | Series current from terminal 1 to terminal 2 | $\mathbf{i}_{12} \in \mathbb{R}^K$
+$i_{12,k}$ | [A] | Series current from terminal 1 to terminal 2 | A residual uses $\mathrm{d}i_{12,k}/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$i_{12,k}$ | [A] | Series current from terminal 1 to terminal 2 | No residual uses $\mathrm{d}i_{12,k}/\mathrm{d}t$
 
 ### External Variables
 
@@ -104,27 +106,32 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}_1$ | [V] | Terminal 1 voltage owned by EMT bus | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | [V] | Terminal 2 voltage owned by EMT bus | $\mathbf{v}_2 \in \mathbb{R}^N$
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | A residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | A residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | No residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | No residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 ## Model Equations
 
 ### Internal Equations
-
-#### Differential
 
 ```math
 0 = \Delta x\,\mathbf{z}[\mathbf{i}_{12}]
   + \mathbf{P}_\phi^\mathsf T(\mathbf{v}_2-\mathbf{v}_1)
 ```
 
+#### Differential
+
+Row $k$ is differential when row $k$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
+
 #### Algebraic
 
-None.
+Row $k$ is algebraic when row $k$ of $\mathbf{E}^{\mathbf{z}}$ is zero.
 
 ### External Equations
 
