@@ -104,6 +104,24 @@ namespace GridKit
         return {constants_->y_.getData() + connection.indices.front(), connection.indices.size()};
       }
 
+      /// Values of the signal that follows output `output` of `component`
+      /// @throw std::invalid_argument if no input reads the output
+      template <Utilities::SizedEnum OutputT>
+      std::span<ScalarT> output(const ComponentT& component, OutputT output) const
+      {
+        const Connection& connection = signal(component, output);
+        return {signals_->y_.getData() + connection.indices.front(), connection.indices.size()};
+      }
+
+      /// Derivatives of the signal that follows output `output` of `component`
+      /// @throw std::invalid_argument if no input reads the output
+      template <Utilities::SizedEnum OutputT>
+      std::span<ScalarT> outputDerivative(const ComponentT& component, OutputT output) const
+      {
+        const Connection& connection = signal(component, output);
+        return {signals_->yp_.getData() + connection.indices.front(), connection.indices.size()};
+      }
+
     private:
       /// Component entries of the Jacobian and the CSR entry of each
       struct Assembly
@@ -111,6 +129,18 @@ namespace GridKit
         std::vector<const CooBufferT*> entries;
         IndexVectorT                   map_to_csr;
       };
+
+      /// Connection of output `output` of `component` to the signal that follows it
+      template <Utilities::SizedEnum OutputT>
+      const Connection& signal(const ComponentT& component, OutputT output) const
+      {
+        const Connection& connection = component.outputs_[static_cast<IdxT>(output)];
+        if (signals_ == nullptr || connection.component != signals_)
+        {
+          throw std::invalid_argument(std::format("{}: no input reads output '{}'", component.id(), Utilities::enum_name(output)));
+        }
+        return connection;
+      }
 
       ComponentT& add(const DeviceDataT& device);
       void        addBlocks(ComponentT& component);

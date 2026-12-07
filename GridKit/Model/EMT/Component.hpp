@@ -118,6 +118,13 @@ namespace GridKit
         return internal(y_, variable);
       }
 
+      /// Derivatives of internal variable `variable`, once the system is allocated
+      template <Utilities::SizedEnum VariableT>
+      std::span<ScalarT> yp(VariableT variable)
+      {
+        return internal(yp_, variable);
+      }
+
       /// Residuals of internal variable `variable`, once the system is allocated
       template <Utilities::SizedEnum VariableT>
       std::span<ScalarT> getResidual(VariableT variable)
