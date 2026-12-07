@@ -111,6 +111,7 @@ namespace GridKit
         {
           return bus_ports_;
         }
+
         ~Regca();
 
         int setGridKitComponentID(IdxT component_id) override final;

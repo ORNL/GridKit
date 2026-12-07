@@ -81,6 +81,7 @@ namespace GridKit
         {
           return bus_ports_;
         }
+
         ~SexsPti();
 
         int setGridKitComponentID(IdxT) override final;

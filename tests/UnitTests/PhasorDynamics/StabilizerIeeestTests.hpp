@@ -172,7 +172,7 @@ namespace GridKit
         data.parameters[IeeestParameters::T2] = 0.0;
         data.parameters[IeeestParameters::T4] = 0.0;
         Ieeest<ScalarT, IdxT> bypass(data);
-        bypass.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
+        bypass.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
         bypass.allocate();
         success *= (bypass.initialize() == 0);
         bypass.tagDifferentiable();
