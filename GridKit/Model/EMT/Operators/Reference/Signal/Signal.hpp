@@ -23,7 +23,7 @@ namespace GridKit
       s, ///< \f$\mathbf{s}\f$ Signal
     };
 
-    /// N signals, which are held or follow the output added to their residuals
+    /// N signals, which are constant or follow the output added to their residuals
     template <typename scalar_type, typename index_type>
     class Signal final : public Component<scalar_type, index_type>
     {
@@ -34,7 +34,7 @@ namespace GridKit
     public:
       using ModelDataT         = SignalData<RealT, IdxT>;
       using InternalVariablesT = SignalInternalVariables;
-      using TerminalsT         = Utilities::EmptyEnum;
+      using BusesT             = Utilities::EmptyEnum;
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
 
@@ -50,7 +50,7 @@ namespace GridKit
 
     private:
       IdxT N_{0};
-      bool held_{false};
+      bool constant_{false};
     };
   } // namespace EMT
 } // namespace GridKit

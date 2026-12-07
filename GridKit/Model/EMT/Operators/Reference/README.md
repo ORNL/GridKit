@@ -1,6 +1,6 @@
 # Reference Operators
 
-Reference operators hold the signals that inputs read.
+Reference operators own the signals that inputs read.
 
 ## Models
 

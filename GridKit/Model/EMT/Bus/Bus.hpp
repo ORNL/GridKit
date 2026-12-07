@@ -33,7 +33,7 @@ namespace GridKit
     public:
       using ModelDataT         = BusData<RealT, IdxT>;
       using InternalVariablesT = BusInternalVariables;
-      using TerminalsT         = Utilities::EmptyEnum;
+      using BusesT             = Utilities::EmptyEnum;
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
 

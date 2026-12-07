@@ -29,10 +29,10 @@ namespace GridKit
       std::string                        device_class;
       std::string                        id;
       nlohmann::json                     params;
-      std::map<std::string, std::string> terminals; ///< Bus at each terminal
-      std::map<std::string, std::string> inputs;    ///< What each input reads: a bus, or `owner.name`
-      std::map<std::string, std::string> outputs;   ///< Bus whose current balance each output is added to
-      std::vector<std::string>           mon;       ///< Variables and outputs, with those of a submodel as `symbol.name`
+      std::map<std::string, std::string> buses;   ///< Number of each bus
+      std::map<std::string, std::string> inputs;  ///< What each input reads: a bus, or `owner.name`
+      std::map<std::string, std::string> outputs; ///< Bus whose current balance each output is added to
+      std::vector<std::string>           mon;     ///< Variables and outputs, with those of a submodel as `symbol.name`
     };
 
     template <typename real_type = double, typename index_type = size_t>

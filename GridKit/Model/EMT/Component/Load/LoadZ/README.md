@@ -29,7 +29,7 @@ None.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$, $\mathbf{i}$ | `bus` | Terminal | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -51,7 +51,8 @@ $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$.
 
 ### Submodel Wiring
 
-None.
+The input of $\mathbf{z}$ reads $\mathbf{i}$, and its output is added to the
+residual of $\mathbf{i}$.
 
 ## Model Variables
 
@@ -99,7 +100,7 @@ For $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$, the same residual is algebraic.
 
 ### External Equations
 
-The load supplies input $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+The load is device $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
 
 ```math
 \mathbf{i}_d \leftarrow \mathbf{i}

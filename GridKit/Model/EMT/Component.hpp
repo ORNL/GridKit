@@ -34,8 +34,8 @@ namespace GridKit
     /**
      * @brief EMT component, which views its blocks of the system vectors
      *
-     * A terminal reads the variables it is connected to and adds to their
-     * residuals. An input reads the variables it is connected to. An output
+     * At a bus, a model reads the variables it is connected to and adds to
+     * their residuals. An input reads the variables it is connected to. An output
      * is a value that the model computes, added to the residuals of the
      * variables it is connected to. Each output is evaluated with the
      * residual only when it is connected, and otherwise only for a monitor.
@@ -67,7 +67,7 @@ namespace GridKit
       Time* clock_{&local_time_}; ///< Bound components share the system time and Jacobian coefficient.
 
     public:
-      /// Local variables of `component`, at `indices`, that a terminal, an input or an output is connected to
+      /// Local variables of `component`, at `indices`, that a bus, an input or an output is connected to
       struct Connection
       {
         Component*        component{nullptr};
@@ -370,7 +370,7 @@ namespace GridKit
       Component();
 
       void setLayout(const std::vector<IdxT>& variables,
-                     const std::vector<IdxT>& terminals,
+                     const std::vector<IdxT>& buses,
                      const std::vector<IdxT>& inputs,
                      const std::vector<IdxT>& outputs);
 
@@ -381,17 +381,17 @@ namespace GridKit
         return offsets_[static_cast<IdxT>(variable)];
       }
 
-      template <Utilities::SizedEnum TerminalT>
-      IdxT local(TerminalT terminal, IdxT k) const;
+      template <Utilities::SizedEnum BusT>
+      IdxT local(BusT bus, IdxT k) const;
 
-      /// Index of the first external variable of `terminal`, among the external values and the residuals at the terminals
-      template <Utilities::SizedEnum TerminalT>
-      IdxT terminalOffset(TerminalT terminal) const
+      /// Index of the first external variable of `bus`, among the external values and the residuals at the buses
+      template <Utilities::SizedEnum BusT>
+      IdxT busOffset(BusT bus) const
       {
-        return terminal_offsets_[static_cast<IdxT>(terminal)];
+        return bus_offsets_[static_cast<IdxT>(bus)];
       }
 
-      /// Index of the first external value of `input`, after those of the terminals
+      /// Index of the first external value of `input`, after those of the buses
       template <Utilities::SizedEnum InputT>
       IdxT inputOffset(InputT input) const
       {
@@ -409,7 +409,7 @@ namespace GridKit
       template <Utilities::SizedEnum OutputT>
       bool outputConnected(OutputT output) const
       {
-        return residual_indices_[size_ + terminals_size_ + outputOffset(output)] != INVALID_INDEX<IdxT>;
+        return residual_indices_[size_ + buses_size_ + outputOffset(output)] != INVALID_INDEX<IdxT>;
       }
 
       template <typename ModelT, Utilities::SizedEnum SymbolT, typename... Args>
@@ -477,15 +477,15 @@ namespace GridKit
 
       std::string                             id_;
       IdxT                                    size_{0};
-      std::vector<IdxT>                       offsets_;          ///< First local index of each internal variable, then the internal size
-      std::vector<IdxT>                       terminal_offsets_; ///< First external value of each terminal
-      std::vector<IdxT>                       input_offsets_;    ///< First external value of each input, after those of the terminals
-      std::vector<IdxT>                       output_offsets_;   ///< First entry of each output
-      std::vector<Connection>                 terminals_;
+      std::vector<IdxT>                       offsets_;        ///< First local index of each internal variable, then the internal size
+      std::vector<IdxT>                       bus_offsets_;    ///< First external value of each bus
+      std::vector<IdxT>                       input_offsets_;  ///< First external value of each input, after those of the buses
+      std::vector<IdxT>                       output_offsets_; ///< First entry of each output
+      std::vector<Connection>                 buses_;
       std::vector<Connection>                 inputs_;
       std::vector<Connection>                 outputs_;
-      IdxT                                    terminals_size_{0}; ///< Number of external variables of the terminals
-      std::vector<std::unique_ptr<Component>> submodels_;         ///< In the order of the parent's submodel enumeration
+      IdxT                                    buses_size_{0}; ///< Number of external variables of the buses
+      std::vector<std::unique_ptr<Component>> submodels_;     ///< In the order of the parent's submodel enumeration
 
       /// External residual and the system residual it is added to
       struct Added
@@ -494,10 +494,10 @@ namespace GridKit
         IdxT residual;
       };
 
-      IndexVectorT         variable_indices_; ///< System variable of each local value: internal, terminals, inputs
-      std::vector<IdxT>    residual_indices_; ///< System residual of each local residual: internal, terminals, outputs
+      IndexVectorT         variable_indices_; ///< System variable of each local value: internal, buses, inputs
+      std::vector<IdxT>    residual_indices_; ///< System residual of each local residual: internal, buses, outputs
       std::vector<IdxT>    external_indices_; ///< System variable of each external value
-      std::vector<Added>   added_;            ///< Residuals of the terminals and of the outputs that are connected
+      std::vector<Added>   added_;            ///< Residuals of the buses and of the outputs that are connected
       std::vector<ScalarT> output_values_;    ///< Entries of each output, as evaluated last
       std::vector<ScalarT> output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
       VectorT              local_y_;

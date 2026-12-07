@@ -81,18 +81,19 @@ namespace GridKit
      *
      * @return 0.
      *
-     * @pre The component at input `u` has set its tolerances.
+     * @pre The system has set every tolerance to the relative tolerance, and
+     *      the components before this one have set their own.
      */
     template <typename scalar_type, typename index_type>
     int VectorFit<scalar_type, index_type>::setAbsoluteTolerance(RealT)
     {
       const auto scale = [](RealT input, RealT magnitude)
       {
-        if (magnitude == ZERO<RealT>)
+        if (magnitude > ZERO<RealT>)
         {
-          return input;
+          return input / magnitude;
         }
-        return input / magnitude;
+        return input;
       };
 
       const auto w  = this->absoluteTolerance(VectorFitInternalVariables::w);
@@ -253,26 +254,32 @@ namespace GridKit
         return;
       }
 
+      // Exact comparison by intent, of the finite values that the case parser gives
+      const auto equal = [](RealT x, RealT y)
+      {
+        return !(x < y) && !(x > y);
+      };
+
       IdxT q = 0;
       while (q < Q)
       {
         const RealT a = data.poles[q][0];
         const RealT b = data.poles[q][1];
-        if (b == ZERO<RealT>)
+        if (equal(b, ZERO<RealT>))
         {
           ar_.push_back(a);
           for (IdxT nk = 0; nk < NK; ++nk)
           {
             const Pair<RealT>& residue = residues[nk * Q + q];
             Ar_.push_back(residue[0]);
-            real_residues_ = real_residues_ && residue[1] == ZERO<RealT>;
+            real_residues_ = real_residues_ && equal(residue[1], ZERO<RealT>);
           }
           q += 1;
           continue;
         }
 
         const IdxT partner = q + 1;
-        bool       paired  = partner < Q && data.poles[partner][0] == a && data.poles[partner][1] == -b;
+        bool       paired  = partner < Q && equal(data.poles[partner][0], a) && equal(data.poles[partner][1], -b);
         ac_.push_back(a);
         wc_.push_back(b);
         for (IdxT nk = 0; nk < NK; ++nk)
@@ -283,7 +290,7 @@ namespace GridKit
           if (paired)
           {
             const Pair<RealT>& conjugate = residues[nk * Q + partner];
-            paired                       = conjugate[0] == residue[0] && conjugate[1] == -residue[1];
+            paired                       = equal(conjugate[0], residue[0]) && equal(conjugate[1], -residue[1]);
           }
         }
         conjugate_pairs_  = conjugate_pairs_ && paired;
