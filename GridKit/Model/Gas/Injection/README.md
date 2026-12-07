@@ -58,7 +58,7 @@ $p$    | [p.u.] | Junction pressure |
 
 Symbol           | Units  | Description         | Note
 -----------------|--------|---------------------|---------------------------
-$q^\mathrm{inj}$ | [p.u.] | Requested mass flow | Positive into the junction
+$q^\mathrm{inj}$ | [p.u.] | Requested mass flow | Positive means into the junction
 
 ## Model Equations
 
