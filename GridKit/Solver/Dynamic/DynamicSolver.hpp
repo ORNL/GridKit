@@ -144,7 +144,7 @@ namespace AnalysisManager
      * may choose to perform integration at a different order instead.
      *
      * Integrators should make a reasonable choice for default order that will provide good efficiency for medium-large
-     * problems. The default order may not be the \em best choice \em all problems, but it should be <em>one of the best</em>
+     * problems. The default order may not be the \em best choice for \em all problems, but it should be <em>one of the best</em>
      * choices for <em>most</em> problems.
      *
      * @note The changes from this function may not take effect until \ref configureSimulation() is called.
