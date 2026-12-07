@@ -102,8 +102,6 @@ raised to that floor in place, so every equation below uses the raised value:
        \quad x\in\{r,f,g,w,\mathrm{np}\} \\
   k_{\mathrm{base}}
     &= \dfrac{S^\mathrm{sys}}{10^6\,T^\mathrm{rate}} \\
-  k_\mathrm{n}
-    &= \dfrac{T_\mathrm{n}}{T_{\mathrm{np}}} \\
   N_{\mathrm{GV}}(x)
     &=
       P_{\mathrm{GV}}^{(0)}
@@ -176,7 +174,7 @@ $P^\mathrm{aux}$ | [p.u.] | Auxiliary power input       | Optional signal port `
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband), [`linseg`](../../../../CommonMath.md#linear-segment).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`deadband1`](../../../../CommonMath.md#type-i-deadband), [`linseg`](../../../../CommonMath.md#linear-segment), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 ### Internal Equations
 
@@ -223,8 +221,7 @@ dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
   0 &=
     -e_f
     + k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux})
-    - x_\mathrm{n}
-    - k_\mathrm{n}(\omega_{\mathrm{db}} - x_\mathrm{n})
+    - \text{leadlag}(\omega_{\mathrm{db}},x_\mathrm{n};T_\mathrm{n},T_{\mathrm{np}})
     - R_{\mathrm{perm}}c \\
   0 &=
     -R_{\mathrm{temp}}f_c
@@ -342,8 +339,7 @@ unchanged.
       \left[
         e_f
         - k_{\mathrm{base}}P^\mathrm{aux}
-        + x_\mathrm{n}
-        + k_\mathrm{n}(\omega_{\mathrm{db}} - x_\mathrm{n})
+        + \omega_{\mathrm{db}}
         + R_{\mathrm{perm}}c
       \right]
 \end{aligned}

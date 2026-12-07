@@ -21,7 +21,7 @@ namespace GridKit
       /// Internal variables of a `SexsPti`.
       enum class SexsPtiInternalVariables : size_t
       {
-        VR,  ///< Lead-lag block state
+        XLL, ///< Input lead-lag state
         EFD, ///< Exciter field voltage output
         VTR, ///< Terminal voltage error signal
       };

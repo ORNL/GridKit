@@ -818,7 +818,7 @@ namespace GridKit
             {Vars::ERQDB, 0.75},
             {Vars::ERQLIM, 0.025},
             {Vars::QPI, -0.05},
-            {Vars::QEXT, -1.345},
+            {Vars::QEXT, -0.538},
             {Vars::EF, -0.015},
             {Vars::EP, -0.4},
             {Vars::EPLIM, 1.1},
@@ -1006,7 +1006,7 @@ namespace GridKit
         success *= (fixture.repca.evaluateResidual() == 0);
         const std::array<VariableValue, 2> lead_lag_residuals{{
             {Vars::XQLAG, 0.092},
-            {Vars::QEXT, -0.624},
+            {Vars::QEXT, -0.2496},
         }};
         success *= residualsMatch(fixture.repca,
                                   lead_lag_residuals,
@@ -2210,7 +2210,7 @@ namespace GridKit
             {{index(Vars::ERQ), 1.0}, {index(Vars::ERQDB), -1.0}},
             {{index(Vars::ERQDB), 1.0}, {index(Vars::ERQLIM), -1.0}},
             {{index(Vars::XQPI), 1.0}, {index(Vars::ERQLIM), 2.0}, {index(Vars::QPI), -1.0}},
-            {{index(Vars::XQLAG), 2.3}, {index(Vars::QPI), 0.2}, {index(Vars::QEXT), -5.0}},
+            {{index(Vars::XQLAG), 0.92}, {index(Vars::QPI), 0.08}, {index(Vars::QEXT), -2.0}},
             {{index(Vars::EF), -1.0},
              {externalColumn(index(Ext::freq)), -1.0},
              {externalColumn(index(Ext::freqref)), 1.0}},

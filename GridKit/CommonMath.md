@@ -1,12 +1,10 @@
 # CommonMath
 
-Smooth, autodiff-friendly approximations of piecewise functions used across
-GridKit component models. In model equations, these functions act as smooth
-activation functions for saturation, limits, deadbands, and antiwindup behavior. See
-`CommonMath.hpp` for implementation details.
+Autodiff-friendly approximations and control functions used by GridKit component models.
 
 - [Primitives](#primitives)
 - [Derived Functions](#derived-functions)
+- [Control Blocks](#control-blocks)
 
 ## Primitives
 
@@ -386,3 +384,20 @@ The domain of the function is $x,a,b\in[0,1]$ and the range is $[-1,1]$.
 - For $b=1$, the output is $-x$
 regardless of $a$.
 - For $a=b=0$, the piecewise function is zero at $x=\{0,1\}$. The zeros of the smooth approximation approaches $x=\{0,0.5,1\}$ as $\mu\to\infty$.
+
+## Control Blocks
+
+| Name | API | Description |
+|------|-----|-------------|
+| Lead-lag | `leadlag` | First-order lead-lag output |
+
+### Lead-lag
+
+For input $u$ and lag state $x$, the lag time constant satisfies $T_\mathrm{lag}\ne0$.
+
+```math
+\begin{aligned}
+  \text{leadlag}(u,x;T_\mathrm{lead},T_\mathrm{lag})
+    &= x+\dfrac{T_\mathrm{lead}}{T_\mathrm{lag}}(u-x)
+\end{aligned}
+```

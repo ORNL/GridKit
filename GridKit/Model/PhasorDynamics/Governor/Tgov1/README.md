@@ -62,7 +62,7 @@ Name    | Port   | Init    | Description
 Symbol | Units  | Description          | Note
 -------|--------|----------------------|---------------
 $P_\mathrm{v}$  | [p.u.] | Valve position       | Component base
-$P_\mathrm{t}$  | [p.u.] | Turbine-block output | Component base
+$x_\mathrm{turb}$ | [p.u.] | Turbine lead–lag state | Component base
 
 #### Algebraic
 
@@ -86,12 +86,12 @@ $P_\mathrm{ref}$ | [p.u.] | Governor reference               | Component base; o
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 For readability, define:
 
 ```math
-g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R}
+g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R},\qquad P_\mathrm{t}=\text{leadlag}(P_\mathrm{v},x_\mathrm{turb};T_2,T_3)
 ```
 
 ### Internal Equations
@@ -103,7 +103,7 @@ g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R}
   0 &= -\dot P_\mathrm{v}
        + \dfrac{1}{T_1}\text{antiwindup}
          (P_\mathrm{v},g_v;P_\mathrm{v}^{\min},P_\mathrm{v}^{\max}) \\
-  0 &= -\dot P_\mathrm{t}-\dfrac{P_\mathrm{t}-P_\mathrm{v}-T_2\dot P_\mathrm{v}}{T_3}
+  0 &= -\dot x_\mathrm{turb}+\dfrac{P_\mathrm{v}-x_\mathrm{turb}}{T_3}
 \end{aligned}
 ```
 
@@ -125,9 +125,9 @@ The machine provides $P_\mathrm{m}$ on system base:
 ```math
 \begin{aligned}
 P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
-P_\mathrm{t} &\leftarrow P_\mathrm{v} \\
+x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
 P_\mathrm{ref} &\leftarrow \omega+RP_\mathrm{v} \\
-\dot P_\mathrm{v},\dot P_\mathrm{t} &\leftarrow 0
+\dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
 \end{aligned}
 ```
 

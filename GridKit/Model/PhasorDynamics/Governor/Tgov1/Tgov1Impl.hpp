@@ -194,9 +194,9 @@ namespace GridKit
           return 1;
         }
 
-        const auto PTX = static_cast<size_t>(Tgov1InternalVariables::PTX);
-        const auto PV  = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM  = static_cast<size_t>(Tgov1InternalVariables::PM);
+        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
+        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
+        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
 
         auto* y = y_.getData();
 
@@ -209,7 +209,6 @@ namespace GridKit
         const ScalarT pmech0 = y[PM];
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pturb0 = pv0;
         const ScalarT pref0  = omega0 + R_ * pv0;
 
         const RealT pv0_value       = static_cast<RealT>(pv0);
@@ -221,8 +220,8 @@ namespace GridKit
           return 1;
         }
 
-        y[PTX] = pturb0;
-        y[PV]  = pv0;
+        y[XTURB] = pv0;
+        y[PV]    = pv0;
 
         pref_set_ = static_cast<RealT>(pref0);
         if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
@@ -248,7 +247,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0] = true;  // Ptx
+        tag_[0] = true;  // xturb
         tag_[1] = true;  // Pv
         tag_[2] = false; // Pmech
 
@@ -286,26 +285,27 @@ namespace GridKit
           const ScalarT*                  ws,
           ScalarT*                        f)
       {
-        const auto PTX = static_cast<size_t>(Tgov1InternalVariables::PTX);
-        const auto PV  = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM  = static_cast<size_t>(Tgov1InternalVariables::PM);
+        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
+        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
+        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
 
         const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
         const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
 
-        const ScalarT pturb = y[PTX];
+        const ScalarT xturb = y[XTURB];
         const ScalarT pv    = y[PV];
         const ScalarT pmech = y[PM];
 
-        const ScalarT pturb_dot = yp[PTX];
+        const ScalarT xturb_dot = yp[XTURB];
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
         const ScalarT pref  = ws[PREF];
+        const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
-        f[PTX] = -pturb_dot - (pturb - pv - T2_ * pv_dot) / T3_;
-        f[PV]  = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
-        f[PM]  = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
+        f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
+        f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
+        f[PM]    = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
 
         return 0;
       }

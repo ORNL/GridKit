@@ -799,7 +799,7 @@ namespace GridKit
         f[ERQDB]  = -erqdb + Math::deadband2(erq, dbdlow_, dbdupper_);
         f[ERQLIM] = -erqlim + Math::clamp(erqdb, emin_, emax_);
         f[QPI]    = -qpi + Math::clamp(Kp_ * erqlim + xqpi, Qmin_, Qmax_);
-        f[QEXT]   = -Tfv_ * (qext - xqlag) + Tft_ * (qpi - xqlag);
+        f[QEXT]   = -qext + Math::leadlag(qpi, xqlag, Tft_, Tfv_);
 
         f[EF]    = -ef + Math::deadband2(freqref - freq, fdbd1_, fdbd2_);
         f[EP]    = -ep + pref_in - pmeas + pfreq;

@@ -37,6 +37,20 @@ namespace GridKit
       SmoothnessIndicatorTests()  = default;
       ~SmoothnessIndicatorTests() = default;
 
+      TestOutcome leadlag()
+      {
+        TestStatus success = true;
+
+        const ScalarT input  = scalar(0.75);
+        const ScalarT state  = scalar(0.25);
+        success             *= (Math::leadlag(input, state, 0.0, 2.0) == state);
+        success             *= (Math::leadlag(input, state, 2.0, 2.0) == input);
+        success             *= (Math::leadlag(input, state, 3.0, 2.0) == scalar(1.0));
+        success             *= (Math::leadlag(input, input, 3.0, 2.0) == input);
+
+        return success.report(__func__);
+      }
+
       TestOutcome clamp()
       {
         TestStatus success = true;

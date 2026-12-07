@@ -216,7 +216,7 @@ $V_{\mathrm{uel}}$ | [p.u.] | Under-excitation limiter input        | Signal por
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](../../../../CommonMath.md#maximum), [`qramp`](../../../../CommonMath.md#quadratic-ramp), [$\rho$](../../../../CommonMath.md#ramp).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`max`](../../../../CommonMath.md#maximum), [`qramp`](../../../../CommonMath.md#quadratic-ramp), [$\rho$](../../../../CommonMath.md#ramp), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 Define the pre-limit exciter field-voltage rate and its limited value:
 
@@ -279,9 +279,7 @@ of [Appendix A](#appendix-a-awmin).
     - V_F \\
   0 &=
     -V_{\mathrm{LL}}
-    + x_{\mathrm{LL}}
-    + \dfrac{T_C}{T_B}
-      (e_V - x_{\mathrm{LL}}) \\
+    + \text{leadlag}(e_V,x_{\mathrm{LL}};T_C,T_B) \\
   0 &=
     -V_{\mathrm{HV}}
     + \begin{cases}

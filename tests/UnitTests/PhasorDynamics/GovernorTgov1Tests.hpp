@@ -109,9 +109,7 @@ namespace GridKit
         gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         // Test answer keys
-        const std::vector<ScalarT> res_answer = {static_cast<ScalarT>(2.0) / static_cast<ScalarT>(15.0),
-                                                 -2.0,
-                                                 static_cast<ScalarT>(1.0) / static_cast<ScalarT>(3.0)};
+        const std::vector<ScalarT> res_answer = {-0.15, -2.0, 0.25};
 
         bus.allocate();
         gen.allocate();
@@ -129,13 +127,13 @@ namespace GridKit
         auto* y  = gov.y().getData();
         auto* yp = gov.yp().getData();
 
-        y[0] = 1.0;                                                     // Ptx
-        y[1] = 1.0;                                                     // Pv
-        y[2] = static_cast<ScalarT>(10.0) / static_cast<ScalarT>(15.0); // Pmech
+        y[0] = 0.25; // xturb
+        y[1] = 1.0;  // pv
+        y[2] = 0.25; // pmech
 
         // Set derivative values matching the answer key
-        yp[0] = static_cast<ScalarT>(8.0) / static_cast<ScalarT>(15.0); // ptx_dot
-        yp[1] = 2.0;                                                    // pv_dot
+        yp[0] = 0.25; // xturb_dot
+        yp[1] = 2.0;  // pv_dot
 
         gov.y().setDataUpdated();
         gov.yp().setDataUpdated();
