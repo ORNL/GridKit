@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <memory>
+#include <numbers>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -101,6 +102,61 @@ namespace GridKit
         success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {-1.0});
         success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::v), {0.375});
         success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+
+        return success.report(__func__);
+      }
+
+      /// Loads of impedance 0.25 s and 4/s on a single-phase bus, which resonate at 4 rad/s
+      TestOutcome sinusoidalState()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "L1", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"E": [[0.25]]}}},
+                      {"class": "LoadZ", "id": "C1", "buses": {"bus": 1},
+                       "params": {"N": 1, "Z": {"poles": [[0.0, 0.0]], "residues": [[[[4.0, 0.0]]]]}}}]
+        })";
+
+        // Current 1 + j through the inductance and back through the capacitance
+        auto state         = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [[1.0, -1.0]]}},
+          "devices": {"L1": {"i": [[1.0, 1.0]]}, "C1": {"i": [[-1.0, -1.0]], "z": {"w": [[-0.25, 0.25]]}}}
+        })");
+        state["frequency"] = FREQUENCY;
+
+        const auto system = makeSystem(CASE, state.dump().c_str());
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        auto& bus         = system->bus("1");
+        auto& inductance  = system->device<LoadZT>("L1");
+        auto& capacitance = system->device<LoadZT>("C1");
+        auto& memory      = capacitance.submodel(EMT::LoadZSubmodels::z);
+
+        // The value is the real part, and the derivative is minus the angular frequency times the imaginary part
+        success *= rowsEqual(bus.y(EMT::BusInternalVariables::v), {1.0});
+        success *= rowsEqual(bus.yp(EMT::BusInternalVariables::v), {4.0});
+        success *= rowsEqual(inductance.y(EMT::LoadZInternalVariables::i), {1.0});
+        success *= rowsEqual(inductance.yp(EMT::LoadZInternalVariables::i), {-4.0});
+        success *= rowsEqual(memory.y(EMT::VectorFitInternalVariables::w), {-0.25});
+        success *= rowsEqual(memory.yp(EMT::VectorFitInternalVariables::w), {-1.0});
+
+        // The state is the steady state of the case
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(bus.getResidual(EMT::BusInternalVariables::v), {0.0});
+        success *= rowsEqual(inductance.getResidual(EMT::LoadZInternalVariables::i), {0.0});
+        success *= rowsEqual(capacitance.getResidual(EMT::LoadZInternalVariables::i), {0.0});
+        success *= rowsEqual(memory.getResidual(EMT::VectorFitInternalVariables::w), {0.0});
+
+        // A sinusoid needs the frequency and two parts
+        success *= rejected(CASE, R"({"buses": {"1": {"v": [[1.0, -1.0]]}}})");
+        success *= rejected(CASE, R"({"frequency": 60.0, "buses": {"1": {"v": [[1.0, -1.0, 0.0]]}}})");
 
         return success.report(__func__);
       }
@@ -333,8 +389,9 @@ namespace GridKit
         success                        *= isEqual(system->getResidual().getData()[SIGNAL], -0.5);
         success                        *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
-        // The state cannot set an input that reads the bus
+        // The state cannot set an input that reads the bus, and a constant signal is not a sinusoid
         success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"u": [1.0]}}})");
+        success *= rejected(unconnected.dump().c_str(), R"({"frequency": 60.0, "devices": {"Y1": {"u": [[0.25, 0.0]]}}})");
 
         return success.report(__func__);
       }
@@ -407,7 +464,10 @@ namespace GridKit
                       {"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "params": {"D": [[0.5]]}}]
         })";
 
-        const auto system = makeSystem(CASE, R"({"buses": {"1": {"v": [2.0]}}})");
+        auto state         = nlohmann::json::parse(R"({"buses": {"1": {"v": [2.0]}}, "devices": {"Y1": {"y": [[0.5, 0.25]]}}})");
+        state["frequency"] = FREQUENCY;
+
+        const auto system = makeSystem(CASE, state.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -421,16 +481,23 @@ namespace GridKit
         constexpr IdxT SIGNAL  = 1;
         success               *= system->size() == 2;
 
+        // The state gives the signal under the output it follows
+        auto& followed  = system->device<VectorFitT>("Y1");
+        success        *= rowsEqual(system->output(followed, EMT::VectorFitOutputs::y), {0.5});
+        success        *= rowsEqual(system->outputDerivative(followed, EMT::VectorFitOutputs::y), {-1.0});
+
         // The signal is 0.5 and the output it follows is 1, and the readers add 4 + 1 times the signal to the bus
-        system->y().getData()[SIGNAL]  = 0.5;
-        success                       *= system->evaluateResidual() == 0;
-        success                       *= isEqual(system->getResidual().getData()[SIGNAL], 0.5);
-        success                       *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {2.5});
-        success                       *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        success *= system->evaluateResidual() == 0;
+        success *= isEqual(system->getResidual().getData()[SIGNAL], 0.5);
+        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {2.5});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
         // A signal takes the tolerance of the output it follows, here the relative tolerance
         success *= system->setAbsoluteTolerance(REL_TOL) == 0;
         success *= isEqual(system->absoluteTolerance().getData()[SIGNAL], REL_TOL);
+
+        // The state cannot set an output that no input reads
+        success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"y": [1.0]}}})");
 
         // An input fits the output it reads
         auto misfit                          = nlohmann::json::parse(CASE);
@@ -495,6 +562,9 @@ namespace GridKit
                      "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
       })";
 
+      /// Frequency of 4 rad/s [Hz]
+      static constexpr RealT FREQUENCY = FOUR<RealT> / (TWO<RealT> * std::numbers::pi_v<RealT>);
+
       static constexpr RealT ALPHA = 0.5;
       static constexpr RealT kTol  = 1.0e-11;
 
@@ -503,11 +573,15 @@ namespace GridKit
       {
         std::istringstream input(case_json);
         auto               system = std::make_unique<SystemT>(EMT::parseSystemModelData(input));
-        if (system->allocate() != 0 || system->initialize() != 0)
+        if (system->allocate() != 0)
         {
           return nullptr;
         }
         EMT::applyState(nlohmann::json::parse(state_json), *system);
+        if (system->initialize() != 0)
+        {
+          return nullptr;
+        }
         return system;
       }
 

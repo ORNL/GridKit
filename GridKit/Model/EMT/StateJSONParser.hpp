@@ -8,12 +8,16 @@
 
 #include <algorithm>
 #include <format>
+#include <numbers>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Constants.hpp>
+#include <GridKit/Model/EMT/ComponentData.hpp>
 #include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/ScalarTraits.hpp>
@@ -25,14 +29,26 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
-    /// Internal variables, inputs that the case leaves out and submodels of `model` by enumerator name
+    /**
+     * @brief Internal variables, inputs that the case leaves out, outputs that an input reads and submodels of `model` by enumerator name
+     *
+     * A number is a constant. A complex value is the phasor, at the initial time,
+     * of a sinusoid of angular frequency `omega`.
+     */
     template <typename ScalarT, typename IdxT, typename ModelT>
-    void applyEntries(const json& entries, const SystemModel<ScalarT, IdxT>& system, ModelT& model)
+    void applyEntries(const json&                                          entries,
+                      const SystemModel<ScalarT, IdxT>&                    system,
+                      ModelT&                                              model,
+                      std::optional<typename ScalarTraits<ScalarT>::RealT> omega)
     {
       using RealT = typename ScalarTraits<ScalarT>::RealT;
 
       static_assert(Utilities::enum_names_distinct<typename ModelT::InputsT, typename ModelT::InternalVariablesT>(),
                     "an input cannot share its name with an internal variable");
+      static_assert(Utilities::enum_names_distinct<typename ModelT::OutputsT, typename ModelT::InternalVariablesT>(),
+                    "an output cannot share its name with an internal variable");
+      static_assert(Utilities::enum_names_distinct<typename ModelT::InputsT, typename ModelT::OutputsT>(),
+                    "an input cannot share its name with an output");
 
       for (const auto& [name, value] : entries.items())
       {
@@ -40,28 +56,68 @@ namespace GridKit
         {
           if (value.is_object())
           {
-            applyEntries(value, system, model.submodel(Utilities::enumKey<typename ModelT::SubmodelsT>(name, "submodel", model.id())));
+            applyEntries(value, system, model.submodel(Utilities::enumKey<typename ModelT::SubmodelsT>(name, "submodel", model.id())), omega);
             continue;
           }
         }
 
-        auto       y     = std::span<ScalarT>{};
         const auto input = Utilities::enum_cast<typename ModelT::InputsT>(name);
         if (input.has_value())
         {
-          y = system.input(model, input.value());
+          const auto s       = system.input(model, input.value());
+          const auto numbers = std::ranges::all_of(value, [](const json& entry)
+                                                   { return entry.is_number(); });
+          if (value.size() != s.size() || !numbers)
+          {
+            throw std::invalid_argument(std::format("{}: input '{}' needs {} numbers", model.id(), name, s.size()));
+          }
+          std::ranges::copy(value.template get<std::vector<RealT>>(), s.begin());
+          continue;
+        }
+
+        auto       y      = std::span<ScalarT>{};
+        auto       yp     = std::span<ScalarT>{};
+        const auto output = Utilities::enum_cast<typename ModelT::OutputsT>(name);
+        if (output.has_value())
+        {
+          y  = system.output(model, output.value());
+          yp = system.outputDerivative(model, output.value());
         }
         else
         {
-          y = model.y(Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "variable", model.id()));
+          const auto variable = Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "variable", model.id());
+          y                   = model.y(variable);
+          yp                  = model.yp(variable);
         }
 
-        const auto values = value.template get<std::vector<RealT>>();
-        if (values.size() != y.size())
+        if (value.size() != y.size())
         {
           throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), name, y.size()));
         }
-        std::ranges::copy(values, y.begin());
+
+        for (IdxT k = 0; k < y.size(); ++k)
+        {
+          const json& entry = value[k];
+          if (entry.is_number())
+          {
+            y[k]  = entry.template get<RealT>();
+            yp[k] = ZERO<RealT>;
+            continue;
+          }
+
+          if (!omega.has_value())
+          {
+            throw std::invalid_argument(std::format("{}: '{}' needs the frequency of the state", model.id(), name));
+          }
+          if (entry.size() != 2)
+          {
+            throw std::invalid_argument(std::format("{}: '{}' needs numbers or complex values", model.id(), name));
+          }
+
+          const auto phasor = entry.template get<Pair<RealT>>();
+          y[k]              = phasor[0];
+          yp[k]             = -omega.value() * phasor[1];
+        }
       }
     }
 
@@ -69,17 +125,25 @@ namespace GridKit
     template <typename ScalarT, typename IdxT>
     void applyState(const json& state, SystemModel<ScalarT, IdxT>& system)
     {
+      using RealT = typename ScalarTraits<ScalarT>::RealT;
+
+      std::optional<RealT> omega;
+      if (state.contains("frequency"))
+      {
+        omega = TWO<RealT> * std::numbers::pi_v<RealT> * state.at("frequency").template get<RealT>();
+      }
+
       const json buses   = state.value("buses", json::object());
       const json devices = state.value("devices", json::object());
       for (const auto& bus : buses.items())
       {
         ComponentLibrary<ScalarT, IdxT>::visit(system.bus(bus.key()), [&](auto& model)
-                                               { applyEntries(bus.value(), system, model); });
+                                               { applyEntries(bus.value(), system, model, omega); });
       }
       for (const auto& device : devices.items())
       {
         ComponentLibrary<ScalarT, IdxT>::visit(system.device(device.key()), [&](auto& model)
-                                               { applyEntries(device.value(), system, model); });
+                                               { applyEntries(device.value(), system, model, omega); });
       }
     }
   } // namespace EMT
