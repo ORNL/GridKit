@@ -84,15 +84,28 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_include_directories(test_emt_machine
                              PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_executable(test_emt_park runParkTests.cpp)
+  target_link_libraries(test_emt_park GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_park PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_regca runRegcaTests.cpp)
+  target_link_libraries(test_emt_regca GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_regca
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_test(NAME EMTPllTest COMMAND test_emt_pll)
   add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
   add_test(NAME EMTTransformerTest COMMAND test_emt_transformer)
   add_test(NAME EMTMachineTest COMMAND test_emt_machine)
+  add_test(NAME EMTParkTest COMMAND test_emt_park)
+  add_test(NAME EMTRegcaTest COMMAND test_emt_regca)
 
   install(
     TARGETS test_emt_pll
             test_emt_pmu
             test_emt_transformer
             test_emt_machine
+            test_emt_park
+            test_emt_regca
     RUNTIME DESTINATION bin)
 endif()

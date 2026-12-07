@@ -30,8 +30,6 @@ Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
 $\mathbf{u}$ | `abc` | Input | $[u]$ | Three-phase quantities, phases a, b and c | $\mathbf{u} \in \mathbb{R}^3$
 $\theta$ | `theta` | Input | [rad] | Angle of the d axis from the axis of phase a | Scalar
-$\mathbf{u}_\mathrm{dq}$ | `dq` | Output | $[u]$ | Input in rotating coordinates | Internal variable
-$(c, s)$ | `axis` | Output | [-] | Unit direction of the input in rotating coordinates | Internal variable
 
 The angle may come from [Pll](../Pll/README.md).
 
@@ -53,27 +51,35 @@ None.
 
 #### Differential
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$u_k$ | $[u]$ | Rotating coordinate, $k \in \{d, q\}$ | A residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$c$ | [-] | d component of the unit direction | A residual uses $\mathrm{d}c/\mathrm{d}t$
+$s$ | [-] | q component of the unit direction | A residual uses $\mathrm{d}s/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}_\mathrm{dq}$ | $[u]$ | Input in rotating coordinates | $\mathbf{u}_\mathrm{dq} \in \mathbb{R}^2$
-$(c, s)$ | [-] | Unit direction of the input in rotating coordinates |
+$u_k$ | $[u]$ | Rotating coordinate, $k \in \{d, q\}$ | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$c$ | [-] | d component of the unit direction | No residual uses $\mathrm{d}c/\mathrm{d}t$
+$s$ | [-] | q component of the unit direction | No residual uses $\mathrm{d}s/\mathrm{d}t$
 
 ### External Variables
 
 #### Differential
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$u_n$ | $[u]$ | Phase quantity | A residual uses $\mathrm{d}u_n/\mathrm{d}t$
+$\theta$ | [rad] | Angle of the d axis from the axis of phase a | A residual uses $\mathrm{d}\theta/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}$ | $[u]$ | Three-phase quantities | $\mathbf{u} \in \mathbb{R}^3$
-$\theta$ | [rad] | Angle |
+$u_n$ | $[u]$ | Phase quantity | No residual uses $\mathrm{d}u_n/\mathrm{d}t$
+$\theta$ | [rad] | Angle of the d axis from the axis of phase a | No residual uses $\mathrm{d}\theta/\mathrm{d}t$
 
 ## Model Equations
 
