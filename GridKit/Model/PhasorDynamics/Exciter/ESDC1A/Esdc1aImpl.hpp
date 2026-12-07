@@ -594,7 +594,7 @@ namespace GridKit
         f[VF]   = -vf_dot + (-vf + Kf_ * limited_efdp_rate) / Tf1_;
         f[XLL]  = -xll_dot + (ev - xll) / Tb_;
         f[EV]   = -ev + ev_target;
-        f[VLL]  = -vll + xll + (Tc_ / Tb_) * (ev - xll);
+        f[VLL]  = -vll + Math::leadlag(ev, xll, Tc_, Tb_);
         f[VHV]  = -vhv + uel_on_ * vll
                  + (ONE<RealT> - uel_on_) * Math::max(vll, vuel);
         f[SE]  = -se + SB_ * Math::qramp(efdp - SA_);

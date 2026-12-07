@@ -6,6 +6,7 @@ int main()
 
   GridKit::Testing::SmoothnessIndicatorTests<double> test;
 
+  result += test.leadlag();
   result += test.clamp();
   result += test.deadband1();
   result += test.deadband2();

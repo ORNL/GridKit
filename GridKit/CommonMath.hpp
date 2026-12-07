@@ -391,5 +391,28 @@ namespace GridKit
     {
       return indicator(x, f, limit_min, limit_max) * f;
     }
+
+    /**
+     * @brief First-order lead-lag control block
+     *
+     * @tparam ScalarT - Scalar data type
+     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     *
+     * @param[in] input - Input signal
+     * @param[in] state - Lag state
+     * @param[in] t_lead - Lead time constant
+     * @param[in] t_lag - Nonzero lag time constant
+     * @return Lead-lag output for the supplied input and state
+     */
+    template <class ScalarT, typename RealT>
+    __attribute__((always_inline)) inline ScalarT leadlag(
+        const ScalarT input,
+        const ScalarT state,
+        const RealT   t_lead,
+        const RealT   t_lag)
+    {
+      assert(t_lag != ZERO<RealT>);
+      return state + (t_lead / t_lag) * (input - state);
+    }
   } // namespace Math
 } // namespace GridKit

@@ -273,17 +273,20 @@ namespace GridKit
         const ScalarT x2_rhs = (use_4th_order_ + use_3rd_order_) * x3
                                + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
 
+        const RealT t2 = T2_ + bypass_T2_block_;
+        const RealT t4 = T4_ + bypass_T4_block_;
+
         f[0] = -x1_dot + use_notch_ * x2;
         f[1] = -x2_dot + x2_rhs;
         f[2] = -x3_dot + use_4th_order_ * x4
                + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
         f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
-        f[4]  = -T2_ * x5_dot - x5 + v4;
-        f[5]  = -T4_ * x6_dot - x6 + v5;
+        f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
+        f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
         f[6]  = -T6_ * x7_dot - x7 + v6;
         f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
-        f[8]  = use_T2_block_ * (-T2_ * (v5 - x5) + T1_ * (v4 - x5)) + bypass_T2_block_ * (v4 - v5);
-        f[9]  = use_T4_block_ * (-T4_ * (v6 - x6) + T3_ * (v5 - x6)) + bypass_T4_block_ * (v5 - v6);
+        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
+        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
         f[10] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
         f[11] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
 

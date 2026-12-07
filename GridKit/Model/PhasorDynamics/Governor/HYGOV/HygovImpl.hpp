@@ -349,7 +349,7 @@ namespace GridKit
         const ScalarT q0       = std::sqrt(Hdam0) * pgv0;
         const ScalarT omegadb0 = Math::deadband1(omega0, -db1_, db1_);
         const ScalarT xn0      = omegadb0;
-        const ScalarT yomega0  = xn0 + leadlag_gain_ * (omegadb0 - xn0);
+        const ScalarT yomega0  = Math::leadlag(omegadb0, xn0, Tn_, Tnp_);
         const ScalarT pref0    = this->toSystemBase(yomega0 + Rperm_ * gate0 - paux0);
 
         ret = is_finite(h0)
@@ -605,7 +605,7 @@ namespace GridKit
         const ScalarT pref  = ws[PREF];
         const ScalarT paux  = ws[PAUX];
 
-        const ScalarT yomega = xn + leadlag_gain_ * (omegadb - xn);
+        const ScalarT yomega = Math::leadlag(omegadb, xn, Tn_, Tnp_);
 
         f[XN]      = -xn_dot + (omegadb - xn) / Tnp_;
         f[XF]      = -xf_dot + (ef - xf) / Tf_;
@@ -728,11 +728,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Resolve the parameter-derived constants
-       *
-       * Resolves the default gate curve, floors each governor time constant,
-       * derives the speed lead-lag gain, and initializes the effective
-       * response limits and head.
+       * @brief Resolve the default gate curve, time constants, response limits, and head.
        */
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::setDerivedParameters()
@@ -777,7 +773,6 @@ namespace GridKit
         Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
         Tnp_ = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
 
-        leadlag_gain_  = Tn_ / Tnp_;
         Gmin_response_ = Gmin_;
         Gmax_response_ = Gmax_;
         Hdam_eff_      = Hdam_;

@@ -60,7 +60,7 @@ Name   | Port   | Init    | Description
 
 Symbol            | Units  | Description                  | Note
 ------------------|--------|------------------------------|-----
-$V_R$             | [p.u.] | Lead–lag block state         |
+$x_{\mathrm{LL}}$ | [p.u.] | Input lead–lag state         |
 $E_{\mathrm{fd}}$ | [p.u.] | Exciter field voltage output |
 
 #### Algebraic
@@ -88,7 +88,7 @@ $V_{\mathrm{uel}}$ | [p.u.] | Under-excitation limiter signal       | Signal por
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 ```math
 E_C = \sqrt{V_r^2+V_i^2}
@@ -100,8 +100,9 @@ E_C = \sqrt{V_r^2+V_i^2}
 
 ```math
 \begin{aligned}
-f &= \dfrac{-E_{\mathrm{fd}}+(K/T_B)(-V_R+T_AV_{\mathrm{tr}})}{T_E} \\
-0 &= -\dot V_R-V_{\mathrm{tr}}+\dfrac{-V_R+T_AV_{\mathrm{tr}}}{T_B} \\
+V_{\mathrm{LL}} &= \text{leadlag}(V_{\mathrm{tr}},x_{\mathrm{LL}};T_A,T_B) \\
+f &= \dfrac{K V_{\mathrm{LL}}-E_{\mathrm{fd}}}{T_E} \\
+0 &= -\dot x_{\mathrm{LL}}+\dfrac{V_{\mathrm{tr}}-x_{\mathrm{LL}}}{T_B} \\
 0 &= -\dot E_{\mathrm{fd}}+\text{antiwindup}(E_{\mathrm{fd}},f;E_{\mathrm{fd}}^{\min},E_{\mathrm{fd}}^{\max})
 \end{aligned}
 ```
@@ -126,7 +127,7 @@ and any attached $V_S$, $V_{\mathrm{oel}}$, and $V_{\mathrm{uel}}$ signals and a
 ```math
 \begin{aligned}
 V_{\mathrm{tr}} &\leftarrow \dfrac{E_{\mathrm{fd}}}{K} \\
-V_R &\leftarrow (T_A - T_B)V_{\mathrm{tr}} \\
+x_{\mathrm{LL}} &\leftarrow V_{\mathrm{tr}} \\
 V_{\mathrm{ref}} &\leftarrow E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_{\mathrm{uel}}
 \end{aligned}
 ```

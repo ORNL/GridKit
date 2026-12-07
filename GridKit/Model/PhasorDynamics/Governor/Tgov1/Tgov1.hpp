@@ -25,9 +25,9 @@ namespace GridKit
       /// Internal variables of a `Tgov1`
       enum class Tgov1InternalVariables : size_t
       {
-        PTX, ///< \f$P_t\f$ Turbine-block output
-        PV,  ///< \f$P_v\f$ Valve position
-        PM,  ///< \f$P_m\f$ Mechanical-power output
+        XTURB, ///< \f$x_{\mathrm{turb}}\f$ Turbine lead-lag state
+        PV,    ///< \f$P_v\f$ Valve position
+        PM,    ///< \f$P_m\f$ Mechanical-power output
       };
 
       /// External variables of a `Tgov1`

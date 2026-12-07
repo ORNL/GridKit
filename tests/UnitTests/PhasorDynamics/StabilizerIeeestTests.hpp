@@ -120,8 +120,10 @@ namespace GridKit
 
         using namespace GridKit::PhasorDynamics::Stabilizer;
 
-        auto data = makeTestData();
-        auto stab = Ieeest<ScalarT, IdxT>(data);
+        auto data                             = makeTestData();
+        data.parameters[IeeestParameters::T2] = 2.0;
+        data.parameters[IeeestParameters::T4] = 0.5;
+        auto stab                             = Ieeest<ScalarT, IdxT>(data);
 
         stab.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
         stab.getPorts().out.template port<IeeestSignalOutputs::output>().connect(&vss_node);
@@ -137,12 +139,12 @@ namespace GridKit
             0.28,   // f[1]:  -x2_dot + x3
             0.37,   // f[2]:  -x3_dot + x4
             1.0975, // f[3]:  -x4_dot + (-a0*x1 - a1*x2 - a2*x3 - a3*x4 + u) / a4
-            0.25,   // f[4]:  -T2*x5_dot - x5 + v4
-            0.24,   // f[5]:  -T4*x6_dot - x6 + v5
+            0.10,   // f[4]:  -x5_dot + (v4 - x5) / T2
+            0.54,   // f[5]:  -x6_dot + (v5 - x6) / T4
             -0.05,  // f[6]:  -T6*x7_dot - x7 + v6
             -0.42,  // f[7]:  -v4 + x1 + A5*x2 + A6*x3
-            -0.25,  // f[8]:  -T2*(v5 - x5) + T1*(v4 - x5)
-            -0.31,  // f[9]:  -T4*(v6 - x6) + T3*(v5 - x6)
+            -0.325, // f[8]:  -v5 + leadlag(v4, x5, T1, T2)
+            -0.22,  // f[9]:  -v6 + leadlag(v5, x6, T3, T4)
             5.75,   // f[10]: -T6*v7 + Ks*T5*(v6 - x7)
             0.0,    // f[11]: limiter (v7=0.05 within [-0.1, 0.1])
         };
@@ -166,6 +168,24 @@ namespace GridKit
 
         // Verify output signal reads the stabilizer output
         success *= isEqual(vss_node.read(), static_cast<ScalarT>(0.05), loose_tol);
+
+        data.parameters[IeeestParameters::T2] = 0.0;
+        data.parameters[IeeestParameters::T4] = 0.0;
+        Ieeest<ScalarT, IdxT> bypass(data);
+        bypass.getPorts().in.template port<IeeestSignalInputs::input>().connect(&u_node);
+        bypass.allocate();
+        success *= (bypass.initialize() == 0);
+        bypass.tagDifferentiable();
+        setStatePoint(bypass);
+        success *= (bypass.evaluateResidual() == 0);
+
+        const auto* f  = bypass.getResidual().getData();
+        success       *= !bypass.tag()[4];
+        success       *= !bypass.tag()[5];
+        success       *= isEqual(f[4], 0.3, tol_);
+        success       *= isEqual(f[5], 0.3, tol_);
+        success       *= isEqual(f[8], -0.1, tol_);
+        success       *= isEqual(f[9], -0.1, tol_);
 
         return success.report(__func__);
       }

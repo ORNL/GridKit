@@ -111,7 +111,7 @@ $u$    | [p.u.] | Stabilizer input signal |
 
 ## Model Equations
 
-Smooth functions: [`clamp`](../../../../CommonMath.md#clamp).
+Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../CommonMath.md#lead-lag).
 
 ### Internal Equations
 
@@ -122,8 +122,14 @@ Smooth functions: [`clamp`](../../../../CommonMath.md#clamp).
 0 &= -\dot{x}_k+x_{k+1}, && 1\le k<n \\
 0 &= -a_n\dot{x}_n-\sum_{j=0}^{n-1}a_jx_{j+1}+u, && n>0 \\
 0 &= -\dot{x}_k, && n<k\le4 \\
-0 &= -T_2\dot{x}_5-x_5+v_4 \\
-0 &= -T_4\dot{x}_6-x_6+v_5 \\
+0 &= \begin{cases}
+-\dot{x}_5+(v_4-x_5)/T_2 & T_2\ne0 \\
+-x_5+v_4 & T_2=0
+\end{cases} \\
+0 &= \begin{cases}
+-\dot{x}_6+(v_5-x_6)/T_4 & T_4\ne0 \\
+-x_6+v_5 & T_4=0
+\end{cases} \\
 0 &= -T_6\dot{x}_7-x_7+v_6
 \end{aligned}
 ```
@@ -137,11 +143,11 @@ x_1+A_5x_2+A_6\dot{x}_2 & n>0 \\
 u & n=0
 \end{cases} \\
 0 &= \begin{cases}
--T_2(v_5-x_5)+T_1(v_4-x_5) & T_2\ne0 \\
+-v_5+\text{leadlag}(v_4,x_5;T_1,T_2) & T_2\ne0 \\
 -v_5+v_4 & T_2=0
 \end{cases} \\
 0 &= \begin{cases}
--T_4(v_6-x_6)+T_3(v_5-x_6) & T_4\ne0 \\
+-v_6+\text{leadlag}(v_5,x_6;T_3,T_4) & T_4\ne0 \\
 -v_6+v_5 & T_4=0
 \end{cases} \\
 0 &= \begin{cases}

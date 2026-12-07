@@ -181,10 +181,9 @@ namespace GridKit
         ScalarT vimag = bus_->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
         ScalarT vtr   = efd0 / K_;
-        ScalarT vr    = (Ta_ - Tb_) * vtr;
         ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
 
-        y[0] = vr;
+        y[0] = vtr;
         y[1] = efd0;
         y[2] = vtr;
 
@@ -257,10 +256,10 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
 
-        ScalarT vr      = y[0];
+        ScalarT xll     = y[0];
         ScalarT efd     = y[1];
         ScalarT vtr     = y[2];
-        ScalarT vr_dot  = yp[0];
+        ScalarT xll_dot = yp[0];
         ScalarT efd_dot = yp[1];
 
         ScalarT Ec   = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
@@ -269,10 +268,11 @@ namespace GridKit
         ScalarT vuel = ws[VUEL];
         ScalarT voel = ws[VOEL];
 
-        ScalarT func = (-efd + (K_ / Tb_) * (-vr + Ta_ * vtr)) / Te_;
+        const ScalarT vll      = Math::leadlag(vtr, xll, Ta_, Tb_);
+        const ScalarT efd_rate = (K_ * vll - efd) / Te_;
 
-        f[0] = -vr_dot + (-vr + Ta_ * vtr) / Tb_ - vtr;
-        f[1] = -efd_dot + Math::antiwindup(efd, func, Efdmin_, Efdmax_);
+        f[0] = -xll_dot + (vtr - xll) / Tb_;
+        f[1] = -efd_dot + Math::antiwindup(efd, efd_rate, Efdmin_, Efdmax_);
         f[2] = -vtr - Ec + vref + vs + uel_on_ * vuel + oel_on_ * voel;
 
         return 0;

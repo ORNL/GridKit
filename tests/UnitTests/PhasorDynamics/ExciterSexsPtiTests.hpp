@@ -80,7 +80,7 @@ namespace GridKit
         success       *= (efd_node.getVariableIndex() == 1);
         success       *= isEqual(efd_node.read(), static_cast<ScalarT>(1.2), kTol);
         const auto* y  = exciter.y().getData();
-        success       *= isEqual(y[0], static_cast<ScalarT>(-0.048), kTol);
+        success       *= isEqual(y[0], static_cast<ScalarT>(0.12), kTol);
         success       *= isEqual(y[1], static_cast<ScalarT>(1.2), kTol);
         success       *= isEqual(y[2], static_cast<ScalarT>(0.12), kTol);
 
@@ -214,7 +214,7 @@ namespace GridKit
         // Windup: Efd = 10 is far above Efdmax = 5 and the pre-limit
         // derivative f = +15 drives further past the limit. The indicator
         // saturates to 0, so residual[1] = 0 exactly.
-        y[0] = -1.0;
+        y[0] = 2.5;
         y[1] = 10.0;
         y[2] = 1.0;
         exciter.y().setDataUpdated();
@@ -225,7 +225,7 @@ namespace GridKit
 
         // Release: same over-limit Efd, but f = -37.5 < 0 restores toward
         // the interior. The indicator saturates to 1, so residual[1] = f.
-        y[0] = 1.0;
+        y[0] = -2.5;
         y[1] = 10.0;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
@@ -234,7 +234,7 @@ namespace GridKit
 
         // Mirror (windup below Efdmin): Efd = -10 with f = -15 drives further
         // past the lower limit. Indicator saturates to 0, residual[1] = 0.
-        y[0] = 1.0;
+        y[0] = -2.5;
         y[1] = -10.0;
         y[2] = -1.0;
         exciter.y().setDataUpdated();
@@ -243,7 +243,7 @@ namespace GridKit
 
         // Mirror (release above Efdmin): Efd = -10 with f = +37.5 pulls back
         // toward the interior. Indicator saturates to 1, residual[1] = f.
-        y[0] = -1.0;
+        y[0] = 2.5;
         y[1] = -10.0;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
@@ -254,7 +254,7 @@ namespace GridKit
         // Here the sigmoid is not fully saturated, so the residual is small
         // but not exactly zero; it should still be orders of magnitude below
         // f = 0.125 itself.
-        y[0] = -0.2575;
+        y[0] = 0.64375;
         y[1] = 5.05;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
