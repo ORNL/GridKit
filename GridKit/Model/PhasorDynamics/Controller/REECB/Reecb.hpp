@@ -123,6 +123,7 @@ namespace GridKit
         {
           return bus_ports_;
         }
+
         ~Reecb();
 
         int setGridKitComponentID(IdxT component_id) override final;
