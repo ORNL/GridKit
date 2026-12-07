@@ -43,10 +43,10 @@ namespace GridKit
         }
         return named;
       };
-      device.terminals = references("terminals");
-      device.inputs    = references("inputs");
-      device.outputs   = references("outputs");
-      device.mon       = j.value("mon", device.mon);
+      device.buses   = references("buses");
+      device.inputs  = references("inputs");
+      device.outputs = references("outputs");
+      device.mon     = j.value("mon", device.mon);
     }
 
     template <typename RealT, typename IdxT>

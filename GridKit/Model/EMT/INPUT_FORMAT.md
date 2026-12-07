@@ -26,8 +26,8 @@ complex values are `[re, im]`, and matrices are arrays of rows.
   ------------|-------------------------------------------------------
   `class`     | Model class
   `id`        | Device id
-  `terminals` | Bus number at each terminal
-  `inputs`    | What each input reads: a bus number for its voltage, or `"owner.name"` for a variable or an output of device or bus `owner`. An input left out is held (optional)
+  `buses`     | Number of each bus
+  `inputs`    | What each input reads: a bus number for its voltage, or `"owner.name"` for a variable or an output of device or bus `owner`. An input left out reads a constant signal (optional)
   `outputs`   | Bus number whose current balance each output is added to (optional)
   `params`    | Model parameters by README `JSON` name
   `mon`       | Monitors by README name, with those of a submodel as `symbol.name` (optional)
@@ -38,8 +38,8 @@ signal that the system adds.
 
 ## State File
 
-Initial values by bus number and device id: internal variables, held inputs,
-and submodels nested by symbol. Omitted values are zero.
+Initial values by bus number and device id: internal variables, inputs that
+the case leaves out, and submodels nested by symbol. Omitted values are zero.
 
 ```json
 {

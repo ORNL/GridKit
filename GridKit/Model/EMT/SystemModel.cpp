@@ -48,7 +48,7 @@ namespace GridKit
         const RealT* dfdyp = component->dfdyp_.getData();
         for (IdxT k = 0; k < component->dfdyp_.getSize(); ++k)
         {
-          if (dfdyp[k] != ZERO<RealT>)
+          if (dfdyp[k] < ZERO<RealT> || dfdyp[k] > ZERO<RealT>)
           {
             tag_[cols[k]] = true;
           }

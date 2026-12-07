@@ -19,13 +19,13 @@ namespace GridKit
     /**
      * @brief Construct `N` signals.
      *
-     * Layout: internal variable `s` of size `N`, with no terminal, input or
+     * Layout: internal variable `s` of size `N`, with no bus, input or
      * output.
      */
     template <typename scalar_type, typename index_type>
     Signal<scalar_type, index_type>::Signal(const ModelDataT& data)
       : N_(data.N),
-        held_(data.held)
+        constant_(data.constant)
     {
       this->setLayout({N_}, {}, {}, {});
     }
@@ -44,7 +44,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Write the residual of `s`: minus its derivative if it is held,
+     * @brief Write the residual of `s`: minus its derivative if it is constant,
      *        and otherwise minus `s`, to which the output it follows is added.
      */
     template <typename scalar_type, typename index_type>
@@ -54,7 +54,7 @@ namespace GridKit
       const IdxT S = this->local(SignalInternalVariables::s);
 
       const T* s = y;
-      if (held_)
+      if (constant_)
       {
         s = yp;
       }

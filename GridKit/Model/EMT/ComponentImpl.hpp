@@ -5,11 +5,11 @@
  *
  * Local values of a component, in order:
  * - internal variables, `size_` entries, variable `v` starting at `local(v)`
- * - external values: those of each terminal, then those of each input
+ * - external values: those of each bus, then those of each input
  *
  * Local residuals of a component, in order:
  * - those of the internal variables
- * - external residuals: those of each terminal, then those of each output
+ * - external residuals: those of each bus, then those of each output
  *
  * `variable_indices_` maps each local value to its system variable, and
  * `residual_indices_` each local residual to its system residual.
@@ -17,10 +17,10 @@
  * Kernels of a model take `(y, yp, w, wp, f)`:
  * - `y`, `yp`: internal values and derivatives, indexed by `local(v)`
  * - `w`, `wp`: external values and derivatives, indexed by
- *   `terminalOffset(t) + k` or `inputOffset(i) + k`
+ *   `busOffset(t) + k` or `inputOffset(i) + k`
  * - `f`: the block the kernel writes. `internalResidual` writes the internal
- *   residuals. `externalResidual`, of a model with terminals, writes what the
- *   model adds at its terminals, indexed by `terminalOffset(t) + k`.
+ *   residuals. `externalResidual`, of a model with buses, writes what the
+ *   model adds at its buses, indexed by `busOffset(t) + k`.
  *
  * A model with outputs provides `output(o, y, yp, w, wp, g)`, which writes the
  * entries of output `o` to `g`, from its first. An output is evaluated with
@@ -114,7 +114,7 @@ namespace GridKit
     /**
      * @brief Set `connection` to the local variables of `component` at `indices`.
      *
-     * @param[in,out] connection Connection of a terminal, an input or an output.
+     * @param[in,out] connection Connection of a bus, an input or an output.
      * @param[in] component Component to connect to.
      * @param[in] indices Local index in `component` of each variable.
      * @param[in] limit Number of local variables of `component` that the connection may name.
@@ -140,7 +140,7 @@ namespace GridKit
     /**
      * @brief Absolute tolerance of external value `k`.
      *
-     * @param[in] k Index among the external values, `terminalOffset(t) + k` or `inputOffset(i) + k`.
+     * @param[in] k Index among the external values, `busOffset(t) + k` or `inputOffset(i) + k`.
      * @return Tolerance set by the component that owns the variable.
      *
      * @pre The system has resolved the indices of this component, and the
@@ -199,21 +199,21 @@ namespace GridKit
     }
 
     /**
-     * @brief Size the internal variables, the terminals, the inputs and the outputs.
+     * @brief Size the internal variables, the buses, the inputs and the outputs.
      *
      * @param[in] variables Size of each internal variable, in enumeration order.
-     * @param[in] terminals Number of external variables of each terminal, in enumeration order.
+     * @param[in] buses Number of external variables of each bus, in enumeration order.
      * @param[in] inputs Number of external variables of each input, in enumeration order.
      * @param[in] outputs Number of entries of each output, in enumeration order.
      *
      * @throws std::logic_error if the layout is already set.
      * @throws std::bad_alloc if the local vectors cannot be allocated.
      *
-     * @post No terminal, input or output is connected.
+     * @post No bus, input or output is connected.
      */
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::setLayout(const std::vector<IdxT>& variables,
-                                                       const std::vector<IdxT>& terminals,
+                                                       const std::vector<IdxT>& buses,
                                                        const std::vector<IdxT>& inputs,
                                                        const std::vector<IdxT>& outputs)
     {
@@ -242,12 +242,12 @@ namespace GridKit
         }
         return total;
       };
-      terminals_size_          = size(terminals, terminals_, terminal_offsets_, 0);
-      const IdxT inputs_size   = size(inputs, inputs_, input_offsets_, terminals_size_);
+      buses_size_              = size(buses, buses_, bus_offsets_, 0);
+      const IdxT inputs_size   = size(inputs, inputs_, input_offsets_, buses_size_);
       const IdxT outputs_size  = size(outputs, outputs_, output_offsets_, 0);
-      const IdxT external_size = terminals_size_ + inputs_size;
+      const IdxT external_size = buses_size_ + inputs_size;
 
-      residual_indices_.assign(size_ + terminals_size_ + outputs_size, INVALID_INDEX<IdxT>);
+      residual_indices_.assign(size_ + buses_size_ + outputs_size, INVALID_INDEX<IdxT>);
       output_tol_.assign(outputs_size, ZERO<ScalarT>);
       output_values_.assign(outputs_size, ZERO<ScalarT>);
       if (variable_indices_.resize(size_ + external_size) != 0
@@ -261,16 +261,16 @@ namespace GridKit
     }
 
     /**
-     * @brief Local index of external variable `k` of `terminal`.
+     * @brief Local index of external variable `k` of `bus`.
      *
-     * @tparam TerminalT Terminal enumeration of the model.
+     * @tparam BusT Bus enumeration of the model.
      * @return Index into the local values and the local residuals.
      */
     template <typename scalar_type, typename index_type>
-    template <Utilities::SizedEnum TerminalT>
-    typename Component<scalar_type, index_type>::IdxT Component<scalar_type, index_type>::local(TerminalT terminal, IdxT k) const
+    template <Utilities::SizedEnum BusT>
+    typename Component<scalar_type, index_type>::IdxT Component<scalar_type, index_type>::local(BusT bus, IdxT k) const
     {
-      return size_ + terminalOffset(terminal) + k;
+      return size_ + busOffset(bus) + k;
     }
 
     /**
@@ -339,10 +339,10 @@ namespace GridKit
 
     /**
      * @brief Write the residuals of `model`: of its variables, at its
-     *        terminals, and each of its outputs that is connected.
+     *        buses, and each of its outputs that is connected.
      *
      * A model provides the kernel of each kind it has: `internalResidual`,
-     * `externalResidual` if it has terminals, and `output` if it has outputs.
+     * `externalResidual` if it has buses, and `output` if it has outputs.
      *
      * @tparam ModelT Model providing the kernels.
      * @tparam T Scalar type of the kernels.
@@ -351,7 +351,7 @@ namespace GridKit
      * @param[in] yp Internal derivatives.
      * @param[in] w External values.
      * @param[in] wp External derivatives.
-     * @param[out] f Local residuals: internal, then those at the terminals and the outputs.
+     * @param[out] f Local residuals: internal, then those at the buses and the outputs.
      *
      * @pre The system has resolved the indices of this component.
      */
@@ -361,7 +361,7 @@ namespace GridKit
         const ModelT& model, const T* y, const T* yp, const T* w, const T* wp, T* f) const
     {
       model.internalResidual(y, yp, w, wp, f);
-      if constexpr (!std::same_as<typename ModelT::TerminalsT, Utilities::EmptyEnum>)
+      if constexpr (!std::same_as<typename ModelT::BusesT, Utilities::EmptyEnum>)
       {
         model.externalResidual(y, yp, w, wp, f + size_);
       }
@@ -371,7 +371,7 @@ namespace GridKit
         {
           if (outputConnected(output))
           {
-            model.output(output, y, yp, w, wp, f + size_ + terminals_size_ + outputOffset(output));
+            model.output(output, y, yp, w, wp, f + size_ + buses_size_ + outputOffset(output));
           }
         }
       }
@@ -431,7 +431,7 @@ namespace GridKit
      * component views its block of the system vectors.
      *
      * @return The external values and their derivatives, those of the
-     *         terminals and then those of the inputs.
+     *         buses and then those of the inputs.
      *
      * @pre The system has bound this component and resolved its indices.
      */
@@ -478,9 +478,9 @@ namespace GridKit
      * through that component's indices.
      *
      * @pre The system has bound every component, and `setIndices` has run on
-     *      each component whose external variable a terminal, an input or an
+     *      each component whose external variable a bus, an input or an
      *      output is connected to.
-     * @post `variable_indices_` holds the system variable of every local
+     * @post `variable_indices_` has the system variable of every local
      *       value, and `residual_indices_` the system residual of every local
      *       residual, with no index for an output that is not connected.
      */
@@ -493,12 +493,12 @@ namespace GridKit
       added_.clear();
       IdxT value    = size_;
       IdxT residual = size_;
-      for (const Connection& terminal : terminals_)
+      for (const Connection& bus : buses_)
       {
-        for (const IdxT i : terminal.indices)
+        for (const IdxT i : bus.indices)
         {
-          variables[value]            = terminal.component->variable_indices_.getData()[i];
-          residual_indices_[residual] = terminal.component->residual_indices_[i];
+          variables[value]            = bus.component->variable_indices_.getData()[i];
+          residual_indices_[residual] = bus.component->residual_indices_[i];
           external_indices_.push_back(variables[value]);
           added_.push_back({residual - size_, residual_indices_[residual]});
           ++value;

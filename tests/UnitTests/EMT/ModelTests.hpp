@@ -75,7 +75,7 @@ namespace GridKit
         constexpr const char* CASE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
                                                 "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}}}]
         })";
@@ -113,14 +113,14 @@ namespace GridKit
         constexpr const char* UNPAIRED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0]], "residues": [[[[1.0, 0.5]]]]}}}]
         })";
 
         constexpr const char* COMPLEX_RESIDUE = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 1.0]]]]}}}]
         })";
 
@@ -128,14 +128,14 @@ namespace GridKit
         constexpr const char* MISSHAPED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1},
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
                        "params": {"N": 1, "Z": {"D": [[2.0, 0.0], [0.0, 2.0]]}}}]
         })";
 
         constexpr const char* OMITTED = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}}]
         })";
 
         success *= makeSystem(UNPAIRED, "{}") == nullptr;
@@ -146,7 +146,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Unknown parameters, terminals, monitors and state entries, and a terminal without a bus, are rejected
+      /// Unknown parameters, buses, monitors and state entries, and a bus that the case leaves out, are rejected
       TestOutcome invalidInput()
       {
         TestStatus success = true;
@@ -154,30 +154,30 @@ namespace GridKit
         constexpr const char* UNKNOWN_PARAMETER = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1}, "params": {"N": 1, "R": 1.0}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1, "R": 1.0}}]
         })";
 
-        constexpr const char* UNKNOWN_TERMINAL = R"({
+        constexpr const char* UNKNOWN_BUS = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1, "bus2": 1}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1, "bus2": 1}, "params": {"N": 1}}]
         })";
 
-        constexpr const char* MISSING_TERMINAL = R"({
+        constexpr const char* MISSING_BUS = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {}, "params": {"N": 1}}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {}, "params": {"N": 1}}]
         })";
 
         constexpr const char* UNKNOWN_MONITOR = R"({
           "params": {"freq_base": 60.0, "va_base": 1.0e6},
           "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1}, "params": {"N": 1}, "mon": ["v"]}]
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}, "mon": ["v"]}]
         })";
 
         success *= rejected(UNKNOWN_PARAMETER, "{}");
-        success *= rejected(UNKNOWN_TERMINAL, "{}");
-        success *= rejected(MISSING_TERMINAL, "{}");
+        success *= rejected(UNKNOWN_BUS, "{}");
+        success *= rejected(MISSING_BUS, "{}");
         success *= rejected(UNKNOWN_MONITOR, "{}");
         success *= rejected(LOAD_CASE, R"({"devices": {"LD1": {"v": [1.0]}}})");
 
@@ -205,6 +205,25 @@ namespace GridKit
         success *= rowsEqual(system->bus("1").absoluteTolerance(EMT::BusInternalVariables::v), {1.0});
         success *= rowsEqual(load.absoluteTolerance(EMT::LoadZInternalVariables::i), {1.0});
         success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).absoluteTolerance(EMT::VectorFitInternalVariables::w), {0.25});
+
+        // An input that the case leaves out reads a signal at the relative tolerance, whose block follows the operator
+        constexpr const char* OPERATOR_CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "VectorFit", "id": "Y1", "outputs": {"y": 1},
+                       "params": {"D": [[0.5]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}]
+        })";
+
+        const auto operators = makeSystem(OPERATOR_CASE, "{}");
+
+        success *= operators != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        success *= operators->setAbsoluteTolerance(REL_TOL) == 0;
+        success *= rowsEqual(operators->device<VectorFitT>("Y1").absoluteTolerance(EMT::VectorFitInternalVariables::w), {2.5e-4});
 
         return success.report(__func__);
       }
@@ -285,14 +304,14 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// An input that the case leaves out is held: it reads a signal that the state gives and the system holds
-      TestOutcome heldInput()
+      /// An input that the case leaves out reads a constant signal that the state gives
+      TestOutcome unconnectedInput()
       {
         TestStatus success = true;
 
-        auto held = nlohmann::json::parse(ADMITTANCE_CASE);
-        held["devices"][0].erase("inputs");
-        const auto system = makeSystem(held.dump().c_str(), R"({"devices": {"Y1": {"u": [0.25]}}})");
+        auto unconnected = nlohmann::json::parse(ADMITTANCE_CASE);
+        unconnected["devices"][0].erase("inputs");
+        const auto system = makeSystem(unconnected.dump().c_str(), R"({"devices": {"Y1": {"u": [0.25]}}})");
 
         success *= system != nullptr;
         if (!success)
@@ -300,19 +319,19 @@ namespace GridKit
           return success.report(__func__);
         }
 
-        // The bus voltage and the held input
-        constexpr IdxT HELD = 1;
+        // The bus voltage and the signal of the input
+        constexpr IdxT SIGNAL = 1;
 
         auto& admittance  = system->device<VectorFitT>("Y1");
         success          *= system->size() == 2;
-        success          *= rowsEqual(system->held(admittance, EMT::VectorFitInputs::u), {0.25});
+        success          *= rowsEqual(system->input(admittance, EMT::VectorFitInputs::u), {0.25});
 
-        // The residual of a held signal is minus its derivative
-        system->yp().getData()[HELD]  = 0.5;
-        success                      *= system->evaluateResidual() == 0;
-        success                      *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.125});
-        success                      *= isEqual(system->getResidual().getData()[HELD], -0.5);
-        success                      *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        // The residual of a constant signal is minus its derivative
+        system->yp().getData()[SIGNAL]  = 0.5;
+        success                        *= system->evaluateResidual() == 0;
+        success                        *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.125});
+        success                        *= isEqual(system->getResidual().getData()[SIGNAL], -0.5);
+        success                        *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
         // The state cannot set an input that reads the bus
         success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"u": [1.0]}}})");
@@ -361,9 +380,16 @@ namespace GridKit
         success *= rejects("2");
 
         // Only an input reads an output
-        auto terminal                               = read;
-        terminal["devices"][1]["terminals"]["bus"]  = "Y1.y";
-        success                                    *= rejected(terminal.dump().c_str(), "{}");
+        auto bus                           = read;
+        bus["devices"][1]["buses"]["bus"]  = "Y1.y";
+        success                           *= rejected(bus.dump().c_str(), "{}");
+
+        // A bus and an output name a bus
+        bus["devices"][1]["buses"]["bus"]     = "LD1.i";
+        success                              *= rejected(bus.dump().c_str(), "{}");
+        auto output                           = read;
+        output["devices"][0]["outputs"]["y"]  = "LD1.i";
+        success                              *= rejected(output.dump().c_str(), "{}");
 
         return success.report(__func__);
       }
@@ -465,7 +491,7 @@ namespace GridKit
       static constexpr const char* LOAD_CASE = R"({
         "params": {"freq_base": 60.0, "va_base": 1.0e6},
         "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-        "devices": [{"class": "LoadZ", "id": "LD1", "terminals": {"bus": 1},
+        "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
                      "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
       })";
 

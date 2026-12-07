@@ -29,7 +29,7 @@ namespace GridKit
      *
      * Each component owns a contiguous block of the system vectors, with
      * parents before their submodels. An input that the case leaves out
-     * reads a held signal, and an input that names an output reads a signal
+     * reads a constant signal, and an input that names an output reads a signal
      * that follows it. The system adds one block of each.
      *
      * @todo Synchronize the residual scatters and the Jacobian refill, which
@@ -91,17 +91,17 @@ namespace GridKit
         return *model;
       }
 
-      /// Values of input `input` of `component`, which the case leaves out and the system holds
+      /// Values of input `input` of `component`, which the case leaves out
       /// @throw std::invalid_argument if the input reads a variable or an output
       template <Utilities::SizedEnum InputT>
-      std::span<ScalarT> held(const ComponentT& component, InputT input) const
+      std::span<ScalarT> input(const ComponentT& component, InputT input) const
       {
         const Connection& connection = component.inputs_[static_cast<IdxT>(input)];
-        if (held_ == nullptr || connection.component != held_)
+        if (constants_ == nullptr || connection.component != constants_)
         {
-          throw std::invalid_argument(std::format("{}: input '{}' is not held", component.id(), Utilities::enum_name(input)));
+          throw std::invalid_argument(std::format("{}: input '{}' is connected", component.id(), Utilities::enum_name(input)));
         }
-        return {held_->y_.getData() + connection.indices.front(), connection.indices.size()};
+        return {constants_->y_.getData() + connection.indices.front(), connection.indices.size()};
       }
 
     private:
@@ -122,7 +122,8 @@ namespace GridKit
       void addMonitor(std::string_view device_class, ModelT& model, const std::string& name);
 
       void        connect(const DeviceDataT& device);
-      int         connect(Connection& connection, const std::string& reference, bool reads_outputs);
+      int         connect(Connection& connection, const std::string& reference);
+      int         connectBus(Connection& connection, const std::string& number);
       ComponentT& owner(const std::string& id) const;
       void        addSignals();
 
@@ -135,12 +136,12 @@ namespace GridKit
 
       std::vector<std::unique_ptr<ComponentT>> components_; ///< Buses, then devices, then the signals that the system adds
       std::vector<ComponentT*>                 blocks_;     ///< Components and submodels, parents first
-      std::map<std::string, ComponentT*>       buses_;
+      std::map<std::string, ComponentT*>       system_buses_;
       std::map<std::string, ComponentT*>       devices_;
 
-      ComponentT*              held_{nullptr};    ///< Held signals that the inputs the case leaves out read
-      ComponentT*              signals_{nullptr}; ///< Signals that the inputs that name an output read
-      std::vector<Connection*> held_inputs_;      ///< Inputs that the case leaves out
+      ComponentT*              constants_{nullptr}; ///< Constant signals that the inputs the case leaves out read
+      ComponentT*              signals_{nullptr};   ///< Signals that the inputs that name an output read
+      std::vector<Connection*> unconnected_inputs_; ///< Inputs that the case leaves out
 
       /// By reference: an output that inputs read, and those inputs
       std::map<std::string, std::pair<Connection*, std::vector<Connection*>>> signal_inputs_;

@@ -18,7 +18,7 @@ int main()
   result += test.absoluteTolerances();
   result += test.monitors();
   result += test.operatorDevice();
-  result += test.heldInput();
+  result += test.unconnectedInput();
   result += test.variableReference();
   result += test.outputReference();
   result += test.layout();
