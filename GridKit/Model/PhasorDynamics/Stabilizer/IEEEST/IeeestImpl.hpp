@@ -83,15 +83,12 @@ namespace GridKit
 
         use_T2_block_    = static_cast<RealT>(T2_ != 0.0);
         bypass_T2_block_ = 1.0 - use_T2_block_;
-        safe_inv_T2_     = use_T2_block_ / (T2_ + bypass_T2_block_);
 
         use_T4_block_    = static_cast<RealT>(T4_ != 0.0);
         bypass_T4_block_ = 1.0 - use_T4_block_;
-        safe_inv_T4_     = use_T4_block_ / (T4_ + bypass_T4_block_);
 
         use_T6_block_    = static_cast<RealT>(T6_ != 0.0);
         bypass_T6_block_ = 1.0 - use_T6_block_;
-        safe_inv_T6_     = use_T6_block_ / (T6_ + bypass_T6_block_);
       }
 
       template <typename scalar_type, typename index_type>

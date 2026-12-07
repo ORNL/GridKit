@@ -171,6 +171,7 @@ namespace GridKit
 
         data.parameters[IeeestParameters::T2] = 0.0;
         data.parameters[IeeestParameters::T4] = 0.0;
+        data.parameters[IeeestParameters::T6] = 0.0;
         Ieeest<ScalarT, IdxT> bypass(data);
         bypass.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
         bypass.allocate();
@@ -182,10 +183,13 @@ namespace GridKit
         const auto* f  = bypass.getResidual().getData();
         success       *= !bypass.tag()[4];
         success       *= !bypass.tag()[5];
+        success       *= !bypass.tag()[6];
         success       *= isEqual(f[4], 0.3, tol_);
         success       *= isEqual(f[5], 0.3, tol_);
+        success       *= isEqual(f[6], 0.3, tol_);
         success       *= isEqual(f[8], -0.1, tol_);
         success       *= isEqual(f[9], -0.1, tol_);
+        success       *= isEqual(f[10], 9.95, tol_);
 
         return success.report(__func__);
       }
