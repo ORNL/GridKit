@@ -10,7 +10,6 @@
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
-#include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 
 namespace GridKit
@@ -24,15 +23,11 @@ namespace GridKit
      * - Number of equations = 0
      * - Number of internal variables = 0
      *
-     * @param bus1 - pointer to bus-1
-     * @param bus2 - pointer to bus-2
      * @param data - branch parameters and monitored-variable selections
      */
     template <typename scalar_type, typename index_type>
-    Branch<scalar_type, index_type>::Branch(BusT* bus1, BusT* bus2, const ModelDataT& data)
-      : bus1_(bus1),
-        bus2_(bus2),
-        monitor_(std::make_unique<MonitorT>(data))
+    Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -106,8 +101,8 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("Branch");
 
-      checks.check(bus1_ != nullptr, "bus1 pointer is null");
-      checks.check(bus2_ != nullptr, "bus2 pointer is null");
+      checks.check(ports_.bus.template port<BranchBuses::bus1>().connected(), "bus1 must be connected");
+      checks.check(ports_.bus.template port<BranchBuses::bus2>().connected(), "bus2 must be connected");
 
       checks.check(std::isfinite(R_), "R must be finite");
       checks.check(std::isfinite(X_), "X must be finite");
@@ -268,13 +263,13 @@ namespace GridKit
       Ir2() += ir2;
       Ii2() += ii2;
 
-      if (bus1_->size() > 0)
+      if (bus1()->size() > 0)
       {
-        bus1_->getResidual().setDataUpdated();
+        bus1()->getResidual().setDataUpdated();
       }
-      if (bus2_->size() > 0)
+      if (bus2()->size() > 0)
       {
-        bus2_->getResidual().setDataUpdated();
+        bus2()->getResidual().setDataUpdated();
       }
 
       return 0;
@@ -305,7 +300,6 @@ namespace GridKit
     {
       using Parameter    = typename ModelDataT::Parameters;
       using InitialValue = typename ModelDataT::InitialValues;
-      using Buses        = typename ModelDataT::Buses;
 
       const Model::ParameterReader    parameters(data, "Branch");
       const Model::InitialValueReader initial_values(data, "Branch");
@@ -318,16 +312,6 @@ namespace GridKit
       Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
       tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
       phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
-
-      if (data.buses.contains(Buses::bus1))
-      {
-        bus1_id_ = data.buses.at(Buses::bus1);
-      }
-
-      if (data.buses.contains(Buses::bus2))
-      {
-        bus2_id_ = data.buses.at(Buses::bus2);
-      }
     }
 
     template <typename scalar_type, typename index_type>

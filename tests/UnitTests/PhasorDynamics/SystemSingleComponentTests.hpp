@@ -35,7 +35,9 @@ namespace GridKit
         system->addBus(&bus1);
         system->addBus(&bus2);
 
-        PhasorDynamics::Branch<ScalarT, IdxT> branch(&bus1, &bus2, PhasorDynamics::BranchData<RealT, IdxT>{});
+        PhasorDynamics::Branch<ScalarT, IdxT> branch(PhasorDynamics::BranchData<RealT, IdxT>{});
+        branch.getPorts().bus.template port<PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
+        branch.getPorts().bus.template port<PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         system->addComponent(&branch);
 
         success *= system->allocate() == 0;
@@ -200,7 +202,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
-        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(&bus, PhasorDynamics::LoadZIPData<RealT, IdxT>{});
+        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(PhasorDynamics::LoadZIPData<RealT, IdxT>{});
+        load.getPorts().bus.template port<PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
         system->addComponent(&load);
 
         success *= system->allocate() == 0;

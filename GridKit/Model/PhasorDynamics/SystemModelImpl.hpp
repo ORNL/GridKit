@@ -76,20 +76,22 @@ namespace GridKit
         signal_nodes_.add(signaldata);
       }
 
-      // Add electrical buses
+      // A repeated ID keeps the first bus. verify() reports the duplicate.
+      for (auto* bus : external_buses)
+      {
+        if (bus_set_.find(bus->busID()) == nullptr)
+        {
+          bus_set_.add(bus);
+          ordered_external_buses_.push_back(bus);
+        }
+      }
+
+      // Add electrical buses; a bus of this system replaces an external bus
+      // with the same ID.
       for (const auto& busdata : data.bus)
       {
         BusBase<ScalarT, IdxT>* bus = BusFactory<ScalarT, IdxT>::create(busdata, signal_nodes_);
         addBus(bus);
-      }
-
-      // A repeated ID keeps the first bus. verify() reports the duplicate.
-      for (auto* bus : external_buses)
-      {
-        if (external_buses_.emplace(bus->busID(), bus).second)
-        {
-          ordered_external_buses_.push_back(bus);
-        }
       }
 
       // Add REGCA converters
@@ -110,23 +112,10 @@ namespace GridKit
       // Add branches
       for (const auto& branchdata : data.branch)
       {
-        IdxT bus1_index = 0;
-        if (branchdata.buses.contains(BranchBuses::bus1))
-        {
-          bus1_index = branchdata.buses.at(BranchBuses::bus1);
-        }
-
-        IdxT bus2_index = 0;
-        if (branchdata.buses.contains(BranchBuses::bus2))
-        {
-          bus2_index = branchdata.buses.at(BranchBuses::bus2);
-        }
-
-        auto* branch = new BranchT(getBus(bus1_index),
-                                   getBus(bus2_index),
-                                   branchdata);
-
+        auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
+
+        branch->getPorts().connect(branchdata, signal_nodes_, bus_set_);
       }
 
       // Add loads
@@ -146,14 +135,10 @@ namespace GridKit
       /// @todo Add zip loads to JSON parser
       for (const auto& loadzipdata : data.loadzip)
       {
-        IdxT bus_index = 0;
-        if (loadzipdata.buses.contains(LoadZIPBuses::bus))
-        {
-          bus_index = loadzipdata.buses.at(LoadZIPBuses::bus);
-        }
-        auto* loadzip = new LoadZIP<ScalarT, IdxT>(getBus(bus_index),
-                                                   loadzipdata);
+        auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
         addComponent(loadzip, loadzipdata.label());
+
+        loadzip->getPorts().connect(loadzipdata, signal_nodes_, bus_set_);
       }
 
       // Add GENROU generators
@@ -935,6 +920,7 @@ namespace GridKit
       IdxT gridkit_bus_id                = static_cast<IdxT>(buses_.size());
       gridkit_bus_indices_[bus->busID()] = gridkit_bus_id;
       buses_.push_back(bus);
+      bus_set_.add(bus);
       allocated_ = false;
     }
 
@@ -1093,9 +1079,9 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::getBus(IdxT bus_id)
     {
       BusT* bus = findBus(bus_id);
-      if (bus == nullptr && external_buses_.contains(bus_id))
+      if (bus == nullptr)
       {
-        bus = external_buses_.at(bus_id);
+        bus = bus_set_.find(bus_id);
       }
       if (bus == nullptr)
       {

@@ -8,7 +8,8 @@ set(_install_headers
     Bus.hpp
     BusData.hpp
     BusFactory.hpp
-    BusInfinite.hpp)
+    BusInfinite.hpp
+    BusSet.hpp)
 
 set(_bus_signal_voltage_out_headers BusSignalVoltageOut/BusSignalVoltageOut.hpp)
 

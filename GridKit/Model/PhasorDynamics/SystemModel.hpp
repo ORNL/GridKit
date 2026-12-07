@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <GridKit/Model/PhasorDynamics/Bus/BusSet.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 
@@ -74,6 +75,7 @@ namespace GridKit
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using BusT           = BusBase<ScalarT, IdxT>;
+      using BusSetT        = BusSet<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using ComponentT     = Component<ScalarT, IdxT>;
@@ -156,9 +158,9 @@ namespace GridKit
       /// Map between component label and gridkit_component_id
       std::map<std::string, IdxT> gridkit_component_indices_;
 
-      std::map<IdxT, IdxT>  gridkit_bus_indices_;    ///< Map between gridkit_bus_id and bus_id
-      std::map<IdxT, BusT*> external_buses_;         ///< Parent's buses by bus_id, not owned
-      std::vector<BusT*>    ordered_external_buses_; ///< External buses in construction order, not owned
+      std::map<IdxT, IdxT> gridkit_bus_indices_;    ///< Map between gridkit_bus_id and bus_id
+      BusSetT              bus_set_;                ///< This system's and its parent's buses by bus_id, not owned
+      std::vector<BusT*>   ordered_external_buses_; ///< External buses in construction order, not owned
 
       std::string id_;                  ///< Subsystem ID from the input data, empty if none
       IdxT        offset_{0};           ///< Global index of this system's first variable
