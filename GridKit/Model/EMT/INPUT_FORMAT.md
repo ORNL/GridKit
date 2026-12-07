@@ -39,11 +39,14 @@ signal that the system adds.
 ## State File
 
 Initial values by bus number and device id: internal variables, inputs that
-the case leaves out, and submodels nested by symbol. Omitted values are zero.
+the case leaves out, outputs that an input reads, and submodels nested by
+symbol. A number is a constant. A complex value is the peak phasor, at the
+initial time, of a sinusoid at `frequency` [Hz]. Omitted values are zero.
 
 ```json
 {
-  "buses": {"1": {"v": [1.0]}},
-  "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25]}}, "Y1": {"u": [1.0]}}
+  "frequency": 60.0,
+  "buses": {"1": {"v": [[7.0, -6.5]]}},
+  "devices": {"LD1": {"i": [[-2.5, 1.25]], "z": {"w": [[-0.25, 0.5]]}}, "Y1": {"u": [1.0]}}
 }
 ```

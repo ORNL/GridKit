@@ -13,6 +13,7 @@ int main()
 
   result += test.loadZ();
   result += test.conjugatePoles();
+  result += test.sinusoidalState();
   result += test.invalidVectorFit();
   result += test.invalidInput();
   result += test.absoluteTolerances();
