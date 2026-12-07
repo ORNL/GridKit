@@ -19,6 +19,7 @@ int main()
   result += test.gastpti();
   result += test.reecb();
   result += test.genrou();
+  result += test.gensal();
   result += test.genClassical();
   result += test.tgov1();
   result += test.hygov();

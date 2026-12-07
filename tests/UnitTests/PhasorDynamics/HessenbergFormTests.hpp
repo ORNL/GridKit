@@ -114,8 +114,9 @@ namespace GridKit
         data.bus.resize(1);
         data.bus[0].bus_id   = bus_id;
         data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
-        data.bus[0].Vr0      = static_cast<RealT>(1.0);
-        data.bus[0].Vi0      = static_cast<RealT>(0.0);
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
 
         data.signal.resize(1);
         data.signal[0].signal_id = efd_id;
@@ -193,8 +194,9 @@ namespace GridKit
         data.bus.resize(1);
         data.bus[0].bus_id   = static_cast<IdxT>(1);
         data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
-        data.bus[0].Vr0      = static_cast<RealT>(1.0);
-        data.bus[0].Vi0      = static_cast<RealT>(0.0);
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
         data.regca.push_back(makeRegcaData());
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
@@ -222,8 +224,9 @@ namespace GridKit
         data.bus.resize(1);
         data.bus[0].bus_id   = bus_id;
         data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
-        data.bus[0].Vr0      = static_cast<RealT>(1.0);
-        data.bus[0].Vi0      = static_cast<RealT>(0.0);
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
 
         data.signal.resize(1);
         data.signal[0].signal_id = input_id;
@@ -292,8 +295,9 @@ namespace GridKit
         data.bus.resize(1);
         data.bus[0].bus_id   = bus_id;
         data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
-        data.bus[0].Vr0      = static_cast<RealT>(1.0);
-        data.bus[0].Vi0      = static_cast<RealT>(0.0);
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
 
         Data reecb_data;
         reecb_data.buses[Buses::bus]        = bus_id;
@@ -322,6 +326,28 @@ namespace GridKit
         system->addBus(&bus);
 
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(&bus, PhasorDynamics::GenrouData<RealT, IdxT>{});
+        system->addComponent(&gen);
+
+        success *= system->allocate() == 0;
+        success *= system->initialize() == 0;
+        success *= hasUnitMassForm(*system, __func__);
+
+        delete system;
+        system = nullptr;
+
+        return success.report(__func__);
+      }
+
+      TestOutcome gensal()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
+
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
+        system->addBus(&bus);
+
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, PhasorDynamics::GensalData<RealT, IdxT>{});
         system->addComponent(&gen);
 
         success *= system->allocate() == 0;
@@ -491,8 +517,9 @@ namespace GridKit
         data.bus.resize(1);
         data.bus[0].bus_id   = bus_id;
         data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
-        data.bus[0].Vr0      = static_cast<RealT>(1.0);
-        data.bus[0].Vi0      = static_cast<RealT>(0.0);
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
 
         // The exciter is in a subsystem, on the top-level system's bus.
         PhasorDynamics::SystemModelData<RealT, IdxT> subsystem_data;
@@ -793,15 +820,14 @@ namespace GridKit
 
       auto makeRegcaData() -> PhasorDynamics::Converter::RegcaData<RealT, IdxT>
       {
-        using Params = PhasorDynamics::Converter::RegcaParameters;
-        using Buses  = PhasorDynamics::Converter::RegcaBuses;
+        using Params        = PhasorDynamics::Converter::RegcaParameters;
+        using Buses         = PhasorDynamics::Converter::RegcaBuses;
+        using InitialValues = PhasorDynamics::Converter::RegcaInitialValues;
 
         PhasorDynamics::Converter::RegcaData<RealT, IdxT> data;
         data.device_class               = "Regca";
         data.disambiguation_string      = "regca_test";
         data.buses[Buses::bus]          = static_cast<IdxT>(1);
-        data.parameters[Params::p0]     = static_cast<RealT>(1.0);
-        data.parameters[Params::q0]     = static_cast<RealT>(0.0);
         data.parameters[Params::mva]    = static_cast<RealT>(100.0);
         data.parameters[Params::Tg]     = static_cast<RealT>(0.02);
         data.parameters[Params::TM]     = static_cast<RealT>(0.02);
@@ -815,6 +841,9 @@ namespace GridKit
         data.parameters[Params::VA0]    = static_cast<RealT>(0.4);
         data.parameters[Params::VA1]    = static_cast<RealT>(0.9);
         data.parameters[Params::Vhvmax] = static_cast<RealT>(1.2);
+
+        data.initial_values[InitialValues::ir] = static_cast<RealT>(1.0);
+        data.initial_values[InitialValues::ii] = static_cast<RealT>(0.0);
         return data;
       }
     };
