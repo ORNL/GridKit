@@ -22,7 +22,7 @@ namespace GridKit
     /**
      * @brief Construct an impedance load with `N` phases.
      *
-     * Layout: internal variable `i` of size `N`, terminal `bus` of size `N`.
+     * Layout: internal variable `i` of size `N`, bus `bus` of size `N`.
      * Submodel `z` reads `i` as its input, and its output is added to the
      * residual of `i`.
      */
@@ -73,13 +73,13 @@ namespace GridKit
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0.
      *
-     * @pre The bus at the terminal has set its tolerances with the same `rel_tol`.
+     * @pre The bus has set its tolerances with the same `rel_tol`.
      */
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
       const auto i   = this->absoluteTolerance(LoadZInternalVariables::i);
-      const IdxT BUS = this->terminalOffset(LoadZTerminals::bus);
+      const IdxT BUS = this->busOffset(LoadZBuses::bus);
       for (IdxT n = 0; n < N_; ++n)
       {
         const RealT v_base = this->externalTolerance(BUS + n) / rel_tol;
@@ -98,7 +98,7 @@ namespace GridKit
     void LoadZ<scalar_type, index_type>::internalResidual(const T*, const T*, const T* w, const T*, T* f) const
     {
       const IdxT I   = this->local(LoadZInternalVariables::i);
-      const IdxT BUS = this->terminalOffset(LoadZTerminals::bus);
+      const IdxT BUS = this->busOffset(LoadZBuses::bus);
       for (IdxT n = 0; n < N_; ++n)
       {
         f[I + n] = w[BUS + n];
@@ -113,7 +113,7 @@ namespace GridKit
     void LoadZ<scalar_type, index_type>::externalResidual(const T* y, const T*, const T*, const T*, T* f) const
     {
       const IdxT I   = this->local(LoadZInternalVariables::i);
-      const IdxT BUS = this->terminalOffset(LoadZTerminals::bus);
+      const IdxT BUS = this->busOffset(LoadZBuses::bus);
       for (IdxT n = 0; n < N_; ++n)
       {
         f[BUS + n] = y[I + n];

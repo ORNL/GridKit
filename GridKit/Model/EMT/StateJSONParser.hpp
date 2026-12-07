@@ -25,7 +25,7 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
-    /// Internal variables, held inputs and submodels of `model` by enumerator name
+    /// Internal variables, inputs that the case leaves out and submodels of `model` by enumerator name
     template <typename ScalarT, typename IdxT, typename ModelT>
     void applyEntries(const json& entries, const SystemModel<ScalarT, IdxT>& system, ModelT& model)
     {
@@ -49,7 +49,7 @@ namespace GridKit
         const auto input = Utilities::enum_cast<typename ModelT::InputsT>(name);
         if (input.has_value())
         {
-          y = system.held(model, input.value());
+          y = system.input(model, input.value());
         }
         else
         {

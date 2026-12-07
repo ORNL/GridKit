@@ -1,8 +1,8 @@
 # Signal Model
 
-`Signal` holds $N$ signals $\mathbf{s}$ that models read at their inputs. A
-held signal keeps the value that the state gives. A signal that is not held
-follows an output: the model that computes the output adds it to the residual
+`Signal` owns $N$ signals $\mathbf{s}$ that models read at their inputs. A
+constant signal has the value that the state gives. A signal that is not
+constant follows an output: the model that computes the output adds it to the residual
 of $\mathbf{s}$. The system adds one `Signal` for the inputs that a case
 leaves out, and one for the outputs that inputs read.
 
@@ -15,7 +15,7 @@ None.
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
 $N$ | [-] | `N` | Number of signals | Required, positive integer
-$\mathrm{held}$ | [-] | `held` | Whether the signals are held | Default `false`
+$\mathrm{constant}$ | [-] | `constant` | Whether the signals are constant | Default `false`
 
 ### Parameter Validation
 
@@ -53,13 +53,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{s}$ | $[s]$ | Signal | If held, $\mathbf{s} \in \mathbb{R}^N$
+$\mathbf{s}$ | $[s]$ | Signal | If constant, $\mathbf{s} \in \mathbb{R}^N$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{s}$ | $[s]$ | Signal | If not held, $\mathbf{s} \in \mathbb{R}^N$
+$\mathbf{s}$ | $[s]$ | Signal | If not constant, $\mathbf{s} \in \mathbb{R}^N$
 
 ### External Variables
 
@@ -77,7 +77,7 @@ None.
 
 #### Differential
 
-If held,
+If constant,
 
 ```math
 0 = -\dfrac{\mathrm{d}\mathbf{s}}{\mathrm{d}t}
@@ -85,7 +85,7 @@ If held,
 
 #### Algebraic
 
-If not held, with $\mathbf{y}$ the output that the signal follows,
+If not constant, with $\mathbf{y}$ the output that the signal follows,
 
 ```math
 0 = -\mathbf{s} + \mathbf{y}

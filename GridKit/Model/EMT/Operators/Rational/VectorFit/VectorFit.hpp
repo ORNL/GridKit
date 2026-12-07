@@ -42,7 +42,7 @@ namespace GridKit
     public:
       using ModelDataT         = VectorFitData<RealT, IdxT>;
       using InternalVariablesT = VectorFitInternalVariables;
-      using TerminalsT         = Utilities::EmptyEnum;
+      using BusesT             = Utilities::EmptyEnum;
       using InputsT            = VectorFitInputs;
       using OutputsT           = VectorFitOutputs;
 

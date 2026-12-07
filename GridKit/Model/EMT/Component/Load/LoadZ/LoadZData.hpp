@@ -16,8 +16,8 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Terminals of a `LoadZ`, each of size N
-    enum class LoadZTerminals : size_t
+    /// Buses of a `LoadZ`, each of size N
+    enum class LoadZBuses : size_t
     {
       bus, ///< Bus of the load
     };

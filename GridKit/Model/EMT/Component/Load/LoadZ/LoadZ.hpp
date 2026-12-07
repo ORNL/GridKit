@@ -41,7 +41,7 @@ namespace GridKit
     public:
       using ModelDataT         = LoadZData<RealT, IdxT>;
       using InternalVariablesT = LoadZInternalVariables;
-      using TerminalsT         = LoadZTerminals;
+      using BusesT             = LoadZBuses;
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
       using SubmodelsT         = LoadZSubmodels;

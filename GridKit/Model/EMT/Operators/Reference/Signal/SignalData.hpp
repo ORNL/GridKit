@@ -18,8 +18,8 @@ namespace GridKit
     /// Parameters of a `Signal`
     enum class SignalParameters : size_t
     {
-      N,    ///< \f$N\f$ Number of signals
-      held, ///< \f$\mathrm{held}\f$ Whether the signals are held
+      N,        ///< \f$N\f$ Number of signals
+      constant, ///< \f$\mathrm{constant}\f$ Whether the signals are constant
     };
 
     /// Data of a `Signal`
@@ -29,9 +29,9 @@ namespace GridKit
       using Parameters = SignalParameters;
 
       IdxT N{0};
-      bool held{false};
+      bool constant{false};
 
-      static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &SignalData::N}, Parameter{Parameters::held, &SignalData::held}};
+      static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &SignalData::N}, Parameter{Parameters::constant, &SignalData::constant}};
     };
   } // namespace EMT
 } // namespace GridKit
