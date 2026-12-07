@@ -15,11 +15,22 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Terminals of a `Transformer`, each of size 3
-    enum class TransformerTerminals : size_t
+    /// Buses of a `Transformer`, each of size 3
+    enum class TransformerBuses : size_t
     {
-      bus1, ///< Terminal 1
-      bus2, ///< Terminal 2
+      bus1, ///< Bus at terminal 1
+      bus2, ///< Bus at terminal 2
+    };
+
+    /// Outputs of a `Transformer`, each of size 3 and in per unit
+    enum class TransformerOutputs : size_t
+    {
+      e1,  ///< \f$\mathbf{e}_1\f$ Node 1 voltage
+      e2,  ///< \f$\mathbf{e}_2\f$ Node 2 voltage
+      im1, ///< \f$\mathbf{i}_\mathrm{m1}\f$ Node 1 magnetizing current
+      im2, ///< \f$\mathbf{i}_\mathrm{m2}\f$ Node 2 magnetizing current
+      iw1, ///< \f$\mathbf{i}_\mathrm{w1}\f$ Winding 1 current
+      iw2, ///< \f$\mathbf{i}_\mathrm{w2}\f$ Winding 2 current
     };
 
     /// Parameters of a `Transformer`
@@ -40,6 +51,14 @@ namespace GridKit
       knee,  ///< \f$\psi_\mathrm{K}\f$ Knee flux linkage [p.u.]
       Lsat,  ///< \f$L_\mathrm{sat}\f$ Terminal saturation inductance [p.u.]
       split, ///< \f$\beta\f$ Winding 1 share of the magnetizing branch
+    };
+
+    /// Internal variables of a `Transformer`, each of size 3 and in per unit
+    enum class TransformerInternalVariables : size_t
+    {
+      i12,  ///< \f$\mathbf{i}_{12}\f$ Series leakage current from node 1 to node 2
+      psi1, ///< \f$\boldsymbol{\psi}_1\f$ Node 1 magnetizing flux linkage
+      psi2, ///< \f$\boldsymbol{\psi}_2\f$ Node 2 magnetizing flux linkage
     };
 
     /// Data of a `Transformer`
@@ -80,5 +99,51 @@ namespace GridKit
                                              Parameter{Parameters::Lsat, &TransformerData::Lsat},
                                              Parameter{Parameters::split, &TransformerData::split}};
     };
+
+    /// Type of the manifest of a `Transformer`
+    using TransformerManifest = ComponentManifest<TransformerParameters, TransformerBuses, Utilities::EmptyEnum, TransformerOutputs, TransformerInternalVariables>;
+
+    /// Units, symbols and descriptions of a `Transformer`
+    inline constexpr TransformerManifest TRANSFORMER_MANIFEST{
+        .class_name  = "Transformer",
+        .description = "Three-phase bank of two-winding transformers with a saturable pi core",
+        .parameters  = {{
+            {TransformerParameters::N, "-", "N", "Number of phases"},
+            {TransformerParameters::S, "VA", "S_\\mathrm{b}", "Rated three-phase apparent power"},
+            {TransformerParameters::V1, "V", "V_1", "Rated line-to-line RMS voltage of winding 1"},
+            {TransformerParameters::V2, "V", "V_2", "Rated line-to-line RMS voltage of winding 2"},
+            {TransformerParameters::f, "Hz", "f_\\mathrm{b}", "Rated frequency"},
+            {TransformerParameters::P1, "-", "\\mathbf{P}_1", "Terminal 1 connection map"},
+            {TransformerParameters::P2, "-", "\\mathbf{P}_2", "Terminal 2 connection map"},
+            {TransformerParameters::tap, "p.u.", "\\tau", "Off-nominal ratio on winding 1"},
+            {TransformerParameters::R, "p.u.", "R", "Short-circuit resistance"},
+            {TransformerParameters::X, "p.u.", "X", "Short-circuit reactance"},
+            {TransformerParameters::I0, "p.u.", "I_0", "No-load current at rated voltage"},
+            {TransformerParameters::P0, "W", "P_0", "No-load loss at rated voltage"},
+            {TransformerParameters::knee, "p.u.", "\\psi_\\mathrm{K}", "Knee flux linkage"},
+            {TransformerParameters::Lsat, "p.u.", "L_\\mathrm{sat}", "Terminal saturation inductance"},
+            {TransformerParameters::split, "-", "\\beta", "Winding 1 share of the magnetizing branch"},
+        }},
+        .buses       = {{
+            {TransformerBuses::bus1, "Bus at terminal 1"},
+            {TransformerBuses::bus2, "Bus at terminal 2"},
+        }},
+        .inputs      = {},
+        .outputs     = {{
+            {TransformerOutputs::e1, "Node 1 voltage"},
+            {TransformerOutputs::e2, "Node 2 voltage"},
+            {TransformerOutputs::im1, "Node 1 magnetizing current"},
+            {TransformerOutputs::im2, "Node 2 magnetizing current"},
+            {TransformerOutputs::iw1, "Winding 1 current"},
+            {TransformerOutputs::iw2, "Winding 2 current"},
+        }},
+        .variables   = {{
+            {TransformerInternalVariables::i12, "p.u.", "Series leakage current from node 1 to node 2"},
+            {TransformerInternalVariables::psi1, "p.u.", "Node 1 magnetizing flux linkage"},
+            {TransformerInternalVariables::psi2, "p.u.", "Node 2 magnetizing flux linkage"},
+        }},
+    };
+
+    static_assert(TRANSFORMER_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

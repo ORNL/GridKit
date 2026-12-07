@@ -44,7 +44,7 @@
 - Added Enzyme Jacobians for fixed-layout EMT models and the EMT `Pll` and `Pmu` operators.
 - Added the EMT `Switch` model.
 - Added the `TransientSimulation` application with events that set state values, and the ThreeBusBasic EMT example.
-- Added the EMT `LoadRLC`, `Transformer` and `Machine` models.
+- Added the EMT `LoadRLC`, `Transformer` and `Machine` models, and the ACTIVSg200 EMT case with fault examples.
 
 ## v0.2
 

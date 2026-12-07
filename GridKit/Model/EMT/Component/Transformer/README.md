@@ -85,8 +85,8 @@ L_\mathrm{m} &= 1 / I_\mathrm{m} \\
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Terminal | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Terminal | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
+$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
 $\mathbf{e}_1$ | `e1` | Output | [p.u.] | Node 1 voltage | $\mathbf{e}_1 \in \mathbb{R}^N$
 $\mathbf{e}_2$ | `e2` | Output | [p.u.] | Node 2 voltage | $\mathbf{e}_2 \in \mathbb{R}^N$
 $\mathbf{i}_\mathrm{m1}$ | `im1` | Output | [p.u.] | Node 1 magnetizing current | $\mathbf{i}_\mathrm{m1} \in \mathbb{R}^N$
@@ -128,12 +128,15 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}_1$ | [V] | Terminal 1 voltage owned by EMT bus | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | [V] | Terminal 2 voltage owned by EMT bus | $\mathbf{v}_2 \in \mathbb{R}^N$
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | A residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | A residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | No residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | No residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 ## Model Equations
 
@@ -187,11 +190,12 @@ None.
 
 ### External Equations
 
-Outputs `e1`, `e2`, `im1`, `im2`, `iw1` and `iw2` are the winding quantities
-$\mathbf{e}_e$, $\mathbf{i}_{\mathrm{m},e}$ and $\mathbf{i}_{\mathrm{w},e}$.
+Outputs `e1` and `e2` use their winding voltage bases. Current outputs
+`im1`, `im2`, `iw1` and `iw2` scale the winding currents by the ratio of
+rated transformer power to system base power.
 
-The transformer supplies an input of the
-[bus current balance](../../Bus/README.md#model-equations) at each terminal:
+The transformer is a device of the
+[bus current balance](../../Bus/README.md#model-equations) at each bus:
 
 ```math
 \begin{aligned}
@@ -202,8 +206,7 @@ The transformer supplies an input of the
 
 ## Initialization
 
-None. The series current and flux linkages start de-energized unless the
-state file sets them.
+None.
 
 ## Monitors
 

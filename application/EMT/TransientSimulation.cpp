@@ -39,6 +39,7 @@ int runApplication(int argc, const char* argv[])
   ida.setFixedStep(solver_data.dt_fixed);
   ida.setMaxSteps(solver_data.max_steps);
   ida.setMaxOrder(solver_data.max_order);
+  ida.setSuppressAlgebraicErrors(solver_data.suppress_algebraic_errors);
   ida.setConsistentICType(solver_data.consistent_ic_type);
   // The state is consistent, so the integration starts from it as given
   if (ida.configureSimulation() != 0 || ida.initializeSimulation(0.0, false) != 0)

@@ -17,36 +17,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Machine`, in per unit and of size 1
-    enum class MachineInternalVariables : size_t
-    {
-      theta, ///< \f$\theta\f$ Electrical rotor angle [rad]
-      omega, ///< \f$\omega_r\f$ Rotor speed
-      psid,  ///< \f$\psi_d\f$ d-axis stator flux linkage
-      psiq,  ///< \f$\psi_q\f$ q-axis stator flux linkage
-      psi0,  ///< \f$\psi_0\f$ Zero-sequence stator flux linkage
-      psifd, ///< \f$\psi_\mathrm{fd}\f$ Field flux linkage
-      psi1d, ///< \f$\psi_\mathrm{1d}\f$ d-axis damper flux linkage
-      psi1q, ///< \f$\psi_\mathrm{1q}\f$ q-axis damper 1 flux linkage
-      psi2q, ///< \f$\psi_\mathrm{2q}\f$ q-axis damper 2 flux linkage
-      psiad, ///< \f$\psi_\mathrm{ad}\f$ d-axis air-gap flux linkage
-      psiaq, ///< \f$\psi_\mathrm{aq}\f$ q-axis air-gap flux linkage
-    };
-
-    /// Outputs of a `Machine`, in per unit and of size 1 unless noted
-    enum class MachineOutputs : size_t
-    {
-      id,  ///< \f$i_d\f$ d-axis stator current
-      iq,  ///< \f$i_q\f$ q-axis stator current
-      i0,  ///< \f$i_0\f$ Zero-sequence stator current
-      ifd, ///< \f$i_\mathrm{fd}\f$ Field current
-      i1d, ///< \f$i_\mathrm{1d}\f$ d-axis damper current
-      i1q, ///< \f$i_\mathrm{1q}\f$ q-axis damper 1 current
-      i2q, ///< \f$i_\mathrm{2q}\f$ q-axis damper 2 current
-      te,  ///< \f$T_e\f$ Electrical torque
-      is,  ///< \f$\mathbf{i}_s\f$ Instantaneous stator currents, size 3
-    };
-
     /// Three-phase round-rotor synchronous machine in phase coordinates
     template <typename scalar_type, typename index_type>
     class Machine final : public Component<scalar_type, index_type>
@@ -60,20 +30,21 @@ namespace GridKit
     public:
       using ModelDataT         = MachineData<RealT, IdxT>;
       using InternalVariablesT = MachineInternalVariables;
-      using TerminalsT         = MachineTerminals;
+      using BusesT             = MachineBuses;
       using InputsT            = MachineInputs;
       using OutputsT           = MachineOutputs;
 
-      static constexpr std::string_view CLASS_NAME = "Machine";
+      static constexpr std::string_view CLASS_NAME = MACHINE_MANIFEST.class_name;
 
       static constexpr std::array<IdxT, Utilities::enum_size<MachineInternalVariables>()> NUM_INTERNAL_VARIABLES{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-      static constexpr std::array<IdxT, Utilities::enum_size<MachineTerminals>()>         NUM_TERMINAL_VARIABLES{PHASES};
+      static constexpr std::array<IdxT, Utilities::enum_size<MachineBuses>()>             NUM_BUS_VARIABLES{PHASES};
       static constexpr std::array<IdxT, Utilities::enum_size<MachineInputs>()>            NUM_INPUT_VARIABLES{1, 1};
       static constexpr std::array<IdxT, Utilities::enum_size<MachineOutputs>()>           NUM_OUTPUT_VARIABLES{1, 1, 1, 1, 1, 1, 1, 1, PHASES};
 
       explicit Machine(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;
+      int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        tagDifferentiable() override;
 
       int evaluateResidual() override;
@@ -93,50 +64,50 @@ namespace GridKit
       // Local indices of the internal variables, in MachineInternalVariables order
       enum : size_t
       {
-        THETA,
-        OMEGA,
-        PSID,
-        PSIQ,
-        PSI0,
-        PSIFD,
-        PSI1D,
-        PSI1Q,
-        PSI2Q,
-        PSIAD,
-        PSIAQ,
+        THETA = static_cast<IdxT>(InternalVariablesT::theta),
+        OMEGA = static_cast<IdxT>(InternalVariablesT::omega),
+        PSID  = static_cast<IdxT>(InternalVariablesT::psid),
+        PSIQ  = static_cast<IdxT>(InternalVariablesT::psiq),
+        PSI0  = static_cast<IdxT>(InternalVariablesT::psi0),
+        PSIFD = static_cast<IdxT>(InternalVariablesT::psifd),
+        PSI1D = static_cast<IdxT>(InternalVariablesT::psi1d),
+        PSI1Q = static_cast<IdxT>(InternalVariablesT::psi1q),
+        PSI2Q = static_cast<IdxT>(InternalVariablesT::psi2q),
+        PSIAD = static_cast<IdxT>(InternalVariablesT::psiad),
+        PSIAQ = static_cast<IdxT>(InternalVariablesT::psiaq),
       };
 
-      // Offsets of the external values: terminal `bus`, then inputs `efd` and `pm`
+      // Offsets of the external values: bus `bus`, then inputs `efd` and `pm`
       enum : size_t
       {
         BUS = 0,
-        EFD = PHASES,
-        PM,
+        EFD = BUS + NUM_BUS_VARIABLES[static_cast<IdxT>(BusesT::bus)],
+        PM  = EFD + NUM_INPUT_VARIABLES[static_cast<IdxT>(InputsT::efd)],
       };
 
       // Offsets of the winding quantities, in MachineOutputs order
       enum : size_t
       {
-        ID,
-        IQ,
-        I0,
-        IFD,
-        I1D,
-        I1Q,
-        I2Q,
-        TE,
-        IS,
+        ID                 = static_cast<IdxT>(OutputsT::id),
+        IQ                 = static_cast<IdxT>(OutputsT::iq),
+        I0                 = static_cast<IdxT>(OutputsT::i0),
+        IFD                = static_cast<IdxT>(OutputsT::ifd),
+        I1D                = static_cast<IdxT>(OutputsT::i1d),
+        I1Q                = static_cast<IdxT>(OutputsT::i1q),
+        I2Q                = static_cast<IdxT>(OutputsT::i2q),
+        TE                 = static_cast<IdxT>(OutputsT::te),
+        IS                 = static_cast<IdxT>(OutputsT::i),
         NUM_WINDING_VALUES = IS + PHASES,
       };
 
       /// Reciprocal inductances of one rotor axis, zero for invalid data
       struct Axis
       {
-        RealT inv_Lm{ZERO<RealT>};
-        RealT inv_Ll{ZERO<RealT>};
-        RealT inv_L1{ZERO<RealT>};
-        RealT inv_L2{ZERO<RealT>};
-        RealT inv_leakage_sum{ZERO<RealT>};
+        RealT inv_Lm{ZERO<RealT>};          ///< 1 / magnetizing inductance
+        RealT inv_Ll{ZERO<RealT>};          ///< 1 / stator leakage inductance
+        RealT inv_L1{ZERO<RealT>};          ///< 1 / leakage inductance of the first rotor winding
+        RealT inv_L2{ZERO<RealT>};          ///< 1 / leakage inductance of the second rotor winding
+        RealT inv_leakage_sum{ZERO<RealT>}; ///< inv_Ll + inv_L1 + inv_L2
 
         /// Air-gap flux linkage of the axis from its stator and rotor flux linkages
         template <typename T>
@@ -155,39 +126,39 @@ namespace GridKit
       template <typename T>
       [[gnu::always_inline]] std::array<T, NUM_WINDING_VALUES> windingValues(const T* y) const;
 
-      RealT S_{ZERO<RealT>};
-      RealT V_{ZERO<RealT>};
-      RealT f_b_{ZERO<RealT>};
-      RealT H_{ZERO<RealT>};
-      RealT F_{ZERO<RealT>};
-      RealT Rs_{ZERO<RealT>};
-      RealT Ll_{ZERO<RealT>};
-      RealT Lmd_{ZERO<RealT>};
-      RealT Lmq_{ZERO<RealT>};
-      RealT L0_{ZERO<RealT>};
-      RealT Rfd_{ZERO<RealT>};
-      RealT Llfd_{ZERO<RealT>};
-      RealT R1d_{ZERO<RealT>};
-      RealT Ll1d_{ZERO<RealT>};
-      RealT R1q_{ZERO<RealT>};
-      RealT Ll1q_{ZERO<RealT>};
-      RealT R2q_{ZERO<RealT>};
-      RealT Ll2q_{ZERO<RealT>};
-      RealT S10_{ZERO<RealT>};
-      RealT S12_{ZERO<RealT>};
-      RealT Rfe_{ZERO<RealT>};
+      RealT S_{ZERO<RealT>};    ///< Rated three-phase apparent power [VA]
+      RealT V_{ZERO<RealT>};    ///< Rated line-to-line RMS voltage [V]
+      RealT f_b_{ZERO<RealT>};  ///< Rated electrical frequency [Hz]
+      RealT H_{ZERO<RealT>};    ///< Inertia constant [s]
+      RealT F_{ZERO<RealT>};    ///< Friction torque factor [p.u.]
+      RealT Rs_{ZERO<RealT>};   ///< Stator winding resistance [p.u.]
+      RealT Ll_{ZERO<RealT>};   ///< Stator leakage inductance [p.u.]
+      RealT Lmd_{ZERO<RealT>};  ///< Unsaturated d-axis magnetizing inductance [p.u.]
+      RealT Lmq_{ZERO<RealT>};  ///< Unsaturated q-axis magnetizing inductance [p.u.]
+      RealT L0_{ZERO<RealT>};   ///< Zero-sequence inductance [p.u.]
+      RealT Rfd_{ZERO<RealT>};  ///< Field winding resistance [p.u.]
+      RealT Llfd_{ZERO<RealT>}; ///< Field leakage inductance [p.u.]
+      RealT R1d_{ZERO<RealT>};  ///< d-axis damper resistance [p.u.]
+      RealT Ll1d_{ZERO<RealT>}; ///< d-axis damper leakage inductance [p.u.]
+      RealT R1q_{ZERO<RealT>};  ///< q-axis damper 1 resistance [p.u.]
+      RealT Ll1q_{ZERO<RealT>}; ///< q-axis damper 1 leakage inductance [p.u.]
+      RealT R2q_{ZERO<RealT>};  ///< q-axis damper 2 resistance [p.u.]
+      RealT Ll2q_{ZERO<RealT>}; ///< q-axis damper 2 leakage inductance [p.u.]
+      RealT S10_{ZERO<RealT>};  ///< Saturation factor at 1.0 per-unit flux
+      RealT S12_{ZERO<RealT>};  ///< Saturation factor at 1.2 per-unit flux
+      RealT Rfe_{ZERO<RealT>};  ///< Iron-loss resistance [p.u.]
 
-      RealT omega_b_{ZERO<RealT>};
-      RealT Vpk_{ONE<RealT>};
-      RealT Ipk_{ZERO<RealT>};
-      RealT kfd_{ZERO<RealT>};
-      RealT SA_{ZERO<RealT>};
-      RealT SB_{ZERO<RealT>};
-      RealT Gfe_{ZERO<RealT>}; ///< Iron-loss conductance of a phase [S]
+      RealT omega_b_{ZERO<RealT>}; ///< Rated electrical angular frequency [rad/s]
+      RealT Vpk_{ONE<RealT>};      ///< Peak phase voltage base [V]
+      RealT Ipk_{ZERO<RealT>};     ///< Peak phase current base [A]
+      RealT kfd_{ZERO<RealT>};     ///< Rfd / Lmd, from the exciter base to the field winding
+      RealT SA_{ZERO<RealT>};      ///< Air-gap flux linkage where saturation starts [p.u.]
+      RealT SB_{ZERO<RealT>};      ///< Coefficient of the saturation function
+      RealT Gfe_{ZERO<RealT>};     ///< Iron-loss conductance of a phase [S]
 
-      Axis  d_;
-      Axis  q_;
-      RealT inv_L0_{ZERO<RealT>};
+      Axis  d_;                   ///< Reciprocal inductances of the d axis
+      Axis  q_;                   ///< Reciprocal inductances of the q axis
+      RealT inv_L0_{ZERO<RealT>}; ///< 1 / L0
     };
   } // namespace EMT
 } // namespace GridKit

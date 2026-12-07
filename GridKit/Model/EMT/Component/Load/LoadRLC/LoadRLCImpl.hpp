@@ -11,7 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
+#include <new>
 
 #include <GridKit/Model/EMT/Component/Load/LoadRLC/LoadRLC.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
@@ -24,73 +24,75 @@ namespace GridKit
      * @brief Construct a parallel RLC load with `N` phases.
      *
      * Layout: internal variable `i_l` with one entry per phase that has an
-     * inductor, terminal `bus` of size `N`, and output `i` of size `N`.
+     * inductor, bus `bus` of size `N`, and output `i` of size `N`.
      * `verify` reports invalid data.
      */
     template <typename scalar_type, typename index_type>
     LoadRLC<scalar_type, index_type>::LoadRLC(const ModelDataT& data)
-      : N_(data.N),
-        R_(data.R),
-        L_(data.L),
-        C_(data.C)
+      : num_phases_(data.N),
+        i_l_(data.N, INVALID_INDEX<IdxT>)
     {
-      // An array that does not have N entries gives no branch past its end, which `verify` reports
-      const auto branch = [](const std::optional<PhaseValues>& values, IdxT n) -> std::optional<RealT>
+      const auto read = [this](const auto& branches, auto& values)
       {
-        if (!values || n >= values->size())
+        if (values.resize(num_phases_) != 0)
         {
-          return std::nullopt;
+          throw std::bad_alloc{};
         }
-        return (*values)[n];
+        if (!branches)
+        {
+          return;
+        }
+        sizes_valid_ &= branches->size() == num_phases_;
+        for (IdxT phase = 0; phase < branches->size(); ++phase)
+        {
+          if (const auto value = (*branches)[phase])
+          {
+            const bool valid  = *value > ZERO<RealT> && std::isfinite(*value) && std::isfinite(ONE<RealT> / *value);
+            values_valid_    &= valid;
+            if (valid && phase < num_phases_)
+            {
+              values.getData()[phase] = *value;
+            }
+          }
+        }
       };
+      read(data.R, G_);
+      read(data.L, L_);
+      read(data.C, C_);
 
-      phases_.resize(N_);
       IdxT inductors = 0;
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        Phase& phase = phases_[n];
-        if (const auto r = branch(R_, n))
+        auto& resistance = G_.getData()[phase];
+        if (resistance > ZERO<RealT>)
         {
-          phase.G = ONE<RealT> / *r;
+          resistance = ONE<RealT> / resistance;
         }
-        if (const auto l = branch(L_, n))
+        if (L_.getData()[phase] > ZERO<RealT>)
         {
-          phase.L   = *l;
-          phase.i_l = inductors++;
-        }
-        if (const auto c = branch(C_, n))
-        {
-          phase.C = *c;
+          i_l_[phase] = inductors++;
         }
       }
-
-      this->setLayout({inductors}, {N_}, {}, {N_});
-
-      const IdxT I_L = this->local(LoadRLCInternalVariables::i_l);
-      for (Phase& phase : phases_)
-      {
-        phase.i_l += I_L;
-      }
+      this->setLayout({inductors}, {num_phases_}, {}, {num_phases_});
+      bus_offset_ = this->busOffset(BusesT::bus);
+      i_l_offset_ = this->offset(InternalVariablesT::i_l);
     }
 
     /**
-     * @brief Current injection of the phase into the bus.
-     *
-     * @tparam T Scalar type of the kernel.
-     * @param[in] y Internal values of the load.
-     * @param[in] v Phase voltage.
-     * @param[in] vp Derivative of the phase voltage.
+     * @brief Current injection of phase `phase` into the bus: the inductor
+     *        current, less the resistor and capacitor currents.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
-    T LoadRLC<scalar_type, index_type>::Phase::current(const T* y, const T& v, const T& vp) const
+    T LoadRLC<scalar_type, index_type>::current(IdxT phase, const T* y, const T* w, const T* wp) const
     {
-      T current = -(G * v + C * vp);
-      if (L > ZERO<RealT>)
+      const auto bus       = bus_offset_ + phase;
+      T          injection = -(G_.getData()[phase] * w[bus] + C_.getData()[phase] * wp[bus]);
+      if (i_l_[phase] != INVALID_INDEX<IdxT>)
       {
-        current += y[i_l];
+        injection += y[i_l_offset_ + i_l_[phase]];
       }
-      return current;
+      return injection;
     }
 
     /**
@@ -103,25 +105,28 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     Model::ConfigurationChecks LoadRLC<scalar_type, index_type>::verify() const
     {
-      const auto sized = [this](const std::optional<PhaseValues>& values)
-      {
-        return !values || values->size() == N_;
-      };
-      const auto positive = [](const std::optional<PhaseValues>& values)
-      {
-        if (!values)
-        {
-          return true;
-        }
-        return std::ranges::all_of(*values, [](const std::optional<RealT>& value)
-                                   { return !value || (*value > ZERO<RealT> && std::isfinite(*value) && std::isfinite(ONE<RealT> / *value)); });
-      };
-
       Model::ConfigurationChecks checks("LoadRLC");
-      checks.check(N_ > 0, "N must be positive");
-      checks.check(sized(R_) && sized(L_) && sized(C_), "R, L and C must each have N entries");
-      checks.check(positive(R_) && positive(L_) && positive(C_), "each entry of R, L and C must be positive and finite");
+      checks.check(num_phases_ > 0, "N must be positive");
+      checks.check(sizes_valid_, "R, L and C must each have N entries");
+      checks.check(values_valid_, "each entry of R, L and C must be positive and finite");
       return checks;
+    }
+
+    /**
+     * @brief Tag `i_l`, and the bus voltage of each phase with a capacitor,
+     *        as differential.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int LoadRLC<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(this->tag_.begin(), this->tag_.end(), true);
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
+      {
+        this->external_tag_[bus_offset_ + phase] = C_.getData()[phase] > ZERO<RealT>;
+      }
+      return 0;
     }
 
     /**
@@ -132,22 +137,20 @@ namespace GridKit
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0.
      *
-     * @pre The bus at the terminal has set its tolerances with the same `rel_tol`.
+     * @pre The bus has set its tolerances with the same `rel_tol`.
      */
     template <typename scalar_type, typename index_type>
     int LoadRLC<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const IdxT BUS = this->terminalOffset(LoadRLCTerminals::bus);
       const auto i   = this->outputTolerance(LoadRLCOutputs::i);
-      auto*      tol = this->abs_tol_.getData();
-      for (IdxT n = 0; n < N_; ++n)
+      const auto i_l = this->absoluteTolerance(InternalVariablesT::i_l);
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        const Phase& phase  = phases_[n];
-        const RealT  v_base = this->externalTolerance(BUS + n) / rel_tol;
-        i[n]                = rel_tol * this->va_system_base_ / v_base;
-        if (phase.L > ZERO<RealT>)
+        const RealT v_base = this->externalTolerance(bus_offset_ + phase) / rel_tol;
+        i[phase]           = rel_tol * this->va_system_base_ / v_base;
+        if (i_l_[phase] != INVALID_INDEX<IdxT>)
         {
-          tol[phase.i_l] = i[n];
+          i_l[i_l_[phase]] = i[phase];
         }
       }
       return 0;
@@ -160,13 +163,12 @@ namespace GridKit
     template <typename T>
     void LoadRLC<scalar_type, index_type>::internalResidual(const T*, const T* yp, const T* w, const T*, T* f) const
     {
-      const IdxT BUS = this->terminalOffset(LoadRLCTerminals::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        const Phase& phase = phases_[n];
-        if (phase.L > ZERO<RealT>)
+        if (i_l_[phase] != INVALID_INDEX<IdxT>)
         {
-          f[phase.i_l] = phase.L * yp[phase.i_l] + w[BUS + n];
+          const IdxT index = i_l_offset_ + i_l_[phase];
+          f[index]         = L_.getData()[phase] * yp[index] + w[bus_offset_ + phase];
         }
       }
     }
@@ -178,10 +180,9 @@ namespace GridKit
     template <typename T>
     void LoadRLC<scalar_type, index_type>::externalResidual(const T* y, const T*, const T* w, const T* wp, T* f) const
     {
-      const IdxT BUS = this->terminalOffset(LoadRLCTerminals::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        f[BUS + n] = phases_[n].current(y, w[BUS + n], wp[BUS + n]);
+        f[bus_offset_ + phase] = current(phase, y, w, wp);
       }
     }
 
@@ -192,10 +193,9 @@ namespace GridKit
     template <typename T>
     void LoadRLC<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* w, const T* wp, T* f) const
     {
-      const IdxT BUS = this->terminalOffset(LoadRLCTerminals::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        f[n] = phases_[n].current(y, w[BUS + n], wp[BUS + n]);
+        f[phase] = current(phase, y, w, wp);
       }
     }
   } // namespace EMT

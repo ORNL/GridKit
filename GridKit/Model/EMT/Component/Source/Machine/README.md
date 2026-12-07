@@ -7,7 +7,7 @@ damper $\mathrm{1d}$, and two q-axis dampers $\mathrm{1q}$ and $\mathrm{2q}$.
 Current $\mathbf{i}$ is injected from the machine into the EMT bus.
 
 Winding equations use the rotor $dq0$ frame. Terminal voltages are transformed
-directly. The inverse Park transform gives the phase currents injected into the bus.
+directly. The inverse Park transform gives the stator phase currents.
 
 > [!NOTE]
 > Internal machine quantities use the rated machine per-unit bases.
@@ -70,14 +70,16 @@ R_\mathrm{fe} &\ge 0
 
 ### Model Derived Parameters
 
-The phase count is fixed at $N=3$, with $\mathcal{N}=\{1,2,3\}$.
+The phase count is fixed at $N=3$, with $\mathcal{N}=\{1,2,3\}$. With the
+system power base $S^\mathrm{base}$ [VA],
 
 ```math
 \begin{aligned}
 \omega_\mathrm{b} &= 2\pi f_\mathrm{b} \\
 V_\mathrm{pk} &= \sqrt{2/3}\,V_\mathrm{b} \\
 I_\mathrm{pk} &= \dfrac{\sqrt{2}\,S_\mathrm{b}}{\sqrt{3}\,V_\mathrm{b}} \\
-k_\mathrm{fd} &= \dfrac{R_\mathrm{fd}}{L_\mathrm{md}}
+k_\mathrm{fd} &= \dfrac{R_\mathrm{fd}}{L_\mathrm{md}} \\
+k_\mathrm{m} &= \dfrac{S^\mathrm{base}}{S_\mathrm{b}}
 \end{aligned}
 ```
 
@@ -103,21 +105,18 @@ and is zero when $R_\mathrm{fe} = 0$.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$, $\mathbf{i}$ | `bus` | Terminal | [V], [A] | Reads the bus voltage and injects the machine current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the machine current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 $E_\mathrm{fd}$ | `efd` | Input | [p.u.] | Field voltage on the exciter base | Scalar
-$P_m$ | `pm` | Input | [p.u.] | Mechanical power | Scalar
-$\omega_r$ | `omega` | Output | [p.u.] | Rotor speed | Internal variable
+$P_m$ | `pm` | Input | [p.u.] | Mechanical power on the system base | Scalar
 $i_d$ | `id` | Output | [p.u.] | d-axis stator current | Positive out of the machine
 $i_q$ | `iq` | Output | [p.u.] | q-axis stator current | Positive out of the machine
 $i_0$ | `i0` | Output | [p.u.] | Zero-sequence stator current |
-$i_\mathrm{fd}$ | `ifd` | Output | [p.u.] | Field current |
+$L_\mathrm{md}\,i_\mathrm{fd}$ | `ifd` | Output | [p.u.] | Field current on the exciter base |
 $i_\mathrm{1d}$ | `i1d` | Output | [p.u.] | d-axis damper current |
 $i_\mathrm{1q}$ | `i1q` | Output | [p.u.] | q-axis damper 1 current |
 $i_\mathrm{2q}$ | `i2q` | Output | [p.u.] | q-axis damper 2 current |
 $T_e$ | `te` | Output | [p.u.] | Electrical torque |
-$\mathbf{i}_s$ | `is` | Output | [p.u.] | Instantaneous stator currents | $\mathbf{i}_s \in \mathbb{R}^N$
-
-An input that the case leaves out is held at the value of the state.
+$\mathbf{i}$ | `i` | Output | [A] | Currents into the bus | $\mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -162,13 +161,17 @@ $\psi_\mathrm{aq}$ | [p.u.] | q-axis air-gap flux linkage |
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
-$E_\mathrm{fd}$ | [p.u.] | Field voltage on the exciter base | Held signal unless the case connects the input
-$P_m$ | [p.u.] | Mechanical power | Held signal unless the case connects the input
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
+$E_\mathrm{fd}$ | [p.u.] | Field voltage on the exciter base | A residual uses $\mathrm{d}E_\mathrm{fd}/\mathrm{d}t$
+$P_m$ | [p.u.] | Mechanical power on the system base | A residual uses $\mathrm{d}P_m/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
+$E_\mathrm{fd}$ | [p.u.] | Field voltage on the exciter base | No residual uses $\mathrm{d}E_\mathrm{fd}/\mathrm{d}t$
+$P_m$ | [p.u.] | Mechanical power on the system base | No residual uses $\mathrm{d}P_m/\mathrm{d}t$
 
 ## Model Equations
 
@@ -188,7 +191,7 @@ The terminal voltage enters in machine per unit as
 $\mathbf{v}_\mathrm{pu} = \mathbf{v} / V_\mathrm{pk}$, with $v_d$, $v_q$, and
 $v_0$ its Park projections. The field voltage enters on the reciprocal base
 as $e_\mathrm{fd} = k_\mathrm{fd} E_\mathrm{fd}$, and the mechanical torque is
-$T_m = P_m / \omega_r$. The saturated magnetizing inductances are
+$T_m = k_\mathrm{m} P_m / \omega_r$. The saturated magnetizing inductances are
 
 ```math
 L_\mathrm{ad} = K_\mathrm{sd} L_\mathrm{md},
@@ -224,7 +227,7 @@ i_{s,n} &= i_d \cos(\theta + \gamma_n) - i_q \sin(\theta + \gamma_n) + i_0,
 \begin{aligned}
 0 &= \dfrac{\mathrm{d}\theta}{\mathrm{d}t} - \omega_\mathrm{b}\,\omega_r \\
 0 &= 2H\dfrac{\mathrm{d}\omega_r}{\mathrm{d}t}
-     - \dfrac{P_m}{\omega_r} + T_e + F\,\omega_r \\
+     - \dfrac{k_\mathrm{m} P_m}{\omega_r} + T_e + F\,\omega_r \\
 0 &= \dfrac{1}{\omega_\mathrm{b}}\dfrac{\mathrm{d}\psi_d}{\mathrm{d}t}
      - \omega_r\,\psi_q - R_s\,i_d - v_d \\
 0 &= \dfrac{1}{\omega_\mathrm{b}}\dfrac{\mathrm{d}\psi_q}{\mathrm{d}t}
@@ -254,9 +257,11 @@ For each axis $u$ with rotor windings $j,k$,
 
 ### External Equations
 
-The outputs are the winding quantities above.
+Stator and damper current outputs and electrical torque use the system power
+base, scaled by $S_\mathrm{b}/S^\mathrm{base}$ from the winding equations.
+Field current $L_\mathrm{md}\,i_\mathrm{fd}$ uses the exciter base.
 
-The machine supplies an input of the
+The machine is a device of the
 [bus current balance](../../../Bus/README.md#model-equations):
 
 ```math
@@ -265,55 +270,7 @@ The machine supplies an input of the
 
 ## Initialization
 
-None. The rotor speed must be nonzero in the state.
-
-A state for a balanced positive-sequence operating point follows from the
-terminal voltages and the phase-current injections. All algebra is in machine
-per unit with peak-value phasors sampled at the initial time $t_0$; $\bar{v}$
-and $\bar{\imath}$ denote the terminal voltage and stator current phasors,
-and $\bar{\psi}_a$ the air-gap flux linkage. The rotor angle is the one at
-which the q-axis dampers carry no current, a scalar equation in $\theta$.
-The last row gives the inputs that hold the operating point.
-
-```math
-\begin{aligned}
-\bar{v} &\leftarrow \dfrac{1}{V_\mathrm{pk}}\left(
-   \dfrac{2}{3}\left(v_a - \dfrac{v_b}{2} - \dfrac{v_c}{2}\right)
-   + \mathrm{j}\,\dfrac{v_b - v_c}{\sqrt{3}}\right) \\
-\bar{\imath} &\leftarrow \dfrac{1}{I_\mathrm{pk}}\left(
-   \dfrac{2}{3}\left(i_a^\mathrm{SI} - \dfrac{i_b^\mathrm{SI}}{2} - \dfrac{i_c^\mathrm{SI}}{2}\right)
-   + \mathrm{j}\,\dfrac{i_b^\mathrm{SI} - i_c^\mathrm{SI}}{\sqrt{3}}\right)
-   + \dfrac{G_\mathrm{fe} V_\mathrm{pk}}{I_\mathrm{pk}}\,\bar{v} \\
-\bar{\psi}_a &\leftarrow -\mathrm{j}\left(\bar{v} + R_s\,\bar{\imath}\right)
-   + L_l\,\bar{\imath} \\
-\psi_\mathrm{ad} + \mathrm{j}\,\psi_\mathrm{aq} &\leftarrow \bar{\psi}_a\,e^{-\mathrm{j}\theta},
-  \qquad i_d + \mathrm{j}\,i_q \leftarrow \bar{\imath}\,e^{-\mathrm{j}\theta},
-  \qquad i_0 \leftarrow 0 \\
-\theta &\leftarrow \text{root of }\;
-   \dfrac{\psi_\mathrm{aq}}{K_\mathrm{sq}} + L_\mathrm{mq}\,i_q = 0
-   \;\text{ nearest }\; \angle\left(\bar{\psi}_a + L_\mathrm{mq}\,\bar{\imath}\right) \\
-\psi_d &\leftarrow \psi_\mathrm{ad} - L_l\,i_d,
-  \qquad \psi_q \leftarrow \psi_\mathrm{aq} - L_l\,i_q,
-  \qquad \psi_0 \leftarrow 0 \\
-i_\mathrm{fd} &\leftarrow i_d + \dfrac{\psi_\mathrm{ad}}{K_\mathrm{sd} L_\mathrm{md}},
-  \qquad i_\mathrm{1d}, i_\mathrm{1q}, i_\mathrm{2q} \leftarrow 0 \\
-\psi_\mathrm{fd} &\leftarrow \psi_\mathrm{ad} + L_\mathrm{lfd}\,i_\mathrm{fd},
-  \qquad \psi_\mathrm{1d} \leftarrow \psi_\mathrm{ad} \\
-\psi_\mathrm{1q} &\leftarrow \psi_\mathrm{aq},
-  \qquad \psi_\mathrm{2q} \leftarrow \psi_\mathrm{aq} \\
-T_e &\leftarrow \psi_d\,i_q - \psi_q\,i_d,
-  \qquad \omega_r \leftarrow 1 \\
-P_m &\leftarrow T_e + F,
-  \qquad E_\mathrm{fd} \leftarrow L_\mathrm{md}\,i_\mathrm{fd}
-\end{aligned}
-```
-
-Every state derivative starts at zero except the rotor angle, which advances
-at synchronous speed:
-
-```math
-\dfrac{\mathrm{d}\theta}{\mathrm{d}t} \leftarrow \omega_\mathrm{b}.
-```
+None.
 
 ## Monitors
 
@@ -333,9 +290,9 @@ Monitor | Units | Description | Note
 `id` | [p.u.] | d-axis stator current | Output, positive out of the machine
 `iq` | [p.u.] | q-axis stator current | Output, positive out of the machine
 `i0` | [p.u.] | Zero-sequence stator current | Output
-`ifd` | [p.u.] | Field current | Output
+`ifd` | [p.u.] | Field current on the exciter base | Output
 `i1d` | [p.u.] | d-axis damper current | Output
 `i1q` | [p.u.] | q-axis damper 1 current | Output
 `i2q` | [p.u.] | q-axis damper 2 current | Output
 `te` | [p.u.] | Electrical torque | Output
-`is` | [p.u.] | Instantaneous stator currents | Output, $\mathbf{i}_s \in \mathbb{R}^N$
+`i` | [A] | Currents into the bus | Output, $\mathbf{i} \in \mathbb{R}^N$

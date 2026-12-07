@@ -15,8 +15,8 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Terminals of a `Machine`
-    enum class MachineTerminals : size_t
+    /// Buses of a `Machine`
+    enum class MachineBuses : size_t
     {
       bus, ///< Bus of the machine, phases a, b and c
     };
@@ -25,7 +25,21 @@ namespace GridKit
     enum class MachineInputs : size_t
     {
       efd, ///< \f$E_\mathrm{fd}\f$ Field voltage on the exciter base
-      pm,  ///< \f$P_m\f$ Mechanical power
+      pm,  ///< \f$P_m\f$ Mechanical power on the system base
+    };
+
+    /// Outputs of a `Machine`, in per unit and of size 1 unless noted
+    enum class MachineOutputs : size_t
+    {
+      id,  ///< \f$i_d\f$ d-axis stator current
+      iq,  ///< \f$i_q\f$ q-axis stator current
+      i0,  ///< \f$i_0\f$ Zero-sequence stator current
+      ifd, ///< \f$L_\mathrm{md} i_\mathrm{fd}\f$ Field current on the exciter base
+      i1d, ///< \f$i_\mathrm{1d}\f$ d-axis damper current
+      i1q, ///< \f$i_\mathrm{1q}\f$ q-axis damper 1 current
+      i2q, ///< \f$i_\mathrm{2q}\f$ q-axis damper 2 current
+      te,  ///< \f$T_e\f$ Electrical torque
+      i,   ///< \f$\mathbf{i}\f$ Currents into the bus, size 3 [A]
     };
 
     /// Parameters of a `Machine`
@@ -52,6 +66,22 @@ namespace GridKit
       S10,  ///< \f$S(1.0)\f$ Saturation factor at 1.0 per-unit flux
       S12,  ///< \f$S(1.2)\f$ Saturation factor at 1.2 per-unit flux
       Rfe,  ///< \f$R_\mathrm{fe}\f$ Iron-loss resistance [p.u.]
+    };
+
+    /// Internal variables of a `Machine`, in per unit and of size 1
+    enum class MachineInternalVariables : size_t
+    {
+      theta, ///< \f$\theta\f$ Electrical rotor angle [rad]
+      omega, ///< \f$\omega_r\f$ Rotor speed
+      psid,  ///< \f$\psi_d\f$ d-axis stator flux linkage
+      psiq,  ///< \f$\psi_q\f$ q-axis stator flux linkage
+      psi0,  ///< \f$\psi_0\f$ Zero-sequence stator flux linkage
+      psifd, ///< \f$\psi_\mathrm{fd}\f$ Field flux linkage
+      psi1d, ///< \f$\psi_\mathrm{1d}\f$ d-axis damper flux linkage
+      psi1q, ///< \f$\psi_\mathrm{1q}\f$ q-axis damper 1 flux linkage
+      psi2q, ///< \f$\psi_\mathrm{2q}\f$ q-axis damper 2 flux linkage
+      psiad, ///< \f$\psi_\mathrm{ad}\f$ d-axis air-gap flux linkage
+      psiaq, ///< \f$\psi_\mathrm{aq}\f$ q-axis air-gap flux linkage
     };
 
     /// Data of a `Machine`
@@ -104,5 +134,70 @@ namespace GridKit
                                              Parameter{Parameters::S12, &MachineData::S12},
                                              Parameter{Parameters::Rfe, &MachineData::Rfe}};
     };
+
+    /// Type of the manifest of a `Machine`
+    using MachineManifest = ComponentManifest<MachineParameters, MachineBuses, MachineInputs, MachineOutputs, MachineInternalVariables>;
+
+    /// Units, symbols and descriptions of a `Machine`
+    inline constexpr MachineManifest MACHINE_MANIFEST{
+        .class_name  = "Machine",
+        .description = "Three-phase round-rotor synchronous machine in phase coordinates",
+        .parameters  = {{
+            {MachineParameters::S, "VA", "S_\\mathrm{b}", "Rated three-phase apparent power"},
+            {MachineParameters::V, "V", "V_\\mathrm{b}", "Rated line-to-line RMS voltage"},
+            {MachineParameters::f, "Hz", "f_\\mathrm{b}", "Rated electrical frequency"},
+            {MachineParameters::H, "s", "H", "Inertia constant"},
+            {MachineParameters::F, "p.u.", "F", "Friction torque factor"},
+            {MachineParameters::Rs, "p.u.", "R_s", "Stator winding resistance"},
+            {MachineParameters::Ll, "p.u.", "L_l", "Stator leakage inductance"},
+            {MachineParameters::Lmd, "p.u.", "L_\\mathrm{md}", "Unsaturated d-axis magnetizing inductance"},
+            {MachineParameters::Lmq, "p.u.", "L_\\mathrm{mq}", "Unsaturated q-axis magnetizing inductance"},
+            {MachineParameters::L0, "p.u.", "L_0", "Zero-sequence inductance"},
+            {MachineParameters::Rfd, "p.u.", "R_\\mathrm{fd}", "Field winding resistance"},
+            {MachineParameters::Llfd, "p.u.", "L_\\mathrm{lfd}", "Field leakage inductance"},
+            {MachineParameters::R1d, "p.u.", "R_\\mathrm{1d}", "d-axis damper resistance"},
+            {MachineParameters::Ll1d, "p.u.", "L_\\mathrm{l1d}", "d-axis damper leakage inductance"},
+            {MachineParameters::R1q, "p.u.", "R_\\mathrm{1q}", "q-axis damper 1 resistance"},
+            {MachineParameters::Ll1q, "p.u.", "L_\\mathrm{l1q}", "q-axis damper 1 leakage inductance"},
+            {MachineParameters::R2q, "p.u.", "R_\\mathrm{2q}", "q-axis damper 2 resistance"},
+            {MachineParameters::Ll2q, "p.u.", "L_\\mathrm{l2q}", "q-axis damper 2 leakage inductance"},
+            {MachineParameters::S10, "p.u.", "S(1.0)", "Saturation factor at 1.0 per-unit flux"},
+            {MachineParameters::S12, "p.u.", "S(1.2)", "Saturation factor at 1.2 per-unit flux"},
+            {MachineParameters::Rfe, "p.u.", "R_\\mathrm{fe}", "Iron-loss resistance"},
+        }},
+        .buses       = {{
+            {MachineBuses::bus, "Bus of the machine, phases a, b and c"},
+        }},
+        .inputs      = {{
+            {MachineInputs::efd, "Field voltage on the exciter base"},
+            {MachineInputs::pm, "Mechanical power on the system base"},
+        }},
+        .outputs     = {{
+            {MachineOutputs::id, "d-axis stator current"},
+            {MachineOutputs::iq, "q-axis stator current"},
+            {MachineOutputs::i0, "Zero-sequence stator current"},
+            {MachineOutputs::ifd, "Field current on the exciter base"},
+            {MachineOutputs::i1d, "d-axis damper current"},
+            {MachineOutputs::i1q, "q-axis damper 1 current"},
+            {MachineOutputs::i2q, "q-axis damper 2 current"},
+            {MachineOutputs::te, "Electrical torque"},
+            {MachineOutputs::i, "Currents into the bus"},
+        }},
+        .variables   = {{
+            {MachineInternalVariables::theta, "rad", "Electrical rotor angle"},
+            {MachineInternalVariables::omega, "p.u.", "Rotor speed"},
+            {MachineInternalVariables::psid, "p.u.", "d-axis stator flux linkage"},
+            {MachineInternalVariables::psiq, "p.u.", "q-axis stator flux linkage"},
+            {MachineInternalVariables::psi0, "p.u.", "Zero-sequence stator flux linkage"},
+            {MachineInternalVariables::psifd, "p.u.", "Field flux linkage"},
+            {MachineInternalVariables::psi1d, "p.u.", "d-axis damper flux linkage"},
+            {MachineInternalVariables::psi1q, "p.u.", "q-axis damper 1 flux linkage"},
+            {MachineInternalVariables::psi2q, "p.u.", "q-axis damper 2 flux linkage"},
+            {MachineInternalVariables::psiad, "p.u.", "d-axis air-gap flux linkage"},
+            {MachineInternalVariables::psiaq, "p.u.", "q-axis air-gap flux linkage"},
+        }},
+    };
+
+    static_assert(MACHINE_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

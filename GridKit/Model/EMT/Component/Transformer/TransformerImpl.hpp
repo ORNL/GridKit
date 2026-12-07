@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -25,19 +26,17 @@ namespace GridKit
      * @brief Construct a transformer and its per-unit bases.
      *
      * Layout: internal variables `i12`, `psi1` and `psi2` of size 3,
-     * terminals `bus1` and `bus2` of size 3, and six outputs of size 3.
+     * buses `bus1` and `bus2` of size 3, and six outputs of size 3.
      * `verify` reports invalid data.
      */
     template <typename scalar_type, typename index_type>
     Transformer<scalar_type, index_type>::Transformer(const ModelDataT& data)
       : ComponentT(std::type_identity<Transformer>{}),
-        N_(data.N),
+        num_phases_(data.N),
         S_(data.S),
         V1_(data.V1),
         V2_(data.V2),
         f_b_(data.f),
-        P1_(data.P1),
-        P2_(data.P2),
         tap_(data.tap),
         R_(data.R),
         X_(data.X),
@@ -47,14 +46,16 @@ namespace GridKit
         Lsat_(data.Lsat),
         split_(data.split)
     {
-      if (Lsat_ == ZERO<RealT>)
+      const bool saturation = Lsat_ < ZERO<RealT> || Lsat_ > ZERO<RealT>;
+      if (!saturation)
       {
         Lsat_ = TWO<RealT> * X_;
       }
 
       // An invalid map is replaced by the identity, which `verify` reports
-      connectionMap(P1_, w1_.P);
-      connectionMap(P2_, w2_.P);
+      const bool first_valid  = connectionMap(data.P1, w1_.P);
+      const bool second_valid = connectionMap(data.P2, w2_.P);
+      connections_valid_      = first_valid && second_valid;
 
       omega_b_ = TWO<RealT> * std::numbers::pi_v<RealT> * f_b_;
       Rw_      = HALF<RealT> * R_;
@@ -63,7 +64,7 @@ namespace GridKit
         Gc_ = P0_ / S_;
       }
 
-      const auto initializeWinding = [this](Winding& winding, RealT voltage, RealT turns, RealT beta)
+      const auto setWinding = [this](Winding& winding, RealT voltage, RealT turns, RealT beta)
       {
         const RealT Vw = windingVoltage(winding.P, voltage);
         if (Vw > ZERO<RealT>)
@@ -76,8 +77,8 @@ namespace GridKit
         winding.G     = beta * Gc_;
         winding.gain  = turns / (ONE<RealT> + turns * turns * Rw_ * winding.G);
       };
-      initializeWinding(w1_, V1_, ONE<RealT>, split_);
-      initializeWinding(w2_, V2_, tap_, ONE<RealT> - split_);
+      setWinding(w1_, V1_, ONE<RealT>, split_);
+      setWinding(w2_, V2_, tap_, ONE<RealT> - split_);
 
       const RealT Im2 = I0_ * I0_ - Gc_ * Gc_;
       if (Im2 > ZERO<RealT> && Lsat_ > ZERO<RealT>)
@@ -95,10 +96,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     Model::ConfigurationChecks Transformer<scalar_type, index_type>::verify() const
     {
-      MapT map;
-
       Model::ConfigurationChecks checks("Transformer");
-      checks.check(N_ == PHASES, "N must be 3");
+      checks.check(num_phases_ == PHASES, "N must be 3");
       checks.check(S_ > ZERO<RealT> && V1_ > ZERO<RealT> && V2_ > ZERO<RealT> && f_b_ > ZERO<RealT>, "S, V1, V2 and f must be positive");
       checks.check(tap_ > ZERO<RealT>, "tap must be positive");
       checks.check(R_ >= ZERO<RealT>, "R must be nonnegative");
@@ -107,10 +106,22 @@ namespace GridKit
       checks.check(I0_ > Gc_, "I0 must exceed P0 / S");
       checks.check(knee_ > ZERO<RealT> && Lsat_ > ZERO<RealT>, "knee and Lsat must be positive");
       checks.check(split_ >= ZERO<RealT> && split_ <= ONE<RealT>, "split must be between 0 and 1");
-      checks.check(connectionMap(P1_, map) && connectionMap(P2_, map),
+      checks.check(connections_valid_,
                    "each column of P1 and P2 must have one 1, at most one -1 and zeros elsewhere");
       checks.check(slope_ > ZERO<RealT>, "the magnetizing inductance must exceed Lsat");
       return checks;
+    }
+
+    /**
+     * @brief Tag every internal variable as differential.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int Transformer<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(this->tag_.begin(), this->tag_.end(), true);
+      return 0;
     }
 
     /**
@@ -125,9 +136,9 @@ namespace GridKit
     bool Transformer<scalar_type, index_type>::connectionMap(const Matrix<RealT>& matrix, MapT& map)
     {
       map.fill(ZERO<RealT>);
-      for (size_t n = 0; n < PHASES; ++n)
+      for (size_t column = 0; column < PHASES; ++column)
       {
-        map[PHASES * n + n] = ONE<RealT>;
+        map[PHASES * column + column] = ONE<RealT>;
       }
       if (matrix.empty())
       {
@@ -144,38 +155,38 @@ namespace GridKit
         return false;
       }
 
-      for (size_t n = 0; n < PHASES; ++n)
+      for (size_t column = 0; column < PHASES; ++column)
       {
         size_t plus  = 0;
         size_t minus = 0;
-        size_t zero  = 0;
-        for (size_t m = 0; m < PHASES; ++m)
+        for (size_t row = 0; row < PHASES; ++row)
         {
-          if (matrix[m][n] == ONE<RealT>)
+          const RealT entry = matrix[row][column];
+          if (entry > ZERO<RealT>)
           {
             ++plus;
           }
-          if (matrix[m][n] == MINUS_ONE<RealT>)
+          if (entry < ZERO<RealT>)
           {
             ++minus;
           }
-          if (matrix[m][n] == ZERO<RealT>)
-          {
-            ++zero;
-          }
+
+          // An entry that is not zero has magnitude one
+          const RealT magnitude = std::abs(entry);
+          valid                 = valid && (magnitude <= ZERO<RealT> || (magnitude >= ONE<RealT> && magnitude <= ONE<RealT>) );
         }
-        valid = valid && plus == 1 && minus <= 1 && plus + minus + zero == PHASES;
+        valid = valid && plus == 1 && minus <= 1;
       }
       if (!valid)
       {
         return false;
       }
 
-      for (size_t m = 0; m < PHASES; ++m)
+      for (size_t row = 0; row < PHASES; ++row)
       {
-        for (size_t n = 0; n < PHASES; ++n)
+        for (size_t column = 0; column < PHASES; ++column)
         {
-          map[PHASES * m + n] = matrix[m][n];
+          map[PHASES * row + column] = matrix[row][column];
         }
       }
       return true;
@@ -244,14 +255,14 @@ namespace GridKit
     Transformer<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const
     {
 #pragma clang loop unroll(full)
-      for (size_t n = 0; n < PHASES; ++n)
+      for (size_t phase = 0; phase < PHASES; ++phase)
       {
-        const auto first  = windingValues(w1_, w1_.voltage(w + BUS1, n), y[PSI1 + n], y[I12 + n]);
-        const auto second = windingValues(w2_, w2_.voltage(w + BUS2, n), y[PSI2 + n], -y[I12 + n]);
+        const auto first  = windingValues(w1_, w1_.voltage(w + BUS1, phase), y[PSI1 + phase], y[I12 + phase]);
+        const auto second = windingValues(w2_, w2_.voltage(w + BUS2, phase), y[PSI2 + phase], -y[I12 + phase]);
 
-        f[I12 + n]  = X_ / omega_b_ * yp[I12 + n] + second.e - first.e;
-        f[PSI1 + n] = yp[PSI1 + n] / omega_b_ - first.e;
-        f[PSI2 + n] = yp[PSI2 + n] / omega_b_ - second.e;
+        f[I12 + phase]  = X_ / omega_b_ * yp[I12 + phase] + second.e - first.e;
+        f[PSI1 + phase] = yp[PSI1 + phase] / omega_b_ - first.e;
+        f[PSI2 + phase] = yp[PSI2 + phase] / omega_b_ - second.e;
       }
     }
 
@@ -263,16 +274,16 @@ namespace GridKit
     [[gnu::always_inline]] void
     Transformer<scalar_type, index_type>::externalResidual(const T* y, const T*, const T* w, const T*, T* f) const
     {
-      T iw1[PHASES];
-      T iw2[PHASES];
+      std::array<T, PHASES> iw1;
+      std::array<T, PHASES> iw2;
 #pragma clang loop unroll(full)
-      for (size_t n = 0; n < PHASES; ++n)
+      for (size_t phase = 0; phase < PHASES; ++phase)
       {
-        iw1[n] = windingValues(w1_, w1_.voltage(w + BUS1, n), y[PSI1 + n], y[I12 + n]).iw;
-        iw2[n] = windingValues(w2_, w2_.voltage(w + BUS2, n), y[PSI2 + n], -y[I12 + n]).iw;
+        iw1[phase] = windingValues(w1_, w1_.voltage(w + BUS1, phase), y[PSI1 + phase], y[I12 + phase]).iw;
+        iw2[phase] = windingValues(w2_, w2_.voltage(w + BUS2, phase), y[PSI2 + phase], -y[I12 + phase]).iw;
       }
-      w1_.inject(iw1, f + BUS1);
-      w2_.inject(iw2, f + BUS2);
+      w1_.inject(iw1.data(), f + BUS1);
+      w2_.inject(iw2.data(), f + BUS2);
     }
 
     /**
@@ -283,15 +294,23 @@ namespace GridKit
     [[gnu::always_inline]] void
     Transformer<scalar_type, index_type>::output(OutputsT output, const T* y, const T*, const T* w, const T*, T* f) const
     {
-#pragma clang loop unroll(full)
-      for (size_t n = 0; n < PHASES; ++n)
+      // The voltages are on the winding bases, and the currents on the system base
+      RealT scale = S_ / this->va_system_base_;
+      if (output == OutputsT::e1 || output == OutputsT::e2)
       {
-        const auto first  = windingValues(w1_, w1_.voltage(w + BUS1, n), y[PSI1 + n], y[I12 + n]);
-        const auto second = windingValues(w2_, w2_.voltage(w + BUS2, n), y[PSI2 + n], -y[I12 + n]);
+        scale = ONE<RealT>;
+      }
+
+#pragma clang loop unroll(full)
+      for (size_t phase = 0; phase < PHASES; ++phase)
+      {
+        const auto first  = windingValues(w1_, w1_.voltage(w + BUS1, phase), y[PSI1 + phase], y[I12 + phase]);
+        const auto second = windingValues(w2_, w2_.voltage(w + BUS2, phase), y[PSI2 + phase], -y[I12 + phase]);
 
         // In TransformerOutputs order
         const std::array<T, Utilities::enum_size<TransformerOutputs>()> values{first.e, second.e, first.im, second.im, first.iw, second.iw};
-        f[n] = values[static_cast<size_t>(output)];
+
+        f[phase] = scale * values[static_cast<size_t>(output)];
       }
     }
   } // namespace EMT

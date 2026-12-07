@@ -61,7 +61,7 @@
 \node[block, minimum width=1.6cm] (swing) at (9.6,-4.5) {$\dfrac{1}{2Hs}$};
 \node[block, minimum width=1.2cm] (friction) at (12.2,-5.9) {$F$};
 \node[sum] (sum) at (9.6,-5.9) {$\Sigma$};
-\node[block, minimum width=1.2cm] (torque) at (9.6,-7.3) {$1/\omega_r$};
+\node[block, minimum width=1.2cm] (torque) at (9.6,-7.3) {$k_\mathrm{m}/\omega_r$};
 \draw[->, line] (9.6,-9.0) node[sig, below] {$P_m$} -- (torque.south);
 \draw[->, line] (torque.north) -- (sum.south) node[pm, below right] {$+$};
 \draw[->, line] (8.0,-5.9) node[sig, left] {$T_e$} -- (sum.west) node[pm, above left] {$-$};

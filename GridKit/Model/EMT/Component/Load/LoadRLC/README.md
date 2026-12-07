@@ -46,7 +46,7 @@ and an absent capacitor has $C_n = 0$.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$, $\mathbf{i}$ | `bus` | Terminal | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 $\mathbf{i}$ | `i` | Output | [A] | Load current injection | $\mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
@@ -81,11 +81,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 
@@ -111,7 +113,7 @@ With $i_{l,n} = 0$ for $n \notin \mathcal{L}$,
 i_n \leftarrow i_{l,n} - G_n v_n - C_n \dfrac{\mathrm{d}v_n}{\mathrm{d}t}
 ```
 
-The load supplies input $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+The load is device $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
 
 ```math
 \mathbf{i}_d \leftarrow \mathbf{i}

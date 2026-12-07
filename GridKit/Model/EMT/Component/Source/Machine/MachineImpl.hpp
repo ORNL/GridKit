@@ -25,9 +25,9 @@ namespace GridKit
     /**
      * @brief Construct a machine and its per-unit bases.
      *
-     * Layout: eleven internal variables of size 1, terminal `bus` of size 3,
+     * Layout: eleven internal variables of size 1, bus `bus` of size 3,
      * inputs `efd` and `pm` of size 1, and eight outputs of size 1 before
-     * output `is` of size 3. `verify` reports invalid data.
+     * output `i` of size 3. `verify` reports invalid data.
      */
     template <typename scalar_type, typename index_type>
     Machine<scalar_type, index_type>::Machine(const ModelDataT& data)
@@ -54,7 +54,8 @@ namespace GridKit
         S12_(data.S12),
         Rfe_(data.Rfe)
     {
-      if (L0_ == ZERO<RealT>)
+      const bool zero_sequence = L0_ < ZERO<RealT> || L0_ > ZERO<RealT>;
+      if (!zero_sequence)
       {
         L0_ = Ll_;
       }
@@ -122,6 +123,38 @@ namespace GridKit
     }
 
     /**
+     * @brief Tag every internal variable but the air-gap flux linkages as
+     *        differential.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int Machine<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(this->tag_.begin(), this->tag_.end(), true);
+      this->tag_[PSIAD] = false;
+      this->tag_[PSIAQ] = false;
+      return 0;
+    }
+
+    /**
+     * @brief Set the tolerances of the currents into the bus to `rel_tol`
+     *        times the system power base over the base voltage of the bus.
+     *
+     * @param[in] rel_tol Relative tolerance of the integrator.
+     * @return 0.
+     *
+     * @pre The bus has set its tolerances with the same `rel_tol`.
+     */
+    template <typename scalar_type, typename index_type>
+    int Machine<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    {
+      const RealT v_base = this->externalTolerance(this->busOffset(MachineBuses::bus)) / rel_tol;
+      std::ranges::fill(this->outputTolerance(MachineOutputs::i), rel_tol * this->va_system_base_ / v_base);
+      return 0;
+    }
+
+    /**
      * @brief Phase currents a, b and c of the currents `id`, `iq` and `i0`
      *        at angle `theta`.
      *
@@ -156,7 +189,8 @@ namespace GridKit
 
     /**
      * @brief Winding quantities, in MachineOutputs order, from the flux
-     *        linkages.
+     *        linkages, with the field current on the exciter base and the
+     *        stator currents in per unit.
      *
      * @tparam T Scalar type of the kernel.
      * @param[in] y Internal values of the machine.
@@ -172,7 +206,7 @@ namespace GridKit
       return {id,
               iq,
               i0,
-              d_.inv_L1 * (y[PSIFD] - y[PSIAD]),
+              Lmd_ * d_.inv_L1 * (y[PSIFD] - y[PSIAD]),
               d_.inv_L2 * (y[PSI1D] - y[PSIAD]),
               q_.inv_L1 * (y[PSI1Q] - y[PSIAQ]),
               q_.inv_L2 * (y[PSI2Q] - y[PSIAQ]),
@@ -196,12 +230,15 @@ namespace GridKit
       const auto [vd, vq] = park(w + BUS, y[THETA]);
       const T v0          = (w[BUS] + w[BUS + 1] + w[BUS + 2]) / (THREE<RealT> * Vpk_);
 
+      // Mechanical power on the machine rating, from the system base
+      const T pm = this->va_system_base_ / S_ * w[PM];
+
       f[THETA] = yp[THETA] - omega_b_ * y[OMEGA];
-      f[OMEGA] = TWO<RealT> * H_ * yp[OMEGA] - w[PM] / y[OMEGA] + a[TE] + F_ * y[OMEGA];
+      f[OMEGA] = TWO<RealT> * H_ * yp[OMEGA] - pm / y[OMEGA] + a[TE] + F_ * y[OMEGA];
       f[PSID]  = yp[PSID] / omega_b_ - y[OMEGA] * y[PSIQ] - Rs_ * a[ID] - vd / Vpk_;
       f[PSIQ]  = yp[PSIQ] / omega_b_ + y[OMEGA] * y[PSID] - Rs_ * a[IQ] - vq / Vpk_;
       f[PSI0]  = yp[PSI0] / omega_b_ - Rs_ * a[I0] - v0;
-      f[PSIFD] = yp[PSIFD] / omega_b_ + Rfd_ * a[IFD] - kfd_ * w[EFD];
+      f[PSIFD] = yp[PSIFD] / omega_b_ + kfd_ * (a[IFD] - w[EFD]);
       f[PSI1D] = yp[PSI1D] / omega_b_ + R1d_ * a[I1D];
       f[PSI1Q] = yp[PSI1Q] / omega_b_ + R1q_ * a[I1Q];
       f[PSI2Q] = yp[PSI2Q] / omega_b_ + R2q_ * a[I2Q];
@@ -217,36 +254,40 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     template <typename T>
     [[gnu::always_inline]] void
-    Machine<scalar_type, index_type>::externalResidual(const T* y, const T*, const T* w, const T*, T* f) const
+    Machine<scalar_type, index_type>::externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const
     {
-      const auto a = windingValues(y);
-#pragma clang loop unroll(full)
-      for (size_t n = 0; n < PHASES; ++n)
-      {
-        f[BUS + n] = Ipk_ * a[IS + n] - Gfe_ * w[BUS + n];
-      }
+      output(MachineOutputs::i, y, yp, w, wp, f + BUS);
     }
 
     /**
-     * @brief Write winding quantity `output`.
+     * @brief Write output `output`.
      *
-     * The winding values are in MachineOutputs order, and only `is`, the
-     * last, has more than one entry.
+     * The winding values are in MachineOutputs order. Output `i`, the last,
+     * is the stator currents less the iron-loss currents, in amperes.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
     [[gnu::always_inline]] void
-    Machine<scalar_type, index_type>::output(OutputsT output, const T* y, const T*, const T*, const T*, T* f) const
+    Machine<scalar_type, index_type>::output(OutputsT output, const T* y, const T*, const T* w, const T*, T* f) const
     {
       const auto a = windingValues(y);
-      const auto k = static_cast<size_t>(output);
 
-      f[0] = a[k];
-      if (output == MachineOutputs::is)
+      if (output == MachineOutputs::i)
       {
-        f[1] = a[k + 1];
-        f[2] = a[k + 2];
+#pragma clang loop unroll(full)
+        for (size_t phase = 0; phase < PHASES; ++phase)
+        {
+          f[phase] = Ipk_ * a[IS + phase] - Gfe_ * w[BUS + phase];
+        }
+        return;
       }
+      // The field current is on the exciter base, and the other quantities on the system base
+      RealT scale = S_ / this->va_system_base_;
+      if (output == OutputsT::ifd)
+      {
+        scale = ONE<RealT>;
+      }
+      f[0] = scale * a[static_cast<size_t>(output)];
     }
   } // namespace EMT
 } // namespace GridKit

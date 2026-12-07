@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -56,6 +57,9 @@ namespace GridKit
       static constexpr RealT ALPHA = 0.5;
       static constexpr RealT kTol  = 1.0e-11;
 
+      /// The phase offsets of a balanced state are not exactly representable. Its rows rest at 2.3e-16 or less
+      static constexpr RealT SINUSOID_TOL = 1.0e-15;
+
       /// System of the case at the state, or none if it cannot be allocated
       static std::unique_ptr<SystemT> makeSystem(const char* case_json, const char* state_json)
       {
@@ -87,10 +91,20 @@ namespace GridKit
         return false;
       }
 
-      static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected)
+      static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected, RealT tol = std::numeric_limits<RealT>::epsilon())
       {
-        return std::ranges::equal(rows, expected, [](RealT row, RealT value)
-                                  { return isEqual(row, value); });
+        return std::ranges::equal(rows, expected, [tol](RealT row, RealT value)
+                                  { return isEqual(row, value, tol); });
+      }
+
+      /// Peak phasors of phases a, b and c of a balanced sinusoid whose phase a is `re + j im`
+      static nlohmann::json balanced(RealT re, RealT im)
+      {
+        constexpr RealT HALF_SQRT3 = HALF<RealT> * std::numbers::sqrt3_v<RealT>;
+
+        return {{re, im},
+                {-HALF<RealT> * re + HALF_SQRT3 * im, -HALF_SQRT3 * re - HALF<RealT> * im},
+                {-HALF<RealT> * re - HALF_SQRT3 * im, HALF_SQRT3 * re - HALF<RealT> * im}};
       }
     };
   } // namespace Testing
