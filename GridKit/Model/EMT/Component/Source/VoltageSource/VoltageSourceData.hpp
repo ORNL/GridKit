@@ -17,8 +17,8 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Terminals of a `VoltageSource`, each of size N
-    enum class VoltageSourceTerminals : size_t
+    /// Buses of a `VoltageSource`, each of size N
+    enum class VoltageSourceBuses : size_t
     {
       bus, ///< Bus of the source
     };
@@ -31,6 +31,13 @@ namespace GridKit
       phi,   ///< \f$\boldsymbol{\phi}\f$ Source phase offsets [rad]
       omega, ///< \f$\omega\f$ Source angular frequency [rad/s]
       Y,     ///< \f$\mathbf{y}\f$ Terminal admittance, N by N
+    };
+
+    /// Internal variables of a `VoltageSource`, each of size N
+    enum class VoltageSourceInternalVariables : size_t
+    {
+      u, ///< \f$\mathbf{u}\f$ Branch voltage e - v [V]
+      i, ///< \f$\mathbf{i}\f$ Current injection into the bus [A]
     };
 
     /// Data of a `VoltageSource`
@@ -51,5 +58,32 @@ namespace GridKit
                                              Parameter{Parameters::omega, &VoltageSourceData::omega},
                                              Parameter{Parameters::Y, &VoltageSourceData::Y}};
     };
+
+    /// Type of the manifest of a `VoltageSource`
+    using VoltageSourceManifest = ComponentManifest<VoltageSourceParameters, VoltageSourceBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, VoltageSourceInternalVariables>;
+
+    /// Units, symbols and descriptions of a `VoltageSource`
+    inline constexpr VoltageSourceManifest VOLTAGESOURCE_MANIFEST{
+        .class_name  = "VoltageSource",
+        .description = "N-phase sinusoidal source behind its terminal admittance",
+        .parameters  = {{
+            {VoltageSourceParameters::N, "-", "N", "Number of phases"},
+            {VoltageSourceParameters::E, "V", "\\mathbf{E}", "RMS source voltages"},
+            {VoltageSourceParameters::phi, "rad", "\\boldsymbol{\\phi}", "Source phase offsets"},
+            {VoltageSourceParameters::omega, "rad/s", "\\omega", "Source angular frequency"},
+            {VoltageSourceParameters::Y, "S", "\\mathbf{y}", "Terminal admittance, N by N"},
+        }},
+        .buses       = {{
+            {VoltageSourceBuses::bus, "Bus of the source"},
+        }},
+        .inputs      = {},
+        .outputs     = {},
+        .variables   = {{
+            {VoltageSourceInternalVariables::u, "V", "Branch voltage e - v"},
+            {VoltageSourceInternalVariables::i, "A", "Current injection into the bus"},
+        }},
+    };
+
+    static_assert(VOLTAGESOURCE_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

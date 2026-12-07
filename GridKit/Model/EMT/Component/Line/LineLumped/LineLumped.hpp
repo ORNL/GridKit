@@ -18,12 +18,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `LineLumped`, each of size K
-    enum class LineLumpedInternalVariables : size_t
-    {
-      i12, ///< \f$\mathbf{i}_{12}\f$ Series current from terminal 1 to terminal 2 [A]
-    };
-
     /// Submodels of a `LineLumped`, which has `y1` and `y2` when the case gives `Yp`
     enum class LineLumpedSubmodels : size_t
     {
@@ -44,12 +38,12 @@ namespace GridKit
     public:
       using ModelDataT         = LineLumpedData<RealT, IdxT>;
       using InternalVariablesT = LineLumpedInternalVariables;
-      using TerminalsT         = LineLumpedTerminals;
+      using BusesT             = LineLumpedBuses;
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
       using SubmodelsT         = LineLumpedSubmodels;
 
-      static constexpr std::string_view CLASS_NAME = "LineLumped";
+      static constexpr std::string_view CLASS_NAME = LINELUMPED_MANIFEST.class_name;
 
       explicit LineLumped(const ModelDataT& data);
 
@@ -57,7 +51,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
-      int                        tagDifferentiable() override;
+      int                        allocate() override;
 
       template <typename T>
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
@@ -66,11 +60,14 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT              N_{0};
-      IdxT              K_{0};
-      std::vector<IdxT> c_; ///< Phase of each conductor, from 0
-      RealT             dx_{ZERO<RealT>};
-      bool              shunt_{false}; ///< Whether the case gives a shunt admittance
+      IdxT              num_phases_{0};     ///< N
+      IdxT              num_conductors_{0}; ///< K
+      IdxT              i12_offset_{0};     ///< First local index of `i12`
+      IdxT              bus1_offset_{0};    ///< First external value of `bus1`
+      IdxT              bus2_offset_{0};    ///< First external value of `bus2`
+      std::vector<IdxT> c_;                 ///< Phase of each conductor, from 0
+      RealT             dx_{ZERO<RealT>};   ///< Segment length [m]
+      bool              shunt_{false};      ///< Whether the case gives a shunt admittance
     };
   } // namespace EMT
 } // namespace GridKit

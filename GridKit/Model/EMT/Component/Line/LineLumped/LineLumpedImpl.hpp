@@ -2,6 +2,9 @@
  * @file LineLumpedImpl.hpp
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of an EMT lumped line.
+ *
+ * The model equations are in the `README.md` of this directory, and the
+ * kernel arguments are defined in `ComponentImpl.hpp`.
  */
 
 #pragma once
@@ -20,33 +23,38 @@ namespace GridKit
     /**
      * @brief Construct a line of `K` conductors on `N` phases.
      *
-     * Layout: internal variable `i12` of size `K`, terminals `bus1` and
-     * `bus2` of size `N`. Submodel `z` reads `i12` as its input, and its
+     * Layout: internal variable `i12` of size `K`, buses `bus1` and `bus2`
+     * of size `N`. Submodel `z` reads `i12` as its input, and its
      * output is added to the residual of `i12`. When the case gives `Yp`,
      * submodels `y1` and `y2` read the conductor voltages at their terminals,
      * and their outputs are added to the residuals of those voltages.
+     *
+     * @param[in] data Phases, conductors, length and per-unit-length operators.
      */
     template <typename scalar_type, typename index_type>
     LineLumped<scalar_type, index_type>::LineLumped(const ModelDataT& data)
-      : N_(data.N),
-        K_(data.K),
+      : num_phases_(data.N),
+        num_conductors_(data.K),
         dx_(data.dx),
         shunt_(!omitted(data.Yp))
     {
-      for (const IdxT conductor : data.conductors)
+      for (const IdxT phase : data.conductors)
       {
-        c_.push_back(conductor - 1);
+        c_.push_back(phase - 1);
       }
-      this->setLayout({K_}, {N_, N_}, {}, {});
+      this->setLayout({num_conductors_}, {num_phases_, num_phases_}, {}, {});
+      i12_offset_  = this->offset(LineLumpedInternalVariables::i12);
+      bus1_offset_ = this->busOffset(LineLumpedBuses::bus1);
+      bus2_offset_ = this->busOffset(LineLumpedBuses::bus2);
 
-      std::vector<IdxT> i12(K_);
+      std::vector<IdxT> i12(num_conductors_);
       std::vector<IdxT> v1;
       std::vector<IdxT> v2;
-      std::iota(i12.begin(), i12.end(), this->local(LineLumpedInternalVariables::i12));
+      std::iota(i12.begin(), i12.end(), i12_offset_);
       for (const IdxT phase : c_)
       {
-        v1.push_back(this->local(LineLumpedTerminals::bus1, phase));
-        v2.push_back(this->local(LineLumpedTerminals::bus2, phase));
+        v1.push_back(this->local(LineLumpedBuses::bus1, phase));
+        v2.push_back(this->local(LineLumpedBuses::bus2, phase));
       }
 
       // An operator that is not K by K does not connect, which `verify` reports
@@ -70,6 +78,9 @@ namespace GridKit
     /**
      * @brief Submodel `symbol`, an impedance or admittance operator.
      *
+     * @param[in] symbol Submodel of the line.
+     * @return The operator.
+     *
      * @throws std::invalid_argument for `y1` or `y2` of a line without `Yp`.
      */
     template <typename scalar_type, typename index_type>
@@ -88,14 +99,14 @@ namespace GridKit
     Model::ConfigurationChecks LineLumped<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("LineLumped");
-      checks.check(N_ > 0 && K_ > 0, "N and K must be positive");
-      checks.check(c_.size() == K_, "conductors must have K values");
+      checks.check(num_phases_ > 0 && num_conductors_ > 0, "N and K must be positive");
+      checks.check(c_.size() == num_conductors_, "conductors must have K values");
 
       bool              named = true;
-      std::vector<bool> covered(N_, false);
+      std::vector<bool> covered(num_phases_, false);
       for (const IdxT phase : c_)
       {
-        if (phase < N_)
+        if (phase < num_phases_)
         {
           covered[phase] = true;
         }
@@ -111,11 +122,11 @@ namespace GridKit
       checks.check(dx_ > ZERO<RealT>, "dx must be positive");
 
       const auto& z = ComponentT::template submodel<VectorFitT>(LineLumpedSubmodels::z);
-      checks.check(z.outputs() == K_ && z.inputs() == K_, "Zp must be K by K");
+      checks.check(z.numOutputs() == num_conductors_ && z.numInputs() == num_conductors_, "Zp must be K by K");
       if (shunt_)
       {
         const auto& y1 = ComponentT::template submodel<VectorFitT>(LineLumpedSubmodels::y1);
-        checks.check(y1.outputs() == K_ && y1.inputs() == K_, "Yp must be K by K");
+        checks.check(y1.numOutputs() == num_conductors_ && y1.numInputs() == num_conductors_, "Yp must be K by K");
       }
       return checks;
     }
@@ -132,12 +143,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LineLumped<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const auto i12  = this->absoluteTolerance(LineLumpedInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(LineLumpedTerminals::bus1);
-      for (IdxT k = 0; k < K_; ++k)
+      const auto i12 = this->absoluteTolerance(LineLumpedInternalVariables::i12);
+      for (IdxT conductor = 0; conductor < num_conductors_; ++conductor)
       {
-        const RealT v_base = this->externalTolerance(BUS1 + c_[k]) / rel_tol;
-        i12[k]             = rel_tol * this->va_system_base_ / v_base;
+        const RealT v_base = this->externalTolerance(bus1_offset_ + c_[conductor]) / rel_tol;
+        i12[conductor]     = rel_tol * this->va_system_base_ / v_base;
       }
       return 0;
     }
@@ -145,17 +155,20 @@ namespace GridKit
     /**
      * @brief Write the voltage across each conductor to the residual of its
      *        series current, to which the output of the impedance is added.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y,yp,wp Unused.
+     * @param[in] w External values, the bus voltages from `bus1_offset_` and `bus2_offset_`.
+     * @param[out] f Internal residuals, those of `i12` from `i12_offset_`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
     void LineLumped<scalar_type, index_type>::internalResidual(const T*, const T*, const T* w, const T*, T* f) const
     {
-      const IdxT I12  = this->local(LineLumpedInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(LineLumpedTerminals::bus1);
-      const IdxT BUS2 = this->terminalOffset(LineLumpedTerminals::bus2);
-      for (IdxT k = 0; k < K_; ++k)
+      for (IdxT conductor = 0; conductor < num_conductors_; ++conductor)
       {
-        f[I12 + k] = w[BUS2 + c_[k]] - w[BUS1 + c_[k]];
+        const IdxT phase           = c_[conductor];
+        f[i12_offset_ + conductor] = w[bus2_offset_ + phase] - w[bus1_offset_ + phase];
       }
     }
 
@@ -163,19 +176,22 @@ namespace GridKit
      * @brief Add the series current of each conductor to the residuals of the
      *        voltages of its phase.
      *
-     * @pre The residuals at the terminals are zero on entry.
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y Internal values, `i12` from `i12_offset_`.
+     * @param[in] yp,w,wp Unused.
+     * @param[in,out] f External residuals, those of the buses from `bus1_offset_` and `bus2_offset_`.
+     *
+     * @pre The residuals at the buses are zero on entry.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
     void LineLumped<scalar_type, index_type>::externalResidual(const T* y, const T*, const T*, const T*, T* f) const
     {
-      const IdxT I12  = this->local(LineLumpedInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(LineLumpedTerminals::bus1);
-      const IdxT BUS2 = this->terminalOffset(LineLumpedTerminals::bus2);
-      for (IdxT k = 0; k < K_; ++k)
+      for (IdxT conductor = 0; conductor < num_conductors_; ++conductor)
       {
-        f[BUS1 + c_[k]] -= y[I12 + k];
-        f[BUS2 + c_[k]] += y[I12 + k];
+        const IdxT phase         = c_[conductor];
+        f[bus1_offset_ + phase] -= y[i12_offset_ + conductor];
+        f[bus2_offset_ + phase] += y[i12_offset_ + conductor];
       }
     }
   } // namespace EMT
