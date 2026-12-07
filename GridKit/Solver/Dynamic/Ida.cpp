@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
@@ -96,7 +97,7 @@ namespace AnalysisManager
       retval = IDASetId(solver_, tag_);
       checkOutput(retval, "IDASetId");
 
-      setIDAOptions(solver_, time_step_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
+      setIDAOptions(solver_, fixed_time_step_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
 
       // Set up linear solver
       return this->configureLinearSolver();
@@ -242,7 +243,7 @@ namespace AnalysisManager
       // Find a consistent set of initial conditions for DAE
       if (findConsistent)
       {
-        const int consistentICType = getIDAConsistentICType();
+        const int consistentICType = getConsistentICType();
         retval                     = IDACalcIC(solver_, consistentICType, t0 + 0.1);
         checkOutput(retval, "IDACalcIC");
 
@@ -308,13 +309,13 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::getIDAConsistentICType() const
+    int Ida<ScalarT, IdxT>::getConsistentICType() const
     {
       switch (consistent_ic_type_)
       {
-      case IdaConsistentICType::Y:
+      case ConsistentICType::Y:
         return IDA_Y_INIT;
-      case IdaConsistentICType::YA_YDP:
+      case ConsistentICType::YA_YDP:
         return IDA_YA_YDP_INIT;
       default:
         GridKit::Utilities::Logger::error()
@@ -1092,19 +1093,6 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Set fixed step size and tolerances for the nonlinear solver
-     *
-     * @param time_step The fixed step size to use or 0 for adaptive
-     * @tparam ScalarT Scalar data type
-     * @tparam IdxT Index data type
-     */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setFixedStep(ScalarT time_step)
-    {
-      time_step_ = time_step;
-    }
-
-    /**
      * @brief Set fixed step size and tolerances for the nonlinear solver for
      *        the backward simulation
      *
@@ -1116,25 +1104,6 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::setBackwardFixedStep(ScalarT time_step)
     {
       backward_time_step_ = time_step;
-    }
-
-    /**
-     * @brief Set the relative tolerance and optionally override the absolute
-     *        tolerance
-     *
-     * @param rel_tol The relative tolerance to use
-     * @param abs_tol_override If positive, this value will be used as the
-     *        absolute tolerance rather than the model's default absolute
-     *        tolerance
-     * @tparam ScalarT Scalar data type
-     * @tparam IdxT Index data type
-     */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setTolerance(ScalarT rel_tol,
-                                          ScalarT abs_tol_override)
-    {
-      rel_tol_          = rel_tol;
-      abs_tol_override_ = abs_tol_override;
     }
 
     /**
@@ -1224,32 +1193,6 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Set the IDA consistent-initial-condition calculation type
-     *
-     * @param consistent_ic_type IDA consistent initial condition type.
-     * @tparam ScalarT Scalar data type
-     * @tparam IdxT Index data type
-     */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setConsistentICType(IdaConsistentICType consistent_ic_type)
-    {
-      consistent_ic_type_ = consistent_ic_type;
-    }
-
-    /**
-     * @brief Set the maximum number of steps
-     *
-     * @param max_steps The maximum number of steps
-     * @tparam ScalarT Scalar data type
-     * @tparam IdxT Index data type
-     */
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setMaxSteps(IdxT max_steps)
-    {
-      max_steps_ = max_steps;
-    }
-
-    /**
      * @brief Set the maximum number of steps for the backward simulation
      *
      * @param max_steps The maximum number of steps
@@ -1263,16 +1206,26 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Set the maximum integration method order
+     * @brief Sets the preferred order to be used by IDA.
+     *
+     * In general, IDA prefers simulating at higher orders, so this method caps
+     * the order to `max_order`. In some situations (such as at the beginning of the simulation),
+     * a lower order will be selected, but order should ramp up to `max_order`.
+     *
+     * Max order must be one of 1, 2, 3, 4, or 5.
      *
      * @param max_order The maximum integration method order
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */
     template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setMaxOrder(int max_order)
+    void Ida<ScalarT, IdxT>::setPreferredOrder(unsigned max_order)
     {
-      max_order_ = max_order;
+      if (max_order < 1 || max_order > 5)
+      {
+        throw std::invalid_argument("IDA Preferred order must be {1, 2, 3, 4, 5}");
+      }
+      max_order_ = static_cast<int>(max_order);
     }
 
     /**
