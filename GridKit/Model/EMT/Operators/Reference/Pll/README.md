@@ -35,7 +35,6 @@ K_I &\in \mathbb{R}_{>0}
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
 $\mathbf{v}$ | `v` | Input | [V] | Bus voltage, phases a, b and c | $\mathbf{v} \in \mathbb{R}^3$
-$\theta$ | `theta` | Output | [rad] | Angle | Internal variable
 $\omega$ | `omega` | Output | [rad/s] | Frequency |
 
 ## Submodels
@@ -71,11 +70,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^3$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 

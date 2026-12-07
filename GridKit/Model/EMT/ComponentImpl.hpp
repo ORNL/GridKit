@@ -83,7 +83,7 @@ namespace GridKit
      * The derivative entries are allocated for a dense local Jacobian.
      *
      * @tparam ModelT Final model with constant `NUM_INTERNAL_VARIABLES`,
-     *         `NUM_TERMINAL_VARIABLES`, `NUM_INPUT_VARIABLES` and
+     *         `NUM_BUS_VARIABLES`, `NUM_INPUT_VARIABLES` and
      *         `NUM_OUTPUT_VARIABLES`.
      *
      * @throws std::bad_alloc if the derivative entries cannot be allocated.
@@ -93,10 +93,10 @@ namespace GridKit
     Component<scalar_type, index_type>::Component(std::type_identity<ModelT>)
     {
       const std::vector<IdxT> variables(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end());
-      const std::vector<IdxT> terminals(ModelT::NUM_TERMINAL_VARIABLES.begin(), ModelT::NUM_TERMINAL_VARIABLES.end());
+      const std::vector<IdxT> buses(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end());
       const std::vector<IdxT> inputs(ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end());
       const std::vector<IdxT> outputs(ModelT::NUM_OUTPUT_VARIABLES.begin(), ModelT::NUM_OUTPUT_VARIABLES.end());
-      setLayout(variables, terminals, inputs, outputs);
+      setLayout(variables, buses, inputs, outputs);
 
       if (jacobian_entries_.resize(residualSize<ModelT>() * valueSize<ModelT>()) != 0 || dfdy_.resize(0) != 0 || dfdyp_.resize(0) != 0)
       {

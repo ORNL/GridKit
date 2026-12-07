@@ -2,6 +2,9 @@
  * @file PllImpl.hpp
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of an EMT phase-locked loop.
+ *
+ * The model equations are in the `README.md` of this directory, and the
+ * kernel arguments are defined in `ComponentImpl.hpp`.
  */
 
 #pragma once
@@ -47,6 +50,19 @@ namespace GridKit
     }
 
     /**
+     * @brief Tag `theta` and `x` as differential.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int Pll<scalar_type, index_type>::tagDifferentiable()
+    {
+      this->tag_[this->offset(PllInternalVariables::theta)] = true;
+      this->tag_[this->offset(PllInternalVariables::x)]     = true;
+      return 0;
+    }
+
+    /**
      * @brief Set the tolerance of the angle to `rel_tol` radians, and those
      *        of the integrator state and of the frequency to `rel_tol` times
      *        the system base frequency.
@@ -75,8 +91,8 @@ namespace GridKit
     [[gnu::always_inline]] void
     Pll<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const
     {
-      const auto THETA = static_cast<size_t>(PllInternalVariables::theta);
-      const auto X     = static_cast<size_t>(PllInternalVariables::x);
+      constexpr auto THETA = static_cast<size_t>(PllInternalVariables::theta);
+      constexpr auto X     = static_cast<size_t>(PllInternalVariables::x);
 
       const RealT omega_base = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
       const T     vq         = park(w, y[THETA]).q;
@@ -93,8 +109,8 @@ namespace GridKit
     [[gnu::always_inline]] void
     Pll<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* w, const T*, T* f) const
     {
-      const auto THETA = static_cast<size_t>(PllInternalVariables::theta);
-      const auto X     = static_cast<size_t>(PllInternalVariables::x);
+      constexpr auto THETA = static_cast<size_t>(PllInternalVariables::theta);
+      constexpr auto X     = static_cast<size_t>(PllInternalVariables::x);
 
       const RealT omega_base = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
 

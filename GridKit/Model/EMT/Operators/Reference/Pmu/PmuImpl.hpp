@@ -3,7 +3,8 @@
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of an EMT phasor measurement unit.
  *
- * The model equations are in the `README.md` of this directory.
+ * The model equations are in the `README.md` of this directory, and the
+ * kernel arguments are defined in `ComponentImpl.hpp`.
  */
 
 #pragma once
@@ -63,6 +64,20 @@ namespace GridKit
     }
 
     /**
+     * @brief Tag `vms`, `p` and `q` as differential.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int Pmu<scalar_type, index_type>::tagDifferentiable()
+    {
+      this->tag_[this->offset(PmuInternalVariables::vms)] = true;
+      this->tag_[this->offset(PmuInternalVariables::p)]   = true;
+      this->tag_[this->offset(PmuInternalVariables::q)]   = true;
+      return 0;
+    }
+
+    /**
      * @brief Set the tolerances from the base voltage of the measured bus and
      *        the system power base.
      *
@@ -100,9 +115,9 @@ namespace GridKit
     [[gnu::always_inline]] void
     Pmu<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const
     {
-      const auto VMS = static_cast<size_t>(PmuInternalVariables::vms);
-      const auto P   = static_cast<size_t>(PmuInternalVariables::p);
-      const auto Q   = static_cast<size_t>(PmuInternalVariables::q);
+      constexpr auto VMS = static_cast<size_t>(PmuInternalVariables::vms);
+      constexpr auto P   = static_cast<size_t>(PmuInternalVariables::p);
+      constexpr auto Q   = static_cast<size_t>(PmuInternalVariables::q);
 
       const RealT rate = TWO<RealT> * this->freq_system_base_;
 
@@ -143,7 +158,7 @@ namespace GridKit
         return;
       }
 
-      const auto VMS = static_cast<size_t>(PmuInternalVariables::vms);
+      constexpr auto VMS = static_cast<size_t>(PmuInternalVariables::vms);
 
       // The square root has no derivative on a dead bus, where the product keeps the dependency on `vms`
       T vrms = ZERO<RealT> * y[VMS];

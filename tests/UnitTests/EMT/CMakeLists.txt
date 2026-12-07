@@ -46,3 +46,18 @@ install(
           test_emt_line_lumped
           test_emt_system
   RUNTIME DESTINATION bin)
+
+if(GRIDKIT_ENABLE_ENZYME)
+  add_executable(test_emt_pll runPllTests.cpp)
+  target_link_libraries(test_emt_pll GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_pll PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_pmu runPmuTests.cpp)
+  target_link_libraries(test_emt_pmu GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_pmu PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_test(NAME EMTPllTest COMMAND test_emt_pll)
+  add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
+
+  install(TARGETS test_emt_pll test_emt_pmu RUNTIME DESTINATION bin)
+endif()
