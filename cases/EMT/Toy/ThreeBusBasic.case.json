@@ -32,7 +32,7 @@
     {
       "class": "VoltageSource",
       "id": "VS1",
-      "terminals": { "bus": 1 },
+      "buses": { "bus": 1 },
       "params": {
         "N": 3,
         "E": [199186.0, 199186.0, 199186.0],
@@ -52,14 +52,14 @@
     {
       "class": "Switch",
       "id": "S1",
-      "terminals": { "bus1": 1, "bus2": 2 },
+      "buses": { "bus1": 1, "bus2": 2 },
       "params": { "N": 3 },
       "mon": ["i12"]
     },
     {
       "class": "LineLumped",
       "id": "L1",
-      "terminals": { "bus1": 2, "bus2": 3 },
+      "buses": { "bus1": 2, "bus2": 3 },
       "params": {
         "N": 3,
         "K": 3,
@@ -83,7 +83,7 @@
     {
       "class": "LoadZ",
       "id": "LD1",
-      "terminals": { "bus": 3 },
+      "buses": { "bus": 3 },
       "params": {
         "N": 3,
         "Z": {

@@ -10,7 +10,7 @@
 :link-type: doc
 :class-card: gk-card
 
-Small cases for EMT component studies.
+Small cases of the EMT examples.
 :::
 
 ::::

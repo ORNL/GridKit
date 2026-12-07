@@ -1,7 +1,7 @@
 /**
  * @file TransientSimulation.cpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief EMT transient simulation of a study file.
+ * @brief EMT transient simulation of a solver file.
  */
 
 #include <ctime>
@@ -25,22 +25,23 @@ int runApplication(int argc, const char* argv[])
   Log::raiseVerbosity(Log::SUMMARY);
 
   checkCommandLine(argc, "TransientSimulation");
-  auto study = parseStudyData(argv[1]);
+  auto solver_data = parseSolverData(argv[1]);
 
-  SystemModel<scalar_type, index_type> sys(study.model_data);
+  SystemModel<scalar_type, index_type> sys(solver_data.model_data);
   if (sys.allocate() != 0)
   {
     return 1;
   }
-  applyState(study.state, sys);
+  applyState(solver_data.state, sys);
 
   Ida<scalar_type, index_type> ida(&sys);
-  ida.setTolerance(study.rel_tol, study.abs_tol);
-  ida.setFixedStep(study.dt_fixed);
-  ida.setMaxSteps(study.max_steps);
-  ida.setMaxOrder(study.max_order);
-  ida.setConsistentICType(study.consistent_ic_type);
-  if (ida.configureSimulation() != 0 || ida.initializeSimulation(0.0) != 0)
+  ida.setTolerance(solver_data.rel_tol, solver_data.abs_tol);
+  ida.setFixedStep(solver_data.dt_fixed);
+  ida.setMaxSteps(solver_data.max_steps);
+  ida.setMaxOrder(solver_data.max_order);
+  ida.setConsistentICType(solver_data.consistent_ic_type);
+  // The state is consistent, so the integration starts from it as given
+  if (ida.configureSimulation() != 0 || ida.initializeSimulation(0.0, false) != 0)
   {
     return 1;
   }
@@ -48,16 +49,19 @@ int runApplication(int argc, const char* argv[])
   real_type start = static_cast<real_type>(clock());
 
   // Events at one time take effect together, with one restart
-  auto event = study.events.cbegin();
-  while (event != study.events.cend())
+  auto event = solver_data.events.cbegin();
+  while (event != solver_data.events.cend())
   {
     const auto time = event->at("time").get<real_type>();
-    ida.runSimulation(time, study.dt_monitor);
+
+    // A step ends at the event, since an interpolated state does not satisfy the constraints
+    ida.setStopTime(time);
+    ida.runSimulation(time, solver_data.dt_monitor);
     do
     {
       applyState(*event, sys);
       ++event;
-    } while (event != study.events.cend() && event->at("time").get<real_type>() == time);
+    } while (event != solver_data.events.cend() && event->at("time").get<real_type>() <= time);
 
     // The solver restarts from the state the events have set
     if (ida.getDefaultInitialCondition() != 0 || ida.initializeSimulation(time) != 0)
@@ -65,7 +69,7 @@ int runApplication(int argc, const char* argv[])
       return 1;
     }
   }
-  ida.runSimulation(study.tmax, study.dt_monitor);
+  ida.runSimulation(solver_data.tmax, solver_data.dt_monitor);
 
   real_type stop = static_cast<real_type>(clock());
 

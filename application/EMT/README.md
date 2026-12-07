@@ -27,6 +27,7 @@ effect together, in file order, with one IDA restart.
 
    Name              | Value
  --------------------|-------------------------------------------------------
-  `time`             | Event time
+  `time`             | Event time, after the initial time and before `tmax`
+  `frequency`        | Frequency of complex values [Hz] (optional)
   `buses`            | Values by bus number (optional)
   `devices`          | Values by device id (optional)

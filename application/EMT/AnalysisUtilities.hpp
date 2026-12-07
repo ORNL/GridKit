@@ -1,11 +1,12 @@
 /**
  * @file AnalysisUtilities.hpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Study files of the EMT transient simulation.
+ * @brief Solver file of the EMT transient simulation.
  */
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -31,7 +32,7 @@ namespace GridKit
     using json = ::nlohmann::json;
     using Log  = ::GridKit::Utilities::Logger;
 
-    struct StudyData
+    struct SolverData
     {
       fs::path                                       system_model_file;
       fs::path                                       state_file; ///< Empty for a zero state
@@ -43,11 +44,11 @@ namespace GridKit
       std::size_t                                    max_steps; ///< Steps between outputs
       int                                            max_order;
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
-      std::vector<json>                              events; ///< State values to set, each at its `time`
+      std::vector<json>                              events; ///< Partial states, each applied at its `time`
       fs::path                                       output_file;
       ::GridKit::Model::VariableMonitorLayout        output_layout;
       SystemModelData<>                              model_data;
-      json                                           state; ///< Instantaneous values at t0
+      json                                           state; ///< State at the initial time
     };
 
     inline constexpr double DEFAULT_SOLVER_REL_TOL = 1.0e-5;
@@ -55,7 +56,7 @@ namespace GridKit
     /// IDA counts steps in `long`, so no limit
     inline constexpr std::size_t UNLIMITED_STEPS = std::numeric_limits<long>::max();
 
-    inline void from_json(const json& j, StudyData& c)
+    inline void from_json(const json& j, SolverData& c)
     {
       using namespace magic_enum;
 
@@ -71,6 +72,18 @@ namespace GridKit
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
 
       c.events = j.value("events", std::vector<json>{});
+
+      const auto time = [](const json& event)
+      {
+        return event.at("time").get<double>();
+      };
+      const bool ordered = std::ranges::is_sorted(c.events, {}, time);
+      const bool inside  = std::ranges::all_of(c.events, [&](const json& event)
+                                              { return time(event) > 0.0 && time(event) < c.tmax; });
+      if (!ordered || !inside)
+      {
+        throw std::invalid_argument("Events must be in chronological order, after the initial time and before tmax");
+      }
 
       c.output_file = j.value("output_file", fs::path{});
 
@@ -88,15 +101,15 @@ namespace GridKit
       }
     }
 
-    /// The case and state paths are relative to the study file
-    inline StudyData parseStudyData(const fs::path& file_path)
+    /// The case and state paths are relative to the solver file
+    inline SolverData parseSolverData(const fs::path& file_path)
     {
       std::ifstream stream(file_path);
       if (!stream)
       {
         throw std::runtime_error("Could not open file " + file_path.string());
       }
-      auto data = json::parse(stream).get<StudyData>();
+      auto data = json::parse(stream).get<SolverData>();
 
       const auto loc = file_path.parent_path();
       if (!data.system_model_file.is_absolute())
@@ -140,7 +153,7 @@ namespace GridKit
                             "Usage:\n"
                             "       {} <json-input-file>\n"
                             "\n"
-                            "Please provide a json input file for the study to run.\n"
+                            "Please provide a JSON solver file.\n"
                             "\n",
                             appName);
         exit(1);

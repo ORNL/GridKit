@@ -3,9 +3,8 @@
 `Signal` owns $N$ signals $\mathbf{s}$ that models read at their inputs. A
 constant signal has the value that the state gives until an event changes it.
 For a signal that follows an output, the producer adds the output to the
-residual of
-$\mathbf{s}$. The system adds one `Signal` for the inputs that a case leaves
-out and one for the outputs that inputs read.
+residual of $\mathbf{s}$. The system adds one `Signal` for the inputs that a
+case leaves out and one for the outputs that inputs read.
 
 ## Block Diagram
 

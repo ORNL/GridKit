@@ -1265,6 +1265,13 @@ namespace AnalysisManager
       suppress_alg_ = suppress;
     }
 
+    /// Time that the next integration reaches with a step, not by interpolation
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setStopTime(RealT time)
+    {
+      checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
+    }
+
     /**
      * @brief Set whether IDA suppresses local error tests on algebraic
      *        variables for the backward simulation
