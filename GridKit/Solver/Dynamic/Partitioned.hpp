@@ -80,6 +80,8 @@ namespace AnalysisManager
 
       PartitionedStats getStats() const;
 
+      virtual void setPreferredOrder(unsigned order) override;
+
     private:
       static int ComponentResidual(int      partition,
                                    RealT    t,

@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
@@ -1205,16 +1206,26 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Set the maximum integration method order
+     * @brief Sets the preferred order to be used by IDA.
+     *
+     * In general, IDA prefers simulating at higher orders, so this method caps
+     * the order to `max_order`. In some situations (such as at the beginning of the simulation),
+     * a lower order will be selected, but order should ramp up to `max_order`.
+     *
+     * Max order must be one of 1, 2, 3, 4, or 5.
      *
      * @param max_order The maximum integration method order
      * @tparam ScalarT Scalar data type
      * @tparam IdxT Index data type
      */
     template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::setMaxOrder(int max_order)
+    void Ida<ScalarT, IdxT>::setPreferredOrder(unsigned max_order)
     {
-      max_order_ = max_order;
+      if (max_order < 1 || max_order > 5)
+      {
+        throw std::invalid_argument("IDA Preferred order must be {1, 2, 3, 4, 5}");
+      }
+      max_order_ = static_cast<int>(max_order);
     }
 
     /**

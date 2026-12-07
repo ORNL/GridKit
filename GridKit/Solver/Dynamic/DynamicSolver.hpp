@@ -46,8 +46,7 @@ namespace AnalysisManager
   template <class ScalarT, typename IdxT>
   class DynamicSolver
   {
-    using RealT               = typename GridKit::ScalarTraits<ScalarT>::RealT;
-    using NotImplementedError = GridKit::Utilities::NotImplementedError;
+    using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
     using StepCallback = std::function<void(RealT)>;
 
@@ -136,18 +135,23 @@ namespace AnalysisManager
     }
 
     /**
-     * @brief Sets the maximum order the integrator is allowed to use.
+     * @brief Sets the preferred order to be used by the integrator.
+     *
+     * Different integrators will support different sets of orders. Consult the documentation on a particular
+     * integrator to find the list of supported orders for that integrator, as well as the default order.
+     *
+     * The integrator will try to perform a majority of the simulation at this order, but in some edge cases
+     * may choose to perform integration at a different order instead.
+     *
+     * Integrators should make a reasonable choice for default order that will provide good efficiency for medium-large
+     * problems. The default order may not be the \em best choice \em all problems, but it should be <em>one of the best</em>
+     * choices for <em>most</em> problems.
      *
      * @note The changes from this function may not take effect until \ref configureSimulation() is called.
      *
-     * @warning This option is not valid for all integrators.
-     *
-     * @throws NotImplementedError Is thrown if this functionality is not implemented by the integrator.
+     * @throws std::invalid_argument Thrown if `order` is not supported by the integrator.
      */
-    virtual void setMaxOrder([[maybe_unused]] int max_order)
-    {
-      throw NotImplementedError(__func__);
-    }
+    virtual void setPreferredOrder(unsigned order) = 0;
 
     /**
      * @brief Sets how consistent initial conditions should be found in \ref initializeSimulation().

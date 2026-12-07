@@ -146,7 +146,7 @@ namespace AnalysisManager
       void setSuppressAlgebraicErrors(bool suppress);
       void setBackwardSuppressAlgebraicErrors(bool suppress);
       void setBackwardMaxSteps(IdxT maxSteps);
-      void setMaxOrder(int max_order) override;
+      void setPreferredOrder(unsigned max_order) override;
       void setBackwardMaxOrder(int max_order);
 
       IdaStats getStats() const;

@@ -747,6 +747,13 @@ namespace AnalysisManager
       return stats;
     }
 
+    /// @todo Implement the ability to switch schemes based on the preferred order.
+    template <class ScalarT, typename IdxT>
+    void setPreferredOrder(unsigned order)
+    {
+      throw GridKit::Utilities::NotImplementedError(__func__);
+    }
+
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::getMonitorStepCount(RealT tf,
                                                         RealT dt_monitor) const
