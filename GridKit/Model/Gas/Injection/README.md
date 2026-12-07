@@ -44,7 +44,7 @@ None.
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|---------------------------
-$q$    | [p.u.] | Delivered mass flow | Positive into the junction
+$q$    | [p.u.] | Delivered mass flow | Positive means into the junction
 
 ### External Variables
 
