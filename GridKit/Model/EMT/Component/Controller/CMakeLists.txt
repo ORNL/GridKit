@@ -1,9 +1,27 @@
-add_subdirectory(Esdc1a)
-add_subdirectory(GastPti)
-add_subdirectory(Hygov)
-add_subdirectory(Ieeest)
-add_subdirectory(Ieeet1)
-add_subdirectory(Reecb)
-add_subdirectory(Repca)
-add_subdirectory(SexsPti)
-add_subdirectory(Tgov1)
+gridkit_add_library(
+  emt_controllers
+  SOURCES ControllerEnzyme.cpp
+  HEADERS Controller.hpp
+          Esdc1a.hpp
+          GastPti.hpp
+          Hygov.hpp
+          Ieeest.hpp
+          Ieeet1.hpp
+          Reecb.hpp
+          Repca.hpp
+          SexsPti.hpp
+          Tgov1.hpp
+  LINK_LIBRARIES
+    PRIVATE
+    ClangEnzymeFlags
+    PUBLIC
+    GridKit::emt_core
+  COMPILE_OPTIONS
+    PRIVATE
+    -mllvm
+    -enzyme-auto-sparsity=1
+    -fno-math-errno)
+
+target_link_libraries(
+  emt_components
+  INTERFACE GridKit::emt_controllers)

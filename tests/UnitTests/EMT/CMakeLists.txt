@@ -93,12 +93,42 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_include_directories(test_emt_regca
                              PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+  add_executable(test_emt_governor runGovernorTests.cpp)
+  target_link_libraries(test_emt_governor GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_governor
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_exciter runExciterTests.cpp)
+  target_link_libraries(test_emt_exciter GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_exciter
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_stabilizer runStabilizerTests.cpp)
+  target_link_libraries(test_emt_stabilizer GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_stabilizer
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_renewable_control runRenewableControlTests.cpp)
+  target_link_libraries(test_emt_renewable_control GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_renewable_control
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
+  add_executable(test_emt_controller_system runControllerSystemTests.cpp)
+  target_link_libraries(test_emt_controller_system GridKit::emt_systemmodel GridKit::testing)
+  target_include_directories(test_emt_controller_system
+                             PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
   add_test(NAME EMTPllTest COMMAND test_emt_pll)
   add_test(NAME EMTPmuTest COMMAND test_emt_pmu)
   add_test(NAME EMTTransformerTest COMMAND test_emt_transformer)
   add_test(NAME EMTMachineTest COMMAND test_emt_machine)
   add_test(NAME EMTParkTest COMMAND test_emt_park)
   add_test(NAME EMTRegcaTest COMMAND test_emt_regca)
+  add_test(NAME EMTGovernorTest COMMAND test_emt_governor)
+  add_test(NAME EMTExciterTest COMMAND test_emt_exciter)
+  add_test(NAME EMTStabilizerTest COMMAND test_emt_stabilizer)
+  add_test(NAME EMTRenewableControlTest COMMAND test_emt_renewable_control)
+  add_test(NAME EMTControllerSystemTest COMMAND test_emt_controller_system)
 
   install(
     TARGETS test_emt_pll
@@ -107,5 +137,10 @@ if(GRIDKIT_ENABLE_ENZYME)
             test_emt_machine
             test_emt_park
             test_emt_regca
+            test_emt_governor
+            test_emt_exciter
+            test_emt_stabilizer
+            test_emt_renewable_control
+            test_emt_controller_system
     RUNTIME DESTINATION bin)
 endif()

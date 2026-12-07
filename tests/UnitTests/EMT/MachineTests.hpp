@@ -30,7 +30,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(MACHINE_CASE, STATE);
 
         success *= system != nullptr;
         if (!success)
@@ -100,7 +100,7 @@ namespace GridKit
         })");
         state["buses"]["1"]["v"] = balanced(0.0, 0.5 * PEAK);
 
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        const auto system = makeSystem(MACHINE_CASE, state.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -131,7 +131,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data                           = nlohmann::json::parse(CASE);
+        auto data                           = nlohmann::json::parse(MACHINE_CASE);
         auto state                          = nlohmann::json::parse(STATE);
         data["devices"][0]["params"]["Rfe"] = 2.0;
         state["buses"]["1"]["v"]            = {1.0, -0.5, -0.5};
@@ -164,7 +164,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto read = nlohmann::json::parse(CASE);
+        auto read = nlohmann::json::parse(MACHINE_CASE);
         read["devices"].push_back(nlohmann::json::parse(
             R"({"class": "Pll", "id": "PLL1", "inputs": {"v": "M1.i"}, "params": {"Kp": 0.5, "Ki": 0.25}})"));
         const auto system = makeSystem(read.dump().c_str(), STATE);
@@ -204,25 +204,12 @@ namespace GridKit
       }
 
     private:
-      /// Machine of unit ratings on a three-phase bus, with its field voltage and mechanical power left out
-      static constexpr const char* CASE = R"({
-        "params": {"freq_base": 60.0, "va_base": 2.0},
-        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 0.001}}],
-        "devices": [{"class": "Machine", "id": "M1", "buses": {"bus": 1},
-                     "params": {"S": 1.0, "V": 1.0, "f": 60.0, "H": 2.0, "Ll": 0.5, "Lmd": 2.0, "Lmq": 1.0,
-                                "Rfd": 0.5, "Llfd": 0.5, "R1d": 1.0, "Ll1d": 0.5, "R1q": 1.0, "Ll1q": 0.5,
-                                "R2q": 1.0, "Ll2q": 0.5, "S10": 0.04, "S12": 0.16}}]
-      })";
-
       /// Angle zero and synchronous speed on a dead bus, with stator currents 0.2 and 0.4 in d and q
       static constexpr const char* STATE = R"({
         "buses": {"1": {"v": [0.0, 0.0, 0.0]}},
         "devices": {"M1": {"omega": [1.0], "psid": [0.9], "psiq": [-1.5], "psifd": [1.4], "psi1d": [0.96],
                            "psi1q": [-1.5], "psi2q": [-1.7125], "psiad": [1.0], "psiaq": [-1.3], "efd": [2.0], "pm": [0.5]}}
       })";
-
-      /// The frequency base of a machine raises the round-off of the difference, which passes at 1e-8 and not at 1e-9
-      static constexpr RealT MACHINE_TOL = 1.0e-8;
     };
   } // namespace Testing
 } // namespace GridKit

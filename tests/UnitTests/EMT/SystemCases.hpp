@@ -15,6 +15,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -23,6 +24,7 @@
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Testing/JacobianCheck.hpp>
 #include <GridKit/Testing/Testing.hpp>
+#include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
@@ -51,6 +53,26 @@ namespace GridKit
                      "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
       })";
 
+      /// Machine of unit ratings on a three-phase bus, with its field voltage and mechanical power left out
+      static constexpr const char* MACHINE_CASE = R"({
+        "params": {"freq_base": 60.0, "va_base": 2.0},
+        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 0.001}}],
+        "devices": [{"class": "Machine", "id": "M1", "buses": {"bus": 1},
+                     "params": {"S": 1.0, "V": 1.0, "f": 60.0, "H": 2.0, "Ll": 0.5, "Lmd": 2.0, "Lmq": 1.0,
+                                "Rfd": 0.5, "Llfd": 0.5, "R1d": 1.0, "Ll1d": 0.5, "R1q": 1.0, "Ll1q": 0.5,
+                                "R2q": 1.0, "Ll2q": 0.5, "S10": 0.04, "S12": 0.16}}]
+      })";
+
+      /// Regca of rating 2 on the system base, on a three-phase bus
+      static constexpr const char* REGCA_CASE = R"({
+        "params": {"freq_base": 60.0, "va_base": 1.0e3},
+        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 1.0}}],
+        "devices": [{"class": "Regca", "id": "GEN", "buses": {"bus": 1},
+                     "params": {"V": 1000.0, "mva": 0.002, "Tg": 0.5, "TM": 0.5, "Rqmax": 0.125, "Rqmin": -0.125,
+                                "Rpmax": 5.0, "IL1": 0.5, "VL0": 0.5, "VL1": 1.0, "VA0": 0.25, "VA1": 1.25,
+                                "Vhvmax": 1.25, "Khv": 1.0, "Qmin": -0.5}}]
+      })";
+
       /// Frequency of 4 rad/s [Hz]
       static constexpr RealT FREQUENCY = FOUR<RealT> / (TWO<RealT> * std::numbers::pi_v<RealT>);
 
@@ -59,6 +81,9 @@ namespace GridKit
 
       /// The phase offsets of a balanced state are not exactly representable. Its rows rest at 2.3e-16 or less
       static constexpr RealT SINUSOID_TOL = 1.0e-15;
+
+      /// The frequency base of a machine raises the round-off of the difference, which passes at 1e-8 and not at 1e-9
+      static constexpr RealT MACHINE_TOL = 1.0e-8;
 
       /// System of the case at the state, or none if it cannot be allocated
       static std::unique_ptr<SystemT> makeSystem(const char* case_json, const char* state_json)
@@ -91,10 +116,39 @@ namespace GridKit
         return false;
       }
 
+      /// Each controller variable is scalar. Only the named states are differential.
+      template <Utilities::SizedEnum VariableT>
+      static std::vector<bool> controllerTags(std::initializer_list<VariableT> states)
+      {
+        std::vector<bool> tags(Utilities::enum_size<VariableT>(), false);
+        for (const auto state : states)
+        {
+          tags[static_cast<size_t>(state)] = true;
+        }
+        return tags;
+      }
+
       static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected, RealT tol = std::numeric_limits<RealT>::epsilon())
       {
         return std::ranges::equal(rows, expected, [tol](RealT row, RealT value)
                                   { return isEqual(row, value, tol); });
+      }
+
+      /// All internal residuals of the device are zero within `tol`
+      template <typename VariablesT, typename DeviceT>
+      static bool atRest(DeviceT& device, RealT tol = std::numeric_limits<RealT>::epsilon())
+      {
+        for (const VariablesT variable : Utilities::enum_values<VariablesT>())
+        {
+          for (const RealT row : device.getResidual(variable))
+          {
+            if (!isEqual(row, ZERO<RealT>, tol))
+            {
+              return false;
+            }
+          }
+        }
+        return true;
       }
 
       /// Peak phasors of phases a, b and c of a balanced sinusoid whose phase a is `re + j im`

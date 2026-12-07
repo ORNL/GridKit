@@ -522,10 +522,12 @@ namespace GridKit
           qref0      = this->toComponentBase(qext0_port);
         }
 
-        const RealT eq0   = Math::clamp(qref0, qmin, qmax) - qgen0;
-        RealT       xpiq0 = ZERO<RealT>;
+        RealT eq0   = ZERO<RealT>;
+        RealT xpiq0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
+          eq0 = Math::clamp(qref0, qmin, qmax) - qgen0;
+
           RealT vpiq_input0 = ZERO<RealT>;
           if (!iclamp(vmeas0, vmin, vmax, vpiq_input0))
           {
@@ -572,19 +574,11 @@ namespace GridKit
         }
 
         const RealT sdip0  = Math::inside(vt0, Vdip_, Vup_);
-        RealT       qrate0 = ZERO<RealT>;
-        if (QFlag_ && VFlag_)
-        {
-          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, vmin, vmax);
-        }
+        const RealT qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, vmin, vmax);
 
         const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
         const ScalarT vderiv0{Kvi_ * epiv0};
-        RealT         vrate0 = ZERO<RealT>;
-        if (QFlag_)
-        {
-          vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
-        }
+        const RealT   vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
 
         const RealT iqbase0     = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
         RealT       iqraw_check = qv0 + iqv0;
@@ -975,8 +969,8 @@ namespace GridKit
         const ScalarT fpord       = (pref - pord) / Tpord_;
         // Select before the factored square to avoid 0 * inf on the inactive path.
         const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
-        const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
-        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iqmax);
+        const ScalarT q_pi_rate   = sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
+        const ScalarT v_pi_rate   = sdip * awband(v_pi_state, Kvi_ * epiv, iqmax);
         const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
         const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
         const ScalarT iqv_target  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
@@ -986,7 +980,7 @@ namespace GridKit
         const ScalarT qref_target = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref) + pf_off_ * this->toComponentBase(extref));
 
         f[VMEAS]  = -vmeas_dot + (vt - vmeas) / Trv_;
-        f[PMEAS]  = -pmeas_dot + (pe - pmeas) / Tp_;
+        f[PMEAS]  = -pmeas_dot + q_ref_on_ * pf_on_ * (pe - pmeas) / Tp_;
         f[XPIQ]   = -xpiq_dot + q_pi_rate;
         f[XPIV]   = -xpiv_dot + v_pi_rate;
         f[QV]     = -qv_dot + qv_rate;
@@ -996,7 +990,7 @@ namespace GridKit
         f[SDIP]   = -sdip + Math::inside(vt, Vdip_, Vup_);
         f[IQV]    = -iqv + iqv_target;
         f[QREF]   = -qref + qref_target;
-        f[EQ]     = -eq + Math::clamp(qref, Qmin_, Qmax_) - qgen;
+        f[EQ]     = -eq + q_pi_on_ * (Math::clamp(qref, Qmin_, Qmax_) - qgen);
         f[VPIQ]   = -vpiq + Math::clamp(q_pi_state, Vmin_, Vmax_);
         f[EPIV]   = -epiv + q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(extref, Vmin_, Vmax_) - q_on_ * vmeas;
         f[RPORD]  = -rpord + aslew(fpord, dPmin_, dPmax_);
