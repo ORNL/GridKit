@@ -18,14 +18,14 @@ None.
 
 ### Model Derived Parameters
 
-Let $\mathcal{P}$ denote the set of [Pipe](../Pipe/README.md) terminals connected
-to the junction and $\mathcal{C}$ the set of [Compressor](../Compressor/README.md)
+Let $P$ denote the set of [Pipe](../Pipe/README.md) terminals connected
+to the junction and $C$ the set of [Compressor](../Compressor/README.md)
 models drawing from it. The junction requires $T_1 > 0$.
 
 ```math
 \begin{aligned}
-  T_1 &= \dfrac{1}{2} \sum_{k \in \mathcal{P}} T_{p,k}\, b_{1,k} + \sum_{c \in \mathcal{C}} \alpha_c\, T_{1,c} \\
-  T_2 &= \sum_{k \in \mathcal{P}} T_{p,k}\, \beta_k + \sum_{c \in \mathcal{C}} \alpha_c^2\, T_{2,c}
+  T_1 &= \dfrac{1}{2} \sum_{k \in P} T_{p,k}\, b_{1,k} + \sum_{c \in C} \alpha_c\, T_{1,c} \\
+  T_2 &= \sum_{k \in P} T_{p,k}\, \beta_k + \sum_{c \in C} \alpha_c^2\, T_{2,c}
 \end{aligned}
 ```
 
@@ -61,8 +61,8 @@ None.
 
 ## Model Equations
 
-Let $\mathcal{D}$ denote the set of components connected to the junction, let
-$q_d$ be the mass flow component $d$ adds, and let $w$ be the withdrawal applied
+Let $D$ denote the set of components connected to the junction, let
+$\phi_d$ be the mass flow component $d$ adds, and let $w$ be the withdrawal applied
 to the junction, zero when none is applied.
 
 ### Internal Equations
@@ -70,7 +70,7 @@ to the junction, zero when none is applied.
 #### Differential
 
 ```math
-0 = -\dot p + \dfrac{1}{T_1 + T_2\, p} \left( -w + \sum_{d \in \mathcal{D}} q_d \right)
+0 = -\dot p + \dfrac{1}{T_1 + T_2\, p} \left( -w + \sum_{d \in D} \phi_d \right)
 ```
 
 #### Algebraic

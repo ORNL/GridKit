@@ -8,7 +8,7 @@
 % Process line from the junction to the supplier or consumer.
 \draw[pipe] (-2.7, 0) -- (-0.45, 0);
 \draw[pipe] (0.45, 0) -- (2.9, 0);
-\draw[->, line] (-2.7, 0) -- (-3.6, 0) node[left, sig] {$\Delta q$};
+\draw[->, line] (-2.7, 0) -- (-3.6, 0) node[left, sig] {$\Delta \phi$};
 \node[signal, label={[sig]above:$p$}] at (-2.7, 0) {};
 
 % Off-sheet connection.
@@ -36,12 +36,12 @@
 \draw[semithick] (2.0, 0.24) -- (meter.south);
 
 % Delivered mass flow.
-\node[signal, label={[sig]above:$q$}] (output) at (5.1, 1.1) {};
+\node[signal, label={[sig]above:$\phi$}] (output) at (5.1, 1.1) {};
 \draw[line] (meter.east) -- (output);
 \draw[->, line] (output) -- (5.9, 1.1);
 
 % Requested mass flow.
-\node[signal, label={[sig]below:$q^\mathrm{inj}$}] (input) at (5.1, -0.9) {};
+\node[signal, label={[sig]below:$\phi^\mathrm{inj}$}] (input) at (5.1, -0.9) {};
 \draw[line] (5.9, -0.9) -- (input);
 \draw[->, line] (input) -- (3.25, -0.9) -- (3.25, -0.28);
 
