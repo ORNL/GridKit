@@ -7,7 +7,7 @@
 
 % Connected devices deliver signed flow to the same header.
 \draw[pipe] (0, -1.45) -- (0, 0.95);
-\foreach \y/\flow in {0.6/\phi_1, 0/\phi_2, -1.1/\phi_{|D|}} {
+\foreach \y/\flow in {0.6/m_1, 0/m_2, -1.1/m_{|D|}} {
     \draw[->, pipe] (-2.8, \y) node[left, sig] {$\flow$} -- (0, \y);
 }
 \node at (-1.6, -0.55) {$\vdots$};

@@ -2,7 +2,7 @@
 
 The Gas family models isothermal flow in natural gas transmission networks.
 Absolute pressures and mass flows are per unit on the system bases
-$p^\mathrm{sys}$ and $\phi^\mathrm{sys}$, the case parameters `pressure_base` in Pa
+$p^\mathrm{sys}$ and $m^\mathrm{sys}$, the case parameters `pressure_base` in Pa
 and `mass_flow_base` in kg/s. Positive flow enters the junction.
 
 The diagrams use PT for pressure transmitter, FT for flow transmitter, and PC for pressure controller.

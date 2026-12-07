@@ -62,7 +62,7 @@ None.
 ## Model Equations
 
 Let $D$ denote the set of components connected to the junction, let
-$\phi_d$ be the mass flow component $d$ adds, and let $w$ be the withdrawal applied
+$m_d$ be the mass flow component $d$ adds, and let $w$ be the withdrawal applied
 to the junction, zero when none is applied.
 
 ### Internal Equations
@@ -70,7 +70,7 @@ to the junction, zero when none is applied.
 #### Differential
 
 ```math
-0 = -\dot p + \dfrac{1}{T_1 + T_2\, p} \left( -w + \sum_{d \in D} \phi_d \right)
+0 = -\dot p + \dfrac{1}{T_1 + T_2\, p} \left( -w + \sum_{d \in D} m_d \right)
 ```
 
 #### Algebraic
