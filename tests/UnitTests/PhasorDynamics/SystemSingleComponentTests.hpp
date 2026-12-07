@@ -563,6 +563,7 @@ namespace GridKit
       }
 
     private:
+      /// SEXS-PTI data with time constants, gain and limits set
       auto makeSexsPtiData() -> PhasorDynamics::Exciter::SexsPtiData<RealT, IdxT>
       {
         using Params = PhasorDynamics::Exciter::SexsPtiParameters;
