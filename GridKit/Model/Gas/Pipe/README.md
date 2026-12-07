@@ -45,9 +45,9 @@ $\Delta x^{\max}$ | [m]    | `dxmax`  | Maximum segment length              | 10
   \Delta x &= \dfrac{L}{N} \\
   A &= \dfrac{\pi}{4} D^2 \\
   \beta &= b_2\, p^\mathrm{sys} \\
-  T_p &= \dfrac{A \Delta x\, p^\mathrm{sys}}{a^2 \phi^\mathrm{sys}} \\
-  T_\phi &= \dfrac{\Delta x\, \phi^\mathrm{sys}}{A p^\mathrm{sys}} \\
-  K_f &= \dfrac{\lambda a^2 \phi^\mathrm{sys}}{2 D A p^\mathrm{sys}}
+  T_p &= \dfrac{A \Delta x\, p^\mathrm{sys}}{a^2 m^\mathrm{sys}} \\
+  T_m &= \dfrac{\Delta x\, m^\mathrm{sys}}{A p^\mathrm{sys}} \\
+  K_f &= \dfrac{\lambda a^2 m^\mathrm{sys}}{2 D A p^\mathrm{sys}}
 \end{aligned}
 ```
 
@@ -67,7 +67,7 @@ Name        | Port     | Description
 Symbol   | Units  | Description       | Note
 ---------|--------|-------------------|---------------------------------------------------------------
 $p_j$    | [p.u.] | Node pressure     | $j \in \{1,\ldots,N-1\}$
-$\phi_k$ | [p.u.] | Segment mass flow | $k \in \{1,\ldots,N\}$, positive from junction 1 to junction 2
+$m_k$    | [p.u.] | Segment mass flow | $k \in \{1,\ldots,N\}$, positive from junction 1 to junction 2
 
 #### Algebraic
 
@@ -106,8 +106,8 @@ derivative $\rho'$ and its mean $\bar\rho_k$ over segment $k$.
 
 ```math
 \begin{aligned}
-  0 &= -\dot p_j + \dfrac{1}{T_p\, \rho'(p_j)} (\phi_j - \phi_{j+1}), && j \in \{1,\ldots,N-1\} \\
-  0 &= -\dot \phi_k + \dfrac{1}{T_\phi} (p_{k-1} - p_k) - \dfrac{K_f}{\bar\rho_k} \phi_k |\phi_k|, && k \in \{1,\ldots,N\}
+  0 &= -\dot p_j + \dfrac{1}{T_p\, \rho'(p_j)} (m_j - m_{j+1}), && j \in \{1,\ldots,N-1\} \\
+  0 &= -\dot m_k + \dfrac{1}{T_m} (p_{k-1} - p_k) - \dfrac{K_f}{\bar\rho_k} m_k |m_k|, && k \in \{1,\ldots,N\}
 \end{aligned}
 ```
 
@@ -119,8 +119,8 @@ None.
 
 ```math
 \begin{aligned}
-  \Delta \phi_1 &+= -\phi_1 \\
-  \Delta \phi_2 &+= \phi_N
+  \Delta m_1 &+= -m_1 \\
+  \Delta m_2 &+= m_N
 \end{aligned}
 ```
 
@@ -134,6 +134,6 @@ None.
 
 Monitor    | Units  | Description          | Note
 -----------|--------|----------------------|------------------------------------------------------------------------------------------------------------
-`phi1`     | [p.u.] | Mass flow            | Positive into junction 1
-`phi2`     | [p.u.] | Mass flow            | Positive into junction 2
-`linepack` | [kg]   | Gas mass in the pipe | $\phi^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$
+`m1`       | [p.u.] | Mass flow            | Positive into junction 1
+`m2`       | [p.u.] | Mass flow            | Positive into junction 2
+`linepack` | [kg]   | Gas mass in the pipe | $m^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$

@@ -60,7 +60,7 @@ None.
 ## Model Equations
 
 Let $D$ denote the set of components connected to the compressor and
-let $\phi_d$ be the mass flow component $d$ adds.
+let $m_d$ be the mass flow component $d$ adds.
 
 ### Internal Equations
 
@@ -77,7 +77,7 @@ None.
 ### External Equations
 
 ```math
-\Delta \phi += \sum_{d \in D} \phi_d
+\Delta m += \sum_{d \in D} m_d
 ```
 
 ## Initialization
@@ -93,4 +93,4 @@ $\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -            
 Monitor | Units  | Description          | Note
 --------|--------|----------------------|-------------------------------
 `p`     | [p.u.] | Discharge pressure   |
-`phi`   | [p.u.] | Discharged mass flow | $-\sum_{d \in D} \phi_d$
+`m`     | [p.u.] | Discharged mass flow | $-\sum_{d \in D} m_d$

@@ -1,6 +1,6 @@
 # Injection
 
-A gas turbine governor can request fuel through `phi_inj` and read the delivered flow from `phi`. Positive flow supplies gas and negative flow withdraws gas. The delivered flow falls below the request when the junction pressure falls below the regulated delivery pressure.
+A gas turbine governor can request fuel through `m_inj` and read the delivered flow from `m`. Positive flow supplies gas and negative flow withdraws gas. The delivered flow falls below the request when the junction pressure falls below the regulated delivery pressure.
 
 ## Block Diagram
 
@@ -29,8 +29,8 @@ None.
 Name       | Port     | Description
 -----------|----------|-------------------------------------------------
 `junction` | Junction | Required junction terminal
-`phi_inj`  | Input    | Required input of the requested mass flow [p.u.]
-`phi`      | Output   | Optional output of the delivered mass flow [p.u.]
+`m_inj`    | Input    | Required input of the requested mass flow [p.u.]
+`m`        | Output   | Optional output of the delivered mass flow [p.u.]
 
 ## Model Variables
 
@@ -44,7 +44,7 @@ None.
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|---------------------------
-$\phi$ | [p.u.] | Delivered mass flow | Positive means into the junction
+$m$    | [p.u.] | Delivered mass flow | Positive means into the junction
 
 ### External Variables
 
@@ -58,7 +58,7 @@ $p$    | [p.u.] | Junction pressure |
 
 Symbol              | Units  | Description         | Note
 --------------------|--------|---------------------|---------------------------
-$\phi^\mathrm{inj}$ | [p.u.] | Requested mass flow | Positive means into the junction
+$m^\mathrm{inj}$    | [p.u.] | Requested mass flow | Positive means into the junction
 
 ## Model Equations
 
@@ -83,13 +83,13 @@ None.
 #### Algebraic
 
 ```math
-0 = -\phi + h \phi^\mathrm{inj}
+0 = -m + h m^\mathrm{inj}
 ```
 
 ### External Equations
 
 ```math
-\Delta \phi += \phi
+\Delta m += m
 ```
 
 ## Initialization
@@ -102,4 +102,4 @@ None.
 
 Monitor | Units  | Description         | Note
 --------|--------|---------------------|---------------------------
-`phi`   | [p.u.] | Delivered mass flow | Positive means into the junction
+`m`     | [p.u.] | Delivered mass flow | Positive means into the junction
