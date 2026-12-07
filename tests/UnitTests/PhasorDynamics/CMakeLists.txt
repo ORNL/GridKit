@@ -101,6 +101,14 @@ target_link_libraries(
   GridKit::phasor_dynamics_governor_gastpti_dependency_tracking
   GridKit::testing)
 
+add_executable(test_phasor_governor_ggov1 runGovernorGgov1Tests.cpp)
+target_link_libraries(
+  test_phasor_governor_ggov1
+  GridKit::definitions
+  GridKit::phasor_dynamics_governor_ggov1
+  GridKit::phasor_dynamics_governor_ggov1_dependency_tracking
+  GridKit::testing)
+
 add_executable(test_phasor_governor_hygov runGovernorHygovTests.cpp)
 target_link_libraries(
   test_phasor_governor_hygov
@@ -250,6 +258,7 @@ add_test(NAME PhasorDynamicsBranchTest COMMAND test_phasor_branch)
 add_test(NAME PhasorDynamicsGenrouTest COMMAND test_phasor_genrou)
 add_test(NAME PhasorDynamicsGovernorTgov1Test COMMAND test_phasor_governor_tgov1)
 add_test(NAME PhasorDynamicsGovernorGastPtiTest COMMAND test_phasor_governor_gastpti)
+add_test(NAME PhasorDynamicsGovernorGgov1Test COMMAND test_phasor_governor_ggov1)
 add_test(NAME PhasorDynamicsGovernorHygovTest COMMAND test_phasor_governor_hygov)
 add_test(NAME PhasorDynamicsExciterIeeet1Test COMMAND test_phasor_exciter_ieeet1)
 add_test(NAME PhasorDynamicsExciterEsdc1aTest COMMAND test_phasor_exciter_esdc1a)
@@ -285,6 +294,7 @@ install(
           test_phasor_genrou
           test_phasor_governor_tgov1
           test_phasor_governor_gastpti
+          test_phasor_governor_ggov1
           test_phasor_governor_hygov
           test_phasor_exciter_ieeet1
           test_phasor_exciter_esdc1a
