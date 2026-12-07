@@ -59,8 +59,8 @@ None.
 
 ## Model Equations
 
-Let $D$ denote the set of components connected to the compressor and
-let $m_d$ be the mass flow component $d$ adds.
+The ideal pressure ratio follows
+[Gyrya and Zlotnik, Eq. (31)](https://arxiv.org/pdf/1803.00418#page=10).
 
 ### Internal Equations
 
@@ -74,10 +74,13 @@ None.
 0 = -p + \alpha p^\mathrm{s}
 ```
 
-### External Equations
+### Coupling Terms
+
+The suction junction receives the sum of the contributions from the
+discharge-side terminals $D$.
 
 ```math
-\Delta m += \sum_{d \in D} m_d
+\Delta m \leftarrow \sum_{d \in D} \Delta m_d
 ```
 
 ## Initialization
@@ -93,4 +96,4 @@ $\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -            
 Monitor | Units  | Description          | Note
 --------|--------|----------------------|-------------------------------
 `p`     | [p.u.] | Discharge pressure   |
-`m`     | [p.u.] | Discharged mass flow | $-\sum_{d \in D} m_d$
+`m`     | [p.u.] | Discharged mass flow | $-\sum_{d \in D} \Delta m_d$
