@@ -15,11 +15,11 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Terminals of a `Switch`, each of size N
-    enum class SwitchTerminals : size_t
+    /// Buses of a `Switch`, each of size N
+    enum class SwitchBuses : size_t
     {
-      bus1, ///< Terminal 1
-      bus2, ///< Terminal 2
+      bus1, ///< Bus at terminal 1
+      bus2, ///< Bus at terminal 2
     };
 
     /// Inputs of a `Switch`
@@ -34,6 +34,12 @@ namespace GridKit
       N, ///< \f$N\f$ Number of phases
     };
 
+    /// Internal variables of a `Switch`, each of size N
+    enum class SwitchInternalVariables : size_t
+    {
+      i12, ///< \f$\mathbf{i}_{12}\f$ Series current from terminal 1 to terminal 2 [A]
+    };
+
     /// Data of a `Switch`
     template <typename RealT, typename IdxT>
     struct SwitchData
@@ -44,5 +50,30 @@ namespace GridKit
 
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &SwitchData::N}};
     };
+
+    /// Type of the manifest of a `Switch`
+    using SwitchManifest = ComponentManifest<SwitchParameters, SwitchBuses, SwitchInputs, Utilities::EmptyEnum, SwitchInternalVariables>;
+
+    /// Units, symbols and descriptions of a `Switch`
+    inline constexpr SwitchManifest SWITCH_MANIFEST{
+        .class_name  = "Switch",
+        .description = "Ideal N-phase switch between two buses",
+        .parameters  = {{
+            {SwitchParameters::N, "-", "N", "Number of phases"},
+        }},
+        .buses       = {{
+            {SwitchBuses::bus1, "Bus at terminal 1"},
+            {SwitchBuses::bus2, "Bus at terminal 2"},
+        }},
+        .inputs      = {{
+            {SwitchInputs::open, "Command by phase, 1 open and 0 closed"},
+        }},
+        .outputs     = {},
+        .variables   = {{
+            {SwitchInternalVariables::i12, "A", "Series current from terminal 1 to terminal 2"},
+        }},
+    };
+
+    static_assert(SWITCH_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

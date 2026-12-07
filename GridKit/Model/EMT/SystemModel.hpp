@@ -7,7 +7,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cassert>
 #include <format>
 #include <map>
 #include <memory>
@@ -89,9 +88,9 @@ namespace GridKit
 
       int evaluateRoots(const ScalarT* y, RealT* roots) override
       {
-        for (IdxT k = 0; k < waiting_.size(); ++k)
+        for (IdxT root = 0; root < waiting_.size(); ++root)
         {
-          roots[k] = y[waiting_[k].variable];
+          roots[root] = y[waiting_[root].variable];
         }
         return 0;
       }
@@ -100,63 +99,76 @@ namespace GridKit
       void applyRoots(const std::vector<bool>& crossed) override
       {
         std::vector<Waiting> kept;
-        for (size_t k = 0; k < waiting_.size(); ++k)
+        for (size_t root = 0; root < waiting_.size(); ++root)
         {
-          if (crossed[k])
+          if (crossed[root])
           {
-            *waiting_[k].held                  = waiting_[k].value;
-            y_.getData()[waiting_[k].variable] = ZERO<RealT>;
+            *waiting_[root].signal                = waiting_[root].value;
+            y_.getData()[waiting_[root].variable] = ZERO<RealT>;
           }
           else
           {
-            kept.push_back(waiting_[k]);
+            kept.push_back(waiting_[root]);
           }
         }
         waiting_ = std::move(kept);
       }
 
       /**
-       * @brief Set held `input` of `model`.
+       * @brief Set `input` of `model`, which the case leaves out.
        *
        * An input with a `ZERO_CROSSING` in the model is set entry by entry,
        * each when the same entry of that variable is zero: now if it is, and
        * otherwise when it crosses zero, which `applyRoots` reports.
        *
-       * @throws std::invalid_argument if `values` does not have the size of the input.
+       * @throws std::invalid_argument if the case connects the input, or
+       *         `values` does not have its size.
        */
       template <typename ModelT>
       void set(ModelT& model, typename ModelT::InputsT input, const std::vector<RealT>& values)
       {
-        const std::span<ScalarT> y = held(model, input);
-        if (values.size() != y.size())
+        const ComponentT&        owner  = model;
+        const std::span<ScalarT> signal = this->input(model, input);
+        if (values.size() != signal.size())
         {
-          throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), Utilities::enum_name(input), y.size()));
+          throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), Utilities::enum_name(input), signal.size()));
         }
         if constexpr (requires { ModelT::ZERO_CROSSING; })
         {
           if (input == ModelT::ZERO_CROSSING.input)
           {
-            const ComponentT&        owner   = model;
-            const std::span<ScalarT> current = model.y(ModelT::ZERO_CROSSING.variable);
-            const IdxT*              index   = owner.variable_indices_.getData() + owner.local(ModelT::ZERO_CROSSING.variable);
-            assert(current.size() == y.size());
-            for (size_t k = 0; k < values.size(); ++k)
+            const Connection* connection = &owner.inputs_[static_cast<IdxT>(input)];
+            const bool        commanded  = std::ranges::any_of(commands_, [&](const Command& command)
+                                                       { return command.input == connection; });
+            if (commanded)
             {
-              std::erase_if(waiting_, [&](const Waiting& waiting)
-                            { return waiting.held == &y[k]; });
-              if (current[k] == ZERO<RealT>)
-              {
-                y[k] = values[k];
-              }
-              else if (y[k] != values[k])
-              {
-                waiting_.push_back({&y[k], values[k], index[k]});
-              }
+              throw std::invalid_argument(std::format("{}: input '{}' is connected", model.id(), Utilities::enum_name(input)));
+            }
+
+            const IdxT* variable = owner.variable_indices_.data() + owner.offset(ModelT::ZERO_CROSSING.variable);
+            for (size_t entry = 0; entry < values.size(); ++entry)
+            {
+              setAtZero(signal[entry], values[entry], variable[entry]);
             }
             return;
           }
         }
-        std::ranges::copy(values, y.begin());
+        std::ranges::copy(values, signal.begin());
+      }
+
+      /// Set each input that has a `ZERO_CROSSING` to the command the case names for it, as `set` does
+      void applyCommands()
+      {
+        for (const Command& command : commands_)
+        {
+          const ScalarT* values   = command.source.component->y_.getData();
+          ScalarT*       signals  = constants_->y_.getData();
+          const IdxT*    variable = command.model->variable_indices_.data() + command.variable;
+          for (size_t entry = 0; entry < command.source.indices.size(); ++entry)
+          {
+            setAtZero(signals[command.input->indices[entry]], values[command.source.indices[entry]], variable[entry]);
+          }
+        }
       }
 
       /// @throw std::invalid_argument if device `id` is not a `ModelT`
@@ -171,7 +183,7 @@ namespace GridKit
         return *model;
       }
 
-      /// Values of input `input` of `component`, which the case leaves out
+      /// Values of the constant signals that input `input` of `component` reads
       /// @throw std::invalid_argument if the input reads a variable or an output
       template <Utilities::SizedEnum InputT>
       std::span<ScalarT> input(const ComponentT& component, InputT input) const
@@ -222,6 +234,33 @@ namespace GridKit
         return connection;
       }
 
+      /**
+       * @brief Set `signal` to `value` when system variable `variable` is
+       *        zero: now if it is, and otherwise when it crosses zero.
+       *
+       * The model keeps the variable at zero where the signal is not, so the
+       * solution there is zero only to round-off and is not compared.
+       */
+      void setAtZero(ScalarT& signal, RealT value, IdxT variable)
+      {
+        std::erase_if(waiting_, [&](const Waiting& waiting)
+                      { return waiting.signal == &signal; });
+
+        const auto nonzero = [](ScalarT number)
+        {
+          return number < ZERO<RealT> || number > ZERO<RealT>;
+        };
+
+        if (nonzero(signal) || !nonzero(y_.getData()[variable]))
+        {
+          signal = value;
+        }
+        else if (nonzero(value))
+        {
+          waiting_.push_back({&signal, value, variable});
+        }
+      }
+
       ComponentT& add(const DeviceDataT& device);
       void        addBlocks(ComponentT& component);
 
@@ -255,12 +294,22 @@ namespace GridKit
       /// A written value that waits for a variable to cross zero
       struct Waiting
       {
-        ScalarT* held; ///< Held signal that takes the value
-        RealT    value;
+        ScalarT* signal;   ///< Constant signal that takes the value
+        RealT    value;    ///< Value written to the signal
         IdxT     variable; ///< System variable that crosses zero
       };
 
+      /// A constant signal that the case names for an input with a `ZERO_CROSSING`
+      struct Command
+      {
+        Connection        source;   ///< Signal that the case names
+        const Connection* input;    ///< Constant signals that the input reads
+        const ComponentT* model;    ///< Model of the input
+        IdxT              variable; ///< Local index of the variable that crosses zero
+      };
+
       std::vector<Waiting> waiting_;
+      std::vector<Command> commands_;
 
       /// By reference: an output that inputs read, and those inputs
       std::map<std::string, std::pair<Connection*, std::vector<Connection*>>> signal_inputs_;

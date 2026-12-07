@@ -381,8 +381,8 @@ namespace AnalysisManager
           // into voltages that stop the Newton iteration.
           RealT step;
           checkOutput(IDAGetLastStep(solver_, &step), "IDAGetLastStep");
-          restart(time_, false, step);
-          if (time_ == getMonitorTime(tf, dt_monitor, i, nsteps))
+          retval = restart(time_, false, step);
+          if (time_ >= getMonitorTime(tf, dt_monitor, i, nsteps))
           {
             break;
           }
@@ -780,12 +780,6 @@ namespace AnalysisManager
       return 0;
     }
 
-    /**
-     * @brief Residual evaluation
-     *
-     * @tparam ScalarT
-     * @tparam IdxT
-     */
     /// The values of the model that stop the integration when they cross zero
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Roots(RealT, N_Vector yy, N_Vector, RealT* roots, void* user_data)
@@ -794,6 +788,12 @@ namespace AnalysisManager
       return model->evaluateRoots(N_VGetArrayPointer(yy), roots);
     }
 
+    /**
+     * @brief Residual evaluation
+     *
+     * @tparam ScalarT
+     * @tparam IdxT
+     */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::Residual(RealT tres, N_Vector yy, N_Vector yp, N_Vector rr, void* user_data)
     {

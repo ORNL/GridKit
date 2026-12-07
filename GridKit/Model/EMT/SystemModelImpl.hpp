@@ -230,7 +230,34 @@ namespace GridKit
             ComponentT& component = model;
             wire(std::type_identity<typename ModelT::BusesT>{}, "bus", component.buses_, device.buses, &SystemModel::connectBus, [&device](Connection&, std::string_view name)
                  { throw std::invalid_argument(std::format("{}: bus '{}' is not connected", device.id, name)); });
-            wire(std::type_identity<typename ModelT::InputsT>{}, "input", component.inputs_, device.inputs, &SystemModel::connect, [this](Connection& input, std::string_view)
+
+            // An input with a `ZERO_CROSSING` reads constant signals of its own, which take the command that the case names
+            std::map<std::string, std::string> inputs = device.inputs;
+            if constexpr (requires { ModelT::ZERO_CROSSING; })
+            {
+              const auto name      = Utilities::enum_name(ModelT::ZERO_CROSSING.input);
+              const auto reference = inputs.extract(std::string{name});
+              if (!reference.empty())
+              {
+                Command command{{}, &component.inputs_[static_cast<IdxT>(ModelT::ZERO_CROSSING.input)], &component, component.offset(ModelT::ZERO_CROSSING.variable)};
+                command.source.indices.resize(command.input->indices.size());
+                if (connect(command.source, reference.mapped()) != 0)
+                {
+                  throw std::invalid_argument(
+                      std::format("{}: input '{}' does not fit '{}'", device.id, name, reference.mapped()));
+                }
+
+                const auto* signal = modelCast<Signal<ScalarT, IdxT>>(command.source.component);
+                if (signal == nullptr || !signal->constant())
+                {
+                  throw std::invalid_argument(
+                      std::format("{}: input '{}' needs a constant signal", device.id, name));
+                }
+                commands_.push_back(std::move(command));
+              }
+            }
+
+            wire(std::type_identity<typename ModelT::InputsT>{}, "input", component.inputs_, inputs, &SystemModel::connect, [this](Connection& input, std::string_view)
                  {
                    if (input.component == nullptr)
                    {

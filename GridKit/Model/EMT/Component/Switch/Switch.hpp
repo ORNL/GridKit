@@ -16,12 +16,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Switch`, each of size N
-    enum class SwitchInternalVariables : size_t
-    {
-      i12, ///< \f$\mathbf{i}_{12}\f$ Series current from terminal 1 to terminal 2 [A]
-    };
-
     /// Ideal N-phase switch between two buses, operated by the command of each phase at its `open` input
     template <typename scalar_type, typename index_type>
     class Switch final : public Component<scalar_type, index_type>
@@ -33,20 +27,20 @@ namespace GridKit
     public:
       using ModelDataT         = SwitchData<RealT, IdxT>;
       using InternalVariablesT = SwitchInternalVariables;
-      using TerminalsT         = SwitchTerminals;
+      using BusesT             = SwitchBuses;
       using InputsT            = SwitchInputs;
       using OutputsT           = Utilities::EmptyEnum;
 
       /// A contact changes state at the zero crossing of its current
       static constexpr ZeroCrossing ZERO_CROSSING{SwitchInputs::open, SwitchInternalVariables::i12};
 
-      static constexpr std::string_view CLASS_NAME = "Switch";
+      static constexpr std::string_view CLASS_NAME = SWITCH_MANIFEST.class_name;
 
       explicit Switch(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
-      int                        tagDifferentiable() override;
+      int                        allocate() override;
 
       int evaluateResidual() override;
       int evaluateJacobian() override;
@@ -58,7 +52,11 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT N_{0};
+      IdxT num_phases_{0};  ///< N
+      IdxT i12_offset_{0};  ///< First local index of `i12`
+      IdxT bus1_offset_{0}; ///< First external value of `bus1`
+      IdxT bus2_offset_{0}; ///< First external value of `bus2`
+      IdxT open_offset_{0}; ///< First external value of `open`
     };
   } // namespace EMT
 } // namespace GridKit

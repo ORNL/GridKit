@@ -72,7 +72,6 @@ namespace AnalysisManager
       int getStepCount(RealT tf, RealT dt) const;
 
       int runSimulation(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {});
-
       int runSimulationStep(RealT                       tf,
                             RealT                       dt_monitor,
                             int                         step,

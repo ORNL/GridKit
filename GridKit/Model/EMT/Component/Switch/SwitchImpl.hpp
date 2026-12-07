@@ -2,6 +2,9 @@
  * @file SwitchImpl.hpp
  * @author Luke Lowery (lukel@tamu.edu)
  * @brief Definition of an EMT switch.
+ *
+ * The model equations are in the `README.md` of this directory, and the
+ * kernel arguments are defined in `ComponentImpl.hpp`.
  */
 
 #pragma once
@@ -16,14 +19,18 @@ namespace GridKit
     /**
      * @brief Construct an ideal switch with `N` phases.
      *
-     * Layout: internal variable `i12` of size `N`, terminals `bus1` and
-     * `bus2` of size `N`, and input `open` of size 1.
+     * Layout: internal variable `i12`, buses `bus1` and `bus2`, and input
+     * `open`, each of size `N`.
      */
     template <typename scalar_type, typename index_type>
     Switch<scalar_type, index_type>::Switch(const ModelDataT& data)
-      : N_(data.N)
+      : num_phases_(data.N)
     {
-      this->setLayout({N_}, {N_, N_}, {N_}, {});
+      this->setLayout({num_phases_}, {num_phases_, num_phases_}, {num_phases_}, {});
+      i12_offset_  = this->offset(SwitchInternalVariables::i12);
+      bus1_offset_ = this->busOffset(SwitchBuses::bus1);
+      bus2_offset_ = this->busOffset(SwitchBuses::bus2);
+      open_offset_ = this->inputOffset(SwitchInputs::open);
     }
 
     /**
@@ -35,7 +42,7 @@ namespace GridKit
     Model::ConfigurationChecks Switch<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("Switch");
-      checks.check(N_ > 0, "N must be positive");
+      checks.check(num_phases_ > 0, "N must be positive");
       return checks;
     }
 
@@ -51,12 +58,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Switch<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const auto i12  = this->absoluteTolerance(SwitchInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(SwitchTerminals::bus1);
-      for (IdxT n = 0; n < N_; ++n)
+      const auto i12 = this->absoluteTolerance(SwitchInternalVariables::i12);
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        const RealT v_base = this->externalTolerance(BUS1 + n) / rel_tol;
-        i12[n]             = rel_tol * this->va_system_base_ / v_base;
+        const RealT v_base = this->externalTolerance(bus1_offset_ + phase) / rel_tol;
+        i12[phase]         = rel_tol * this->va_system_base_ / v_base;
       }
       return 0;
     }
@@ -70,15 +76,10 @@ namespace GridKit
     template <typename T>
     void Switch<scalar_type, index_type>::internalResidual(const T* y, const T*, const T* w, const T*, T* f) const
     {
-      const IdxT I12  = this->local(SwitchInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(SwitchTerminals::bus1);
-      const IdxT BUS2 = this->terminalOffset(SwitchTerminals::bus2);
-      const IdxT OPEN = this->inputOffset(SwitchInputs::open);
-
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        const T open = w[OPEN + n];
-        f[I12 + n]   = open * y[I12 + n] + (ONE<RealT> - open) * (w[BUS2 + n] - w[BUS1 + n]);
+        const T open           = w[open_offset_ + phase];
+        f[i12_offset_ + phase] = open * y[i12_offset_ + phase] + (ONE<RealT> - open) * (w[bus2_offset_ + phase] - w[bus1_offset_ + phase]);
       }
     }
 
@@ -89,13 +90,10 @@ namespace GridKit
     template <typename T>
     void Switch<scalar_type, index_type>::externalResidual(const T* y, const T*, const T*, const T*, T* f) const
     {
-      const IdxT I12  = this->local(SwitchInternalVariables::i12);
-      const IdxT BUS1 = this->terminalOffset(SwitchTerminals::bus1);
-      const IdxT BUS2 = this->terminalOffset(SwitchTerminals::bus2);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        f[BUS1 + n] = -y[I12 + n];
-        f[BUS2 + n] = y[I12 + n];
+        f[bus1_offset_ + phase] = -y[i12_offset_ + phase];
+        f[bus2_offset_ + phase] = y[i12_offset_ + phase];
       }
     }
   } // namespace EMT

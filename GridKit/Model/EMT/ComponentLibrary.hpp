@@ -42,7 +42,7 @@ namespace GridKit
         visit(std::type_identity<Pmu<ScalarT, IdxT>>{}, PMU_MANIFEST);
 #endif
         visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
-        visit(std::type_identity<Switch<ScalarT, IdxT>>{});
+        visit(std::type_identity<Switch<ScalarT, IdxT>>{}, SWITCH_MANIFEST);
         visit(std::type_identity<VectorFit<ScalarT, IdxT>>{}, VECTORFIT_MANIFEST);
         visit(std::type_identity<VoltageSource<ScalarT, IdxT>>{}, VOLTAGESOURCE_MANIFEST);
       }

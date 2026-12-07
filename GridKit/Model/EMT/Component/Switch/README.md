@@ -4,7 +4,9 @@
 current $\mathbf{i}_{12}$ is directed from terminal 1 to terminal 2. The
 input `open` operates each phase: 1 is open and 0 is closed. A contact changes
 state when its current is zero, so a value written to `open` takes effect on a
-phase at the next zero of that phase's current. The switch
+phase at the next zero of that phase's current, and at once on an open
+contact. A command that the case names for `open` is a constant `Signal`, and
+takes effect the same way. The switch
 contains no energy storage; switching transients arise from the connected EMT
 network.
 
@@ -34,8 +36,8 @@ None.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Terminal | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Terminal | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
+$\mathbf{v}_1$, $\mathbf{i}_1$ | `bus1` | Bus | [V], [A] | Terminal 1 bus voltage and current injection | $\mathbf{v}_1, \mathbf{i}_1 \in \mathbb{R}^N$
+$\mathbf{v}_2$, $\mathbf{i}_2$ | `bus2` | Bus | [V], [A] | Terminal 2 bus voltage and current injection | $\mathbf{v}_2, \mathbf{i}_2 \in \mathbb{R}^N$
 $\mathrm{open}$ | `open` | Input | [-] | Command by phase | $N$ entries, 1 open and 0 closed
 
 ## Submodels
@@ -70,13 +72,16 @@ $\mathbf{i}_{12}$ | [A] | Series current from terminal 1 to terminal 2 | $\mathb
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}_1$ | [V] | Terminal 1 voltage owned by EMT bus | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | [V] | Terminal 2 voltage owned by EMT bus | $\mathbf{v}_2 \in \mathbb{R}^N$
-$\mathrm{open}$ | [-] | Command by phase | Held signal unless the case connects the input
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | A residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | A residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
+$\mathrm{open}_n$ | [-] | Phase command | Constant signal
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_{1,n}$ | [V] | Terminal 1 phase voltage | No residual uses $\mathrm{d}v_{1,n}/\mathrm{d}t$
+$v_{2,n}$ | [V] | Terminal 2 phase voltage | No residual uses $\mathrm{d}v_{2,n}/\mathrm{d}t$
 
 ## Model Equations
 
