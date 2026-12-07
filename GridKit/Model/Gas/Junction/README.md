@@ -1,6 +1,6 @@
 # Junction
 
-A junction owns the pressure $p$ and balances the terminal mass flows of its connected devices.
+A junction balances the mass flows of all terminals connected at pressure $p$.
 
 ## Block Diagram
 
@@ -18,16 +18,21 @@ None.
 
 ### Model Derived Parameters
 
-Let $P$ denote the set of [Pipe](../Pipe/README.md) terminals connected
-to the junction and $C$ the set of [Compressor](../Compressor/README.md)
-models drawing from it. The junction requires $T_1 > 0$.
+Each [Pipe](../Pipe/README.md) end stores $m^\mathrm{sys} T_p\rho(p)/2$ kg,
+giving a storage coefficient $T_p\rho'(p)/2$ in seconds.
+
+Let $E_J$ be the pipe ends at junction $J$ and $K_J$ the
+[compressors](../Compressor/README.md) drawing from it. The total storage
+coefficient is
 
 ```math
-\begin{aligned}
-  T_1 &= \dfrac{1}{2} \sum_{k \in P} T_{p,k}\, b_{1,k} + \sum_{c \in C} \alpha_c\, T_{1,c} \\
-  T_2 &= \sum_{k \in P} T_{p,k}\, \beta_k + \sum_{c \in C} \alpha_c^2\, T_{2,c}
-\end{aligned}
+C_J(p) = \sum_{e \in E_J} \frac{T_{p,e}}{2}\,\rho'_e(p)
+       + \sum_{c \in K_J} \alpha_c\, C_c(\alpha_c p).
 ```
+
+Here $C_c$ is the storage coefficient at compressor $c$'s discharge.
+Its fixed pressure ratio gives $\dot p_c=\alpha_c\dot p$. The junction
+requires $C_J(0)>0$.
 
 ## Model Ports
 
@@ -61,23 +66,24 @@ None.
 
 ## Model Equations
 
-Let $D$ denote the set of components connected to the junction, let
-$m_d$ be the mass flow component $d$ adds, and let $w$ be the withdrawal applied
-to the junction, zero when none is applied.
+The signed nodal mass balance follows
+[Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
+Here $D$ is the set of connected terminals and $w$ is the applied withdrawal
+(zero by default).
 
 ### Internal Equations
 
 #### Differential
 
 ```math
-0 = -\dot p + \dfrac{1}{T_1 + T_2\, p} \left( -w + \sum_{d \in D} m_d \right)
+0 = -C_J(p)\,\dot p - w + \sum_{d \in D} \Delta m_d
 ```
 
 #### Algebraic
 
 None.
 
-### External Equations
+### Coupling Terms
 
 None.
 

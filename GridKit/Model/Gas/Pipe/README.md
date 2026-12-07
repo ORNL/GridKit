@@ -6,8 +6,8 @@ The pipe models isothermal gas flow between two junctions using $N$ equal segmen
 
 - Each terminal contributes half a segment of gas storage to its junction.
 - Interior nodes balance mass flow like a [Junction](../Junction/README.md), so the pipe equals $N$ one-segment pipes joined by junctions.
-- Node pressures and segment mass flows lie on the staggered grid of
-  [Gyrya and Zlotnik](https://doi.org/10.1016/j.apm.2018.07.051).
+- The pipe uses the isothermal mass and momentum balances and the spatially
+  staggered pressures and flows of [Gyrya and Zlotnik, Eqs. (4)–(8)](https://arxiv.org/pdf/1803.00418#page=4).
 - The pipe neglects convective acceleration and elevation change.
 
 ## Block Diagram
@@ -89,8 +89,10 @@ None.
 ## Model Equations
 
 Node $j$ lies $j\Delta x$ from junction 1, and segment $k$ joins nodes $k-1$ and
-$k$. Define the density $\rho$ on the base $p^\mathrm{sys} / a^2$, its pressure
-derivative $\rho'$ and its mean $\bar\rho_k$ over segment $k$.
+$k$. Density is per unit on $p^\mathrm{sys}/a^2$. The friction term uses the
+mean density $\bar\rho_k$ over the segment's pressure interval, obtained from
+the CNGA pressure potential $\Pi'(p)=\rho(p)$ in
+[Srinivasan et al., Eqs. (8)–(14)](https://arxiv.org/pdf/2204.00071#page=3).
 
 ```math
 \begin{aligned}
@@ -115,12 +117,12 @@ derivative $\rho'$ and its mean $\bar\rho_k$ over segment $k$.
 
 None.
 
-### External Equations
+### Coupling Terms
 
 ```math
 \begin{aligned}
-  \Delta m_1 &+= -m_1 \\
-  \Delta m_2 &+= m_N
+  \Delta m_1 &\leftarrow -m_1 \\
+  \Delta m_2 &\leftarrow m_N
 \end{aligned}
 ```
 

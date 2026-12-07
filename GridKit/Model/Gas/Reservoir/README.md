@@ -52,9 +52,6 @@ None.
 
 ## Model Equations
 
-Let $D$ denote the set of components connected to the reservoir and
-let $m_d$ be the mass flow component $d$ adds.
-
 ### Internal Equations
 
 #### Differential
@@ -67,7 +64,7 @@ let $m_d$ be the mass flow component $d$ adds.
 
 None.
 
-### External Equations
+### Coupling Terms
 
 None.
 
@@ -81,7 +78,9 @@ $p$    | [p.u.] | `p`  | Initial reservoir pressure | -             | Finite and
 
 ## Monitors
 
+Let $D$ be the terminals connected to the reservoir.
+
 Monitor | Units  | Description        | Note
 --------|--------|--------------------|-------------------------------
 `p`     | [p.u.] | Reservoir pressure |
-`m`     | [p.u.] | Supplied mass flow | $-\sum_{d \in D} m_d$
+`m`     | [p.u.] | Supplied mass flow | $-\sum_{d \in D} \Delta m_d$
