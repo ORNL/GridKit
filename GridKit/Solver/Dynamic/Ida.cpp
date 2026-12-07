@@ -1330,8 +1330,9 @@ namespace AnalysisManager
      * df/dy when its residual has the form f - M yp with M the 0/1 diagonal
      * from tag(). Call before configureSimulation(). Forward simulation only.
      *
-     * @todo Replace yp = 0 and alpha = 0 with an Evaluator method that
-     *       evaluates f and df/dy.
+     * @todo Call the model's setHessenbergForm() instead of setting yp = 0
+     *       and alpha = 0. It must be called before allocate(), but the
+     *       applications allocate the model before creating Ida.
      *
      * @param hessenberg_form If true, IDA subtracts M yp and cj M itself
      * @tparam ScalarT Scalar data type

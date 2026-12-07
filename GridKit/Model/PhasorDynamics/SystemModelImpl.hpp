@@ -473,8 +473,7 @@ namespace GridKit
         this->setResidualIndex(j, global_offset + j);
       }
 
-      // In Hessenberg form, children read a zero yp and give f. A
-      // subsystem's yp already points into the top-level zero yp.
+      // A subsystem's yp already points into the top-level zero yp.
       VectorT* child_yp = &yp_;
       if (hessenberg_form_ && !is_subsystem_)
       {
@@ -533,8 +532,6 @@ namespace GridKit
 
       for (const auto& subsystem : subsystems_)
       {
-        // Subsystems then pass alpha = 0 to their components, also when
-        // evaluated directly.
         subsystem->hessenberg_form_ = hessenberg_form_;
 
         const int bind_status = subsystem->bind(y_, *child_yp, f_, abs_tol_, offset);
@@ -877,7 +874,6 @@ namespace GridKit
       time_  = t;
       alpha_ = a;
 
-      // Children evaluated with alpha = 0 give df/dy.
       RealT child_alpha = a;
       if (hessenberg_form_)
       {
@@ -903,7 +899,8 @@ namespace GridKit
      * allocate() passes the setting to subsystems.
      *
      * @todo Skip the df/dyp evaluation in components. With alpha = 0, the
-     *       Enzyme DfDyp passes still run and store only zeros.
+     *       Enzyme DfDyp passes still run and store only zeros. Keep the
+     *       diagonal entries of differential rows, which Ida needs.
      *
      * @pre Called on a top-level system before allocate().
      *
