@@ -1,6 +1,6 @@
 # Injection
 
-Injection applies a requested signed mass flow at one junction. Positive flow supplies gas and negative flow withdraws gas. The delivered flow falls below the request when the junction pressure falls below the regulated delivery pressure.
+A gas turbine governor can request fuel through `phi_inj` and read the delivered flow from `phi`. Positive flow supplies gas and negative flow withdraws gas. The delivered flow falls below the request when the junction pressure falls below the regulated delivery pressure.
 
 ## Block Diagram
 
@@ -29,8 +29,8 @@ None.
 Name       | Port     | Description
 -----------|----------|-------------------------------------------------
 `junction` | Junction | Required junction terminal
-`qinj`     | Input    | Required input of the requested mass flow [p.u.]
-`q`        | Output   | Optional output of the delivered mass flow [p.u.]
+`phi_inj`  | Input    | Required input of the requested mass flow [p.u.]
+`phi`      | Output   | Optional output of the delivered mass flow [p.u.]
 
 ## Model Variables
 
@@ -44,7 +44,7 @@ None.
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|---------------------------
-$q$    | [p.u.] | Delivered mass flow | Positive means into the junction
+$\phi$ | [p.u.] | Delivered mass flow | Positive means into the junction
 
 ### External Variables
 
@@ -56,9 +56,9 @@ $p$    | [p.u.] | Junction pressure |
 
 #### Algebraic
 
-Symbol           | Units  | Description         | Note
------------------|--------|---------------------|---------------------------
-$q^\mathrm{inj}$ | [p.u.] | Requested mass flow | Positive means into the junction
+Symbol              | Units  | Description         | Note
+--------------------|--------|---------------------|---------------------------
+$\phi^\mathrm{inj}$ | [p.u.] | Requested mass flow | Positive means into the junction
 
 ## Model Equations
 
@@ -83,13 +83,13 @@ None.
 #### Algebraic
 
 ```math
-0 = -q + h q^\mathrm{inj}
+0 = -\phi + h \phi^\mathrm{inj}
 ```
 
 ### External Equations
 
 ```math
-\Delta q += q
+\Delta \phi += \phi
 ```
 
 ## Initialization
@@ -102,4 +102,4 @@ None.
 
 Monitor | Units  | Description         | Note
 --------|--------|---------------------|---------------------------
-`q`     | [p.u.] | Delivered mass flow | Positive means into the junction
+`phi`   | [p.u.] | Delivered mass flow | Positive means into the junction

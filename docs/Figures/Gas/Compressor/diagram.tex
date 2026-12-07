@@ -13,13 +13,13 @@
 
 % Suction line to the suction junction.
 \draw[pipe] (-2.9, 0) -- (compressor.west);
-\draw[->, line] (-2.9, 0) -- (-3.8, 0) node[left, sig] {$\Delta q$};
+\draw[->, line] (-2.9, 0) -- (-3.8, 0) node[left, sig] {$\Delta \phi$};
 \node[signal, label={[sig]above:$p^\mathrm{s}$}] at (-2.9, 0) {};
 
 % Connected devices deliver signed flow to the discharge header.
 \draw[pipe] (compressor.east) -- (2, 0);
 \draw[pipe] (2, -1.25) -- (2, 0.95);
-\foreach \y/\flow in {0.6/q_1, -0.1/q_2, -1.0/q_{|\mathcal{D}|}} {
+\foreach \y/\flow in {0.6/\phi_1, -0.1/\phi_2, -1.0/\phi_{|D|}} {
     \draw[->, pipe] (4.6, \y) node[right, sig] {$\flow$} -- (2, \y);
 }
 \node at (3.6, -0.5) {$\vdots$};

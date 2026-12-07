@@ -45,9 +45,9 @@ $\Delta x^{\max}$ | [m]    | `dxmax`  | Maximum segment length              | 10
   \Delta x &= \dfrac{L}{N} \\
   A &= \dfrac{\pi}{4} D^2 \\
   \beta &= b_2\, p^\mathrm{sys} \\
-  T_p &= \dfrac{A \Delta x\, p^\mathrm{sys}}{a^2 q^\mathrm{sys}} \\
-  T_q &= \dfrac{\Delta x\, q^\mathrm{sys}}{A p^\mathrm{sys}} \\
-  K_f &= \dfrac{\lambda a^2 q^\mathrm{sys}}{2 D A p^\mathrm{sys}}
+  T_p &= \dfrac{A \Delta x\, p^\mathrm{sys}}{a^2 \phi^\mathrm{sys}} \\
+  T_\phi &= \dfrac{\Delta x\, \phi^\mathrm{sys}}{A p^\mathrm{sys}} \\
+  K_f &= \dfrac{\lambda a^2 \phi^\mathrm{sys}}{2 D A p^\mathrm{sys}}
 \end{aligned}
 ```
 
@@ -107,7 +107,7 @@ derivative $\rho'$ and its mean $\bar\rho_k$ over segment $k$.
 ```math
 \begin{aligned}
   0 &= -\dot p_j + \dfrac{1}{T_p\, \rho'(p_j)} (\phi_j - \phi_{j+1}), && j \in \{1,\ldots,N-1\} \\
-  0 &= -\dot \phi_k + \dfrac{1}{T_q} (p_{k-1} - p_k) - \dfrac{K_f}{\bar\rho_k} \phi_k |\phi_k|, && k \in \{1,\ldots,N\}
+  0 &= -\dot \phi_k + \dfrac{1}{T_\phi} (p_{k-1} - p_k) - \dfrac{K_f}{\bar\rho_k} \phi_k |\phi_k|, && k \in \{1,\ldots,N\}
 \end{aligned}
 ```
 
@@ -119,8 +119,8 @@ None.
 
 ```math
 \begin{aligned}
-  \Delta q_1 &+= -\phi_1 \\
-  \Delta q_2 &+= \phi_N
+  \Delta \phi_1 &+= -\phi_1 \\
+  \Delta \phi_2 &+= \phi_N
 \end{aligned}
 ```
 
@@ -134,6 +134,6 @@ None.
 
 Monitor    | Units  | Description          | Note
 -----------|--------|----------------------|------------------------------------------------------------------------------------------------------------
-`q1`       | [p.u.] | Mass flow            | Positive into junction 1
-`q2`       | [p.u.] | Mass flow            | Positive into junction 2
-`linepack` | [kg]   | Gas mass in the pipe | $q^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$
+`phi1`     | [p.u.] | Mass flow            | Positive into junction 1
+`phi2`     | [p.u.] | Mass flow            | Positive into junction 2
+`linepack` | [kg]   | Gas mass in the pipe | $\phi^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$

@@ -52,8 +52,8 @@ None.
 
 ## Model Equations
 
-Let $\mathcal{D}$ denote the set of components connected to the reservoir and
-let $q_d$ be the mass flow component $d$ adds.
+Let $D$ denote the set of components connected to the reservoir and
+let $\phi_d$ be the mass flow component $d$ adds.
 
 ### Internal Equations
 
@@ -84,4 +84,4 @@ $p$    | [p.u.] | `p`  | Initial reservoir pressure | -             | Finite and
 Monitor | Units  | Description        | Note
 --------|--------|--------------------|-------------------------------
 `p`     | [p.u.] | Reservoir pressure |
-`q`     | [p.u.] | Supplied mass flow | $-\sum_{d \in \mathcal{D}} q_d$
+`phi`   | [p.u.] | Supplied mass flow | $-\sum_{d \in D} \phi_d$
