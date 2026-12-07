@@ -749,7 +749,7 @@ namespace AnalysisManager
 
     /// @todo Implement the ability to switch schemes based on the preferred order.
     template <class ScalarT, typename IdxT>
-    void setPreferredOrder(unsigned order)
+    void Partitioned<ScalarT, IdxT>::setPreferredOrder(unsigned order)
     {
       throw GridKit::Utilities::NotImplementedError(__func__);
     }
