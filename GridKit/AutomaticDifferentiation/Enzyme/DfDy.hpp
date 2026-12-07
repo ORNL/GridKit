@@ -217,19 +217,19 @@ namespace GridKit
 
           if constexpr (WrapperT::NUM_INTERNAL > 0)
           {
-            for (size_t j = 0; j < n_internal; ++j)
+            for (size_t column = 0; column < n_internal; ++column)
             {
               ScalarT* dy  = __enzyme_todense<ScalarT*>((void*) scaled_ident_load<ScalarT, IdxT>,
                                                        (void*) scaled_ident_store<ScalarT, IdxT>,
-                                                       j,
+                                                       column,
                                                        beta);
               ScalarT* dyp = __enzyme_todense<ScalarT*>((void*) scaled_ident_load<ScalarT, IdxT>,
                                                         (void*) scaled_ident_store<ScalarT, IdxT>,
-                                                        j,
+                                                        column,
                                                         alpha);
               ScalarT* df  = __enzyme_todense<ScalarT*>((void*) sparse_load<ScalarT, IdxT>,
                                                        (void*) sparse_store<ScalarT, IdxT>,
-                                                       j,
+                                                       column,
                                                        1.0,
                                                        residual_index,
                                                        variable_index,
@@ -259,19 +259,19 @@ namespace GridKit
 
           if constexpr (WrapperT::NUM_EXTERNAL > 0)
           {
-            for (size_t j = 0; j < n_external; ++j)
+            for (size_t column = 0; column < n_external; ++column)
             {
               ScalarT* dw  = __enzyme_todense<ScalarT*>((void*) scaled_ident_load<ScalarT, IdxT>,
                                                        (void*) scaled_ident_store<ScalarT, IdxT>,
-                                                       j,
+                                                       column,
                                                        beta);
               ScalarT* dwp = __enzyme_todense<ScalarT*>((void*) scaled_ident_load<ScalarT, IdxT>,
                                                         (void*) scaled_ident_store<ScalarT, IdxT>,
-                                                        j,
+                                                        column,
                                                         alpha);
               ScalarT* df  = __enzyme_todense<ScalarT*>((void*) sparse_load<ScalarT, IdxT>,
                                                        (void*) sparse_store<ScalarT, IdxT>,
-                                                       j,
+                                                       column,
                                                        1.0,
                                                        residual_index,
                                                        variable_index + WrapperT::NUM_INTERNAL,

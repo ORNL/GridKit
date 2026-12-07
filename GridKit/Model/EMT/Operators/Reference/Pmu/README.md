@@ -30,8 +30,6 @@ Symbol | Port | Type | Units | Description | Note
 $\mathbf{v}$ | `v` | Input | [V] | Bus voltage, phases a, b and c | $\mathbf{v} \in \mathbb{R}^3$
 $\mathbf{i}$ | `i` | Input | [A] | Current, phases a, b and c | $\mathbf{i} \in \mathbb{R}^3$, zero when left out
 $v_\mathrm{rms}$ | `vrms` | Output | [V] | Line-to-line RMS voltage |
-$p$ | `p` | Output | [W] | Active power | Internal variable
-$q$ | `q` | Output | [var] | Reactive power | Internal variable
 $\theta$ | `theta` | Output | [rad] | Angle |
 $\omega$ | `omega` | Output | [rad/s] | Frequency |
 
@@ -74,14 +72,15 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^3$
-$\mathbf{i}$ | [A] | Current vector | $\mathbf{i} \in \mathbb{R}^3$
-$\theta$ | [rad] | Angle owned by the phase-locked loop |
-$x$ | [rad/s] | Integrator state owned by the phase-locked loop |
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
+$i_n$ | [A] | Phase current | A residual uses $\mathrm{d}i_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
+$i_n$ | [A] | Phase current | No residual uses $\mathrm{d}i_n/\mathrm{d}t$
 
 ## Model Equations
 

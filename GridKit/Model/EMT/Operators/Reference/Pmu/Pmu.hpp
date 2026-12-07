@@ -18,22 +18,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Pmu`, each of size 1
-    enum class PmuInternalVariables : size_t
-    {
-      vms, ///< \f$v_\mathrm{ms}\f$ Mean-square voltage [V^2]
-      p,   ///< \f$p\f$ Active power [W]
-      q,   ///< \f$q\f$ Reactive power [var]
-    };
-
-    /// Outputs of a `Pmu`, each of size 1
-    enum class PmuOutputs : size_t
-    {
-      vrms,  ///< \f$v_\mathrm{rms}\f$ Line-to-line RMS voltage [V]
-      theta, ///< \f$\theta\f$ Angle [rad]
-      omega, ///< \f$\omega\f$ Frequency [rad/s]
-    };
-
     /// Submodels of a `Pmu`
     enum class PmuSubmodels : size_t
     {
@@ -52,15 +36,15 @@ namespace GridKit
     public:
       using ModelDataT         = PmuData<RealT, IdxT>;
       using InternalVariablesT = PmuInternalVariables;
-      using TerminalsT         = Utilities::EmptyEnum;
+      using BusesT             = Utilities::EmptyEnum;
       using InputsT            = PmuInputs;
       using OutputsT           = PmuOutputs;
       using SubmodelsT         = PmuSubmodels;
 
-      static constexpr std::string_view CLASS_NAME = "Pmu";
+      static constexpr std::string_view CLASS_NAME = PMU_MANIFEST.class_name;
 
       static constexpr std::array<IdxT, Utilities::enum_size<PmuInternalVariables>()> NUM_INTERNAL_VARIABLES{1, 1, 1};
-      static constexpr std::array<IdxT, Utilities::enum_size<TerminalsT>()>           NUM_TERMINAL_VARIABLES{};
+      static constexpr std::array<IdxT, Utilities::enum_size<BusesT>()>               NUM_BUS_VARIABLES{};
       static constexpr std::array<IdxT, Utilities::enum_size<PmuInputs>()>            NUM_INPUT_VARIABLES{3, 3, 2};
       static constexpr std::array<IdxT, Utilities::enum_size<PmuOutputs>()>           NUM_OUTPUT_VARIABLES{1, 1, 1};
 
@@ -84,14 +68,11 @@ namespace GridKit
 
     private:
       // Offsets of the external values, in PmuInputs order
-      enum : size_t
-      {
-        V   = 0,
-        I   = 3,
-        PLL = 6,
-      };
+      static constexpr IdxT V   = 0;
+      static constexpr IdxT I   = V + NUM_INPUT_VARIABLES[static_cast<size_t>(PmuInputs::v)];
+      static constexpr IdxT PLL = I + NUM_INPUT_VARIABLES[static_cast<size_t>(PmuInputs::i)];
 
-      const PllT* pll_{nullptr};
+      const PllT* pll_{nullptr}; ///< Submodel `pll`
     };
   } // namespace EMT
 } // namespace GridKit

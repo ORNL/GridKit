@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include <GridKit/Constants.hpp>
@@ -29,6 +30,11 @@ namespace GridKit
        */
       template <typename T>
       extern T __enzyme_todense(void*...) noexcept;
+
+      /**
+       * @brief Byte offset Enzyme passes to the loaders and storers, 64-bit on every target
+       */
+      using OffsetT = std::int64_t;
 
       /**
        * @brief Enzyme sparse accumulation for float and size_t
@@ -290,13 +296,13 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      [[gnu::always_inline]] static ScalarT scaled_ident_load(IdxT row, IdxT col, ScalarT scale)
+      [[gnu::always_inline]] static ScalarT scaled_ident_load(OffsetT offset, size_t col, ScalarT scale)
       {
-        row /= sizeof(ScalarT);
+        const auto row = offset / static_cast<OffsetT>(sizeof(ScalarT));
         // A selection, since a product with the comparison lets LLVM merge equal derivatives of a row
         // into a sum of comparisons that the sparsity solver cannot lower
-        ScalarT seed{0};
-        if (row == col)
+        ScalarT    seed{0};
+        if (row == static_cast<OffsetT>(col))
         {
           seed = scale;
         }
@@ -310,7 +316,7 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      [[gnu::always_inline]] static void scaled_ident_store(ScalarT, IdxT, IdxT, ScalarT)
+      [[gnu::always_inline]] static void scaled_ident_store(ScalarT, OffsetT, size_t, ScalarT)
       {
         assert(0 && "should never store");
       }

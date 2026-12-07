@@ -70,14 +70,17 @@ Each model is implemented in four files:
   variables, and its `MYMODEL_MANIFEST` holding their units, symbols and
   descriptions.
 - `MyModelImpl.hpp`: constructor, `verify`, tolerances and kernels.
-- `MyModelDependencyTracking.cpp`: forwards `allocate`, and
-  `evaluateResidual`, `evaluateJacobian` and `evaluateOutputs` where they
-  apply, to `Component`.
+- `MyModelDependencyTracking.cpp`, or `MyModelEnzyme.cpp` for a fixed-layout
+  model: forwards `allocate`, and `evaluateResidual`, `evaluateJacobian` and
+  `evaluateOutputs` where they apply, to `Component`.
 
 To add a model:
 1. Write its README in the PhasorDynamics section order.
 2. In the constructor, read the parameters, call `setLayout` once, then store
-   each offset the kernels use.
+   each offset the kernels use. A fixed-layout model instead declares
+   `NUM_INTERNAL_VARIABLES`, `NUM_BUS_VARIABLES`, `NUM_INPUT_VARIABLES` and
+   `NUM_OUTPUT_VARIABLES`, and constructs `Component` from
+   `std::type_identity<MyModel>`.
 3. Write `internalResidual`, `externalResidual` for a model with buses, and
    `output` for a model with outputs, with the arguments defined in
    `ComponentImpl.hpp`. Kernels index only with the stored offsets.

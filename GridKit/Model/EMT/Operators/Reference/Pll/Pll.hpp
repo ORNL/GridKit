@@ -17,19 +17,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Pll`, each of size 1
-    enum class PllInternalVariables : size_t
-    {
-      theta, ///< \f$\theta\f$ Angle [rad]
-      x,     ///< \f$x\f$ Integrator state [rad/s]
-    };
-
-    /// Outputs of a `Pll`, each of size 1
-    enum class PllOutputs : size_t
-    {
-      omega, ///< \f$\omega\f$ Frequency [rad/s]
-    };
-
     /// Synchronous-reference-frame PLL on a three-phase bus
     template <typename scalar_type, typename index_type>
     class Pll final : public Component<scalar_type, index_type>
@@ -41,14 +28,14 @@ namespace GridKit
     public:
       using ModelDataT         = PllData<RealT, IdxT>;
       using InternalVariablesT = PllInternalVariables;
-      using TerminalsT         = Utilities::EmptyEnum;
+      using BusesT             = Utilities::EmptyEnum;
       using InputsT            = PllInputs;
       using OutputsT           = PllOutputs;
 
-      static constexpr std::string_view CLASS_NAME = "Pll";
+      static constexpr std::string_view CLASS_NAME = PLL_MANIFEST.class_name;
 
       static constexpr std::array<IdxT, Utilities::enum_size<PllInternalVariables>()> NUM_INTERNAL_VARIABLES{1, 1};
-      static constexpr std::array<IdxT, Utilities::enum_size<TerminalsT>()>           NUM_TERMINAL_VARIABLES{};
+      static constexpr std::array<IdxT, Utilities::enum_size<BusesT>()>               NUM_BUS_VARIABLES{};
       static constexpr std::array<IdxT, Utilities::enum_size<PllInputs>()>            NUM_INPUT_VARIABLES{3};
       static constexpr std::array<IdxT, Utilities::enum_size<PllOutputs>()>           NUM_OUTPUT_VARIABLES{1};
 
@@ -69,8 +56,8 @@ namespace GridKit
       [[gnu::always_inline]] void output(OutputsT output, const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      RealT Kp_{ZERO<RealT>};
-      RealT Ki_{ZERO<RealT>};
+      RealT Kp_{ZERO<RealT>}; ///< Proportional gain [rad/(V s)]
+      RealT Ki_{ZERO<RealT>}; ///< Integral gain [rad/(V s^2)]
     };
   } // namespace EMT
 } // namespace GridKit

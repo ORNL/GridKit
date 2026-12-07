@@ -44,7 +44,7 @@ namespace GridKit
     concept ComponentKernels =
         std::is_final_v<ModelT>
         && ModelT::NUM_INTERNAL_VARIABLES.size() == Utilities::enum_size<typename ModelT::InternalVariablesT>()
-        && ModelT::NUM_TERMINAL_VARIABLES.size() == Utilities::enum_size<typename ModelT::TerminalsT>()
+        && ModelT::NUM_BUS_VARIABLES.size() == Utilities::enum_size<typename ModelT::BusesT>()
         && ModelT::NUM_INPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::InputsT>()
         && ModelT::NUM_OUTPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::OutputsT>();
 
@@ -499,10 +499,6 @@ namespace GridKit
         return {output_tol_.getData() + outputOffset(output), outputSize(output)};
       }
 
-      /// Enzyme dF/dy' of a fixed-layout model
-      template <ComponentKernels<scalar_type, index_type> KernelsT>
-      int tagDifferentiable(const KernelsT& kernels);
-
       /// Enzyme dF/dy + alpha dF/dy' of a fixed-layout model
       template <ComponentKernels<scalar_type, index_type> KernelsT>
       int evaluateJacobian(const KernelsT& kernels);
@@ -534,27 +530,23 @@ namespace GridKit
       template <typename ModelT>
       int evaluatePartials(const ModelT& model);
 
-      /// Local values of a fixed layout: internal variables, terminals and inputs
+      /// Local values of a fixed layout: internal variables, buses and inputs
       template <typename ModelT>
       static constexpr IdxT valueSize()
       {
         return std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), IdxT{0})
-               + std::accumulate(ModelT::NUM_TERMINAL_VARIABLES.begin(), ModelT::NUM_TERMINAL_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), IdxT{0})
                + std::accumulate(ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end(), IdxT{0});
       }
 
-      /// Local residuals of a fixed layout: internal variables, terminals and outputs
+      /// Local residuals of a fixed layout: internal variables, buses and outputs
       template <typename ModelT>
       static constexpr IdxT residualSize()
       {
         return std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), IdxT{0})
-               + std::accumulate(ModelT::NUM_TERMINAL_VARIABLES.begin(), ModelT::NUM_TERMINAL_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), IdxT{0})
                + std::accumulate(ModelT::NUM_OUTPUT_VARIABLES.begin(), ModelT::NUM_OUTPUT_VARIABLES.end(), IdxT{0});
       }
-
-      /// Enzyme entries of beta dF/dy + alpha dF/dy'
-      template <ComponentKernels<scalar_type, index_type> ModelT>
-      int evaluateDfDy(const ModelT& model, RealT beta, RealT alpha);
 
       int  connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit);
       void scatter(const ScalarT* f);

@@ -41,7 +41,8 @@ signal that the system adds.
 Initial values by bus number and device id: internal variables, inputs that
 the case leaves out, outputs that an input reads, and submodels nested by
 symbol. A number is a constant. A complex value is the peak phasor, at the
-initial time, of a sinusoid at `frequency` [Hz]. Omitted values are zero.
+initial time, of a sinusoid at `frequency` [Hz]. An angle that advances at
+`frequency` is `[angle, -1]`. Omitted values are zero.
 
 ```json
 {
