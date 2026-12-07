@@ -1,0 +1,274 @@
+MOE-GRAPHSAGE-BASEDINTEGRATEDEVALUATION OF
+TRANSIENTROTORANGLE ANDVOLTAGESTABILITY INPOWER
+SYSTEMS
+Kunyu Zhang1
+Arizona State University
+Guang Yang2
+Xinjiang University
+Fashun Shi3∗
+Tsinghua University
+shi_fashun@tsinghua.edu.cn
+Shaoying He4
+Zhengzhou Weiguang Semiconductor Co., Ltd.
+Yuchi Zhang5
+City University of Hong Kong
+ABSTRACT
+The large-scale integration of renewable energy and power electronic devices has increased the
+complexity of power system stability, making transient stability assessment more challenging. Con-
+ventional methods are limited in both accuracy and computational efficiency. To address these
+challenges, this paper proposes MoE-GraphSAGE, a graph neural network framework based on the
+MoE for unified TAS and TVS assessment. The framework leverages GraphSAGE to capture the
+power grid’s spatiotemporal topological features and employs multi-expert networks with a gating
+mechanism to model distinct instability modes jointly. Experimental results on the IEEE 39-bus
+system demonstrate that MoE-GraphSAGE achieves superior accuracy and efficiency, offering an
+effective solution for online multi-task transient stability assessment in complex power systems.
+Index Terms— Mixture of Experts (MoE), GraphSAGE, Transient V oltage Stability (TVS), Transient Angle Stability
+(TAS)
+1 Introduction
+Driven by the policy of “double carbon” goals [1], a large-scale influx of new types of loads into the power grid has led
+to frequent changes in its topology and operating modes [2], posing severe challenges to the safe and stable operation of
+the system [3]. Conventional methods like time-domain simulation [4] and transient energy functions [5] constrained
+by limited computational efficiency. With the rapid increase in power system scale and complexity, these constraints
+prevent traditional methods from satisfying the requirements of current online applications. Artificial intelligence offers
+new perspectives for addressing this challenge.
+Currently, some scholars have applied graph neural networks to transient stability [ 6, 7], capturing topological
+dependencies but typically focusing on single stability types and neglecting the coupling between rotor angle and
+voltage stability.
+To address this limitation, some studies have explored integrated evaluation of power angle and voltage. Reference [8]
+applies multi-task evaluation with dynamic heterogeneous graphs and the maximum Lyapunov exponent (MLE), but
+does not fully capture time-varying topological changes during disturbances. Reference [9] employs parallel 1D-CNNs
+with attention mechanisms to extract voltage and power angle features, improving stability margin accuracy, yet its
+limited input features restrict capturing complex dynamic couplings.
+In summary, existing studies lack a method that balances accuracy and efficiency for integrated assessment of power
+angle and voltage instability. To address this, we propose a gated mixture-of-experts (MoE) graph neural network for
+© 20XX IEEE. Personal use of this material is permitted. Permission from IEEE must be obtained for all other uses, in
+any current or future media, including reprinting/republishing this material for advertising or promotional purposes, creating new
+collective works, for resale or redistribution to servers or lists, or reuse of any copyrighted component of this work in other works.
+arXiv:2511.08610v1  [eess.SY]  5 Nov 2025
+APREPRINT- NOVEMBER13, 2025
+simultaneous evaluation of transient power angle and voltage stability. GraphSAGE captures spatiotemporal topological
+features of the grid, while the gating mechanism dynamically assigns tasks to expert subnetworks, facilitating specialized
+learning for diverse stability patterns [19]. A multi-task learning framework jointly assesses power angle and voltage
+stability, preventing information loss from separate evaluation. Load-balancing regularization further improves inter-
+expert coordination and model generalization.
+2 Multi Stability Assessment Model Based on MoE-GraphSAGE
+The architecture of the proposed MoE-GraphSAGE model is illustrated in Fig. 1.
+Figure 1: Architecture of the MoE-GraphSAGE Model
+2.1 GraphSAGE Architecture
+The power system topology is naturally represented as a non-Euclidean graph, with nodes as generators, buses, or loads,
+and edges as transmission lines. GraphSAGE is employed to capture the spatiotemporal features of system disturbances:
+H=GraphSAGE(X, A)(1)
+whereXis the node feature matrix andAstands for the system adjacency matrix.
+2.2 Mixed Expert (MoE) Mechanism
+The core of the MoE mechanism is the gating network, which adaptively assigns weights to each expert according to
+the input features [18]. Specifically, the gating network:
+g=Gate(h)(2)
+Wheregdenotes the expert weight vector, Gate represents the gated network, andhrefers to the input features.
+Each expert’s outputE i is combined via weighted aggregation to produce the final output:
+y=
+NX
+i=1
+giEi(h)(3)
+3 Procedure for Integrated Power Angle and Voltage Stability Assessment
+Figure 2 illustrates that the comprehensive evaluation of transient angle stability (TAS) and transient voltage stability
+(TVS) involves three stages: sample dataset construction, model training, and online monitoring. This section provides
+a brief overview of these stages.
+2
+APREPRINT- NOVEMBER13, 2025
+Figure 2: TVS&TAS integrated assessment framework
+3.1 Part of Sample Set Construction
+A complete sample set consists of features and labels. In this study, the construction process is as follows:
+Step 1:Feature construction. The time-varying power system topology is used as spatial features, while node
+voltages and phase angles serve as temporal features capturing transient characteristics. Batch simulations generate the
+corresponding data, yielding a spatiotemporal feature set for model training [10].
+Step 2:Labeling TAS and TVS. By evaluating the stability criteria for the given operating conditions, the system’s
+stability or instability is identified, and binary classification labels for rotor angle and voltage are subsequently derived.
+Step 3:Margin labeling of TAS and TVS. The time boundaries of TAS and TVS are identified using a variable-step
+dichotomy method, and safety margin labels are obtained based on critical clearing times.
+3.2 Part of Model Training
+In the training stage, both classification and regression tasks are performed. The classification task identifies the
+steady-state conditions of power angle and voltage under disturbances, while the regression task quantifies the stability
+margin or degree of instability. These tasks are trained concurrently, and training is terminated when the model achieves
+a predefined accuracy threshold, ultimately yielding both classification and regression models.
+3.3 Part of Online Monitoring
+During online monitoring, the comprehensive model processes real-time PMU time-series data. First, the classification
+model evaluates transient stability and outputs a stable or unstable decision. Then, the regression model quantifies the
+stability level or instability margin, enabling a detailed assessment of power system stability.
+3
+APREPRINT- NOVEMBER13, 2025
+4 Stability Criteria and Model Evaluation Metrics
+4.1 Criterion for TAS and TVS
+4.1.1 Criterion for TAS
+In this paper, sample classification is performed using the transient stability index (TSI):
+TSI=δ max −δ min (4)
+Where δmax −δ min is the maximum power angle difference between any two generators during operation. When
+TSI<180, the system remains stable under this disturbance condition; otherwise, it indicates system instability.
+4.1.2 Criterion for TVS
+This paper employs a practical criterion based on a single binary table to describe and evaluate transient voltage stability:
+TVS=
+stable,ifV min > Vth andt < tmax
+unstable,otherwise (5)
+Where Vmin is the minimum post-disturbance node voltage, Vth denotes the specified voltage threshold, t is the actual
+duration that voltage stays below this threshold, and tmax represents the maximum allowable duration. A value of
+TVS=stable indicates transient voltage stability, otherwise instability. The parameter settings in this work are based
+on practical engineering criteria [11], which define the system as voltage-stable if the load bus voltage restores to 0.8 pu
+within 10 seconds following a fault.
+4.1.3 Stability Degree Metrics
+This paper introduces a safety margin index based on the critical clearing time (CCT) for TVS and TAS, characterizing
+the system’s real-time state using stability margin and instability degree. The stability margin and instability degree
+indicators are normalized and standardized as follows:
+M= tCCT −t pred
+tCCT
+(6)
+D= tpred −t CCT
+tpred
+(7)
+¯M= 1N
+NX
+i=1
+Mi (8)
+Where tCCT denotes the safety margin indicator for both TVS and TAS, tpred is the fault clearing time, and M is the
+model-predicted output time. M represents the normalized safety margin, where D indicates the degree of instability
+and M indicates the stability margin. ¯M is the normalized margin or instability index, and N is the number of samples.
+4.2 Model Evaluation
+4.2.1 Evaluation Indicators of Classification Model
+Accordingly, this paper introduces four metrics derived from the confusion matrix to comprehensively assess the
+performance of transient stability evaluation. Based on the confusion matrix in Table 1, accuracy A, missed detection
+rate M DR(the ratio of unstable samples classified as stable), false positive rate F P R(the ratio of stable samples
+classified as unstable), and geometric meanGare defined.
+Table 1: Two dimensional confusion matrix
+Sample Predicted Stable (ˆy 0) Predicted Unstable (ˆy 1)
+Actual Stable (y0)n 00 n01
+Actual Unstable (y1)n 10 n11
+In Table 1, y0 and y1 correspond to the true stable and unstable labels, ˆy0 and ˆy1 correspond to the predicted stable
+and unstable labels, and nij represents the number of samples at row i and column j. The integrated classification
+assessment indicators are described based on the confusion matrix as follows:
+A= n00 +n 11
+n00 +n 01 +n 10 +n 11
+(9)
+4
+APREPRINT- NOVEMBER13, 2025
+MDR= n10
+n10 +n 11
+(10)
+FPR= n01
+n00 +n 01
+(11)
+G=
+r n00
+n00 +n 01
+× n11
+n10 +n 11
+(12)
+4.2.2 Evaluation Indicators of Regression Model
+This paper selects Mean Squared Error (MSE) and Mean Absolute Error (MAE) as evaluation metrics for regression
+models.
+5 The Example Analysis
+5.1 Construction of Sample Set
+The sample generation is performed on the improved New England 39-bus system, accounting for the dynamic
+characteristics of both loads and generators under diverse operating conditions. The load model adopts a composite
+structure of induction motors and constant impedance, with motor shares of 50%, 60%, and 70%. On the system’s 34
+transformerless AC lines, severe three-phase short-circuit faults are simulated at 10%, 30%, 50%, 70%, and 90% of
+the line lengths. In the simulation, each fault initiates at 1s, lasts 10s, and is sampled at 0.01s, with clearance times
+ranging from 3 to 11 cycles. This setup yields 34×5×3×9 = 4590 sample features. Based on transient angle and
+voltage stability assessments, 106,920 classification labels are obtained. The regression model uses the same training
+features as the classification model. For labeling, TVS&TAS were annotated based on safety margin metrics, generating
+106,920 safety margin labels for the regression model.
+5.2 Analysis of Evaluation Results
+5.2.1 Comparison of the Performance of Various Algorithms
+To evaluate the effectiveness of the proposed MoE-GraphSAGE model for transient stability assessment, it is compared
+with standard graph neural networks, including GAT [ 12], GCN [13], GIN [14], and GMT [ 15], as well as hybrid
+models HL-GNN [16] and TG-GNN [17]. The dataset is split into training (70%), validation (10%), and testing (20%)
+subsets, and each model is trained 10 times to reduce stochastic variability. The test set assessment results are presented
+in Table 2.
+Table 2: Performance Comparison of Different Algorithms
+ModelA(%)M DR(%)F P R(%)G(%)
+GAT 95.38 95.82 95.12 95.43
+GCN 94.92 95.38 94.72 95.07
+GIN 95.62 95.92 95.02 95.47
+GMT 95.22 95.62 94.92 95.23
+HL-GIN 98.12 95.82 95.22 95.48
+TG-GNN 97.92 95.62 94.82 95.18
+Proposed 98.67 96.70 99.62 98.15
+In contrast, MoE-GraphSAGE achieves the best overall performance, with 98.67% accuracy and 99.62% recall—nearly
+4% higher than hybrid models—substantially lowering missed instability detections. These results indicate that
+integrating the MoE mechanism with GraphSAGE enables adaptive recognition of diverse instability modes and
+comprehensive extraction of spatiotemporal features, significantly outperforming existing approaches in both accuracy
+and reliability.
+5.2.2 Comparison of the Computational Efficiency Among Different Algorithms
+To assess the computational efficiency of the models in practical applications, the runtime of each model on the test set
+was tested on a single NVIDIA A100 40G GPU (refer to Fig. 3).
+5
+APREPRINT- NOVEMBER13, 2025
+Figure 3: Computational efficiency of different algorithms
+The results indicate that traditional models, including GAT, GCN, and GIN, run in about 3.5s. GMT and HL-GNN
+show moderately increased runtimes, while TG-GNN and the proposed MoE-GraphSAGE achieve runtimes below 3s.
+Relative to the benchmark methods, MoE-GraphSAGE achieves high computational efficiency without compromising
+accuracy, highlighting its promising real-world applicability.
+5.2.3 Assessment of Security Margins
+The MoE-GraphSAGE regression model is trained using the power angle and voltage stability margin labels generated
+in Section 4.2.1. In the test set, the MSE and MAE for transient voltage are 0.00017 and 0.0091, respectively; for
+transient rotor angle, MSE is 0.00023 and MAE is 0.0100. The results demonstrate that MoE-GraphSAGE accurately
+assesses the stability levels or instability margins associated with stable conditions, achieving superior performance in
+multi-task transient stability margin evaluation.
+6 Conclusion
+This study presents a transient stability evaluation model based on gated MoE-GraphSAGE, verified on the improved
+IEEE 39-bus system. The model efficiently extracts spatiotemporal topological features, adaptively identifies insta-
+bility modes, and achieves 98.67% accuracy under a multi-task framework. Its gated mixture-of-experts mechanism
+enhances adaptability to diverse operating conditions, while maintaining computational efficiency suitable for real-time
+deployment, demonstrating practical feasibility for online stability assessment. Future work will explore extend-
+ing this framework to other power system applications, such as renewable energy integration and intelligent grid
+management [20].
+Funding
+The work was supported in part by National Natural Science Foundation of China [Grants Nos. 52037006].
+References
+[1] Q. Ruan, Y . Chen, and Z. Pan, “Discussion on contributions of novel power system to achieving carbon emission
+peak and carbon neutrality of coastal city,”Autom. Electr. Power Syst., vol. 46, no. 14, pp. 11–18, 2022.
+6
+APREPRINT- NOVEMBER13, 2025
+[2] C. Kang and L. Yao, “Key scientific issues and theoretical research framework for power systems with high
+proportion of renewable energy,”Autom. Electr. Power Syst., vol. 41, no. 9, pp. 2–11, 2017.
+[3] Y . Li, X. Zhang, S. Hu, et al., “Modeling and simulation technology for stability analysis of power system with
+high proportion of power electronics,”Autom. Electr. Power Syst., vol. 46, no. 10, pp. 33–42, 2022.
+[4] L. P. Zhu, C. Liu, and Y . Z. Sun, “Time series Chaplet classification based online short-term voltage stability
+assessment,”IEEE Trans. Power Syst., vol. 31, no. 2, pp. 1430–1439, 2016.
+[5] Y . C. Zhang, Y . Xu, Z. Y . Dong, et al., “A hierarchical self-adaptive data-analytics method for real-time power
+system short-term voltage stability assessment,”IEEE Trans. Ind. Informat., vol. 15, no. 1, pp. 74–84, 2019.
+[6] Z. Zhong, L. Guan, Y . Su, J. Yu, J. Huang, and M. Guo, “A method of multivariate short-term voltage stability
+assessment based on heterogeneous graph attention deep network,”Int. J. Electr. Power Energy Syst., vol. 136,
+Art. no. 107648, 2022.
+[7] Y . Luo, C. Lu, L. Zhu, and J. Song, “Data-driven short-term voltage stability assessment based on spatial-temporal
+graph convolutional network,”Int. J. Electr. Power Energy Syst., vol. 130, Art. no. 106753, 2021.
+[8] X. Z. Li, W. P. Qin, Z. L. Zhu, et al., “Multitask transient stability assessment of power systems based on MLE
+criterion and dynamic heterogeneous graph architecture,”Power Grid Technol., pp. 1–15, Sep. 17, 2025.
+[9] F. S. Shi, et al., “Integrated evaluation of transient power angle and transient voltage stability margin of power
+systems based on deep learning,”Power Grid Technol., vol. 47, no. 2, pp. 731–740, 2023.
+[10] F. Shi, J. Wu, Y . Wang, L. Li, and Y . Zheng, “Integrated advance assessment of power system transient voltage
+and transient angle stability based on two-stage ensemble spatio-temporal graph neural network,”Measurement,
+vol. 221, Art. no. 113447, 2023.
+[11] National Grid Operation and Control Standardization Technical Committee,Technique Specification of Power
+System Security and Stability Calculation: DL/T 1234–2013. Beijing, China: China Electric Power Press, 2013.
+[12] P. Veliˇckovi´c, G. Cucurull, A. Casanova, A. Romero, P. Liò, and Y . Bengio, “Graph attention networks,” inProc.
+Int. Conf. Learn. Represent. (ICLR), Vancouver, Canada, 2018.
+[13] R. Sharma, M. Almási, S. P. Nehra, V . S. Rao, P. Panchal, D. R. Paul, I. P. Jain, and A. Sharma, “Photocatalytic
+hydrogen production using graphitic carbon nitride (GCN): A precise review,”Renew. Sustain. Energy Rev., vol.
+168, Art. no. 112776, Aug. 2022.
+[14] D. Steiger, R. Sharda, and B. LeClaire, “Functional description of a graph-based interface for network modeling
+(GIN),” inComputer Science and Operations Research, O. Balci, R. Sharda, and S. A. Zenios, Eds. Oxford, U.K.:
+Pergamon, 1992, pp. 213–229.
+[15] Z. Chen, M. Ji, X. Cheng, X. Peng, X. B. Peng, and X. Wang, “GMT: General motion tracking for humanoid
+whole-body control,” arXiv preprint arXiv:2506.14770, Jun. 2025.
+[16] Q. Liu and Z. Xing, “Infinite class field tower with small root discriminant,” arXiv preprint arXiv:2406.00797,
+Jun. 2024.
+[17] Y . Zhou, D. Jin, J. Wei, D. He, Z. Yu, and W. Zhang, “Generalized taxonomy-guided graph neural networks,” in
+Proc. 33rd Int. Joint Conf. Artif. Intell. (IJCAI-24), 2024, pp. 2616–2624.
+[18] K. Zhang, Q. Li, and S. Yu, “MvHo-IB: Multi-view Higher-Order Information Bottleneck for Brain Disorder
+Diagnosis,” inInternational Conference on Medical Image Computing and Computer-Assisted Intervention,
+Springer, 2025, pp. 407–417.
+[19] Z. Li, B. Li, K. Zhang, B. Wei, H. Liu, Z. Chen, X. Xie, and T. Q. S. Quek, “Heterogeneity-aware high-efficiency
+federated learning with hybrid synchronous-asynchronous splitting strategy,”Neural Networks, vol. 193, Art. no.
+108038, 2026.
+[20] F. Shi, L. Cheng, Y . Song, P. Zhao, Y . Xi, K. Zhang, and H. Zhong, “Multi-microgrids Peer to Peer Electricity-
+carbon joint Trading Method Based on Multi-agent Ethical Enhancement Technology,”IEEE Trans. Ind. Appl., pp.
+1–12, 2025.
+7

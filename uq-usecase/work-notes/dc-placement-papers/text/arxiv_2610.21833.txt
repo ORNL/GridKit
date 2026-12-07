@@ -1,0 +1,572 @@
+Physics-Aware Distillation of a Grid Foundation Model
+for Real-Time Edge Inference
+Vlad Alexandru S˘anduleac*1, Shahariya Rasheed Rayamarakkarveettil Puthanpurayil2, Noman
+Khan2, and Remus Teodorescu2
+1Faculty of Power Engineering, National University of Science and Technology POLITEHNICA
+Bucharest, Bucharest, Romania
+2AAU Energy, Aalborg University, Aalborg, Denmark
+Abstract
+Grid foundation models (GridFMs) are graph transformers pretrained on a masked power-flow objective, and once
+trained they evaluate power flow orders of magnitude faster than an iterative solver. Their size, however, targets data-
+centre inference, whereas low-inertia operation — grids with little rotating reserve, where disturbances evolve within
+milliseconds — increasingly asks for inference at the edge, next to the measurement, at batch size one and within a
+single synchrophasor (PMU) reporting frame. We distil a 20.1M-parameter, 12-layer GridFM teacher into a 0.62M-
+parameter, 6-layer student, a32.5×parameter reduction at half the message-passing depth, using an objective that
+combines the masked power-flow loss with output, physics-residual, latent-state and attention transfer. The physics-
+residual term, which asks the student to reproduce the teacher’s active- and reactive-power residual profile rather than
+only to minimise its own, has not previously been applied to typed power-grid graphs. We evaluate on a renewable
+variant of the IEEE 118-bus benchmark grid in which 26 of the conventional (synchronous) generators are replaced by
+inverter-based renewables with battery flexibility and standardised reactive-power limits (IEEE 1547), giving97 529
+physically valid (AC-OPF-feasible) operating scenarios, and we ablate all eight combinations of the transfer terms,
+reporting accuracy against ground truth and fidelity to the teacher separately. Distillation lowers student error on all
+four predicted quantities, by up to48%on active-power dispatch, and every distilled student is more accurate than
+its teacher on reactive-power dispatch. The gain is largely carried by the output matching term. The physics-residual
+term, in the layer-aggregated form used here, is consistently harmful, which we attribute to the spatial averaging
+it applies to a bus-level residual field. The resulting student is32.5×smaller in parameter count and has half the
+message-passing depth, making it a candidate for subsequent edge-device benchmarking.
+1 Introduction
+Power-system operation is moving to the grid edge. Converter-interfaced renewables, batteries and flexible loads
+have displaced the synchronous machines that once provided inertia, and the dynamics of the resulting low-inertia
+systems unfold on timescales that leave little room for a round-trip to a control centre [Milano et al., 2018, Dörfler
+and Groß, 2023]. Visions of autonomous energy grids therefore place monitoring and control decisions locally, next
+to the distributed resources they act on [Kroposki et al., 2020], and the measurement infrastructure already runs at
+that pace: synchrophasors report at 10–50 frames per second, i.e. every 20–100 ms [IEEE, 2011]. Edge intelligence,
+running learned models on embedded hardware at the point of measurement, is the natural enabling paradigm [Zhou
+et al., 2019, Gooi et al., 2023], but it requires models that fit the device and answer within the frame.
+Graph neural networks (GNNs) are the natural learned representation of a grid, with buses, generators and branches
+as typed nodes and relations [Liao et al., 2022]. Recent work has scaled this idea into grid foundation models
+(GridFMs): graph transformers pretrained on a masked power-flow (PF) objective, regularised by a Kirchhoff physics
+loss, across many topologies and operating points [Hamann et al., 2024, Puech et al., 2025]. Once trained, such a
+model acts as a PF surrogate that is three to four orders of magnitude faster than iterative numerical solution [Puech
+et al., 2024], which makes it attractive precisely for the high-rate, local inference that edge operation demands.
+*Corresponding author:vlad.sanduleac@upb.ro
+1
+arXiv:2610.21833v1  [cs.LG]  15 Oct 2026
+The obstacle is size. The GridFM teacher used in this work has 12 layers, 8 attention heads and 20 million
+parameters, and was designed for cloud or HPC inference. An edge device must instead execute it at batch size one,
+within a bounded latency and memory budget. For GNNs the parameter count is a poor proxy for that cost: irregular
+gather/scatter and the number of message-passing layers dominate the runtime [Barillaro et al., 2025], so depth, not
+width, is what has to shrink. The standard compression toolbox, quantization [Jacob et al., 2018, Nagel et al., 2021,
+Tailor et al., 2021], hardware-aware pruning [Shen et al., 2022] and once-for-all supernets [Cai et al., 2020], reduces
+arithmetic and storage but is agnostic to physics: nothing in these procedures guarantees that the compressed model
+still respects nodal power balance.
+Knowledge distillation (KD) addresses the functional side of the problem by training a small student to reproduce
+a large teacher through its outputs, its intermediate representations or its attention maps [Bucila et al., 2006, Ba and
+Caruana, 2014, Hinton et al., 2015, Romero et al., 2015, Zagoruyko and Komodakis, 2017, Gou et al., 2021], and
+has been extended to graphs [Tian et al., 2025]. For a physical system, however, a student should inherit more than
+the teacher’s predictions: it should inherit the teacher’s physical consistency, that is, how its active- and reactive-
+power residuals are distributed over the network. Classification-style KD has no term for that, and the physics-aware
+distillation that has recently appeared for PDE solvers and PDE foundation models [Bounja et al., 2025, Musekamp
+et al., 2026] has not been applied to typed power-grid graphs with bus-type-dependent masking. This paper closes that
+gap by distilling a pretrained GridFM into a32.5×smaller, half-depth student with a physics-aware objective, and by
+measuring the result on edge hardware. Our contributions are:
+•A physics-aware distillation objectivefor grid foundation models that combines output, physics-residual, latent
+and attention terms with a frozen GridFM teacher (Section 3, Eq. 1). The physics-residual term, which matches the
+teacher’s active/reactive residual profile rather than only penalising the student’s own residual, is new.
+•A renewable-grid benchmarkderived from IEEE 118, in which 26 synchronous units are replaced by converter-
+interfaced generators with battery flexibility and IEEE 1547 reactive bands, and100 000AC-OPF-feasible scenarios
+are generated (Section 3.2).
+•A systematic ablationover all combinations of the four losses (Tables 2 and 3) that reports accuracy against ground
+truth and fidelity to the teacher separately, since the two are known to diverge [Stanton et al., 2021].
+•Edge deploymentof the0.6M-parameter student on an NVIDIA Jetson Orin, with measured latency and memory
+(Section 4.2).
+2 State of the Art
+2.1 Related Work
+Learning-based power flow and grid foundation models.The first GNN solver for AC power flow was trained
+by minimising the Kirchhoff violation directly, without labelled solutions [Donon et al., 2020]; physics-guided and
+physics-informed variants followed for power flow [Hu et al., 2021], state estimation [Ngo et al., 2024, Cao et al., 2024]
+and optimal power flow [Nellikkath and Chatzivasileiadis, 2022, Varbella et al., 2024]. Message-passing surrogates
+such as PowerFlowNet report 4–48×speed-ups over Newton–Raphson [Lin et al., 2024], iterative self-ensembling
+schemes improve physical consistency [Zhao et al., 2025], and large GNN OPF solvers scale to thousands of buses and
+N−1contingencies [Piloto et al., 2024], though generalisation across topologies remains the open problem [Arowolo
+and Cremer, 2025]. Foundation-model pretraining is the most recent answer to it [Hamann et al., 2024, Puech et al.,
+2025]; the closest competitor to our student is MxGPS, a 1.6M-parameter multiplex graph transformer that is smallby
+designand trained jointly on state estimation and PF [Papaioannou et al., 2026]. We take the complementary route:
+we start from an existing pretrained GridFM, shrink it by distillation, and measure the result on hardware.
+Knowledge distillation for graphs, transformers and physics.Distillation descends from model compression [Bu-
+cila et al., 2006] and the observation that shallow networks can mimic deep ones [Ba and Caruana, 2014], and was
+popularised through soft targets [Hinton et al., 2015], intermediate hints [Romero et al., 2015] and attention trans-
+fer [Zagoruyko and Komodakis, 2017]; Gou et al. [2021] survey the field. On graphs, KD has been used to transfer
+local structure between GNNs [Yang et al., 2020], to train shallow students from deep teachers [Yan et al., 2020], to
+compare representation-level objectives [Joshi et al., 2024] and, at the extreme, to replace the GNN by an MLP for
+inference speed [Zhang et al., 2022, Tian et al., 2025]. For transformers, TinyBERT established the multi-loss template
+2
+of matching embeddings, hidden states, attention matrices and predictions [Jiao et al., 2020], MiniLM showed that
+distilling only the last-layer self-attention avoids layer-mapping heuristics [Wang et al., 2020], and attention distilla-
+tion has been adapted to graph transformers [Huang et al., 2024]. Closest to our physics term, KD-PINN distils a large
+physics-informed solver into a millisecond-latency student using output and PDE-residual losses [Bounja et al., 2025],
+and PDE foundation models have been distilled into surrogates orders of magnitude smaller [Musekamp et al., 2026].
+None of these targets power-grid models, and none matches thedistributionof physical residuals between teacher and
+student.
+Efficient inference at the grid edge.Edge intelligence for power systems is an active field [Gooi et al., 2023, Zhou
+et al., 2019], and the general compression toolbox is mature: integer quantization [Jacob et al., 2018, Nagel et al.,
+2021], its GNN-specific form that controls aggregation variance [Tailor et al., 2021], latency-budgeted structural prun-
+ing [Shen et al., 2022], once-for-all supernets [Cai et al., 2020] and node-adaptive propagation for GNN inference [Gao
+et al., 2022]. These techniques are orthogonal to distillation and can be stacked on top of it. Measured GNN inference
+on Jetson-class devices has so far been reported only for generic benchmark graphs [Barillaro et al., 2025], not for grid
+models, and without physics metrics. Our deployment uses the standard PyTorch Geometric stack [Fey and Lenssen,
+2019].
+2.2 Research Gap
+Three ingredients exist separately but have not been combined. Grid foundation models exist, but their reported
+speed-ups are obtained on data-centre GPUs and no edge deployment has been shown. Distillation for GNNs and
+transformers is mature, but it ignores physical consistency, and the physics-aware distillation that has appeared targets
+PDE solvers rather than typed grid graphs with bus-type-dependent masking. Edge benchmarks of GNNs exist, but
+not for grid models. This paper sits at the intersection: it distils a pretrained GridFM into a half-depth student with
+an objective that transfers outputs, latent states, attention and the teacher’s physics-residual profile, ablates every
+combination of these terms on a renewable version of IEEE 118, and reports latency and memory on an NVIDIA
+Jetson Orin.
+3 Methodology
+Setup.Letf T denote a frozen, pretrained GridFM teacher andf S a reduced-parameter student with the same input
+interface. Both receive a typed grid graph in which the unknown quantities at each bus are masked according to bus
+type (Section 3.2), and both are trained on the same masked power-flow objectiveL GraphKit. The student is addi-
+tionally trained to reproduce the teacher’s outputs, latent states, attention maps and physics-residual profile through
+the objective in Eq. 1, and is evaluated on accuracy against ground truth, fidelity to the teacher and physics residu-
+als; architectural footprint and edge-deployment considerations are discussed separately. Notation is summarised in
+Appendix A.
+3.1 Distillation
+A reduced-parameter Graph Network-based Simulator (GNS) model is created by reducing the number of GNN layers,
+attention heads and hidden size, with exact hyperparameters reported in Table 1.
+Teacher Student
+Hidden 48 24
+Heads 8 4
+Layers 12 6
+Params 20,069,187 616,707
+Reduction 1.0x 32.5x
+Table 1: Comparison between full model and reduced parameter student.
+While reducing the number of parameters generally reduces the computational power required to run a model, for
+a GNS a reduction in the number of GNN layers has the highest impact on reducing the latency from data ingestion
+3
+to finished inference. Thus, a student is trained using the same stochastic masked-learning paradigm as the teacher
+GridFM model Hamann et al. [2024]. By using distillation, we are able to leverage the learned internal representations
+of the teacher model to improve the quality of the student model Hinton et al. [2015], Gou et al. [2021].
+To train the reduced-parameter model, we employ a distillation-based learning framework that incorporates mul-
+tiple complementary distillation objectives. Specifically, we introduce: (i) an output distillation loss that enforces
+agreement between the student model’s predictions and those of the teacher model Hinton et al. [2015]; (ii) a physics-
+informed distillation loss that aligns the student’s residuals with those of the teacher, distinct from the Kirchhoff’s
+Current Law physics-informed neural network loss already included in the GraphKit objective Hamann et al. [2024],
+Ngo et al. [2024]; (iii) a latent distillation loss that constrains sparse intermediate representations of the student to
+match corresponding internal states of the teacher Romero et al. [2015]; and (iv) an attention distillation loss that
+transfers information encoded in the teacher’s transformer and graph attention maps to the student network Zagoruyko
+and Komodakis [2017], Vaswani et al. [2017], Velickovic et al. [2018]. It should be noted that the teacher model’s
+weights are frozen during training, such that backpropagation only occurs within the student model.
+These objectives were chosen to maximize the amount of knowledge transferred between the student and teacher.
+While the GraphKit objective grounds the student model in the given task, the output and physics-residual distillation
+losses transfer knowledge about the teacher’s prediction and residual structure. The latent and attention losses then
+transfer information about the internal process used by the teacher to make predictions.
+The training loss used during distillation is composed of the GraphKit objective, including supervised training loss
+and the Kirchhoff’s Current Law physics-informed neural network term, together with the weighted distillation terms
+described above. This total objective is given in Equation 1.
+Ltotal =L GraphKit +λ outLout +λ physLphysKD +λ latLlat +λ attLatt.(1)
+The output term in Equation 2 resembles the most basic form of distillation Hinton et al. [2015]. Specifically, by
+training on the outputs of the teacher rather than merely on the objective, a student model integrates information about
+the accuracy and structure of teacher predictions without overconstraining the training target.
+Lout = 1|Vb| Xi∈Vb ˆy bS,i − ˆy bT,i 22 + 1|Vg| Xj∈Vg ˆy gS,j − ˆy gT,j 22 .(2)
+Similarly, physics residual distillation allows the student model to better integrate information about which physical
+residuals can be cleanly reduced by imitating the teacher’s physical residual profile. In this sense, the teacher provides
+a smoother target for the reduced-capacity student than the physics residual alone. A direct physics residual penalty
+may force the student to spend excessive capacity on poorly constrained values, such as end-node voltages with
+limited information, while residual distillation can instead guide the student toward the residual patterns that remain
+meaningful under the teacher’s learned physical representation. The resulting loss is shown in Equation 3.
+LphysKD = 1|M| X(ℓS ,ℓT )∈M ρ(ℓS )S −ρ (ℓT )T 22 .(3)
+Physics residuals in GridFM are calculated for active and reactive power. In Equation 4, these residuals are
+summarized as a mean bus-level residual norm for each matched model layer.
+ρ(ℓ)M = 1|Vb| Xi∈Vb
+"rP,(ℓ)M,irQ,(ℓ)M,i #2 , M∈ {S, T}.(4)
+Latent distillation loss is introduced to allow the student to imitate the intermediate representations of the teacher
+model, following the general idea of using intermediate hints to train thinner networks Romero et al. [2015]. Since the
+student model has fewer layers, an experiment-specific assignment of student layers to teacher layers must be defined.
+The latent-state matching objective is given in Equation 5.
+Llat = 1|M| |T |X(ℓS ,ℓT )∈M Xτ∈T 1|Vτ | Xi∈Vτ P (ℓS ,ℓT )τ hτ,(ℓS )S,i −h τ,(ℓT )T,i 22 .(5)
+The final type of distillation loss implemented, shown in Equation 6, is the attention loss, following the general
+principle of attention transfer Zagoruyko and Komodakis [2017]. This term encourages the attention maps of the
+4
+student model to match the attention maps of the teacher model. In this way, the student learns from the teacher what
+data it must attend to. Since the student model typically has fewer heads, only averaged attention maps are compared,
+such that attention may be redistributed among heads by the student.
+Latt = 1|M| |R| X(ℓS ,ℓT )∈M Xr∈R 1|Er| Xe∈Er  ¯αr,(ℓS )S,e −¯αr,(ℓT )T,e 22 .(6)
+3.2 Domain
+Distillation is applied here to a power system domain foundation model, as described in Section 3. The monitoring task
+it performs is load flow, or power flow (PF), the most basic study of an power grid network: given how generation and
+load balance across the network, PF determines the voltage magnitude and the phase angle at every node, and the flow
+on a branch follows from those two quantities at its two end nodes together with the branch admittance. Each node
+carries four quantities, the active powerP g and the reactive powerQ g injected by generation there, and the voltage
+magnitudeV m and phase angleV a, with the demand(P d, Qd)specified as an input. What is unknown at a node, and
+therefore what has to be predicted, depends on its bus type, and this classical convention is exactly what makes PF
+a masked prediction problem: PQ buses predict the voltage(V m, Va), PV buses predict(V a, Qg), and the slack bus
+predicts(P g, Qg, Vm).
+Power flow is traditionally solved by numerical methods, most commonly Newton-Raphson (NR), and we use an
+open-source Julia tool to generate the data and labels for both the foundation model and the distilled model. The
+experiments run on the IEEE 118-node benchmark grid as provided in the PGLib library IEEE PES Task Force
+on Benchmarks for Validation of Emerging Power System Algorithms [2017], whose nominal load is 4242 MW /
+1438 Mvar. That benchmark is a conventional synchronous system, where synchronous generators manage active
+and reactive power inherently and, as long as the load stays within the total generation capacity, balance it with few
+violations. It also leaves the balancing to a single reference node, the slack bus, which takes up whatever the fixed
+generation fails to cover, and that is where the resulting stress becomes visible.
+Grid operation is bounded by the standard steady-state limits below, and one breach anywhere is enough for a
+scenario to count as stressed:
+0.94p.u.≤V m,i ≤1.06p.u., i∈ B,(7)
+|Sℓ| ≤S maxℓ , ℓ∈ L,(8)
+whereV m,i is the voltage magnitude at busi, given per unit so that 1.0 p.u. is the nominal value,|S ℓ|is the apparent-
+power flow on branchℓ, andS maxℓ is that branch’s MV A (thermal) rating, ranging over[72,7218]MV A across the186
+branches.
+This case study moves the benchmark towards a renewable grid: the flexibility to meet the additional load demand
+comes from distributed generation rather than from the slack bus, and with it the active and reactive power and hence
+the voltage are regularised on the renewable side. The slack bus is retained as the angle reference, but carries only
+about 7% of the scenario-to-scenario variation in active dispatch against roughly three quarters at the flexible units.
+Each renewable generator carries a boolean flag, set to 1 when it participates in the flexible dispatch, and that flag
+releases two resources: a battery for active power, and converter control for reactive power. The flag is redrawn
+independently for every scenario: a countk∼ U {5, . . . ,15}is sampled and a randomk-subset of the 26 renewable
+buses is activated, so that both how much flexibility is available and where it sits vary across scenarios, while the
+remaining buses are deactivated (Pmaxg =Q maxg =Q ming = 0) and reverted to PQ so their solved voltage cannot enter
+the model as a known input. The battery enters the merit order, the order in which resources are dispatched cheapest
+first, at roughly 18 EUR/MWh. The PGLib coefficients put the cheapest conventional unit at 13 EUR/MWh and the
+next at 22 EUR/MWh, with the rest of the fleet spread over 24–35 EUR/MWh and the reference unit at 26 EUR/MWh,
+so the battery is dispatched second, after the cheapest unit and ahead of the whole synchronous fleet. Each of the 26
+converted renewable buses is now a dispatchable generator, sized from the synchronous unit that once stood there: its
+active capacity matches that unit’s rating, and its reactive band is the wider of the unit’s native range and±0.44Pmaxg ,
+the inverter reactive requirement of IEEE Std 1547-2018 IEEE [2018].
+Each load scenario is solved as a single-period AC OPF with PowerModels.jl and Ipopt, minimising generation
+cost subject to the power-flow equations, the voltage band equation 7, the branch thermal limits equation 8 and every
+unit’s active and reactive bounds. The dispatch is therefore re-optimised for every scenario rather than frozen at a
+5
+base case, so any converged solution satisfies the constraints to solver tolerance and is a feasible operating point;
+non-converged scenarios are discarded. The learning target is thus a mapping from load to a feasible state.
+Dataset GenerationEach of the100 000load scenarios pairs one global scaling factor with localised per-bus
+noise Puech et al. [2025]:
+X (i)d,k =s (i) ε(i)X,k X based,k , ε (i)X,k ∼ U(1−σ,1 +σ), X∈ {P, Q},(9)
+over the load busesk. The scalars (i) comes from a normalised aggregate load curve and is shared by every bus,
+preserving the system-wide co-movement of demand, whileε (i)X,k is drawn independently across buses and separately
+forPandQ(σ= 0.18, seed 42); total demand spans1855–4051MW (mean2605MW). Of the100 000attempts,
+97 529converge; feasibility falls withk, from99.7%atk= 15to93.2%atk= 5, so the retained set is mildly
+skewed towards higher flexibility. The scenarios are split80/10/10by load scenario, giving78 025/9 752/9 752and
+preventing a load profile from appearing in more than one set.
+The experiments on this system are described in Section 4.
+4 Experiments
+Every model in this section shares the student architecture of Table 1 and the dataset of Section 3.2, and differs only
+in which distillation terms are active. Two reference points bound the comparison: the frozen teacher, and abaseline
+student trained onL GraphKit alone, that is, the same reduced architecture with no transfer from the teacher. A prior
+hyperparameter search fixed the weights atλ out = 0.75,λ physKD = 0.05,λ lat = 0.005andλ att = 0.005; these
+values are held constant throughout, so that the ablation varies the presence of each term and not its weight. Because
+output distillation anchors the other three terms to a common reference, all eight combinations that includeL out were
+trained, and the results are reported in Table 2. Accuracy is reported as RMSE against the AC-OPF ground truth, and
+fidelity as RMSE against the teacher’s own prediction, because the two are known to diverge [Stanton et al., 2021].
+All values are scaled by10 3.
+Ablations Quantities(×10 3)
+RMSE vs. ground truth RMSE vs. teacher
+Lout LphysKD Llat Latt Vm Va Pg Qg Vm Pg Qg
+Teacher0.966 7.276 8.53135.692– – –
+Baseline1.596 26.334 40.686 47.236 1.547 35.921 47.627
+• 1.169 18.450 21.381 34.984 0.68715.71910.296
+• • 1.231 19.724 22.383 34.853 0.772 16.720 10.275
+• • 1.126 18.341 21.21433.9080.65916.001 10.789
+• • 1.153 19.227 21.499 34.569 0.668 16.2169.167
+• • • 1.307 20.457 23.883 34.677 0.935 19.363 11.308
+• • • 1.199 19.795 21.893 35.240 0.721 16.215 9.617
+• • • 1.170 18.972 21.71533.7460.776 16.427 13.648
+• • • • 1.280 22.011 24.512 34.672 0.870 19.031 12.265
+Table 2: Ablation study of the proposed distillation losses. Columns left of the rule mark the active terms;L GraphKit
+is present in every row.Teacheris the frozen 20.1M-parameter GridFM andBaselinethe 0.62M-parameter student
+trained without any transfer term. Values are RMSE scaled by10 3; lower is better and the best entry in each column
+is in bold. Fidelity columns are undefined for the teacher. All runs use a single seed.
+Accuracy against ground truth.Every distilled configuration improves on the baseline student for every predicted
+quantity, so the transfer is never harmful in aggregate. The size of the improvement, however, differs sharply by
+quantity. Taking the best configuration for each, distillation removes47.9%of the baseline error on active-power
+dispatchP g,30.4%on the voltage angleV a,29.4%on the voltage magnitudeV m and28.6%on reactive-power
+dispatchQ g. A more informative measure is how much of the gap between the baseline student and the teacher is
+6
+recovered:74.6%forV m,60.6%forP g and41.9%forV a. In absolute terms the best student remains1.17×the
+teacher error onV m but2.5×on bothV a andP g, so halving the message-passing depth costs most in the angle and
+dispatch channels, which are the ones that depend on propagating information across the network rather than on local
+nodal quantities.
+Output distillation combined with latent distillation is the best configuration forV m,V a andP g. The exception
+isQ g, whose best configuration additionally includesL att. We report this rather than interpret it: theQ g column
+spans only33.746to35.240across the eight distilled configurations, a range narrow enough that the ordering within
+it should not carry an architectural conclusion on a single seed.
+Reactive power falls below the teacher.All eight distilled configurations achieve a lowerQ g error than the teacher
+(33.746–35.240against35.692), while the undistilled baseline is far worse at47.236; the effect is therefore attributable
+to distillation rather than to the reduced architecture. A student surpassing its teacher on a subset of outputs is a
+documented outcome of distillation [Stanton et al., 2021, Beyer et al., 2022]: the teacher’s predictions are a smoother
+regression target than the AC-OPF labels, and a reduced-capacity model fitted to that target can generalise better on the
+noisiest channel.Q g is the plausible candidate, being the least constrained quantity in the case study, set by converter
+control within the wide IEEE 1547 band rather than pinned by the power-flow equations. Isolating the mechanism
+would require varying student capacity, which we have not done.
+Fidelity to the teacher selects different objectives.The configuration that best matches ground truth is not in
+general the one that best imitates the teacher. The two agree forV m, where output plus latent distillation minimises
+both, and disagree for dispatch: the lowest teacher-referenced error forP g comes from output distillation alone and
+forQ g from output plus attention distillation, neither of which is the most accurate configuration for that quantity.
+Relative to the baseline, the best configurations reduce teacher-referenced error by57.4%onV m,56.2%onP g and
+80.8%onQ g, all larger than the corresponding gains against ground truth. The added terms therefore buy fidelity
+more readily than accuracy, and the two should be reported separately, as Stanton et al. [2021] argue for classification.
+Marginal effect of each term.Table 3 isolates each term by averaging the change in error over every pair of con-
+figurations that differ only in that term. Output distillation dominates by one to two orders of magnitude: it accounts
+for+19.31of the roughly+19.5total improvement available onP g and+12.25onQ g. Its entry is estimated from
+the single baseline-to-L out contrast, since no configuration without output distillation was trained, which is why no
+spread is reported for it; the remaining three terms each average four contrasts.
+Against that, the three structural terms are second-order. Physics-residual distillation is negative on all four quan-
+tities, and is the only term whose mean exceeds its own spread in all four columns, making it the one clearly resolved
+effect besides output distillation. Latent distillation improvesQ g (+0.66±0.38) and is negative on the other three,
+though only theQ g entry is larger than its spread. Attention distillation is within its own spread onVm,P g andQ g, and
+is resolved only onV a, where it is negative (−0.76±0.61). On this evidence, latent distillation has a small reactive-
+power benefit, attention distillation has no effect we can separate from run-to-run variation, and the physics-residual
+term is harmful.
+Loss term∆V m ∆Va ∆Pg ∆Qg
+Output KD+0.4272+7.8847+19.3056+12.2514
+Physics KD−0.0999±0.0606−1.7491±1.0676−1.7155±1.2020−0.5585±0.4717
+Latent−0.0327±0.0583−0.6464±1.1335−1.0418±1.2703 +0.6609±0.3840
+Attention+0.0078±0.0351−0.7584±0.6116−0.1895±0.5023 +0.0487±0.3360
+Table 3: Marginal impact of adding each distillation loss on the test set. Each entry is the mean±sample standard
+deviation of the change in RMSE over all configuration pairs differing only in that term, scaled by103; positive values
+indicate improved accuracy. The spread is over configurations, not over seeds, and all runs use a single seed. Output
+KD is estimated from the single baseline-to-Lout contrast and so has no spread.
+7
+4.1 Discussion
+Output matching carries the transfer.Matching the teacher’s outputs recovers most of what is recoverable, and
+the three terms that reach into its internal computation add little. This is consistent with systematic comparisons of
+representation-level objectives on graphs [Joshi et al., 2024]: a PF teacher’s prediction is already a dense, per-node,
+physically typed signal, unlike the single soft label of a classification task, so the marginal information in its hidden
+states is smaller. For this class of surrogate the simplest objective is therefore most of the method, and the cheapest,
+needing no layer mapping, no projection matrices and no access to teacher internals.
+The physics-residual term is harmful in its aggregated form.The term we introduced as the novel component of
+the objective is the one that consistently degrades accuracy, and the formulation in Eq. 4 is, we believe, the reason.
+It reduces the entire bus-level residual field to one scalar per layer, the mean norm over buses, before matching. Two
+residual patterns with the same mean but different spatial distributions are indistinguishable under this target, so the
+term carries almost no information aboutwherethe teacher’s physical error sits, which was the property it was meant
+to transfer. What it does carry is a magnitude, and matching a magnitude is wrong in a specific way: wherever the
+teacher’s residual exceeds the student’s, the term pushes the student to become less physically consistent in order
+to agree, working against the absolute Kirchhoff penalty already insideL GraphKit. The layer mapping compounds
+this, since residuals at an intermediate layer of a 12-layer teacher and at the matched layer of a 6-layer student are at
+different stages of refinement.
+The term therefore seems worth reformulating rather than discarding. Matching the residualvectorat each bus, tail-
+weighted so that a few weak or heavily loaded buses cannot be averaged away, would preserve the spatial information
+the present form discards; making the penalty one-sided, active only where the student’s residual exceeds the teacher’s,
+would remove the incentive to inherit teacher error. We state these as the natural next experiment rather than as a result.
+What these experiments do not establish.Two limitations bound every claim above. All configurations use a
+single seed, so the±values in Table 3 describe spread across configurations rather than run-to-run variation, and
+the smaller effects, particularly the attention entries and the ordering within theQ g column, need replication. More
+importantly for a paper whose central term is physical, we report no physics-residual metric, so it remains possible
+that physics-residual distillation improves nodal power balance while costing RMSE, a trade an operator might accept;
+adding mean, p95 and maximum nodal residual per configuration would most strengthen the study.
+4.2 Edge-Deployment Considerations
+The parameter reduction in Table 1 is deterministic: the student has32.5×fewer parameters, with FP32 weight
+storage falling from76.6MiB to2.35MiB, and reduces the message-passing depth from 12 layers to 6. These figures
+establish a substantially smaller architectural footprint, but they do not by themselves establish end-to-end latency or
+peak runtime memory on an edge accelerator. In GNN inference at batch size one, irregular gather/scatter operations
+and the number of message-passing rounds can dominate arithmetic on weights [Barillaro et al., 2025]; activations,
+graph buffers and runtime workspaces also contribute to peak memory. Device-level benchmarking under a fixed
+power mode, synchronized timing and a defined warm-up protocol is therefore left to a subsequent revision rather than
+inferred from parameter count alone.
+5 Conclusions
+We asked whether a grid foundation model can be reduced to a size appropriate for edge inference without losing the
+behaviour that makes it useful, and which parts of the teacher are worth transferring. Distilling a 12-layer, 20.1M-
+parameter GridFM into a 6-layer, 0.62M-parameter student on a renewable variant of IEEE 118 recovers much of the
+capacity lost to the reduction: against the same architecture trained without a teacher, error falls by up to48%, the best
+configuration closes three quarters of the student-teacher gap on voltage magnitude, and on reactive-power dispatch
+every distilled student is more accurate than the teacher it was distilled from.
+The decomposition of the objective is the more useful result, and it is largely negative. Output matching accounts
+for almost all of the transfer; latent-state matching adds a small reactive-power improvement; attention matching adds
+nothing separable from run-to-run variation; and physics-residual distillation, the term we proposed as the contribution
+8
+of the objective, degrades accuracy on all four quantities. We attribute this to the aggregated form in which we posed
+it, which collapses a bus-level residual field to one scalar per layer and so transfers a magnitude rather than a spatial
+pattern, while giving the student an incentive to reproduce the teacher’s physical error rather than reduce it. A bus-
+level, tail-weighted and one-sided reformulation would test the formulation rather than the underlying idea, and is
+the obvious next step. That accuracy and fidelity select different configurations is a further reason to report the two
+separately here rather than treat teacher agreement as a proxy for quality.
+Two limits bound these conclusions: a single seed, so the smaller effects need replication, and the absence of a
+physics-residual metric, without which we cannot say whether the physics term trades accuracy for physical consis-
+tency, which for grid operation would be a different verdict on it. The32.5×parameter reduction and the halved depth
+are properties of the architecture, and we have kept them separate from any latency claim, which for a GNN at batch
+size one is governed by memory access rather than weight count and must be established on the device (Section 4.2).
+Beyond that, the natural continuations are the reformulation above, stacking quantization and hardware-aware prun-
+ing, which are orthogonal to distillation [Tailor et al., 2021, Shen et al., 2022], adaptive inference depth [Rahmath P
+et al., 2024], and moving from state estimation to control, which would require a safety mechanism and closed-loop
+evaluation.
+AI use statement
+In this work, we used generative AI tools (Claude, Anthropic) to assist with the literature search, with drafting and
+editing the text of the Abstract, Introduction, State of the Art, the discussion of results and the Conclusions, for format-
+ting tables, for arithmetic checks on values computed by the authors from experimental logs, and for proofreading. We
+have not used generative AI tools to generate research ideas, data, experiments or results. All AI-suggested references
+were verified by the authors against the original publications, and all AI-assisted text was reviewed and revised by the
+authors. We take responsibility for the final content of this work, including text, claims or artifacts produced with the
+aid of generative AI.
+References
+Olayiwola Arowolo and Jochen L. Cremer. Towards generalization of graph neural networks for AC optimal power
+flow.arXiv preprint arXiv:2510.06860, 2025. URLhttps://arxiv.org/abs/2510.06860.
+Lei Jimmy Ba and Rich Caruana. Do deep nets really need to be deep? InAdvances in Neural Information Processing
+Systems, volume 27, 2014. URLhttps://arxiv.org/abs/1312.6184.
+Luca Barillaro, Chiara Zucco, Marianna Milano, Giuseppe Agapito, and Mario Cannataro. Evaluating GNN inference
+on edge computers. InCompanion Proceedings of the 16th ACM International Conference on Bioinformatics,
+Computational Biology and Health Informatics (BCB Companion), 2025. doi: 10.1145/3768322.3769021.
+Lucas Beyer, Xiaohua Zhai, Amélie Royer, Larisa Markeeva, Rohan Anil, and Alexander Kolesnikov. Knowledge
+distillation: A good teacher is patient and consistent. InProceedings of the IEEE/CVF Conference on Computer
+Vision and Pattern Recognition, pages 10925–10934, 2022.
+Karim Bounja, Lahcen Laayouni, and Abdeljalil Sakat. KD-PINN: Knowledge-distilled PINNs for ultra-low-latency
+real-time neural PDE solvers.arXiv preprint arXiv:2512.13336, 2025. URLhttps://arxiv.org/abs/
+2512.13336.
+Cristian Bucila, Rich Caruana, and Alexandru Niculescu-Mizil. Model compression. InProceedings of the 12th
+ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, pages 535–541, 2006. doi:
+10.1145/1150402.1150464.
+Han Cai, Chuang Gan, Tianzhe Wang, Zhekai Zhang, and Song Han. Once-for-all: Train one network and specialize
+it for efficient deployment. InInternational Conference on Learning Representations, 2020. URLhttps://
+arxiv.org/abs/1908.09791.
+Di Cao, Junbo Zhao, Weihao Hu, Nanpeng Yu, Jiaxiang Hu, and Zhe Chen. Physics-informed graphical learning and
+Bayesian averaging for robust distribution state estimation.IEEE Transactions on Power Systems, 39(2):2879–2892,
+2024. doi: 10.1109/TPWRS.2023.3282413.
+9
+Balthazar Donon, Rémy Clément, Benjamin Donnot, Antoine Marot, Isabelle Guyon, and Marc Schoenauer. Neural
+networks for power flow: Graph neural solver.Electric Power Systems Research, 189:106547, 2020. doi: 10.1016/
+j.epsr.2020.106547.
+Florian Dörfler and Dominic Groß. Control of low-inertia power systems.Annual Review of Control, Robotics, and
+Autonomous Systems, 6:415–445, 2023. doi: 10.1146/annurev-control-052622-032657.
+Matthias Fey and Jan Eric Lenssen. Fast graph representation learning with PyTorch Geometric. InICLR Workshop on
+Representation Learning on Graphs and Manifolds, 2019. URLhttps://arxiv.org/abs/1903.02428.
+Xinyi Gao, Wentao Zhang, Yingxia Shao, Quoc Viet Hung Nguyen, Bin Cui, and Hongzhi Yin. Efficient graph neural
+network inference at large scale.arXiv preprint arXiv:2211.00495, 2022. URLhttps://arxiv.org/abs/
+2211.00495.
+Hoay Beng Gooi, Tianyi Wang, and Yi Tang. Edge intelligence for smart grid: A survey on application potentials.
+CSEE Journal of Power and Energy Systems, 9(5):1623–1640, 2023. doi: 10.17775/CSEEJPES.2022.02210.
+Jianping Gou, Baosheng Yu, Stephen J. Maybank, and Dacheng Tao. Knowledge distillation: A survey.International
+Journal of Computer Vision, 129(6):1789–1819, 2021. doi: 10.1007/s11263-021-01453-z.
+Hendrik F. Hamann, Thomas Brunschwiler, Blazhe Gjorgiev, Leonardo S. A. Martins, Alban Puech, Anna Varbella,
+Jonas Weiss, Juan Bernabe-Moreno, Alexandre Blondin Massé, Seong Lok Choi, Ian Foster, Bri-Mathias Hodge,
+Rishabh Jain, Kibaek Kim, Vincent Mai, François Mirallès, Martin De Montigny, Octavio Ramos-Leaños, Hussein
+Suprême, Le Xie, El-Nasser S. Youssef, Arnaud Zinflou, Alexander J. Belyi, Ricardo J. Bessa, Bishnu Prasad
+Bhattarai, Johannes Schmude, and Stanislav Sobolevsky. Foundation models for the electric power grid.Joule, 8
+(12):3245–3258, 2024. doi: 10.1016/j.joule.2024.11.002.
+Geoffrey Hinton, Oriol Vinyals, and Jeff Dean. Distilling the knowledge in a neural network.arXiv preprint
+arXiv:1503.02531, 2015. URLhttps://arxiv.org/abs/1503.02531.
+Xinyue Hu, Haoji Hu, Saurabh Verma, and Zhi-Li Zhang. Physics-guided deep neural networks for power flow
+analysis.IEEE Transactions on Power Systems, 36(3):2082–2092, 2021. doi: 10.1109/TPWRS.2020.3029557.
+Yisong Huang, Jin Li, Xinlong Chen, and Yang-Geng Fu. Training graph transformers via curriculum-enhanced atten-
+tion distillation. InInternational Conference on Learning Representations, 2024. URLhttps://openreview.
+net/forum?id=j4VMrwgn1M.
+IEEE. IEEE standard for synchrophasor measurements for power systems. Technical Report IEEE Std C37.118.1-
+2011, IEEE Standards Association, 2011.
+IEEE. IEEE standard for interconnection and interoperability of distributed energy resources with associated elec-
+tric power systems interfaces. Technical Report IEEE Std 1547-2018, IEEE Standards Association, April 2018.
+Revision of IEEE Std 1547-2003.
+IEEE PES Task Force on Benchmarks for Validation of Emerging Power System Algorithms. PGLib-OPF: Bench-
+marks for the optimal power flow problem.https://github.com/power-grid-lib/pglib-opf, 2017.
+Accessed: July 12, 2026.
+Benoit Jacob, Skirmantas Kligys, Bo Chen, Menglong Zhu, Matthew Tang, Andrew Howard, Hartwig Adam, and
+Dmitry Kalenichenko. Quantization and training of neural networks for efficient integer-arithmetic-only inference.
+InProceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pages 2704–2713, 2018. doi:
+10.1109/CVPR.2018.00286.
+Xiaoqi Jiao, Yichun Yin, Lifeng Shang, Xin Jiang, Xiao Chen, Linlin Li, Fang Wang, and Qun Liu. TinyBERT:
+Distilling BERT for natural language understanding. InFindings of the Association for Computational Linguistics:
+EMNLP 2020, pages 4163–4174, 2020. doi: 10.18653/v1/2020.findings-emnlp.372.
+Chaitanya K. Joshi, Fayao Liu, Xun Xu, Jie Lin, and Chuan-Sheng Foo. On representation knowledge distillation
+for graph neural networks.IEEE Transactions on Neural Networks and Learning Systems, 35(4):4656–4667, 2024.
+doi: 10.1109/TNNLS.2022.3223018.
+10
+Benjamin Kroposki, Andrey Bernstein, Jennifer King, Deepthi Vaidhynathan, Xinyang Zhou, Chin-Yao Chang, and
+Emiliano Dall’Anese. Autonomous energy grids: Controlling the future grid with large amounts of distributed
+energy resources.IEEE Power and Energy Magazine, 18(6):37–46, 2020. doi: 10.1109/MPE.2020.3014540.
+Wenlong Liao, Birgitte Bak-Jensen, Jayakrishnan Radhakrishna Pillai, Yuelong Wang, and Yusen Wang. A review
+of graph neural networks and their applications in power systems.Journal of Modern Power Systems and Clean
+Energy, 10(2):345–360, 2022. doi: 10.35833/MPCE.2021.000058.
+Nan Lin, Stavros Orfanoudakis, Nathan Ordonez Cardenas, Juan S. Giraldo, and Pedro P. Vergara. PowerFlowNet:
+Power flow approximation using message passing graph neural networks.International Journal of Electrical Power
+& Energy Systems, 160:110112, 2024. doi: 10.1016/j.ijepes.2024.110112.
+Federico Milano, Florian Dörfler, Gabriela Hug, David J. Hill, and Gregor Verbi ˇc. Foundations and challenges of
+low-inertia systems. InPower Systems Computation Conference (PSCC), pages 1–25, 2018. doi: 10.23919/PSCC.
+2018.8450880.
+Daniel Musekamp, Boshra Ariguib, Andrei Manolache, and Mathias Niepert. Distillation of foundation models for
+time-dependent PDEs.arXiv preprint arXiv:2608.11937, 2026. URLhttps://arxiv.org/abs/2608.
+11937.
+Markus Nagel, Marios Fournarakis, Rana Ali Amjad, Yelysei Bondarenko, Mart van Baalen, and Tijmen Blankevoort.
+A white paper on neural network quantization.arXiv preprint arXiv:2106.08295, 2021. URLhttps://arxiv.
+org/abs/2106.08295.
+Rahul Nellikkath and Spyros Chatzivasileiadis. Physics-informed neural networks for AC optimal power flow.Electric
+Power Systems Research, 212:108412, 2022. doi: 10.1016/j.epsr.2022.108412.
+Quang-Ha Ngo, Bang L. H. Nguyen, Tuyen V . Vu, Jianhua Zhang, and Tuan Ngo. Physics-informed graphical neural
+network for power system state estimation.Applied Energy, 358:122602, 2024. doi: 10.1016/j.apenergy.2023.
+122602.
+Charilaos Papaioannou, Ioannis Tsantilas, Dimitris Giannakakos, Vasilis Michalakopoulos, Sotiris Pelekis, Vange-
+lis Marinakis, Arsam Aryandoust, Antonello Monti, Ricardo J. Bessa, Pedro P. Vergara, Jochen Cremer, and
+Elissaios Sarmas. MxGPS: Multiplex graph transformers for a power grid foundation model.arXiv preprint
+arXiv:2607.13763, 2026. URLhttps://arxiv.org/abs/2607.13763.
+Luis Piloto, Sofia Liguori, Sephora Madjiheurem, Miha Zgubic, Sean Lovett, Hamish Tomlinson, Sophie Elster, Chris
+Apps, and Sims Witherspoon. CANOS: A fast and scalable neural AC-OPF solver robust to N-1 perturbations.
+arXiv preprint arXiv:2403.17660, 2024. URLhttps://arxiv.org/abs/2403.17660.
+A. Puech, M. Mazzonelli, C. Cintas, T. R. Govindasamy, M. Mngomezulu, J. Weiss, M. Baù, A. Varbella, F. Mirallès,
+K. Kim, L. Xie, H. F. Hamann, E. V os, and T. Brunschwiler. gridfm-datakit-v1: A Python library for scalable
+and realistic power flow and optimal power flow data generation.arXiv preprint arXiv:2512.14658, 2025. URL
+https://arxiv.org/abs/2512.14658.
+Alban Puech, François Mirallès, Jonas Weiss, Vincent Mai, Alexandre Blondin Massé, Martin de Montigny, Thomas
+Brunschwiler, and Hendrik F. Hamann. Accelerating quasi-static time series simulations with foundation models.e
+& i Elektrotechnik und Informationstechnik, 141(7–8):451–457, 2024. doi: 10.1007/s00502-024-01296-9.
+Haseena Rahmath P, Vishal Srivastava, Kuldeep Chaurasia, Roberto G. Pacheco, and Rodrigo S. Couto. Early-exit
+deep neural network – a comprehensive survey.ACM Computing Surveys, 57, 2024. doi: 10.1145/3698767.
+Adriana Romero, Nicolas Ballas, Samira Ebrahimi Kahou, Antoine Chassang, Carlo Gatta, and Yoshua Bengio.
+FitNets: Hints for thin deep nets. InInternational Conference on Learning Representations, 2015. URL
+https://arxiv.org/abs/1412.6550.
+Maying Shen, Hongxu Yin, Pavlo Molchanov, Lei Mao, Jianna Liu, and Jose M. Alvarez. Structural pruning via
+latency-saliency knapsack. InAdvances in Neural Information Processing Systems, volume 35, 2022. URLhttps:
+//arxiv.org/abs/2210.06659.
+11
+Samuel Stanton, Pavel Izmailov, Polina Kirichenko, Alexander A. Alemi, and Andrew Gordon Wilson. Does knowl-
+edge distillation really work? InAdvances in Neural Information Processing Systems, volume 34, 2021. URL
+https://arxiv.org/abs/2106.05945.
+Shyam A. Tailor, Javier Fernandez-Marques, and Nicholas D. Lane. Degree-Quant: Quantization-aware training
+for graph neural networks. InInternational Conference on Learning Representations, 2021. URLhttps://
+openreview.net/forum?id=NSBrFgJAHg.
+Yijun Tian, Shichao Pei, Xiangliang Zhang, Chuxu Zhang, and Nitesh V . Chawla. Knowledge distillation on graphs:
+A survey.ACM Computing Surveys, 57(8):1–16, 2025. doi: 10.1145/3711121.
+Anna Varbella, Damien Briens, Blazhe Gjorgiev, Giuseppe Alessio D’Inverno, and Giovanni Sansavini. Physics-
+informed GNN for non-linear constrained optimization: PINCO a solver for the AC-optimal power flow.arXiv
+preprint arXiv:2410.04818, 2024. URLhttps://arxiv.org/abs/2410.04818.
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, and Illia
+Polosukhin. Attention is all you need. InAdvances in Neural Information Processing Systems, volume 30, 2017.
+URLhttps://papers.nips.cc/paper/7181-attention-is-all-you-need.
+Petar Velickovic, Guillem Cucurull, Arantxa Casanova, Adriana Romero, Pietro Lio, and Yoshua Bengio. Graph atten-
+tion networks. InInternational Conference on Learning Representations, 2018. URLhttps://openreview.
+net/forum?id=rJXMpikCZ.
+Wenhui Wang, Furu Wei, Li Dong, Hangbo Bao, Nan Yang, and Ming Zhou. MiniLM: Deep self-attention distillation
+for task-agnostic compression of pre-trained transformers. InAdvances in Neural Information Processing Systems,
+volume 33, 2020. URLhttps://arxiv.org/abs/2002.10957.
+Bencheng Yan, Chaokun Wang, Gaoyang Guo, and Yunkai Lou. TinyGNN: Learning efficient graph neural networks.
+InProceedings of the 26th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining, pages
+1848–1856, 2020. doi: 10.1145/3394486.3403236.
+Yiding Yang, Jiayan Qiu, Mingli Song, Dacheng Tao, and Xinchao Wang. Distilling knowledge from graph convolu-
+tional networks. InProceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages
+7074–7083, 2020. doi: 10.1109/CVPR42600.2020.00710.
+Sergey Zagoruyko and Nikos Komodakis. Paying more attention to attention: Improving the performance of convolu-
+tional neural networks via attention transfer. InInternational Conference on Learning Representations, 2017. URL
+https://arxiv.org/abs/1612.03928.
+Shichang Zhang, Yozen Liu, Yizhou Sun, and Neil Shah. Graph-less neural networks: Teaching old MLPs new tricks
+via distillation. InInternational Conference on Learning Representations, 2022. URLhttps://openreview.
+net/forum?id=4p6_5HBWPCw.
+Zhen Zhao, Wenqi Huang, Zicheng Wang, Jiaxuan Hou, Peng Li, and Lei Bai. SenseFlow: A physics-informed
+and self-ensembling iterative framework for power flow estimation.arXiv preprint arXiv:2505.12302, 2025. URL
+https://arxiv.org/abs/2505.12302.
+Zhi Zhou, Xu Chen, En Li, Liekang Zeng, Ke Luo, and Junshan Zhang. Edge intelligence: Paving the last mile
+of artificial intelligence with edge computing.Proceedings of the IEEE, 107(8):1738–1762, 2019. doi: 10.1109/
+JPROC.2019.2918951.
+12
+A Notation
+fT Frozen teacher model.
+fS Student model trained by distillation.
+Vb Set of bus nodes in the batch graph.
+Vg Set of generator nodes in the batch graph.
+Vτ Node set for node typeτ.
+TSet of matched node types, typically{bus,gen}.
+RSet of graph relation types used for attention matching.
+Er Edge set for relation typer.
+MSet of matched student-teacher layer pairs(ℓ S, ℓT ).
+ℓS Student layer index.
+ℓT Teacher layer index.
+ˆy bM,i Bus output predicted by modelMfor bus nodei.
+ˆy gM,j Generator output predicted by modelMfor generator nodej.
+hτ,(ℓ)M,i Hidden state of modelMat layerℓfor nodeiof typeτ.
+P (ℓS ,ℓT )τ Trainable projection from student latent dimension to teacher latent dimension.
+rP,(ℓ)M,i Active-power residual for modelMat layerℓand busi.
+rQ,(ℓ)M,i Reactive-power residual for modelMat layerℓand busi.
+ρ(ℓ)M Mean bus-level active/reactive residual norm for modelMat layerℓ.
+¯αr,(ℓ)M,e Head-averaged Transformer attention weight for modelM, relationr, edgee, layerℓ.
+λout Weight for output distillation.
+λphys Weight for physics-residual distillation.
+λlat Weight for latent-state distillation.
+λatt Weight for attention distillation.
+LGraphKit Standard GraphKit training loss, including supervised and physics-informed terms.
+13

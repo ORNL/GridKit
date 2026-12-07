@@ -1,0 +1,889 @@
+Distribution-Aware Graph Representation Learning
+for Transient Stability Assessment of Power System
+Kaixuan Chen 1, Shunyu Liu 1, Na Yu 1, Rong Yan 2, Quan Zhang 2, Jie Song 1, Zunlei Feng 1, Mingli Song 1,*
+1 College of Computer Science and Technology, Zhejiang University, Hangzhou, China
+2 College of Electrical Engineering, Zhejiang University, Hangzhou, China
+Email:{chenkx, liushunyu, na yu, yanrong052, quanzzhang, sjie, zunleifeng, brooksong}@zju.edu.cn
+Abstract—The real-time transient stability assessment (TSA)
+plays a critical role in the secure operation of the power system.
+Although the classic numerical integration method, i.e. time-
+domain simulation (TDS), has been widely used in industry prac-
+tice, it is inevitably trapped in a high computational complexity
+due to the high latitude sophistication of the power system. In this
+work, a data-driven power system estimation method is proposed
+to quickly predict the stability of the power system before TDS
+reaches the end of simulating time windows, which can reduce
+the average simulation time of stability assessment without loss
+of accuracy. As the topology of the power system is in the form
+of graph structure, graph neural network based representation
+learning is naturally suitable for learning the status of the power
+system. Motivated by observing the distribution information of
+crucial active power and reactive power on the power system’s
+bus nodes, we thus propose a distribution-aware learning (DAL)
+module to explore an informative graph representation vector
+for describing the status of a power system. Then, TSA is
+re-deﬁned as a binary classiﬁcation task, and the stability of
+the system is determined directly from the resulting graph
+representation without numerical integration. Finally, we apply
+our method to the online TSA task. The case studies on the
+IEEE 39-bus system and Polish 2383-bus system demonstrate
+the effectiveness of our proposed method. The code is available
+at https://github.com/kxchern/dkepool-tsa
+Index Terms —Transient stability assessment, Time-domain
+simulation, Graph representation learning, Graph pooling.
+I. I NTRODUCTION
+Transient stability assessment (TSA) [1] is the necessary
+task for dynamic stability assessment of the power system,
+which involves the assessment of the power system’s ability
+to remain synchronism after being subjected to some credible
+disturbances, such as a short circuit on a transmission line [2].
+The transient instability of the power system may lead to
+catastrophic events, such as large-scale blackout and cascading
+failure. Therefore, maintaining transient is an essential require-
+ment in power system control and operation.
+TSA can be used to predict the stability of the power system
+under continuous disturbance and use its evaluation decisions
+to trigger emergency control actions, such as generator trip and
+load shedding, which is very important to prevent unstable
+This work is funded by the National Key R&D Program of China (Grant
+No: 2018AAA0101503) and the Science and technology project of SGCC
+(State Grid Corporation of China): fundamental theory of human-in-the-loop
+hybrid-augmented intelligence for power grid dispatch and control.
+* corresponding author.
+0.0 0.2 0.4 0.6 0.8 1.0
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6 Active power
+Reactive power
+(a) Polish 2383-bus
+0.2 0.4 0.6 0.8 1.0
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30 Active powerReactive power (b) IEEE 39-bus
+Fig. 1. The illustration of distribution information in two classical power
+systems. (a) The distribution information of active and reactive power on bus
+nodes in the Polish 2383-bus system. (b) The distribution information of active
+and reactive power on bus nodes in the IEEE 39-bus system.
+propagation. One of the most well-known and solid TSA
+methods is to evaluate the stability through time-domain
+simulation, which solves a set of high-dimensional nonlin-
+ear differential algebraic equations by an iterative method.
+However, TDS is computationally burdensome and requires
+accurate system modeling information, which will weaken its
+real-time performance. Therefore, an alternative framework to
+reduce TSA time without losing accuracy compared with TDS
+becomes a worthwhile topic.
+With the rapid development of data-driven techniques, the
+status of the power system can be monitored online, which
+provides a way for real-time TSA. There have been a number
+of conventional machine learning methods suggested to speed
+up the TDS for TSA, such as decision trees (DT) [3], random
+forest (RF) [4], support vector machine (SVM) [5]. In data-
+driven TSA [6], the primary evaluation process is to perform
+the designed intelligence model on the pre-prepared data usu-
+ally obtained from simulation toolbox and historical records,
+and then apply the trained models online for TSA tasks with
+less computation effort. Furthermore, remarkable successes of
+the deep neural network have been achieved in the domain
+of signal processing, computer vision and natural language
+processing. In the domain of the power system, some deep
+models have been employed for system stability assessment
+and control, such as convolutional neural network (CNN) [7]
+and deep reinforcement learning (DRL) [8].
+However, when it comes to power system TSA tasks, the
+performance of CNN will be weakened because of the ignore
+of the particular topology structure of power system data. As
+power system objects typically occur in the form of graph
+arXiv:2205.06576v1  [eess.SY]  12 May 2022
+G
+GG Generator
+Load
+Bus1 Bus2
+Bus3
+Bus4
+Power system Graph structure data 
+Bus1
+Bus2 Bus3
+Bus4
+Active power
+Reactive power
+G
+G
+Bus1 Bus2
+Bus3
+Bus4
+Time domain simulation
+(a) (c)(b)
+Fig. 2. An example of constructing power system status into graph structure data. (a) The topological structure of a simple power system with four bus
+nodes, two generators and three loads. (b) The classical time domain simulation method for analyzing the status of the power system. Each bus and its attached
+components is treated as an independent unit. (c) The graph structure data is modeled from the power system by considering the bus nodes as vertices and
+transmission lines as edges. The data processing method above that considers the topological structure information is crucial for downstream tasks that operate
+on the power system.
+structure by considering the bus nodes and their connection
+information, it is reasonable and natural to consider using the
+graph neural network to learn the representation for describing
+the status of the power system. It is worth noting that the
+employment of the graph neural network to learn the status of
+the power system not only describes its topological structure
+but also matches the information transmission between bus
+nodes in the process of feature extraction. Furthermore, the
+active and reactive power on bus nodes play a crucial role
+in predicting the transient stability of the power system, and
+their statistical information obeys the Gaussian distribution as
+shown in Fig. 1. Therefore, the most used readout operations
+like averaging and summing on the node feature will cause
+massive information loss, which may downgrade the perfor-
+mance of the resulting representation for the TSA task.
+In this paper, we propose the distribution-aware learning
+(DAL) module plugged into the graph neural network for
+graph representation learning with application to TSA task,
+which considers the above discussion about the topology of
+the power system and the distribution information of active and
+reactive power on the bus nodes. To this end, the representation
+learning for the status of the power system in this work is de
+facto disassembled into two stages, i.e., structure-aware learn-
+ing and distribution-aware learning. Structure-aware learning,
+powered by existing GNNs, follows a recursive neighborhood
+aggregation scheme to update node features where structure
+information is absorbed. Distribution-aware learning, on the
+other hand, omits node interconnections and focuses more on
+the distribution depicted by all the nodes. Our pooling goal is
+to learn a representation outlining the entire node distribution,
+which is used for the power system TSA task predictions.
+The contributions of this work are summarized as following
+three folds:
+• We argue that learning the representation of the status
+of the power system for the TSA task should compre-
+hensively consider information transmission among the
+bus nodes and distribution information of the active and
+reactive power on the bus nodes.
+• We propose the distribution-aware learning (DAL) mod-
+ule, an easy-to-use module plugged at the regular graph
+neural networks, to learn informative representations for
+describing the status of the power system. Then, We
+provide theoretical analysis to support why the proposed
+module can outline distribution information.
+• We apply the resulting representation into the power
+system TSA task. The TSA decision can be delivered
+as quickly as possible while maintaining an acceptable
+accuracy, so emergency control actions can be timely and
+accurately triggered to avoid further blackout events.
+The case studies on the IEEE 39-bus system and Polish
+2383-bus system demonstrate the superior performance of our
+proposed module for the TSA task.
+II. P ROBLEM FORMULATION
+The power system is a network of electrical components
+deployed to supply, transfer, and use electric power. It can be
+broadly divided into the generators that supply the power, the
+transmission system that carries the power from the generating
+centers to the load centers, and the distribution system that
+feeds the power to nearby homes and industries. The aim of
+this work is to assess the transient stability status of a power
+system while being subjected to some credible disturbances,
+which is of high importance to plan and initiate relevant
+corrective control actions.
+For a successful TSA scheme, the assessment methods
+should be sufﬁciently accurate and delivered as fast as possible
+while the power system is subjected to some credible distur-
+bance. Although TDS is one of the most used methods for
+the TSA task, it is time consuming. Therefore, it is crucial to
+reduce the assessment time and improve the TSA accuracy for
+online assessment. Next, we introduce how to assess the TSA
+problem by using the classical TDS method. Then, we model
+the power system data as graph structure data for constructing
+INPUT
+Node Feature Extractor
+GNN
+ReLU
+GNN
+ReLU
+GNN
+ReLU
+GNN
+ReLU
+Pooling & Classifier
+OUTPUT
+Stable 99.54%
+Unstable 0.46%
+Graph Data
+FC
+Softmax
+DAL
+Bus1
+Bus2 Bus3
+Bus4
+Fig. 3. The illustration of our proposed framework for the TSA task. The GNN can learn the representation for each node, and our proposed module processes
+the node representation into an informative graph representation for describing the status of the power system. The FC layer is a linear classiﬁer for the TSA
+problem.
+the data-driven dataset and re-deﬁne the TSA problem as a
+binary classiﬁcation problem.
+A. TDS for TSA task
+As shown in Fig. 2 (a), the power system commonly
+includes bus, transmission line, generator and load, etc. In gen-
+eral, the electric power consumption and supply are achieved
+through the transmission lines between bus nodes, where
+generator and load are directly attached without transmission
+line. The power system model that includes lots of dynamic
+components can be described by a set of high-dimensional
+nonlinear differential algebraic equations. The classical TDS
+method can obtain the model results using the following
+numerical integration:
+
+
+
+dx
+dt =f(x,y ),
+0 =g(x,y ),
+(1)
+where x denotes state variables that describe dynamics of the
+system in differential equations f, and y denote operating
+variables in algebraic equations g.
+The TDS can simulate the power system during a certain
+period of time after being subjected to some credible distur-
+bances. As shown in Fig. 2 (b), we can obtain the value of each
+component during this period. At the end of the simulation,
+we assess whether the power system is stable by comparing
+synchronous generators’ rotor angles. The transient stability
+index (TSI) can be calculated as follow:
+TSI = 360−|∆δ|max
+360 +|∆δ|max
+× 100, (2)
+where|∆δ|max is the absolute value of the maximum rotor
+angle separation between any two generators. The status of
+power system y can be assessed with TSI,
+y =
+
+
+
+1, while TSI> 0,
+0, while TSI≤ 0,
+(3)
+where y = 1 indicates the power system is stable, otherwise
+unstable.
+B. Data pre-processing and task re-deﬁned
+We can compare the rotor angle values at the end of the
+time domain simulation, which simulates the power system’s
+ﬂuctuation by solving a set of high-dimensional nonlinear
+differential algebraic equations. Though it satisﬁes the require-
+ments of reliability, accuracy and model adaptability, it is not
+suitable for online TSA because of the major drawback of the
+high computational burden. To this end, a number of direct
+methods that provide conservative and approximate assessment
+results have been proposed to speed up the TDS, such as
+Transient Energy Function (TEF) [9] and Trajectory Convexity
+Concavity (TCC) [10]. Moreover, the Machine Learning (ML)
+based methods have been applied for fast real-time TSA,
+which adopt the conventional TDS data to construct the dataset
+for training the ofﬂine models and then perform the fast online
+TSA using the trained models. Among these methods, DT [3],
+RF [4], SVM [5] and artiﬁcial neural network (ANN) [11],
+have demonstrated their strengths in power system stability
+assessment.
+However, the above ML-based methods ignore the topology
+information of the power system that we argue is crucial to the
+resulting representation. Thus, we need to consider the power
+systems as graph structure data and adopt the graph neural
+network to learn the power system’s status representation. In
+this paper, we use the TDS method to generate the input data
+for the data-driven model. Moreover, we treat each bus and its
+attached components as a node, and each transmission line as
+a line for message passing. For each bus, the key information
+includes active and reactive power as shown in Fig. 2 (b),
+which is crucial to determine the stability of the power system.
+Thus, we preserve the active and reactive power on bus nodes
+to construct the graph structure data. As shown in Fig. 2 (c),
+the power system data has been modeled as the graph structure
+data. Then, we label the data using Eq. (3). For the data-
+driven model, we construct the power system status dataset
+by looping the above operations multiple times. After that, we
+can re-deﬁne the TSA task as a binary classiﬁcation problem
+to train the model.
+III. TSA T ASK USING DISTRIBUTION -AWARE GRAPH
+REPRESENTATION LEARNING
+In this section, we ﬁrst present the deﬁnition of the graph
+neural network and its general paradigm. Then, we introduce
+our proposed distribution-aware learning module to outline
+the distribution information in the form of vector representa-
+tion. Finally, we apply the resulting graph representation for
+the TSA task.
+A. Graph neural networks
+A graph is a data structure consisting of two components,
+i.e., vertices, and edges. Formally, a graph consisting of n
+nodes can be represented asG = (A,X), whereA∈ Rn×n is
+adjacency matrix andX∈ Rn×d is the node feature matrix. To
+efﬁciently aggregate node features with adjacency information,
+graph neural networks (GNNs) [12]–[17] are developed to
+learn more powerful representations by considering topologi-
+cal structure information. Given a graph consisting ofn nodes,
+GNNs generally follow a message-passing architecture:
+H (k) =M(A,H (k−1);θ(k)), (4)
+where H (k) is the node features of the k-th layer and M is
+the message propagation function. The trainable parameters
+are denoted by θ(k) and the adjacency matrix by A.H (0) is
+initialized as H (0) =X.
+The propagation functionM can be implemented in various
+manners [12]–[17]. The recursive neighborhood aggregation
+scheme enables the node features to absorb the structure
+information. To this end, graph topology structure informa-
+tion has been learned into node features via GNNs. The
+most frequently used pooling operations like averaging or
+summing [14], [18], [19] ignore the distribution information
+that is crucial to learning graph representation for the power
+system TSA task. We thus proposed the distribution-aware
+learning module instead of averaging or summation operations
+to extract more powerful graph representations.
+B. Distribution-aware learning
+In statistics, Gaussian distribution is a very important term
+and is generally used to represent real-valued random vari-
+ables [20]–[22]. For the design of the ﬁnal representation, we
+aim to use a vector representation to outline the distribution
+information of the Gaussians. Given the node embedding
+features H = [ h1,...,h n]T ∈ Rn×f via GNNs, we de-
+sign the ﬁnal graph representation by considering the mean
+and covariance components of Gaussian, i.e., µ ∈ Rf and
+Σ ∈ Rf ×f . The distribution-aware learning (DAL) module
+for graph representation learning can be deﬁned as:
+z =ϕ(N (µ, Σ)) = Σµ, (5)
+wherez∈ Rf is the f-dimensional resulting graph represen-
+tation vector. The DAL module can outline the distribution
+information as presented in the following proposition.
+Proposition 1. In the Gaussian setting , the distribution-
+aware learning module ϕ(N (µ, Σ) = Σµ∈ Rf can outline
+the distribution information of Gaussians.
+Analysis. From the perspective of mean vector reconstruc-
+tion in the space spanned by the eigen-vectors of covariance
+matrix, the Eq. (5) can be rewritten as :
+Σµ =UΛU Tµ, (6)
+where the diagonal matrix Λ = diag(λ1,λ 2,...,λ f) consists of
+the ordered eigen-values of the covariance matrix, and orthog-
+onal matrix U = [u1,u2,...,uf] consists of the normalized
+eigen-vectors corresponding their eigen-values. In a new linear
+space spanned byU, mean vector can be can be represented as
+ˆµ = ∑fi=1αiui =Uα, where α = [α1,...,α f]T∈ Rf is the
+coefﬁcient vector related to the basis vectors [u1,u2,...,uf],
+and µ = ˆµ + ∆µ. Note that, as ∆µ is perpendicular to the
+space spanned by U, ∆µTΣ will always be zero [23]. Then,
+the resulting mean vector can be represented as:
+Σµ =UΛU TUα =
+f∑
+i=1
+λiαiui, (7)
+where the resulting mean vector is the weighted version
+of ˆµ, and weights are eigen-values. Considering the largest
+eigenvalueλ1, its corresponding eigen-vector u1 reﬂects the
+direction of maximum variance and represents the main dis-
+tribution direction of the data. Thus, DAL vector can capture
+the principal component of the data distribution information
+by using the eigen-values as weights. Thus, the DAL vector
+not only contains the information of the mean component but
+also indicates the distribution information of Gaussians, which
+is a signiﬁcant support to our methods.
+Furthermore, we show that the DAL module naturally
+satisﬁes the two requirements to serve as graph pooling.
+Firstly, pooling method should be able to take H with a
+variable number of rows as the inputs and produce ﬁxed-
+sized outputs. Secondly, the pooling method should output the
+exacted representation when the order of rows of H changes.
+Now, we give the theoretical proof to check that our
+proposed DAL module meets the two requirements above.
+The mean vector µ = 1nΣnk=1hk ∈ Rf obviously meets
+the two requirements above. The covariance matrix Σ =
+1
+nΣnk=1(hk−µ)T (hk−µ)∈ Rf ×f = ˜H T ˜H, where ˜H is the
+mean centered feature matrix, can satisfy the two requirements
+above as presented in the proposition 2 and proposition 3.
+Power system Simulation data or Historical data Transient stability assessment based on TSI Label y
+Credibility 
+Reactive power
+Adjacency Graph structure data 
+'x 'y Training model
+[, ,]PQAActive power
+Time domain 
+simulation
+[, ,]PQA
+01| -| ?SS k <
+S
+S/U
+U
+01 ?SS <
+Online Assessment
+Offline Training
+Y
+YN
+N
+Dataset construction 
+Parameters update
+simulation samples generation
+graph structure data construction
+Model Model'
+Model'
+Fig. 4. Algorithm ﬂowchart of the online TSA. This task de facto is disassembled into three stages, dataset construction, ofﬂine training and online assessment.
+The dataset construction includes simulation sample generation and graph structure data construction for the data-driven model. The ofﬂine training aims to
+train the model to select the best parameters. The trained model can be applied for the real-time TSA task at the online assessment stage.
+Proposition 2. The covariance operation always outputs an
+f×f matrix for H∈ Rn×f , regardless of the value of n.
+Proof. The result is obvious since the dimension of H TH
+does not depend on n.
+Proposition 3. The covariance matrix is invariant to per-
+mutation so that it outputs the same matrix when the order of
+rows of the feature matrix changes.
+Proof. Consider H1 = PH 2, where P is a permutation
+matrix. Note that we have P TP = I for any permutation
+matrix. Therefore, it is easy to derive
+COV(H1) = ˜H T1 ˜H1
+= (P ˜H2)TP ˜H2
+= ˜H T2P TP ˜H2
+= ˜H T2 ˜H2 = COV(H2).
+(8)
+According to the above proofs, the mean and covariance
+satisfy the two requirements to serve as graph pooling. Our
+proposed DAL module naturally satisﬁes the two requirements
+above.
+IV. C ASE STUDY
+This section studies our proposed distribution-aware learn-
+ing module on two typical systems with different scales, the
+IEEE 39-bus test system and the Polish 2383-bus power sys-
+tem. MATPOWER [24] and Power System Analysis Toolbox
+(PSAT) [25] are used for data generation.
+TABLE I
+STABLE /UNSTABLE SAMPLES FOR TWO DIFFERENT POWER SYSTEM
+DATASETS
+Stable Unstable Total
+IEEE 39-bus 7090 2910 10000
+Polish 2383-bus 2010 990 3000
+A. Graph Representation applied in TSA
+A DAL module embedded graph neural network con-
+tains two stages, including structure-aware learning and
+distribution-aware learning. Our proposed framework for the
+TSA task has been shown in Fig. 3. Firstly, we model the
+power system data as graph structure data by retaining active
+and reactive power on bus nodes, as illustrated in Fig. 2.
+Then, we employ the existing GNN model as the structure-
+aware learning module to learn the representation vector for
+the bus nodes. In terms of the learned node feature, we
+apply our designed DAL module to outline the distribution
+information among the bus nodes to learn the informative
+graph representation for describing the status of the power
+system. Finally, the resulting representation can be treated
+as the input of the commonly used classiﬁcation models to
+achieve the TSA task. Next, we will introduce how to perform
+this framework for online TSA.
+V. THE APPLICATION FOR ONLINE TRANSIENT
+STABILITY ASSESSMENT
+This section performs our framework to online TSA to
+reduce the average simulation time. The proposed method
+TABLE II
+COMPARISON RESULTS BETWEEN OUR PROPOSED METHODS WITH
+EXISTING BENCHMARK DATA -DRIVEN TSA METHODS ON IEEE 39- BUS
+SYSTEM . THE BEST MODEL IS HIGHLIGHTED WITH BOLDFACE .
+Methods Acc. F1. TNR. TPR.
+LR 93.7 ±0.6 95.6 ±0.4 85.2 ±1.6 97.2 ±0.5
+SVM 86.2 ±0.4 91.0 ±0.2 86.1 ±1.5 98.5 ±0.4
+LDA 95.2 ±0.6 96.6 ±0.4 86.5 ±1.8 98.7 ±0.3
+RF 98.5 ±0.4 98.9 ±0.7 96.7 ±1.0 99.2 ±0.3
+XGB 98.7 ±0.2 99.1 ±0.1 97.4 ±0.4 99.2 ±0.2
+ANN 98.5 ±0.4 98.9 ±0.3 97.0 ±1.0 99.0 ±0.4
+GNN 98.9 ±0.3 99.2 ±0.2 97.5 ±1.1 99.5 ±0.3
+Proposed 99.2±0.2 99.4 ±0.2 98.4 ±0.9 99.6 ±0.2
+aims to terminate TDS earlier without losing the accuracy.
+The online assessment ﬂowchart as shown in Fig. 4 can be
+divided into three stages, dataset construction, ofﬂine training
+and online assessment.
+Dataset construction. Data-driven methods have been
+widely used in real applications and require adequate data for
+training the intelligence model. Therefore, a large number of
+transient samples of the power system are vital to the TSA
+task. The data can be from historical operating records or
+TDS simulations on different contingencies. However, It is
+challenging to save and obtain historical data of the actual
+power grid at the time of disturbance. In this paper, we use
+the PSAT toolbox to simulate the running status of the power
+system. We ﬁrst model the power system to graph structure
+data by considering the bus nodes’ connection information.
+Then, we deﬁne this data-driven TSA problem as a two-class
+classiﬁcation problem. The label information needs to be clear
+via Eq. (3) for these obtained graph structure data. Finally,
+we need to save these data to construct the TSA dataset for
+training model.
+Ofﬂine training. Revisiting the existing deep learning
+methods, we need to learn the representation of each data
+to describe the status of the power system. Here, we apply
+the proposed distribution-aware graph representation learning
+method into the domain of the power system to describe
+its status. We input the processed data into the model and
+optimize the parameter set. Then, the designed distribution-
+aware learning module with the learned knowledge can be
+applied for online assessment.
+Online assessment. At the online stage, the proposed
+method is triggered when there is a physical fault occurring
+in the system. Following the fault, the transient stability of
+the system is assessed in a self-adaptive way based on the
+proposed method. With the data-driven based methods in this
+paper, we need to evaluate the credibility of TSA results. As
+shown in Fig. 4, if the value of |S0−S1| is less than a set
+threshold, we think that the model is inaccurate in determining
+the sample and selecting the TDS for analyzing the status of
+the power system. Suppose the absolute value of the difference
+TABLE III
+COMPARISON RESULTS BETWEEN OUR PROPOSED METHODS WITH
+EXISTING BENCHMARK DATA -DRIVEN TSA METHODS ON POLISH
+2383- BUS SYSTEM . THE BEST MODEL IS HIGHLIGHTED WITH BOLDFACE .
+Methods Acc. F1. TNR. TPR.
+LR 98.4 ±0.5 98.8 ±0.4 98.1 ±1.2 98.6 ±0.4
+SVM 92.9 ±1.0 94.9 ±0.7 80.5 ±2.9 99.0 ±0.4
+LDA 88.5 ±2.1 90.8 ±1.8 85.1 ±2.9 95.7 ±1.9
+RF 95.8 ±1.3 96.9 ±0.9 92.1 ±2.3 97.7 ±1.3
+XGB 98.6 ±0.9 99.0 ±0.4 98.5 ±1.0 98.8 ±0.4
+ANN 98.7 ±0.6 99.1 ±0.3 98.7 ±1.1 98.9 ±0.6
+GNN 99.0 ±0.6 99.2 ±0.4 98.9 ±1.2 99.1 ±0.8
+Proposed 99.2±0.5 99.4 ±0.4 99.2 ±0.8 99.3 ±0.7
+between the two is not less than this threshold. In that case,
+we believe that the model is sufﬁciently conﬁdent in the given
+predictions and assess the status of the power system by
+comparing the value of S0 and S1.
+IEEE 39-bus System. The IEEE 39-bus power system has
+39 buses, 10 generators, 19 loads and 46 transmission lines.
+All generators in this system use a 4th-order model, with a
+4th-order excitation system [25]. The Appendix in [26] gave
+steady-state and transient parameters of this system, which is
+essential for transient stability analysis. We follow [7], [27] to
+adopt the following principles for generating unstable data.
+• We randomly change active and reactive power on all
+loads within 80% to 120% of the primary load level.
+• We use the MATPOWER toolkit to compute the optimal
+power ﬂow for the next time domain simulation.
+• We consider a three-phase to ground fault for our task and
+clear it after a random time within 1/60 to 1/6 seconds.
+• We manually label the generated sample after 10 second
+TDS simulation using PSAT.
+As shown in Table I, we generated a total of 10000 samples,
+including 7090 stable (positive) samples and 2910 (negative)
+samples, to train the intelligence model.
+Polish 2383-bus System. The Polish 2383-bus system
+contains 2383 buses, 327 generators, 1561 loads and 2896
+transmission lines. All generators use the 6th-order model,
+with 4th-order excitation and 1st-order governor control sys-
+tems. In addition, some generators include a 4rd-order power
+system stabilizer. The means for generating samples is the
+same as the IEEE 39-bus system. As shown in Table I, there
+are 2010 stable samples and 990 unstable samples generated
+for training data-driven model.
+A. Experimental evaluation
+To verify the effectiveness of our methods, we perform
+comparison experiments with several most used data-driven
+methods, including logistic regression, support vector ma-
+chine, random forest, XGBoost, and artiﬁcial neural network.
+Furthermore, we use the following four indicators to evaluate
+the performance among different models, including F1 score,
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool
+(a) Fold 1
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool (b) Fold 2
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool (c) Fold 3
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool (d) Fold 4
+0.90 0.91 0.92 0.93 0.94 0.95
+0.90
+0.91
+0.92
+0.93
+0.94
+DAL module
+Mean pool
+Sum pool (e) Fold 5
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool
+(f) Fold 6
+0.90 0.91 0.92 0.93 0.94 0.95
+0.89
+0.90
+0.91
+0.92
+0.93
+0.94
+DAL module
+Mean pool
+Sum pool (g) Fold 7
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool (h) Fold 8
+0.90 0.91 0.92 0.93 0.94 0.95
+0.89
+0.90
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+DAL module
+Mean pool
+Sum pool (i) Fold 9
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96
+ DAL module
+Mean pool
+Sum pool (j) Fold 10
+Fig. 5. Ablation study about credibility rating of each fold on IEEE 39-bus system. The abscissa refers to the threshold k, and ordinate refers to the credibility
+rating index.
+TABLE IV
+ABLATION STUDY ABOUT NETWORK LAYER SETTING ON IEEE 39- BUS
+SYSTEM AND POLISH 2383- BUS SYSTEM . O UR METHOD ACHIEVES
+SATISFACTORY PERFORMANCE WHILE SETTING THE LAYER AS 4.
+Acc. F1. TNR. TPR.
+39-bus
+Layer-2 98.8 ±0.3 99.1 ±0.2 97.3 ±0.8 99.4 ±0.3
+Layer-3 99.1 ±0.2 99.4 ±0.2 98.0 ±0.5 99.6 ±0.3
+Layer-4 99.2 ±0.2 99.4 ±0.2 98.4 ±0.9 99.6 ±0.2
+Layer-5 99.2 ±0.2 99.4 ±0.2 98.1 ±0.7 99.6 ±0.3
+2383-bus
+Layer-2 97.9 ±0.7 98.4 ±0.5 97.9 ±1.7 97.9 ±1.1
+Layer-3 98.9 ±0.7 99.1 ±0.5 98.9 ±1.3 98.8 ±0.9
+Layer-4 99.2 ±0.5 99.4 ±0.4 99.2 ±0.8 99.3 ±0.7
+Layer-5 99.2 ±0.5 99.4 ±0.5 98.5 ±1.0 99.6 ±0.2
+0.90 0.91 0.92 0.93 0.94 0.95
+0.92
+0.93
+0.94
+0.95
+0.96
+0.97
+0.98
+0.99
+DAL module
+Mean pool
+Sum pool
+(a) Polish 2383-bus
+0.90 0.91 0.92 0.93 0.94 0.95
+0.91
+0.92
+0.93
+0.94
+0.95
+0.96 DAL module
+Mean pool
+Sum pool (b) IEEE 39-bus
+Fig. 6. Ablation study about credibility rating on IEEE 39-bus and Polish
+2383-bus systems. The abscissa refers to the threshold k, and ordinate refers
+to the credibility rating index.
+accuracy (Acc), true negative rate (TNR) and true positive rate
+(TPR).
+We perform 10-fold cross-validation suggested in [14] to
+calculate the mean values and standard deviations following
+the above four indicators. The experimental results of different
+methods on two power system datasets are presented in
+Tables II and III, respectively. The GNN method in the Table II
+and III denotes the GIN network [14] in our experiments. Our
+proposed method just replaces the GIN pooling module with
+other components unchanged, and also adopts the same ex-
+perimental setting in this paper. According to the comparison
+results in the Tables, our model achieves the best performance
+based on the above indicators. Thus, we summarize that
+GNN based method can achieve better performance because
+they consider the topological structure of the power system.
+Furthermore, our proposed DAL module plugged at the end
+of GNN can further improve the performance of the power
+system TSA task.
+B. Ablation studies
+In addition to the overall recognition rate used for verifying
+the effectiveness of our method, we also need to consider the
+credibility according to the value of threshold k≤|S0−S1|.
+The credibility rating means the proportion of correctly clas-
+siﬁed samples that meet the threshold value in all correctly
+classiﬁed samples.
+CR = num(P(sample)∩ T(sample))num(P(sample)) , (9)
+wherenum refers to the number of samples that meet certain
+requirements, P denotes those samples whose predictions are
+correct, T denotes those samples that meet the threshold k,∩
+denotes the intersection of samples. The CR denotes the ratio
+among the test cases that can be directly applied to online
+assessment, which is an important indicator to evaluate the
+performance of the model at the online application stage.
+We analyze our proposed pooling module compared with
+the most used mean and summation pooling for TSA task. As
+shown in Fig. 5 and Fig. 6, we give the details of each fold on
+the IEEE 39-bus dataset and the mean accuracies of 10-fold
+on two datasets. According to the above results, our designed
+module is not only better than the existing methods in terms
+of the recognition rate, but also better than existing methods
+in terms of the CR. In addition, we also consider the inﬂuence
+of the number of network layers. As shown in Table IV, our
+method will achieve satisfactory performance while setting the
+layer as 4.
+VI. C ONCLUSION
+In this paper, we aim to describe the status of the power
+system using the graph representation learning method. Mo-
+tivated by observing the structure of the power system and
+the distribution of the activate and reactive on the bus nodes,
+we propose a practical module plugged at the end of existing
+graph neural networks to learn a more informative graph-
+level representation. To embed the Gaussian into a Euclidean
+space, we propose a distribution-aware module and provide
+theoretical analysis to support why our method can outline
+distribution information. Furthermore, we proved that it is
+reasonable to meet the requirements of the graph pooling
+operator. Finally, we evaluate our method on the two classical
+power systems and show superior performance compared with
+the other methods for TSA task.
+ACKNOWLEDGMENT
+This work is funded by the National Key R&D Program
+of China (Grant No: 2018AAA0101503) and the Science
+and technology project of SGCC (State Grid Corporation
+of China): fundamental theory of human-in-the-loop hybrid-
+augmented intelligence for power grid dispatch and control.
+REFERENCES
+[1] J. Gonzalez, P. N. Papadopoulos, J. V . Milanovi ´c, G. Peskir, and
+J. Moriarty, “Risk-constrained minimisation of combined event detection
+and decision time for online transient stability assessment,” IEEE
+Transactions on Smart Grid , 2021.
+[2] P. Kundur, J. Paserba, V . Ajjarapu, G. Andersson, A. Bose, C. Canizares,
+N. Hatziargyriou, D. Hill, A. Stankovic, C. Taylor et al., “Deﬁnition and
+classiﬁcation of power system stability ieee/cigre joint task force on
+stability terms and deﬁnitions,” IEEE transactions on Power Systems ,
+vol. 19, no. 3, pp. 1387–1401, 2004.
+[3] D. Wang, J. L. Rueda Torres, E. Rakhshani, and M. van der Meijden,
+“Mvmo-based identiﬁcation of key input variables and design of decision
+trees for transient stability assessment in power systems with high
+penetration levels of wind power,” Frontiers in Energy Research, vol. 8,
+p. 41, 2020.
+[4] S. Liu, R. Shi, Y . Huang, X. Li, Z. Li, L. Wang, D. Mao, L. Liu, S. Liao,
+M. Zhang et al. , “A data-driven and data-based framework for online
+voltage stability assessment using partial mutual information and iterated
+random forest,” Energies, vol. 14, no. 3, p. 715, 2021.
+[5] C. Wang and F. Liu, “An improved support vector machine method
+for transient stability assessment in bulk power grid,” in 2020 IEEE
+Sustainable Power and Energy Conference (iSPEC) . IEEE, 2020, pp.
+2423–2428.
+[6] R. Yan, G. Geng, and Q. Jiang, “Data-driven transient stability boundary
+generation for online security monitoring,” IEEE Transactions on Power
+Systems, vol. 36, no. 4, pp. 3042–3052, 2020.
+[7] R. Yan, G. Geng, Q. Jiang, and Y . Li, “Fast transient stability batch
+assessment using cascaded convolutional neural networks,” IEEE Trans-
+actions on Power Systems , vol. 34, no. 4, pp. 2802–2813, 2019.
+[8] D. Yoon, S. Hong, B.-J. Lee, and K.-E. Kim, “Winning the l2rpn
+challenge: Power grid management via semi-markov afterstate actor-
+critic,” in International Conference on Learning Representations , 2020.
+[9] P. Bhui and N. Senroy, “Real-time prediction and control of transient
+stability using transient energy function,” IEEE Transactions on Power
+Systems, vol. 32, no. 2, pp. 923–934, 2017.
+[10] F. Su, S. Yang, H. Wang, and B. Zhang, “Study on fast termination al-
+gorithm of time-domain simulation for power system transient stability,”
+in Proceedings of the CSEE , vol. 37, no. 15, 2017, pp. 4372–4378+.
+[11] Z. Guo, W. Zhao, H. Lu, and J. Wang, “Multi-step forecasting for wind
+speed using a modiﬁed emd-based artiﬁcial neural network model,”
+Renewable energy, vol. 37, no. 1, pp. 241–249, 2012.
+[12] L. Cai and S. Ji, “A multi-scale approach for graph link prediction,” in
+Proceedings of the AAAI Conference on Artiﬁcial Intelligence , vol. 34,
+no. 04, 2020, pp. 3308–3315.
+[13] T. N. Kipf and M. Welling, “Semi-supervised classiﬁcation with graph
+convolutional networks,” in International Conference on Learning Rep-
+resentations, 2017.
+[14] K. Xu, W. Hu, J. Leskovec, and S. Jegelka, “How powerful are graph
+neural networks?” in International Conference on Learning Represen-
+tations, 2019.
+[15] Y . Yang, Z. Feng, M. Song, and X. Wang, “Factorizable graph convolu-
+tional networks,” in Advances in Neural Information Processing Systems,
+2020.
+[16] Y . Hao, X. Wang, X. Wang, X. Wang, C. Chen, and M. Song,
+“Walking with attention: Self-guided walking for heterogeneous graph
+embedding,” IEEE Transactions on Knowledge and Data Engineering ,
+2021.
+[17] T. Zheng, Z. Feng, Y . Wang, C. Shen, M. Song, X. Wang, X. Wang,
+C. Chen, and H. Xu, “Learning dynamic preference structure embedding
+from temporal networks,” in 2021 IEEE International Conference on Big
+Knowledge (ICBK). IEEE, 2021, pp. 1–9.
+[18] D. Duvenaud, D. Maclaurin, J. Aguilera-Iparraguirre et al. , “Convo-
+lutional networks on graphs for learning molecular ﬁngerprints,” in
+Advances in Neural Information Processing Systems , 2015, pp. 2224–
+2232.
+[19] M. Defferrard, X. Bresson, and P. Vandergheynst, “Convolutional neural
+networks on graphs with fast localized spectral ﬁltering,” in Advances
+in Neural Information Processing Systems , 2016, pp. 3844–3852.
+[20] P. Li, Q. Wang, H. Zeng, and L. Zhang, “Local log-euclidean multi-
+variate gaussian descriptor and its application to image classiﬁcation,”
+IEEE transactions on pattern analysis and machine intelligence, vol. 39,
+no. 4, pp. 803–817, 2016.
+[21] K.-X. Chen, J.-Y . Ren, X.-J. Wu, and J. Kittler, “Covariance descriptors
+on a gaussian manifold and their application to image set classiﬁcation,”
+Pattern Recognition, vol. 107, p. 107463, 2020.
+[22] T. Matsukawa, T. Okabe, E. Suzuki, and Y . Sato, “Hierarchical gaussian
+descriptors with application to person re-identiﬁcation,” IEEE transac-
+tions on pattern analysis and machine intelligence , vol. 42, no. 9, pp.
+2179–2194, 2020.
+[23] W. Li, J. Xu, J. Huo, L. Wang, Y . Gao, and J. Luo, “Distribution
+consistency based covariance metric networks for few-shot learning,” in
+Proceedings of the AAAI Conference on Artiﬁcial Intelligence , vol. 33,
+no. 01, 2019, pp. 8642–8649.
+[24] R. D. Zimmerman, C. E. Murillo-S ´anchez, and D. Gan, “Matpower:
+A matlab power system simulation package,” Manual, Power Systems
+Engineering Research Center, Ithaca NY , vol. 1, pp. 10–7, 1997.
+[25] F. Milano, “An open source power system analysis toolbox,” IEEE
+Transactions on Power systems , vol. 20, no. 3, pp. 1199–1206, 2005.
+[26] M. Pai, Energy function analysis for power system stability . Springer
+Science & Business Media, 2012.
+[27] G. Han, S. Liu, K. Chen, N. Yu, Z. Feng, and M. Song, “Imbalanced
+sample generation and evaluation for power system transient stability
+using ctgan,” in International Conference on Intelligent Computing &
+Optimization, 2021, pp. 555–565.

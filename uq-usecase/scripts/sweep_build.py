@@ -161,7 +161,7 @@ def main():
     p.add_argument("--commit-fracs", default="0.5")
     p.add_argument("--fault-buses", default="66")
     p.add_argument("--durations", default="0.1")
-    p.add_argument("--h-scales", default="1.0")
+    p.add_argument("--h-scales", default="1.0", help="unused: h_scale is fixed at 1.0")
     p.add_argument("--dc-buses", default="", help="datacenter candidate buses")
     p.add_argument("--dc-mw", default="", help="datacenter sizes in MW")
     p.add_argument("--seed", type=int, default=0)
@@ -186,7 +186,7 @@ def main():
         flist(args.commit_fracs),
         ilist(args.fault_buses),
         flist(args.durations),
-        flist(args.h_scales),
+        [1.0],
         args.seed,
         dc_buses=ilist(args.dc_buses) if args.dc_buses else (),
         dc_mws=flist(args.dc_mw) if args.dc_mw else (),
@@ -218,7 +218,6 @@ def main():
                         "commit_fracs",
                         "fault_buses",
                         "durations",
-                        "h_scales",
                         "dc_buses",
                         "dc_mw",
                     )

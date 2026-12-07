@@ -1,0 +1,1013 @@
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 1
+Data-Driven Transient Stability Boundary
+Generation for Online Security Monitoring
+Rong Yan, Graduate Student Member, IEEE, Guangchao Geng, Senior Member, IEEE,
+and Quanyuan Jiang, Senior Member, IEEE
+Abstract—Transient stability boundary (TSB) is an important
+tool in power system online security monitoring, but practically
+it suffers from high computational burden using state-of-the-art
+methods, such as time-domain simulation (TDS), with numerous
+scenarios taken into account (e.g., operating points (OPs) and N-1
+contingencies). The purpose of this work is to establish a data-
+driven framework to generate sufﬁcient critical samples close to
+the boundary within a limited time, covering all critical scenarios
+in current OP. Therefore, accurate TSB can be periodically
+refreshed by tracking current OP in time. The idea is to develop
+a search strategy to obtain more data samples near the stability
+boundary, while traverse the rest part with fewer samples. To
+achieve this goal, a specially designed transient index sensitivity
+based search strategy and critical scenarios selection mechanism
+are proposed, in order to ﬁnd out the most representative
+scenarios and periodically update TSB for online monitoring.
+Two case studies validate effectiveness of the proposed method.
+Index Terms—Transient stability, data-driven, security bound-
+ary, online monitoring.
+I. I NTRODUCTION
+T
+RANSIENT stability is an important issue in power
+system planning, operation and control, as it is one of
+the most primary considerations in system security. In these
+applications, it is a regular routine to establish a description
+of transient stability boundary (TSB), no matter accurate or
+approximate, by performing time-domain simulation (TDS) for
+numerous operating points (OPs) and possible contingencies.
+Computational burden of TDS is especially heavy, if not
+unacceptable, after data-driven techniques have been employed
+to ﬁnd out TSB. Thus, the key challenge is to improve the
+efﬁciency of obtaining sufﬁcient TDS samples near TSB with
+representative scenarios for accurate boundary generation.
+In general, most existing works are based on model-based
+approaches, like TDS [1], transient energy function [2] and
+extended equal area criteria [3], but with certain drawbacks
+of computational burden, model adaptability, or reliability,
+respectively. The advent of data-driven technique provides an
+alternative way to relieve such difﬁculties. A huge amount of
+transient simulation data are, however, required to construct a
+reliable stability boundary, as there is a lack of accumulated
+historical data with disturbances during daily operation, in
+terms of both variety and severity. Monte Carlo Sampling with
+TDS is applied in most existing works, changing all loads
+randomly within a predetermined range uniformly [4], [5],
+[6], [7] or independently [8]. However, generators outputs,
+All the authors are with the College of Electrical Engineering, Zhejiang
+University, Hangzhou, Zhejiang 310027, China (email: {yanrong052, ggc,
+jqy}@zju.edu.cn). (Corresponding author: G. Geng.)
+in those works, are then scheduled by a certain rule (e.g.,
+optimal power ﬂow), to emulate practical system operations.
+Considering that the actual OP may not meet such rules, a
+good point set method [9] is proposed to improve the solution.
+After realizing the low efﬁciency of the methods afore-
+mentioned, re-sampling based techniques are introduced in
+this area [10], [11], [12] to enrich scenarios based on the
+existing generated data. Among them, binary search algorithm
+is employed in [10] to enhance the data set iteratively. Besides,
+importance sampling technique is also applied in an iterative
+framework [11], [12] to identify the more important (or
+“informative”) region prior to TDS. Such efforts have been
+made to improve the quality of training data set for TSB.
+Therefore, the goal of this work is to obtain sufﬁcient TDS
+data near TSB with most critical scenarios and generate bound-
+ary by tracking current OP efﬁciently, which is necessary
+in dynamic security online monitoring and control. This is
+rarely addressed in the existing works, but exactly the key
+technology of data-driven based online security monitoring.
+Inspired by the adjoint sensitivity analysis (ASA) from dy-
+namic optimization methods like [13], we propose to explore
+critical OPs close to the TSB, following the guidance of
+ﬁrst-order derivative information of the specially designed
+transient index, so as to improve the information entropy of
+data samples. In addition, high-dimension variables clustering
+technique is also employed to ﬁnd out the data relevance
+among the combinations of OPs and contingencies, in order
+to reduce the search space. As more data samples with
+representative OPs and contingencies accumulates, TSB can
+be constructed more accurately and efﬁciently.
+According to this motivating idea, a data-driven transient
+stability boundary generation (DTSBG) framework for online
+security monitoring is proposed in this paper. As a con-
+tinuation of the authors previous work of early terminating
+TDS for transient stability batch assessment [8], this paper is
+highlighted with the following contributions:
+1) A critical data sampling framework with adjoint sensi-
+tivity based index, enforcing sampled data close to TSB;
+2) A re-sampling method to ﬁll more data in gap area of
+TSB generation, providing more samples across TSB;
+3) A critical scenario selection strategy to identify the rel-
+evance of scenario set and relief computational burden.
+II. T RANSIENT STABILITY BOUNDARY GENERATION
+A. Transient Stability Boundary Formulation
+Stability boundary can be formulated as a set of constraints
+shown as follows:
+arXiv:2004.01369v1  [eess.SY]  3 Apr 2020
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 2
+
+
+
+0 =P (u)
+J≤J(u)≤J
+0 =Z(u,x 0)
+Φ≤ Φk(u,xk(t),yk(t))≤ Φ
+(1)
+where P are the power ﬂow equations, J are the static
+operation constraints,Z are the initial condition equations, and
+Φk are the transient constraints for thek-th contingency.• and
+• are the upper and lower bound of the variable. While, as for
+variables in Eq. (1),u are static variables of the given operation
+point, including active and reactive power of generators, and
+amplitude and phase angle of voltages. x0 are the initial
+values of state variables. xk andyk are the time-variant state
+variables and operating variables respectively that describe
+dynamic response of the system after the k-th contingency by
+solving the differential equations Fk and algebraic equations
+Gk shown in the following equations:
+
+
+˙xk(t) =Fk(u,xk(t),yk(t))
+0 =Gk(u,xk(t),yk(t))
+xk(0) =x0
+(2)
+As a matter of fact, only the last equation in Eq.(1) is time-
+consuming while formulating the boundary because of the
+simulation part in Eq.(2). Therefore, in this paper, we only
+focus on the transient constraint or boundary of this type.
+As for the transient stability inequality constraint, there
+are several ways to formulate. In this paper, we choose the
+absolute deviation of rotor angle with respect to the center of
+inertia (COI). It is shown in Eq.(3),
+−δmax≤δki (t|u)−δkCOI (t|u)≤δmax, t ∈ [0,T ] (3)
+where i = 1, 2,...,N G, NG stands for the number of genera-
+tors in the given power system, T is the length of simulation
+time window while solving the DAEs deﬁned in Eq. (2), δki (t)
+denotes the absolute rotor angle of the i-th generator under the
+k-th contingency at time t, and δkCOI (t) indicates COI which
+is deﬁned as:
+δkCOI (t|u) = 1∑NG
+i=1TJi
+NG∑
+i=1
+TJiδki (t|u) (4)
+where TJi denotes inertia time constant of the i-th generator.
+B. Transient Stability Index and its Sensitivity
+Since it is difﬁcult to handle Eq. (3) directly, the constraint
+transformation technique is applied here to deﬁne a equivalent
+transient stability index as follows:
+Φk(u) =
+∫ T
+0
+max{0,θk[δk(t|u)]}dt =
+∫ T
+0
+~θk[δk(t|u)]dt (5)
+where θk[δk(t|u)] is deﬁned as:
+θk[δk(t|u)] =Λ·(δ2max−max{(δki (t|u)−δkCOI (t|u))2}) (6)
+In Eq.(6), Λ indicates a constant, in order to distinguish the
+stable scenario from unstable one, and it is given by
+Λ =
+{ 1 Stable OP
+−1 Unstable OP (7)
+Therefore, Φk(u) can be seen as an index to measure the
+dynamic performance of a given OP.
+To guide the generated OPs near the stability boundary, it is
+of signiﬁcance to obtain the ﬁrst-order derivative information
+Unstable Area
+Stable Area Pgen1
+Pgen2
+Critical Area 
+① 
+② 
+③ 
+Search along the Gradient Direction 
+Search Perpendicular to the Gradient Direction 
+Binary Search
+Stable OP
+Unstable OP
+Critical Stable OP
+Fig. 1. Diagram of critical data sampling strategy.
+of the stability index Φ. To do so, forward and adjoint
+sensitivity analysis are two major approaches. The latter one
+is preferred due to its lower computational burden. The ﬁrst-
+order derivative information can be calculated as Eq. (8).
+▽uΦk(u) = ∂Φk(u)∂u
+=
+∫ T
+0
+∂Hk[u,xk(t),yk(t),λk(t),βk(t)]
+∂u dt
+(8)
+whereHk[u,xk(t),yk(t),λk(t),βk(t)] is the Hamilton func-
+tion corresponding to the transient constraint for the k-th
+contingency, and can be deﬁned as follows:
+Hk(u,xk,yk,λk,βk) =~θk + (λk)TFk(u,xk,yk)
++ (βk)TGk(u,xk,yk) (9)
+whereλk andβk are the time solution to co-state equation:
+
+
+
+˙λk(t) =−∂Hk[u,xk(t),yk(t),λk(t),βk(t)]∂xk
+0 = ∂Hk[u,xk(t),yk(t),λk(t),βk(t)]∂yk
+0 =λk(T )
+(10)
+The detailed proof of Eq.(8)-(10) can be referred to [13].
+C. Critical Data Samples Sampling Strategy
+In order to obtain more data samples close to the boundary,
+three main indices are required: one measures the distance
+between current sampled OP and boundary, the other two are
+the direction and step size guiding the current OP moving close
+to the boundary. In terms of distance measurement, we choose
+Φk(u) reﬂecting how stable/unstable the system is. In terms
+of direction, the ﬁrst-order derivative information ▽uΦk(u)
+is employed. While, for step size, we design a variable step
+algorithm, in order to move the sampling OPs near the stability
+boundary as fast as possible. In that case, more critical OPs
+near the TSB can be sampled and simulated. Considering that
+larger step size can be set when the current OP is far from the
+boundary, while the opposite is smaller. Therefore, the step
+size ζm is can be calculated as:
+ζm =νi,j·umax (11)
+where umax indicates a vector consisting with the maximum
+value of the controllable variables in the OPs, while νi,j is the
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 3
+coefﬁcient with respect to the stability index Φk(u). Thus, the
+next sampling OPs can be calculated as follows:
+um+1 =um−ζm·▽uΦk(u) (12)
+After repeating this step until the new OP is found to be a
+critical one (close to the boundary), just as the route 1 shown
+in Fig 1. However, some search processes cross critical area as
+the route 2 considering highly nonlinear character of transient
+stability problem, a small trick like binary search is employed
+to handle such cases. Additionally, the new transient samples
+can also be positioned perpendicular to the gradient direction
+with small step size based on the existing samples near the
+boundary, as the route 3 , to further enrich transient dataset
+close the boundary. Throughout the data collection process of
+these three routes, data samples with high information entropy
+are obtained for data-driven security assessment.
+D. Boundary Generation and Gap Area Re-sampling
+After obtaining sufﬁcient data samples using the strategy in
+previous subsection, TSB can be generated using data-driven
+algorithms, like decision trees, support vector machine, k-
+nearest neighbors algorithm, convolutional neural network, and
+etc. No matter what exact algorithm we choose, the essence
+of the boundary can be summarized as a complicated function
+with respect to the OP u and contingency k given as follows:
+Γ (u,k ) = 0 (13)
+However, it is an undeniable fact that there might exist
+some sampling gap close to the security bound, although
+the sampling strategy improve the information entropy.
+Some parts of boundary may be inaccurate due to such
+problem. Thus, a re-sampling mechanism is proposed to
+ﬁnd out new critical scenarios ignored in the previous
+search process. Essentially, this issue can be re-stated as an
+optimization problem that maximizes the distant to the existing
+sampling data closest to the stability boundary. Assume that
+NN data points {(uj1,...,u jι,...uj(NG−1))}j=1,2,...,NN
+have been generated, and NN(new) new points
+{(~uϱ1,...,~uϱι,...~uϱ(NG−1))}ϱ=1,2,...,NN(new) are required
+in the sampling gap area. Thus, the optimization problem is:
+max
+~u
+NN(new)∑
+ϱ=1
+[
+min
+j
+NG−1∑
+ι=1
+(~uϱι−ujι)2
+]
+s.t.
+{ Γ (~u,k ) = 0
+~u≤~u≤~u
+(14)
+where j ∈ [1, 2,...,N N], ι ∈ [1, 2,...,N G− 1], and ϱ ∈
+[1, 2,...,N N(new)].
+As we can see from the equation shown above, it is a min-
+max optimization problem which is hard to solve. To simplify,
+an auxiliary variable γ is introduced into this optimization
+problem, realizing the chordal decomposition of minimum and
+maximum problem. Thus, the object function of Eq. (14) can
+be replaced by Eq.(15) shown as follows:
+max
+~u,γ
+NN(new)∑
+ϱ=1
+γϱ
+s.t. γϱ≤ minj
+NG−1∑
+ι=1
+(~uϱι−ujι)2
+(15)
+Uncontrollable Variables (e.g., Loads, Wind Generators,...)Controllable Variables 
+(e.g., Normal Generators)
+Current Scheduling 
+Operating Point
+Forecasting Error
+& Fluctuation
+Generator Ramp 
+Constraint
+Stable Area
+Unstable 
+Area
+Fig. 2. Search space of the current scheduling OP.
+In fact, it is not necessary to ﬁnd out the precise global optimal
+solution, considering that it is only a step for re-sampling. To
+reduce the required computational time, the duality gap can be
+preset a larger value. Meanwhile, more initialization points are
+selected before solving this optimization problem, considering
+the limitations of nonlinear optimization algorithm.
+E. Data Generation Termination Criterion
+After focusing on data samples generation strategy, we
+should evaluate the termination criterion of the generation
+process. The auxiliary variable γ deﬁned in Eq. (15) measures
+the distance vector between new sampling data and the existing
+data. Thus, the minimum element of γ can be utilized for data
+generation termination criterion and is deﬁned as follows:
+min
+ϱ
+γϱ≤γcri (16)
+where γcri is a preset termination threshold. A reasonable
+value is less than 1% of maximum controllable variables in
+OPs. Lower threshold improves the accuracy but sacriﬁces
+efﬁciency.
+III. C RITICAL SCENARIOS SELECTION
+A. Preliminary Search Space Selection
+Normally, the proposed method aims at dealing with the
+changes of possible OPs and contingencies. However, the
+overall TSB is far too complicated to cover all possible
+scenarios, and thus we are trying to refresh TBS periodically
+by tracking current OP in time. In that case, the search space
+can be reduced signiﬁcantly, and satisﬁed the limitation of
+online computational burden.
+As shown in Fig. 2, the search space can be divided into two
+main dimensional categories: uncontrollable variables and con-
+trollable ones. In terms of the former ones, it mainly includes
+all kinds of loads, uncontrollable generators (like photovoltaic
+and wind generators). The exact value can be forecast day
+(hour or minute) ahead with the forecasting error less than 3%
+using state-of-the-art technique. As a result, variables in this
+part can be sampled randomly within a given small range. In
+terms of the latter category, it includes most normal generators.
+Considering the ramping constraint of each generator, the
+controllable variables are also be limited in a small range
+(although it is signiﬁcantly larger than uncontrollable ones).
+Noted that the search area has a direct relationship with model
+periodic refreshing frequency. Overall, this process reduces the
+search space according to the latest scheduling OP.
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 4
+B. Critical Operating Point Selection
+After determining the preliminary search space, the data
+relevance of all possible OPs are required to be analyzed.
+First of all, the contingency is assumed to be the same. Under
+such circumstances, we deﬁne a matrix Ψk with respect to the
+impact on different OPs u under the same given contingency
+k using stability index, that is, Ψk = ▽ΥΦk(u) equals to:
+[▽ΥΦk(u1), ▽ΥΦk(u2),··· , ▽ΥΦk(uς ),··· , ▽ΥΦk(uNu )]T (17)
+where Υ is the controllable operation variable (e.g., control-
+lable generators), ϵ andNΥ are respectively the index and the
+dimension of variable Υ.u is the OPs, ς andNu are the index
+and the dimension of variable u. k denotes the index of the
+given contingency. Ψk is a Nu×NΥ matrix, and the ς-th
+element ▽ΥΦk(uς) hasNΥ column, and can be described as:
+[▽Υ1 Φk(uς ), ▽Υ2 Φk(uς ),··· , ▽Υϵ Φk(uς ),··· , ▽ΥNΥ Φk(uς )] (18)
+In order to measure the similarity of each OP, Spearman
+Correlation (SC) Algorithm is employed to classify all possible
+OPs into several clusters, based on the response of generator
+rotor angles for a given OP. To calculate the SC value,
+the matrix deﬁned in Eq. (17) have to be converted into
+rank vector. For example, the r-th row of Ψk indicates the
+derivative information ofr-th OP, and the controllable variable
+corresponding to the ρ-th lowest value is assigned rank ρ.
+Based on this deﬁnition, we can calculate the value of SC
+between the r-th and s-th OP by the following equation.
+SC (r,s ) =
+∑NΥ
+ρ=1(Rur (ρ)−rur )(Rus (ρ)−rus )√∑NΥ
+ρ=1(Rur (ρ)−rur )2· ∑NΥρ=1(Rus (ρ)−rus )2 (19)
+where rur and rus are the average value of rank vector with
+respect to the r-th and s-th OP, and are deﬁned as follows.
+rur = 1NΥ
+NΥ∑
+ρ=1
+(Rur(ρ)), rus = 1NΥ
+NΥ∑
+ρ=1
+(Rus(ρ)) (20)
+After we got the SC value, spectral clustering technique is
+employed to classify the contingencies into several clusters.
+The most severe OP in each cluster can be regarded as the
+representative of others in the corresponding cluster.
+C. Critical Contingency Selection
+Considering that the power system may undergo all kinds of
+contingencies, all possible disturbances have to be taken into
+account. As discussed in the previous subsection, grouping
+information has been obtained under the same contingency. In
+this subsection, therefore, we are trying to identify the rep-
+resentative contingencies under various OPs. If the grouping
+information is similar for two contingencies, only one needs
+to be analyzed in the next stage. Based on this idea, we em-
+ployed adjusted rand index (ARI) to represent the relationship
+between contingencies and then cluster them into several sets.
+Given an OPs set with Nu elements, and two contingency
+clusters of these elements, namely p ={p1,...,p f,...,p Np}
+and q ={q1,...,q g,...,q Nq}. The overlap between these two
+contingency scenarios p and q are summarized in Eq.(21).
+Critical OPs Scenarios Selection
+2
+1
+2
+3
+4
+1 3
+3
+2
+1
+……
+……
+4
+Loads
+Generators 
+Outputs
+OPs Range within a 
+Single Scheduling Period Predicted OPs Moving Direction
+Contingencies
+Scenarios Data Collection
+OPs Clustering 
+at 
+Contingency-Nc
+OPs Clustering 
+at 
+Contingency-1
+OPs Clustering 
+at 
+Contingency-2
+…… Clustering at 
+Different 
+Contingencies 
+Independently 
+using Spectral 
+Clustering 
+Method
+Critical Contingencies Selection
+1 2
+1 2
+ 1
+2
+3
+1
+2
+3
+A
+Contingency-i Contingency-j
+A’
+B B’
+ARI(i, j)
+ 1
+2
+3
+1
+2
+3
+4
+5
+ 6
+1
+2
+3
+4
+5
+ 6Clustering
+Contingencies Clustering using the 
+Grouping Information
+Measuring the Impact of Each 
+Contingency using ARI
+Possible OPs and Contingencies 
+Collection
+Determining 
+Critical 
+Controllable 
+Generators 
+for Each 
+Cluster
+Fig. 3. Flowchart of critical scenarios selection.
+p/q q1 q2 · · · qg · · · qNp
+∑
+g
+p1 n11 n12 · · · n1g · · · n1Np a1
+p2 n21 n22 · · · n2g · · · n2Np a2
+... ... ... . . . ... . . . ... ...
+pf nf1 nf2 · · · nfg · · · nfNp af
+... ... ... . . . ... . . . ... ...
+pNp nNp1 nNp2 · · · nNpg · · · nNpNp aNp∑
+f b1 b2 · · · bg · · · bNp n
+(21)
+where, each entry nfg (thef-th row,g-th column) denotes the
+number of OPs in common between pf andqg. Thus, the ARI
+between contingency f and g can be calculated as follows:
+ARI(f,g ) =
+∑
+fgC2nfg−
+∑
+fC2af ·∑gC2bg
+C2n∑
+fC2af +∑gC2bg
+2 −
+∑
+fC2af +∑gC2bg
+C2n
+(22)
+where C denotes the combinatorial operator.
+Similar contingency clustering process is carried out as
+critical OPs selection. So far, several critical contingencies are
+selected to reduce the computational burden.
+D. OP Matching and Critical Generator Selection
+Although the aforementioned approaches have declined the
+number of OPs signiﬁcantly, the real OPs vary from the ones
+in the day-ahead scheduling period, and the OPs matching
+mechanism is required. It is noted that the most critical
+generators (MCGs), in other words, the controllable generators
+that have the most signiﬁcant impact on system transient
+stability, are almost the same in each OPs cluster. Therefore,
+MCGs can be determined once the new OP is matched into
+one certain cluster. We introduce the multivariate Gaussian
+model to do so. Suppose Nu OPs under each contingency, the
+parameter uµ and uΣ of a given cluster can be calculated:
+uµ = 1Nu
+Nu∑
+ς=1
+uς, u Σ = 1Nu
+Nu∑
+ς=1
+(uς−uµ)(uς +uµ)T (23)
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 5
+Scenarios Data Collection
+Critical OPs Selection
+Critical 
+Contingencies 
+Selection
+OP Matching
+Off-line Processing
+Data Sampling
+Gap Area
+Finding and Re-sampling
+Termination Criterion?
+Transient Security Boundary 
+Generation
+Use Real-time Measurement to map 
+the current OP to the Assessment 
+Model with Security Boundary
+Transient Stability Assessment 
+Results
+Data Samples Generation 
+Critical Scenarios Selection
+Y
+Online Stability Mornitoring
+Periodic Refreshing
+Online Assessment
+Critical Controllable Generators 
+Determination
+Simulation and Assessment
+N
+Fig. 4. Flowchart of the proposed online security monitoring framework.
+Then, the possibility of a new OP unew in cluster c is:
+pc(unew) = exp(− 12(unew−uµ)TuTΣ(unew−uµ))√(2π)NΥ|uΣ| (24)
+Lastly, the new OP is regarded to be in the cluster with largest
+possibility calculated in Eq.(24), and MCGs can be chosen
+accordingly.
+IV. O NLINE SECURITY MONITORING FRAMEWORK
+Noted that transient stability boundary generation task is an
+NP hard problem, as the whole possible space of OPs are re-
+quired to be discretized with small interval. Meanwhile, prob-
+lem scale increases exponentially with the growth of power
+system interconnection, considering all possible discretized
+OPs together with all kinds of contingencies. It is deﬁnitely
+impossible to trace the whole TSB by classical brute force
+method, especially for power systems with more than 100
+buses, before the advent of commercial quantum computers.
+Although gradient based sampling method is proposed in the
+previous section to improve the efﬁciency, search space still
+keeps the same. As a result, it is still hard to cover all critical
+scenarios, in order to generate an accurate boundary.
+To relieve such difﬁculties, we introduce a new framework
+that only several controllable generators which affect stability
+most are included in the search space of a single scheduling
+period. Meanwhile, the search space can be further reduced by
+tracking the current or predicted OPs with relatively small re-
+freshing time interval, in order to reﬂect the inﬂuence of other
+variables on TSB in time. Considering controllable generators
+which affect stability most vary from time to time according
+to different OPs and contingencies, scenarios clustering and
+matching technique is introduced in this step.
+Based on such idea, we propose a new algorithm ﬂow which
+is implemented as Fig. 4. It is observed that, in this ﬁgure,
+the whole process can be divided into three parts based on
+time scales: off-line precessing, periodic refreshing and on-
+line assessment. For the ﬁrst stage, large amount of data with
+various scenarios are collected, and the most critical OPs and
+contingencies are selected, in order to make a preparation for
+most critical controllable generators selection process in the
+next stage. It is noted that this stage is executed off-line, and
+aims at reducing the search space. In terms of the second stage,
+the current OPs are matched with existing clustering result
+using multivariate Gaussian model. Meanwhile, critical con-
+trollable generators can be determined based on the matched
+scenarios, which signiﬁcantly affect transient stability. After
+determining the critical controllable generators and scenarios,
+data are sampled and generated using the proposed gradient
+based method, to generate or refresh the accurate boundary.
+Meanwhile, data points are also re-sampled and generated until
+reaching the termination criterion. So far, an accurate TSB
+based on the current scheduling period has been obtained, and
+can be utilized in the online assessment stage. It is noted that
+the boundary is updated continuously by tracking the current
+OP, ensuring the accuracy of online assessment.
+V. C ASE STUDIES
+Two typical systems with different scales are investigated
+in this section: IEEE 9-bus test system and NESTA 162-bus
+system. All cases are tested on a computer with Intel Core i7-
+4790 3.6GHz CPU, 16GB RAM unless otherwise speciﬁed.
+A. Visualize the Generation Process: IEEE 9-bus Test System
+1) Test System and Conﬁgurations
+In the ﬁrst case study, the proposed algorithm is applied
+on a small system: IEEE 9-bus test system. The steady-state
+and transient parameters are referred in MATPOWER [14] and
+PSAT manual [15], respectively.
+Considering that there are only 3 generators in this grid,
+it is still possible to visualize the generative process of TSB
+without dimension reduction and to verify all possible OPs
+that violate the security constraints of the given system.
+More speciﬁcally, it is highlighted in this subsection that the
+proposed algorithm is able to generate more data samples
+close to the TSB, in order to improve efﬁciency without
+compromising on accuracy of the boundary. Therefore, we
+measure not only efﬁciency but accuracy improvement visually
+compared with several existing methods.
+In this study, all loads are assumed to change randomly
+and independently within ±10% of its reference level. The
+contingency preset is initialed by a three-phase to ground
+fault at bus 5, and cleared after 0.2 seconds by tripping
+a line between bus 5 and 7. The stability performance is
+assessed using TDS and determined by maximum rotor angle
+difference. For comparison, accurate TSB is generated by
+brute force, that is, performing TDS at all possible OPs with
+discretized interval of 1MW.
+2) Visualized Result of the Generation Process
+As shown in Fig. 5(a), 20 initial OPs are randomly selected
+using Latin Hypercube Sampling method within the given
+output range of generators. Among them, 11 OPs with the
+’⊗’ mark are found in the infeasible area by static security
+check after solving power ﬂow. The remaining 9 OPs are
+regarded as the initial seeds to generate the rest samples. Fig.
+5(b) shows the process of getting close to the boundary using
+specially designed critical data sampling strategy introduced
+in Section II. It can be easily found that the step size varies
+according to the distance to the boundary. If the sample is
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 6
+Fig. 5. Result of search path and sampled data points based on critical data
+sampling framework.
+getting closer to the boundary, the next step size becomes
+smaller. This ensures that the sampling near the boundary is
+sufﬁcient, while traversing the rest less-informative part with
+fewer samples. Occasionally, some search processes cross the
+boundary due to the highly nonlinear nature of TSB, binary
+search is then employed to recover from such cases.
+Additionally, the new transient samples can also be searched
+perpendicular to the gradient direction based on the existing
+samples near the boundary, as shown in Fig. 5(c). However, it
+can be observed that there exists the sampling gap on part of
+TSB. Therefore, more data samples in that area are required
+to generate a more accurate boundary. A rough boundary is
+generated as the red line and new sampled points are gotten
+in the gap area as green triangle markers in Fig. 5(d).
+So far, new sampled points can be regarded as the new
+initial seeds and repeat the above procedures, so as to generate
+a more accurate boundary with the increase of data samples.
+3) Gradient Information for Possible OPs
+Fig. 6 shows gradient direction information for all possible
+OPs in static stable area, with discretization interval of 5MW.
+It is observed that almost all gradient direction arrows point
+to transient stability boundaries using the proposed transient
+index and algorithm. Therefore, it proves effective to generate
+more data samples close to the stability boundary using this
+specially designed index and method.
+4) Numerical Results of the Proposed Method
+Throughout the whole process of the data and boundary
+generation, the proposed method shows signiﬁcant effect on
+efﬁciency without compromising accuracy. We compare the
+proposed method with four existing ones, summarized in Table
+I in details. For comparison more conveniently, we set a
+minimum accuracy requirement for all methods. Enabled by
+the proposed method, the data size required to reach 99.9%
+accuracy declines by nearly 80% and the time required reduces
+by 32%, compared with the most state-of-the-art method
+(importance sampling based method). It is highlighted that the
+proposed method shows better performance.
+Fig. 6. Gradient direction plot for all OPs in static stable area.
+TABLE I
+INDICES COMPARISON BETWEEN THE PROPOSED AND EXISTING
+METHODS
+Method Data Size Accuracy(%) Time(s)
+Brute Force 90, 601 100 2 , 084.00
+Ramdom Sampling 800 99 .90 19 .33
+Latin Hypercube Sampling 800 99 .91 19 .98
+Importance Sampling 500 99 .91 14 .09
+Proposed Method 117 100 9 .59
+*All possible OPs (90,601 OCs) in this case are taken into consideration to evaluate
+the accuracy performance of each approach.
+**The OPs in critical area can be seen as either stable or unstable points.
+***In terms of existing methods, more samples result in higher accuracy and lower
+efﬁciency. For comparison, the minimum accuracy requirement is set to 99.9%.
+Meanwhile, the scatter plot of the data samples using differ-
+ent methods is illustrated in Fig. 7. We can easily distinguish
+the stability boundary through the last two plots (importance
+sampling based and the proposed methods) rather than the
+ﬁrst three. Among them, the data samples generated by the
+proposed method are much closer to the boundary, and thus
+shows the superior performance.
+B. A Higher Dimension System: NESTA 162-bus System
+1) Test System
+In the second case study, the proposed method is applied
+to a larger and more complex power system named NESTA
+162-bus system. Considering the large number of control-
+lable generators and possible ”N-1” contingencies in this
+grid, computational burden increases geometrically in order
+to generate TSB. Therefore, we focus on the most critical
+*(a) brute force method, (b) random sampling method, (c) latin hypercube sampling
+method, (d) importance sampling method, (e) proposed method.
+Fig. 7. Sampling OPs scatter diagram using different methods.
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 7
+scenarios selection under different circumstances, to ensure
+that the online computational burden is under control.
+2) Most Critical OPs and Contingencies Selection
+1,000 OPs are selected randomly according to the load
+prediction and dispatching plan within the given scheduling
+period. Meanwhile, 512 contingency, which is initiated by a
+three-phase-to-ground fault at any line close to bus of one
+end and cleared after 0.2 seconds by tripping the line, is also
+selected on all these 1,000 OPs. So far, 512,000 samples are
+selected based on day-ahead scheduling, to ﬁnd out the most
+representative scenarios in the next scheduling period.
+0 100 200 300 400 500 600 700 800 900 1000
+Operating Point Scenery Index
+0
+0.2
+0.4
+0.6
+0.8
+1
+1.2
+Eigenvalues of
+Normalized Laplacian Matrix0 5 10 15 20 25 30
+0
+0.5
+1
+Zoom In
+(a) The analysis of cluster number using eigenvalues.
+(b) OPs clustering.
+ (c) Multi-contingencies clustering.
+Fig. 8. Scenarios (OPs and contingencies) clustering results.
+Various OPs under a single contingency are, ﬁrstly, to be
+clustered into several categories. The matrix ▽ΥΦ∈ℜ 1000×12
+as Eq.(17) is constructed, and employed for clustering. Fig.
+8(a) illustrates the eigenvalue of normalized Laplacian matrix
+in spectral clustering of all 1,000 OPs under contingency
+#1. It is observed that the ﬁrst 6 eigenvalues are relatively
+small, while the others are large. Therefore, cluster number
+is set to 6. Note that, the number of cluster varies from 2
+to 8 for different contingencies. Fig. 8(b) shows the OPs
+clustering result under contingency #1. The colored matrix
+shows the correlation relationship between all different OPs
+under the same contingency. Darker matrix elements indicate
+weak correlation between the two OPs, and vice versa. Among
+them, most OPs belong to the ﬁrst two clusters, and only small
+amount of OPs fall into other four clusters. Therefore, only 6
+critical OPs are taken into account, since they represents all
+possible OPs within a given scheduling period. In other words,
+this reduces the number of OPs dramatically from 1,000 to 6.
+After obtaining all grouping and critical OPs information
+for these 512 contingency scenarios, critical contingencies are
+also required to be identiﬁed. Similar algorithm is applied in
+this task with result shown in Fig. 8(c). As observed, it can be
+divided into 25 categories in total. So, only 25 contingencies
+are required to represent 512 preset contingencies.
+0 50 100 150 200 250 300
+Stability Index of Gen #6
+0
+10
+20
+30
+40
+50
+60
+70
+80
+90
+100Stability Index of Gen #10
+Cluster #2    
+MCGs: #1, #12 Cluster #6    MCGs: #10, #6
+Cluster #4   
+MCGs: #1, #6
+*MCGs:  Most Critical Generators
+Fig. 9. OPs matching and critical generators selection result.
+Additionally, it is also necessary for us to analyze the
+efﬁciency of the clustering process, although it is carried out
+off-line. The time consuming of OPs clustering is only 2.8-3.0
+seconds per each contingency. Considering this step is of natu-
+ral parallel characteristic, asynchronous parallel algorithm can
+be employed here if necessary. While the time consuming for
+contingencies clustering is 24.8 seconds. In a word, it is time-
+effective to ﬁnd out the most critical OPs and contingencies,
+compared to doing TDS for a huge amount of scenarios.
+3) Test Results of Scenario Matching and Periodic Refreshing
+In on-line operation stage, OP varies from time to time
+with different circumstances. Although huge amount of data
+samples are employed off-line, it is still impossible for almost
+all real OPs to match with the existing samples exactly.
+Considering that all clusters are difﬁcult to be distinguished
+on a 2-D plane, we select three of them, shown in Fig. 9, as
+an example to clarify this issue. In this ﬁgure, three selected
+OPs clusters are marked with different colors, together with
+the probability distribution contour plot. As seen in this ﬁgure,
+the dots with magenta asterisk mark belong to cluster #2, and
+MCGs in these scenarios are #1 and #12. In other words,
+these two generators are the key for operator to monitor
+and control in and near the current OP to prevent possible
+contingencies. Similar results are found for the other clusters
+except the critical generators. While encountering a new OP
+in real-world scheduling, multivariate Gaussian distribution
+probability result is utilized to evaluate the most possible
+cluster, and to determine MCGs. 1,000 new scenarios are
+evaluated and 96.1% of them obtain the same index of MCGs.
+Although the remaining 3.9% scenarios are not the most 2
+critical generators, they still rank top 3 or 4. Considering the
+continuously updating in the scheduling period of the proposed
+method, it has little impact on the security assessment.
+Besides, in order to evaluate the effect of periodic refreshing
+mechanism using the proposed algorithm in higher dimen-
+sional power system, we generate the dynamically updated
+TSB in a one-hour scheduling period with its load rate ranging
+from 0.8 p.u. to 1.1 p.u.(see Fig. 10). As shown in Fig. 11(a),
+all OPs in the search area (in the area surrounded by dotted
+line) are stable, when the load level is relatively low. At
+this stage, it only takes less than 10 seconds to generate the
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 8
+0.8
+0.85
+0.9
+0.95
+1
+1.05
+1.1
+1.15
+Load Level (p.u.)
+0 10 20 30 40 50 60
+Time (min)
+0
+10
+20
+30
+40
+50Computation Time (s)
+Current OP in Safe Area
+Current OP in Warning Area
+Load Level
+Fig. 10. Load level and results of TSB calculation time.
+*(a) t=0min, (b) t=14min, (c) t=15min, (d) t=44min.
+**Download link of GIF animation is listed in footnote-1 for more time sections.
+Fig. 11. Results of TSB periodically refreshing mechanism.
+boundary within the search area, and make a conclusion that
+the state of the current OP is safe. It can be observed that,
+however, with the increase of load level, some OPs in the
+search area fall into transient unstable area shown in Fig.11(b).
+As a result, the operator are encouraged to reduce the outputs
+of generator #1 and #12 (see Fig.11(c)), while increasing
+others to some extent. By periodic refreshing the boundary,
+operators can adjust the current OP continuously, maintaining
+sufﬁcient stability margin all the time. Even if the load level
+reaches its maximum as Fig.11(d), the OPs still in the stable
+area. More details can be referred in GIF animation 1.
+It is noted that the time consuming to generate the TSB is
+less than 50 seconds (see Fig. 10 for more details) according
+to the length of boundary in search area. Thus, TSB can
+be refreshed every minute. Moreover, parallel technique can
+be employed in the future to generate data samples, because
+different search path (see route 1 , 2 and 3 in Fig.1) is
+with the character of naturally parallel. Additionally, it helps
+in further reducing the refreshing interval to improve the
+hardware conditions in practical applications.
+1Results for more time sections in GIF animation format can be downloaded
+at http://genggc.org/ﬁles/YanTSB2020.gif
+VI. C ONCLUSIONS
+This paper has proposed a data-driven transient stability
+boundary generation framework for online security monitor-
+ing. In doing so, a critical data sampling framework and
+data gap area re-sampling mechanism have been proposed to
+accelerate the process of generating sufﬁcient informative data
+samples near and across the boundary. Meanwhile, critical sce-
+nario selection strategy is developed to identify the relevance
+of scenario set and to further reduce the search space of high
+dimension power systems, enabling the possibility of periodic
+updating boundary tracking the current OP. The results of
+case studies illustrated that the proposed method reduces the
+computational burden of boundary generation process.
+In sum, the proposed method offers advantages as follows:
+1) Improving the efﬁciency of data generation with most
+critical scenarios;
+2) Reducing the computational burden of boundary gener-
+ation and periodic updating by tracking the current OP.
+3) Enhancing the transient stability of the power systems
+by monitoring TSB and adjusting the current OP.
+REFERENCES
+[1] M. M. Adibi, P. M. Hirsch, and J. A. Jordan, “Solution methods for
+transient and dynamic stability,” Proc. IEEE, vol. 62, no. 7, pp. 951–
+958, Jul. 1974.
+[2] H. D. Chang, C. C. Chu, and G. Cauley, “Direct stability analysis of
+electric power systems using energy functions: theory, applications, and
+perspective,” Proc. IEEE, vol. 83, no. 11, pp. 1497–1529, Nov. 1995.
+[3] Y . Xue, “Fast analysis of stability using eeac and simulation technolo-
+gies,” in Proc. Int. Conf. Power Syst. Technol , vol. 1, Powercon, Aug.
+1998, pp. 12–16.
+[4] M. He, J. Zhang, and V . Vittal, “Robust online dynamic security
+assessment using adaptive ensemble decision-tree learning,”IEEE Trans.
+Power Syst., vol. 28, no. 4, pp. 4089–4098, Nov. 2013.
+[5] B. Wang, B. Fang, Y . Wang, H. Liu, and Y . Liu, “Power system transient
+stability assessment based on big data and the core vector machine,”
+IEEE Trans. Smart Grid , vol. 7, no. 5, pp. 2561–2570, Sep. 2016.
+[6] J. J. Q. Yu, D. J. Hill, A. Y . S. Lam, J. Gu, and V . O. K. Li, “Intelligent
+time-adaptive transient stability assessment system,” IEEE Trans. Power
+Syst., vol. 33, no. 1, pp. 1049–1058, Jan. 2018.
+[7] A. Gupta, G. Gurrala, and P. S. Sastry, “An online power system stability
+monitoring system using convolutional neural networks,” IEEE Trans.
+Power Syst., vol. 34, no. 2, pp. 864–872, Mar. 2019.
+[8] R. Yan, G. Geng, Q. Jiang, and Y . Li, “Fast transient stability batch
+assessment using cascaded convolutional neural networks,” IEEE Trans.
+Power Syst., vol. 34, no. 4, pp. 2802–2813, Jul. 2019.
+[9] Y . Zhang, Y . Xu, Z. Y . Dong, R. Zhang, and Wenxiao Wei, “Mining
+transient stability database for rule-based preventive control of power
+systems,” in Proc. Power Energy Soc. General Meeting , Jul. 2016, pp.
+1–5.
+[10] I. Genc, R. Diao, V . Vittal, S. Kolluri, and S. Mandal, “Decision tree-
+based preventive and corrective control applications for dynamic security
+enhancement in power systems,” IEEE Trans. Power Syst., vol. 25, no. 3,
+pp. 1611–1619, Aug. 2010.
+[11] V . Krishnan, J. D. McCalley, S. Henry, and S. Issad, “Efﬁcient database
+generation for decision tree based power system security assessment,”
+IEEE Trans. Power Syst. , vol. 26, no. 4, pp. 2319–2327, Nov. 2011.
+[12] C. Liu, K. Sun, Z. H. Rather, Z. Chen, C. L. Bak, P. Thgersen, and
+P. Lund, “A systematic approach for dynamic security assessment and
+the corresponding preventive control scheme based on decision trees,”
+IEEE Trans. Power Syst. , vol. 29, no. 2, pp. 717–730, Mar. 2014.
+[13] Z. Li, G. Yao, G. Geng, and Q. Jiang, “An efﬁcient optimal control
+method for open-loop transient stability emergency control,” IEEE
+Trans. Power Syst., vol. 32, no. 4, pp. 2704–2713, Jul. 2017.
+[14] D. Z. Ray and E. M. Carlos. (2018, Mar.) Matpower: a matlab
+power system simulation package. [Online]. Available: http://www.
+pserc.cornell.edu/matpower/
+[15] F. Milano. (2018, Mar.) Power system analysis toolbox (psat). [Online].
+Available: http://faraday1.ucd.ie/index.html
+SUBMITTED TO JOURNAL FOR POSSIBLE PUBLICATION. COPYRIGHT MAY BE TRANSFERRED WITHOUT NOTICE 9
+Rong Yan (S’19) received his B.S. degrees in
+electrical engineering from the School of Electrical
+Engineering, Wuhan University, Wuhan, China, in
+2016. From September 2016 to February 2019, he
+was a master student at the College of Electrical En-
+gineering, Zhejiang University, Hangzhou, China.
+Currently, he is pursuing the Ph.D. degree at the
+College of Electrical Engineering, Zhejiang Univer-
+sity, Hangzhou, China. He is also a visiting student
+at the Department of Electrical and Computer Engi-
+neering, Iowa State University, Ames, United States.
+His research interest is the application of data-driven methods in power system
+stability analysis.
+Guangchao Geng (S’10-M’14-SM’19) received his
+B.S. and Ph.D. degrees in electrical engineering
+from the College of Electrical Engineering, Zhejiang
+University, Hangzhou, China, in 2009 and 2014,
+respectively. From 2012 to 2013, he was a visiting
+student at the Department of Electrical and Com-
+puter Engineering, Iowa State University, Ames,
+United States. From 2014 to 2017, he is a post-
+doctoral fellow at the College of Control Science and
+Engineering, Zhejiang University, Hangzhou, China
+and the Department of Electrical and Computer
+Engineering, University of Alberta, Edmonton, AB, Canada. From 2017 to
+2019, he was a research assistant professor at the College of Electrical
+Engineering, Zhejiang University, Hangzhou, China.
+Currently, he is an associate professor at the College of Electrical Engi-
+neering, Zhejiang University, Hangzhou, China. His research interest includes
+power system stability and control, the applications of internet of things
+(IoT) technique and high performance computing (HPC) technique in power
+systems.
+Quanyuan Jiang (M’10-SM’19) received his B.S.,
+M.S., and Ph.D. degrees in electrical engineering
+from Huazhong University of Science & Technol-
+ogy, Wuhan, China in 1997, 2000, and 2003, re-
+spectively. From 2006 to 2008, he was a visiting
+associate professor at the School of Electrical and
+Computer Engineering, Cornell University, Ithaca,
+United States.
+He is currently a professor at the College of
+Electrical Engineering, academic dean of Graduate
+School and the vice dean of Polytechnic Institute,
+Zhejiang University, Hangzhou, China. His research interest includes power
+system stability and control, applications of energy storage systems and high
+performance computing technique in power systems.

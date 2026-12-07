@@ -1,0 +1,1358 @@
+Foundation Models for the Electric Power Grid
+Hendrik F. Hamann §*a, Blazhe Gjorgiev *e, Thomas Brunschwiler*b,
+Leonardo S. A. Martins *c, Alban Puech*b,f, Anna Varbella*e, Jonas Weiss*b,
+Juan Bernabe-Moreno †k, Alexandre Blondin Mass´ e†l, Seong Choi †d, Ian
+Foster†g,m, Bri-Mathias Hodge †,n,d, Rishabh Jain †d, Kibaek Kim †g, Vincent
+Mai†l, Fran¸ cois Mirall` es†l, Martin De Montigny †l, Octavio Ramos-Lea˜ nos†l,
+Hussein Suprˆ eme†l, Le Xie †j, El-Nasser S. Youssef †l, Arnaud Zinflou †l,
+Alexander Belyi‡p, Ricardo J. Bessa ‡i, Bishnu Prasad Bhattarai ‡h, Johannes
+Schmude‡a, Stanislav Sobolevsky ‡o,p
+aIBM Research, T.J. Watson Research Center, Yorktown Heights, 10598, NY, USA
+bIBM Research - Europe, S¨ aumerstrasse 4, R¨ uschlikon, 8803, Switzerland
+cEquilibrium Energy, Inc., 333 Kearny Street, San Francisco, 94108, CA, USA
+dNational Renewable Energy Laboratory, 15013 Denver W.
+Parkway, Golden, 80401, CO, USA
+eReliability and Risk Engineering Lab, Institute of Energy and Process Engineering,
+Department of Mechanical and Process Engineering, ETH
+Z¨ urich, Z¨ urich, 8092, Switzerland
+f ´Ecole polytechnique f´ ed´ erale de Lausanne (EPFL), Rte
+Cantonale, Lausanne, 1015, Switzerland
+gArgonne National Laboratory, 9700 S Cass Av, Lemont, 60439, IL, USA
+hDepartment of Energy, 1000 Independence Ave., S.W., Washington,
+DC, 20585, DC, USA
+iINESC TEC, Campus da FEUP, Rua Dr Roberto Frias, Porto, 4200-465, Portugal
+jHarvard University, 150 Western Ave, Allston, 02134, MA, USA
+kIBM Research - Europe, IBM Technology Campus Damastown Industrial Park
+Mulhuddart Co, Dublin, D15HN66, Ireland
+lHydro-Qu´ ebec, 1800 Bd Lionel-Boulet, Varennes, J3X1S1, QC, Canada
+mUniversity of Chicago, 5730 S Ellis Ave, Chicago, 60637, IL, USA
+nUniversity of Colorado, 1111 Engineering Dr, Boulder, 80309, CO, USA
+oNew York University, 370 Jay Str, Brooklyn, 11201, NY, USA
+pMasaryk University, Kotlarska, 2, Brno, 62000, Czech Republic
+§ Lead contact: hehamann.hh@gmail.com
+* These authors contributed equally to this work as main contributors.
+† These authors contributed equally to this work as significant contributors.
+‡ These authors contributed equally to this work.
+arXiv:2407.09434v2  [cs.LG]  12 Nov 2024
+Keywords
+Foundation Models, Data-Driven Power Grid Modeling, Energy Transi-
+tion, AI-based Power Flow Simulation
+Summary
+Foundation Models (FMs) currently dominate news headlines. They em-
+ploy advanced deep learning architectures to extract structural information
+autonomously from vast data-sets through self-supervision. The resulting
+rich representations of complex systems and dynamics can be applied to
+many downstream applications. Therefore, advances in FMs can find uses in
+electric power grids, challenged by the energy transition and climate change.
+This paper calls for the development of FMs for electric grids. We high-
+light their strengths and weaknesses amidst the challenges of a changing
+grid. It is argued that FMs learning from diverse grid data and topologies,
+that we call GridFMs, could unlock transformative capabilities, pioneering a
+new approach in leveraging AI to redefine how we manage complexity and
+uncertainty in the electric grid. Finally, we discuss a practical implemen-
+tation pathway and road map of a GridFM–v0, a first GridFM for power
+flow applications based on graph neural networks, and explore how various
+downstream use cases will benefit from this model and future GridFMs.
+1. Introduction
+Power grids are arguably the largest machines ever built by humanity, as
+recognized by the National Academy of Engineering [1]. Having survived the
+deregulation revolution at the dawn of the new century, this aging and ever-
+expanding system is about to face its biggest challenge. The energy transi-
+tion, with its widespread electrification and massive deployment of renewable
+and distributed generation, is the main driver for this change, affecting both
+the demand and supply sides of the market [2, 3, 4]. And it is happening
+fast. Climate change, manifesting with more frequent high-intensity weather
+events, poses additional challenges to system planners and operators [5, 6, 7].
+In this context, it is clear that the operation, control, and planning of
+power systems will soon be pushed to their limits. As depicted in Figure 1,
+new computational methods and approaches are needed, capable of better
+tackling the challenges presented by increased uncertainty and complexity.
+2
+Uncertainty
+Complexity
+Today’s 
+computational 
+capabilities
+System size / numbers of nodes
+Distribution & 
+Transmission
+Transmission
+DC power flow AC power flow
+Required numbers  of scenarios
+Transient AC power flow
+Figure 1: The energy transition, aging infrastructure, cybersecurity challenges, and climate
+change greatly increase complexity and uncertainty in operating, controlling, and planning
+the power grid. This is creating a widening gap between existing computational capabilities
+and the evolving needs of the electric power industry.
+Machine Learning (ML) and Artificial Intelligence (AI) methods have shown
+promise for such purposes in a wide spectrum of industries, with significant
+breakthroughs in computer vision [8], natural language processing [9], and
+intelligent control [10]. Such approaches rely on statistical algorithms to learn
+from massive data, often enabling them to execute tasks (e.g., regression,
+classification, detection, segmentation, forecasting, and generation) without
+human supervision.
+Yet, despite significant progress in the application of AI/ML methods to
+power systems [11, 12, 13], wider adoption has been impeded, in particular,
+by a lack of readily available training data and the limited transferability
+of developed models to adjacent applications and system configurations [14].
+This is where, we argue, Foundation Models (FM) have an important role to
+play. FMs are advanced AI models developed through self-supervised learn-
+ing, most often based on transformer architectures, that generalize across
+various tasks after initial training on large data-sets, enabling efficient adap-
+tation to specific applications with minimal labeled data. Text-based FMs
+like GPT-4 [15], encoding deep relationships in text, have enabled a wide
+range of new applications. Similarly, we anticipate that FMs for power grids,
+3
+trained on the diverse data that characterizes the power grid, will enable a
+broad set of new use cases.
+In this article, we advocate for developing FMs for power grids: what we
+refer to as GridFMs. We explain why we believe in their potential, high-
+lighting their anticipated strengths and weaknesses in light of the challenges
+posed by the evolving power grid. We introduce a practical road map for
+implementing GridFM–v0, an initial version of a GridFM for power flow ap-
+plications, and discuss our vision for future GridFMs, pioneering a new ap-
+proach in leveraging AI to manage complexity and uncertainty in the power
+grid.
+In the following, we first highlight, in Section 2, the looming power grid
+challenges associated with the energy transition, which are further aggravated
+by aging infrastructure, swelling cybersecurity, and climate change concerns.
+We show how, by increasing the complexity and uncertainty of the power
+grid, these drivers are creating a significant gap in computational capabilities,
+which we propose to overcome with FMs. We then review in Section 3 the
+strengths and weaknesses of FMs and propose in Section 4 the near-term
+and long-term development phases of GridFMs that we argue will overcome
+current limitations and enable scenarios, which are currently unattainable.
+2. Looming challenges
+As the energy transition accelerates, power grids face unprecedented chal-
+lenges threatening their reliability and efficiency.
+2.1. Distributed and renewable energy sources
+While a single coal plant can generate hundreds of megawatts predictably
+and reliably, large numbers of weather-dependent renewable energy resources
+like wind and solar are required to produce the same power output. Current
+methods to forecast 1-day or 1-hour ahead still show up to 3% to 10% forecast
+error, respectively [16], depending on the energy source. Additionally, Dis-
+tributed Energy Resources (DERs) like battery storage and electric vehicles
+are operated by independent power management systems and are driven by
+user patterns with intrinsic uncertainties. Dealing with the added uncertainty
+from reverse DER power flows, multipoint injections, and weather-induced
+fluctuations requires new voltage regulation methods, protection schemes,
+and advanced (optimal) power flow analysis. The numbers of controllable
+4
+and dispatchable devices, as well as balancing nodes are expected to grow
+exponentially [17] with additional thousands to millions to be added in the
+near future. Managing the associated variability and uncertainty will re-
+quire advanced stochastic optimization, scenario reduction, and sampling-
+based approaches, which are computationally more intensive than currently
+used deterministic methods, especially for real-time demand-supply balanc-
+ing.Furthermore, as the net load of DER-rich distribution branches seen by
+transmission operators becomes more variable and less predictable, effective
+grid management and planning will become impossible without effective co-
+simulation frameworks that integrate transmission and distribution analysis.
+Yet the computational cost of such simulations, at least with existing tech-
+nologies, is extremely high.
+2.2. Everything inverter
+For the future power grid, inverters will play a crucial role in maintaining
+low cost at the grid’s edge. However, with increased inverter proliferation,
+established control schemes and grid stability are challenged, while a more
+deregulated environment is created. With more inverters connected, grid in-
+ertia – which stabilizes phase, voltage, and frequency during transient events
+and which is mostly tied to large synchronous generators – decreases [18],
+unless more grid-forming converters are introduced. Because inverters are
+controlled by software, they can quickly adjust power or disconnect, causing
+additional issues like sub-synchronous resonances and even trip large gener-
+ators [19].
+Despite the increasing adoption of standards [20], inverters remain hard
+to predict and model, unlike physics-driven synchronous generators. Quasi-
+static phasor simulations are used to assess optimal power flow. For tran-
+sient grid stability assessment, however, computationally expensive Electro-
+Magnetic Transient (EMT) simulations [21] are required. They run mostly
+on traditional Central Processing Units (CPUs), which are flexible for many
+algorithms but inferior in compute performance to recent Graphics Process-
+ing Units (GPUs), which are just starting to get adopted in the industry,
+as, e.g., in [22]. Also, CPU systems do not always scale well for larger EMT
+simulations when run on multiple CPU cores [23]. For example, consider
+ParaEMT – NREL’s EMT simulator [23, 24] – on a single CPU, runs a
+1-second, 50 µs resolution EMT simulation for the WECC 240-bus system
+in 29 seconds. Another speed-optimized algorithm [21] takes 11 minutes to
+compute a 0.25-second window for a 52-bus system at 1 µs resolution. Grid
+5
+operations, however, would require EMT simulations to run in real-time and
+for large sections of the grid, including distribution grid sections.
+To further account for inherent network uncertainties and those intro-
+duced by Inverter-Based and Distributed Energy Resources (IBRs, DERs),
+stochastic ensembles of the problems must be simulated. Altogether, such
+an approach is computationally very expensive and, with current approaches,
+impractical [25]. Thus, the community mostly relies on offline simulators like
+PS CAD [26] or ParaEMT [23] while starting exploring physics-informed
+neural networks (PINNs) to reduce EMT simulation time [27].
+2.3. Changes to demand and weather patterns
+Mass electrification of heating, transportation, and industry – in addi-
+tion to climate change and shifting demographics – result in changing load
+profiles. Consequently, the accuracy of classical short-term load forecasting
+has declined over the past decade due, among other factors, to the changes
+in customer demand and weather patterns, leading to out-of-distribution sce-
+narios [28]. To model demand uncertainty, utilities use multiple scenarios for
+structural and random drivers [29]. Increasingly, they also forecast at the
+power transformer level to manage local dynamics [30], but this approach is
+costly and does not scale due to the need for multiple models.
+Short-term models. Short-term models for operations, running hourly to
+weekly, are used for market bidding, unit commitment/economic dispatch,
+operational planning, and security analysis, among others [31]. As stated
+before, uncertainty and variability are driven in part by weather and human
+behavior, from societal aggregations to individual households [32], as well as
+by operator-induced industrial activities. Economic factors, the increasing
+frequency and intensity of extreme weather events with high prediction uncer-
+tainty [33], and growing system complexity (e.g., self-consumption, electric
+vehicles) also contribute to variability. The resulting complexity necessitates
+the selection and integration of new and heterogeneous data sources (e.g., so-
+cial networks, online news) along with the frequent adjustment, rebuilding,
+and maintenance of models.
+Long-term models. Long-term models like the Regional Energy Deployment
+System [34] are used for resource, infrastructure, and strategic planning.
+Uncertainty and variability at longer time scales are significantly driven by
+climate policy, technology adoption, and regulatory changes. Instances of
+6
+this include the combustion engine phase-out by 2035 in Europe – which re-
+sulted in a massive increase in the long-term electricity demand forecast – or
+the US Federal Energy Regulatory Commission’s rules on planning and cov-
+ering the cost of the power grid [35]. To improve model accuracy, additional
+information that captures demographic changes and changes in the distri-
+bution of wealth, which lead to different societal and individual behaviors
+(e.g., heating, cooling, electromobility), as well as climate change-induced
+environmental shifts must be integrated. Therefore, the capacity to com-
+bine heterogeneous data sources, including information in textual format, is
+a fundamental requirement to improve predictability.
+2.4. Aging infrastructure
+Managing the vast amount of diverse equipment and aging infrastruc-
+ture – the US power grid has hundreds of thousands of miles of transmis-
+sion and millions of miles of distribution lines with over 55,000 substations
+– constitutes a major challenge on its own. While some lines last up to
+80–100 years [36], insulators, transformers, and generators require frequent
+inspections, ideally through permanent sensing, which, given their age and
+approaching end-of-life [37], may not always be installed. Modeling these
+components in mostly unknown conditions is difficult and may rely on com-
+putationally expensive stochastic and ensemble models. Driven by growing
+demand, utilities are increasingly exploiting their aging infrastructure to-
+wards its operational limits [38], reducing margins and leading to larger size
+contingency analysis problems [39]. In response, much faster grid analysis
+functions are required, e.g., including grid contingency events.
+Moreover, the lowering of grid inertia through IBR integration (see Sec-
+tion 2.2) is further amplified by the retirement of old synchronous generators.
+The more frequent use of synchronous generators for regulating purpose bring
+them more often in operating zones where mechanical or thermal stresses are
+significant, and thus accelerate the aging of the generators. IBR related
+switching transients also disrupt existing protection relay schemes [40] and
+increase grid behavioral uncertainty.
+2.5. Cybersecurity threats
+DER and IBR technologies are currently being developed and deployed
+without robust regulatory frameworks mandating essential cybersecurity stan-
+dards, hence increasing the associated cybersecurity threats. Interconnection
+and interoperability standards, such as IEEE Std. 1547 requires DERs and
+7
+Expert Systems Machine Learning Deep Learning Foundation Model
+Model Size Very small Small Large Very Large
+Features Hand-designed Hand-designed Learnt Learnt
+Learning None Supervised Supervised Self-supervised 
+Data Very few Few labeled Data Labeled data Very large unlabeled + small labeled data
+Adaptability None Little Medium Large
+Data Labels
+Domain 
+Knowledge Rules
+ Data Labels Domain Knowledge
+ Data Labels
+Figure 2: Evolution in AI and ML methods, leading to the emergence of FMs
+IBRs to communicate with clients, vendors, aggregators, and grid operators
+for monitoring and control. In practice, however, communication often oc-
+curs over inadequately secured public and private networks, expanding the
+cyberattack surface [41]. Consequently, critical vulnerabilities are frequently
+discovered in commercial DERs and IBRs, such as electric vehicle charging
+stations [42] and PV inverters [43], increasing the likelihood of major cyber-
+attacks [44]. As the penetration of DERs and IBRs increases, synchronized
+cyberattacks targeting DERs or IBRs could cause grid reliability issues, from
+localized instability to system collapse [41]. This risk is exacerbated by re-
+duced grid inertia and contingency reserves due to reliance on zero marginal
+cost renewables. Additionally, control and management responsibilities for
+DERs and IBRs are often delegated to aggregators, vendors, and customers.
+This delegation complicates risk assessment, incident detection, and response
+– as visibility barriers are created for grid operators – introducing uncertainty
+and black-box behavior for large sections of their grid. With the lack of real-
+time data, these barriers create significant additional computational burdens
+for automated and accelerated data analysis to search for fraudulent injec-
+tions.
+3. Foundation models
+Having identified the growing gaps between computational capabilities
+and industry needs amidst the energy transition, we now introduce FMs,
+laying the groundwork for our vision of GridFMs.
+8
+3.1. The foundation model approach
+To understand the FM approach, it is helpful to review the evolution
+of AI and ML as depicted in Figure 2. Early hand-crafted symbolic expert
+systems, from the 1960s onwards, were limited and brittle. The 90s brought
+big data and general-purpose ML that, however, still often depend on task-
+specific hand-crafted features. In 2012, deep learning, enabled by increased
+compute performance, started to disrupt the AI world [45], but was more
+often than not used to train models on large annotated data-sets in a super-
+vised way, making them task-specific. Recently, FMs have emerged. They
+learn from data through self-supervision and large content-rich data-sets [46]
+and have proven to generalize across many applications. FMs draw their po-
+tential from being able to train on very large data-sets, which have not been
+annotated, thus are more easily available than labeled data-sets, as required
+for supervised learning. The FM approach is a three-step process, as shown
+in Figure 3:
+1. Pre-training: A general-purpose FM is developed through self-supervised
+pre-training and a suitable architecture, often based on a transformer
+model with encoder and decoder components. This step involves a re-
+construction task where the model reconstructs masked parts of the
+data.
+2. Fine-tuning: The pre-trained FM is customized for various downstream
+tasks and applications with minimal labeled data by attaching a task-
+specific decoder head and performing a few training iterations.
+3. Inference: The fine-tuned FM is deployed to allow users to request
+predictions at low computational cost.
+The development of FMs involves extensive pre-training on data-sets of
+tens of terabytes and models with hundreds of millions or even billions of
+parameters [47]. However, in contrast to what one might assume, even be-
+spoke AI models can be very complex and expensive to train. For example,
+the non-foundation and application-specific weather AI models, Graphcast
+(for forecasting) or CorrDiff (for downscaling) were trained on 32 TPU de-
+vices [48] and on 128 A100 GPUs [49], respectively.
+The key advantage of FMs is that once developed, they can be readily
+adapted to multiple downstream applications via fine-tuning with minimal
+labeled data. Thus, the cost of model pre-training can be spread across
+numerous applications. These economies of scale make it feasible to employ
+9
+Data Source
+Encoder
+Decoder
+Supervised
+Learning
+Task Speciﬁc
+Labeled Data
+Encoder
+Decoder
+head
+Inference
+Pre-Training
+Fine-Tuning
+Type of Task +
+Hyperparameters
+Reconstructed
+Input
+Encoder/decoder 
+weights
+Encoder weights
+Output
+Fine-tuned Foundation Model
+Figure 3: FM life-cycle phases i) pre-training, ii) fine-tuning, iii) inference.
+AI for niche applications, for which developing a dedicated traditional AI
+model might be prohibitively expensive or technically infeasible.
+FM pre-training encodes underlying patterns from the supplied data in
+model parameters. Successful examples of FMs to date include text-based
+Large Language Models (LLMs) [47] but also weather forecast models [50],
+in which these patterns are linguistic and physics-driven temporal-spatial
+relationships, respectively. LLMs have been shown to be applied success-
+fully to certain power system problems [14]. By contrast, our focus here
+is on GridFMs that go beyond text, that will eventually be able to handle
+multiple data modalities intrinsic to power grid operations. Modalities of
+interest include network topologies, sensor data from Phasor Measurement
+Units (PMUs), alarms, SCADA systems, Advanced Metering Infrastructure
+(AMI), load, generation, weather, and market data.
+3.2. Salient advantages
+We next review salient features of AI in general and FMs in particular
+that hold significant potential for enhancing power grid applications.
+Predicting “tokens”. In transformer models, a token is defined as the smallest
+fundamental unit of data (e.g., a character sequence or image patch). FMs
+have been shown to excel at predicting missing tokens based on context,
+10
+enabling tasks such as sentence completion, programming assistance, and
+question answering in the text domain [51]. This capability extends beyond
+text to fields like time-series, audio, or video, where FMs predict next or
+missing values [52].
+Homogenization and scaling. FMs represent a paradigm shift in AI, offering a
+scalable and standardized approach and making niche applications commer-
+cially viable. This AI-as-a-platform approach promises to simplify operations
+by allowing a few FMs to replace many specialized models. For example, a
+single geospatial FM for earth observation has been fine-tuned for tasks like
+flood segmentation, land-use classification, and heat island regression [53].
+Accelerating simulations. AI models in general, including FMs can emulate
+physics-based simulations with impressive accuracy and efficiency, poten-
+tially combined with physics-informed machine learning [27]. The efficiency
+gains originate from AI models directly mapping inputs to outputs, unlike
+traditional physics-based simulations that solve partial differential equations
+iteratively. Recent AI models [54] emulate numerical weather prediction
+models [55] with comparable forecasting skills but up to 4–5 orders of mag-
+nitude lower computational cost [56] during inference. These game-changing
+advances improve the spatial and temporal resolution of forecasts and, com-
+bined with AI techniques such as diffusion-based models [57], facilitate the
+creation of large ensembles for uncertainty estimation. Another salient ad-
+vantage of using AI for emulating simulations lies in the fact that no a-priori
+assumptions are required, but rather the AI model can learn the full physics
+directly from the data or observations. We argue that exactly these charac-
+teristics of AI in general and FMs in particular are crucial for bridging the
+computational gaps shown in Figure 1.
+3.3. Hurdles to implementation
+Here, we discuss potential hurdles associated with implementing FMs for
+the power grid while suggesting solutions.
+Need for data. FMs, like other deep learning models, are data hungry. For ex-
+ample, the Llama3 LLM, with 70 billion parameters, is trained on 15 trillion
+tokens of text [58]. By way of comparison, the power sector globally gener-
+ates multiple times that volume daily [59]. Considering the groundbreaking
+capabilities of large language models in open-ended systems where context
+and semantics are not consistently described by mathematical equations, we
+11
+are confident about this technology’s potential for the power grid. Diverse
+and high-quality data-sets required for training grid FMs will, though, still
+have to be assembled to cover the full spectrum of scenarios and situations.
+Addressing transmission grid problems first, where data is available in a
+more standardized form, e.g., PMU or power flow data will help demonstrate
+the value of FMs for the grid. This will create incentives for data at the
+distribution level, which currently is much more heterogeneous and of less
+quality [60], to be collected, curated, and made available in suitable formats
+for use with AI and FMs at a larger scale.
+Data accessibility. Data accessibility is another hurdle to overcome. Grid
+data are heterogeneous and distributed, are owned by multiple entities, and
+have special security and privacy measures. A potential solution to this bar-
+rier includes privacy-preserving federated learning [61] and secure enclave
+technologies [62]. Such approaches may enable multiple data owners to train
+models collaboratively without sharing their local data with a central server,
+thus preserving privacy and complying with data protection regulations. Ad-
+ditional schemes like differential privacy and homomorphic encryption can be
+integrated into federated learning frameworks [63], ensuring that sensitive in-
+formation remains protected during training. Secure enclaves, in contrast,
+create a trusted execution environment for secure processing of sensitive and
+proprietary data during FM training. Moreover, simulated data from real
+and synthetic systems can complement and provide scenarios under vari-
+ous conditions, such as extreme weather conditions, component failures, and
+cascading failure events [13]. As discussed further in Section 4, GridFMs
+might be developed by synthetic data, which are then updated and verified
+with proprietary data behind the user’s firewall. However, it is important to
+consider that electrical networks evolve for various reasons, such as network
+reinforcement, which changes topologies and operating conditions, or new
+business models (e.g., local energy communities), which change the operat-
+ing profiles of assets connected to the network, requiring continual learning
+of the FM.
+Trust. Notwithstanding the scenario in which all necessary data, whether
+synthetic or real, can be cleared and collected for use, there still remains the
+age-old question of whether the data and, consequently, a data-driven model
+can be trusted. In general, power system operators prefer interpretable mod-
+els over black-box models so that the root causes of choices by advanced tools
+12
+can be better understood, and heuristic solutions can be developed. While
+the debate on the trustworthiness of AI will continue, there is evidence that
+AI models can be as performant as first-principle physics-based models, at
+least for specific applications [64]. Performance alone however does not seem
+to be necessarily a sufficient condition for trust because even conventional
+solvers can have stability and convergence challenges [65], which we have
+found ways to deal with through decades of usage.
+Referring back to the recent breakthroughs of AI emulators for weather,
+it was demonstrated that AI could indeed encode the actual dynamics of
+certain physical systems and generalize to unseen events in ways that al-
+low it to have comparable performances to a physics-based, simulation-based
+model [66]. In some cases, e.g. for an AI power flow emulator, which is
+discussed in Section 4, the AI results can be immediately verified by using
+the physics equations. In other cases, where such ad-hoc verification is not
+possible, a consistent way is required to evaluate the model for out-of-sample
+scenarios. In the longer-term a set of standards must be developed as to
+what performances must be achieved for a given out-of sample scenario. To-
+wards that end, ISO has already developed the first family of standards, e.g.,
+ISO/IEC 24029-2 [67]. The European Union’s recently published AI Act [68]
+defines two concepts to boost trust in AI-based systems and data sharing: a)
+testing and experimentation facilities that combine physical and virtual envi-
+ronments to evaluate and certify their latest AI-based software and hardware,
+and b) the data spaces concept to remove barriers to data sharing, such as
+interoperability, trust, and privacy, while keeping sovereignty and full control
+of data.
+Malicious use. FMs can be used as a sandbox to accelerate the development
+of adversarial attacks. For example, FMs’ potential for scalable data im-
+putation, combined with their ability to predict grid operating conditions,
+could be exploited by adversaries to infer sensitive information about a target
+power system [69]. Therefore, it is imperative to continuously assess the ex-
+tent to which misusing such technology can augment malicious actors’ attack
+capabilities and to adapt cybersecurity defenses and policies in response [70].
+4. Proposed implementations for GridFM
+The broader vision of a GridFM is the enablement of all or as many
+applications as possible. However, even if initially GridFMs would only be
+13
+System security
+• Fault detection
+• N-1, N-K analysis
+• Cascading failure analysis
+Forecasting
+• Demand
+• Renewable generation
+• Electricity price
+Load flow
+• Power flow
+• State estimation
+• Optimal power flow
+Electricity markets
+• Market dispatch
+• Economic & Re-dispatch
+• Unit commitment
+Transient and dynamic stability
+• Time-domain power, frequency
+• Rotor angle stability
+• Fault currents
+APPLICATIONS
+Expansion planning
+• Scenario generation
+• Grid upgrade
+• Generation expansion
+Control operations
+• Frequency & voltage control
+• Network reconfiguration
+• Protection activation
+Cyber security
+• Intrusion detection
+• Vulnerability assessment
+• Incident Response Plan
+Figure 4: Applications: Examples of power system problems to be solved with GridFMs.
+suitable for a single application, the superior adaptability of FMs over be-
+spoke AI models through fine-tuning to thousands of different utilities with
+their specific data and requirements justifies the FM approach.
+In the above context, fine-tuning can mean different things. A GridFM
+may be fine-tuned to a set of diverse applications like load forecasting, fault
+detection and others. Initially, this may be too ambitious and challenging,
+considering the diversity of downstream applications as shown in Figure 4,
+each requiring different data, temporal scales, and pre-training strategies.
+But fine-tuning may also refer to tailoring a GridFM for a given applica-
+tion with user-specific (and potentially private) data to the particular user
+needs and requirements. For example, just in the United States, there are
+3,200 utilities [71], with their own private and siloed data and grid-specific
+requirements. These utilities may not have sufficient data by themselves
+but could directly profit from the proposed approach. This multi-level fine-
+tuning approach is not unlike what can be observed in geospatial or weather
+foundation models, where FMs have shown excellent adaptability to different
+geographic regions, spatial and temporal resolutions for a given downstream
+application [72, 73, 50].
+We thus propose an implementation road map as outlined in Figure 5,
+with a first, more specific version of GridFMs, pre-trained for power flow
+applications (GridFM–v0), which is expected to provide real-world benefits
+in the next 1-3 year. In the long-term, we envision expanding and addressing
+more grid applications by including more diverse data modalities to pre-train
+a single GridFM or by combining different GridFMs, as discussed in Section
+4.2. The rationale to start with power flow is as follows:
+(1) A highly relevant pre-training task. FMs are known to excel when the pre-
+training task is closely related to the enabled downstream applications [74].
+Consequently, with AC power flow at the core of power system analysis [75],
+14
+its reconstruction is an ideal pre-training task for GridFM–v0. This enables
+power flow related applications in the area of load flow (optimal power flow,
+state estimation, power flow), system security (contingency analysis, cascad-
+ing failure), and beyond.
+(2) AI power flow models are computationally more efficient. Current power
+flow solvers, e.g. using Newton-Raphson methods, are computationally ex-
+pensive, especially for large grids. For instance, for an N-1 contingency anal-
+ysis on the Western Interconnection, it takes approximately 5 minutes per
+scenario [76], while meeting the NERC TOP-001-3 requires running these
+analyses within a limited time period. In contrast, GridFM–v0 is projected to
+achieve a computational speed-up of 3 to 4 orders of magnitude over conven-
+tional solvers, as demonstrated on IEEE grid cases with up to 118 buses [77].
+For larger grids, we anticipate a similar or greater speedup, as GNNs exhibit
+linear complexity in the number of grid buses [78], while Newton-Raphson
+methods scale quadratically with the number of buses [79]. This significant
+efficiency gain will enable real-time analysis of multiple scenarios of more
+complex grids [77], which will become crucial for maintaining system stabil-
+ity and optimizing future grids under uncertainties stemming from the energy
+transition and from climate change [76].
+(3) There have been significant advances in GNN-based power flow. Using
+GNNs to represent the power grid and mapping power flow to the message-
+passing scheme of GNNs has been successfully demonstrated recently [77].
+These models replicated the results of traditional power flow solver with less
+than 1% error on the predicted quantities, despite past GNN training chal-
+lenges [80]. While these models were trained in a supervised way, recent
+results of the previously discussed GNN-based weather FMs [72, 73, 50] indi-
+cate that learning power flow with GNNs in a self-supervised way is a valid
+approach for a GridFM. Furthermore, large-scale data foundation models
+(FM) based on GNNs have already been developed [48], and a comprehen-
+sive review can be found in [81].
+4.1. Near-term: GridFM–v0, a GridFM for power flow applications
+The four phases as foreseen for the development of GridFM–v0, and as
+depicted in Figure 5 are discussed in detail in the following.
+15
+Phase 1 Phase 2 Phase 3 Phase 44 … Goal
+Synthetic power 
+flow dataset
+Identify, collect 
+and generate 
+training data
+Create collection 
+of solved power 
+flow problems
+Pre-trained 
+GridFM-v0
+Model pre-
+training
+Exploit advances 
+in AI and GNNs
+Validated open-
+source 
+GridFM-v0
+Model 
+validation on 
+industry data
+Test on real data 
+behind utility 
+firewall, open-
+sourcing
+Application-
+specific models
+Implement power 
+flow-based 
+applications
+Fine tune to 
+downstream 
+applications based 
+on power flow
+GridFMs for 
+broad energy 
+industry tasks
+Expand GridFM-
+V0
+Include learnings 
+into models for new 
+applications, time-
+resolutions etc.
+Timeline Outcome Activity Stakeholders Task
+Near-term Long-term
+Figure 5: GridFM implementation road map with four near-term phases to develop
+GridFM–v0, a GridFM for power flow related applications. The icons refer to academia,
+power system industry, and AI community. The long-term goal is creating a family of
+GridFMs for a broader range of grid challenges.
+4.1.1. Phase 1: Identify, collect and generate training data
+Training GridFM–v0 requires a large collection of solved power flow prob-
+lems for different grid topologies, parameters, and different load conditions.
+In recent years, large power grid data-sets have been made available, created
+by (1) collecting grid topology and measurement data, (2) generating vary-
+ing synthetic load conditions per grid model and (3) using established solvers
+to compute a wide range of power flow solutions under different operational
+conditions.We aim at using the datas-et provided by [13], which contains
+power flow solutions under real load conditions on 4 different grid topologies.
+Additionally, to complement this data, diverse power flow problems using
+traditional power flow solvers [82, 83, 84] will be computed, with power grid
+topologies from PGLIB-OPF [85] and standard IEEE benchmarks and with
+topology and load perturbations. Consequently, our model will be pre-trained
+on data from realistic topologies with a broad range of operational conditions.
+This approach facilitates the model to generalize well across topologies, as
+demonstrated in [86]. For model fine-tuning, data-sets from [86] for system
+security analyses and [87] for Optimal Power Flow (OPF) will be used. The
+16
+MASKED INPUT RECONSTRUCTED INPUT
+Encoder
+P Q V θ
+EncodDecoder
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+P Q V θ
+Figure 6: GridFM–v0 is pre-trained to reconstruct masked power flow data from input
+graphs.
+latter contains 300,000 solved optimal power flow problems for ten different
+grid topologies each, including solutions for N-1 contingency analysis, with
+grid sizes ranging from 14 to 14,000 buses.
+4.1.2. Phase 2: Model architecture development
+In the second phase, suitable architectures will be evaluated by pre-
+training performance analysis, and by adjusting models, training strategies,
+and loss functions. Figure 6 illustrates the Masked Auto-Encoder (MAE)
+pre-training task of GridFM–v0. Intuitively, the grid is modeled as a graph,
+where nodes represent electrical buses with active power, reactive power, volt-
+age magnitude, and voltage angle, ( pi, qi, vi, δi), as node variables. We opted
+for this graph representation of power systems, but others can also be consid-
+ered [88]. Transmission lines and transformers are modeled as graph edges.
+An autoencoder [89, 90] is trained in a self-supervised manner to reconstruct
+masked node features from power flow solutions, each corresponding to a
+specific topology and load condition. This amounts to solving the power
+flow equations. During training, the loss function ensures meaningful recon-
+struction of node variables within the physical constraints. The total loss
+L = LSCE + Lpowerf lowcombines the Scaled Cosine Error (SCE) [89], which
+minimizes the distance between the original and reconstructed graphs, and
+Lpowerf low, which ensures that the power flow equations are satisfied. Recent
+studies show that an approach using physics-informed methods is the most
+effective for solving OPF. For example, [91] demonstrated that a hybrid loss
+function provides high-fidelity approximations for large-scale OPF, while [92]
+17
+confirmed that this approach best solves AC OPF by integrating data-driven
+learning with physical laws. FMs, as a concept, are designed to incorpo-
+rate diverse methods, including GNNs and PINNs, into a unified framework,
+enabling them to generalize effectively and adapt to various tasks, such as
+solving OPF problems.
+4.1.3. Phase 3: Model scaling and validation on industry data
+Due to regulatory constraints, it is unlikely or at least challenging to
+gain full access to sensitive data from operational power grids [93, 94, 95].
+To ensure the model’s accuracy and relevance in practical applications, it is
+therefore imperative that a GridFM be validated on operational data and real
+grid topologies. To address these challenges, an iterative approach is adopted.
+Our GridFM–v0 will initially be pre-trained and tested on openly available
+data. Subsequently, it will be re-trained and validated in collaboration with
+electricity utility partners behind the firewall in a secure compute environ-
+ment. The results of these validations will guide us to generate more suitable
+synthetic training data, update the architecture, loss functions etc. so that
+the improved GridFM yields satisfactory results in real-world conditions once
+fine-tuned. This approach ensures that the GridFM remains performant and
+aligned with industry needs without exposing nor pre-training the model on
+proprietary data.
+4.1.4. Phase 4: Implement power flow-based use cases
+GridFMs are anticipated to achieve a computational speed-up of 3 to 4
+orders of magnitude over traditional power flow solvers, as stated previously,
+which will directly benefit various applications:
+(1) Complementing Numerical Power Flow Solvers. For applications that
+require solving power flow frequently, and where speed is critical, linear ap-
+proximations (such as DC power flow [96]) are typically used. For these
+applications, faster AI-based power flow solvers offer a trade-off between
+“traditional” DC power flow and AC power flow solutions. We expect min-
+imal fine-tuning of these models, as the task is equivalent to the suggested
+pre-training reconstructing task.
+(2) Contingency Analysis. Contingency analysis is essential for assessing grid
+resilience. On a grid with 1000 lines, simulating the loss of each individual
+line requires solving 1,000 distinct power flow problems. However, when con-
+sidering scenarios that involve the simultaneous loss of any two components,
+18
+the number of power flow analyses increases dramatically to
+ 1000
+2
+
+= 499, 500.
+By utilizing a power flow solver that is 1000 times faster, operators will be
+able to perform contingency analyses across a much larger set of scenarios.
+For example, solving 499,500 scenarios with AI-based methods would take
+roughly the same time as solving only about 500 scenarios using conven-
+tional physics-based solvers. Therefore, a GridFM–v0 will greatly enhance
+grid analyses and contribute to operating and planning under uncertainty.
+The power grid is continuously evolving, therefore, the GridFM–v0 must
+be able to account for different network topologies and different operating
+conditions of a same grid. This can be accomplished by training the model
+on grids with topological perturbations, as already demonstrated by [97], or
+by additionally training the same model on entirely different grid topologies,
+as done in [86].
+(3) Optimal Power Flow (OPF). The authors in [97] trained a model on syn-
+thetic data and demonstrated an OPF speedup of 2 to 4 orders of magnitude
+while maintaining errors of less than 1% in the objective value. Solving the
+OPF translates into fine-tuning the GridFM for reconstructing the genera-
+tor power to minimize generation costs. Reconstructed node variables must
+adhere to bounds (e.g., generator capacity constraints), making this prob-
+lem challenging. However, GridFM–v0 can be hierarchically integrated into
+optimization schemes where generator power is iteratively adjusted, solution
+feasibility is checked, and other variables are determined using the power
+flow solver.
+4.2. Long-term Vision: GridFMs for a broader set of applications in power
+systems
+In Section 4.1, we explored an initial version of GridFM for power flow
+applications, already addressing important challenges of the industry. The
+long-term objective, however, is to address as many applications from Fig-
+ure 4 as possible, using a single GridFM or a family thereof, fully exploiting
+FM capabilities. Here we discuss how to build new industry-relevant appli-
+cations on top of GridFM–v0.
+4.2.1. Extending GridFM–v0 to a GridFM capable of handling new applica-
+tions
+Forecasting. GridFM–v0 was pre-trained to reconstruct power flow data for a
+single time step. This can be readily extended to pre-training to reconstruct
+19
+power data over multiple consecutive time steps, similar to Weather FMs
+[73]. This enhancement will enable the forecasting of future grid states.
+By incorporating weather and climate data into the node embeddings, we
+will further improve the model’s ability to predict generation and anticipate
+weather-induced grid disturbances.
+Transient and Dynamic Stability Analysis. In addition to training GridFMs
+on static power flow data, like in the case of GridFM–v0, the pre-training can
+additionally involve reconstructing high-resolution real-time data obtained
+from PMUs, which enables effective transient state estimation. This ap-
+proach will facilitate rapid fault current detection and localization, efficient
+system restoration, and disturbance mitigation [98]. Additionally, the gen-
+erator rotor angle and voltage differential-algebraic equations can be added
+to the model using physics-based machine learning techniques [99] to, e.g.,
+assess the grid’s stability margins.
+Control operations. There are two concrete ways in which GridFMs will help
+in control operations. First, the generative capabilities of FMs as a con-
+ditional load and generation scenario generator , can be used to construct
+scenario trees that are inputted to multistage stochastic programming algo-
+rithms, as done in [100, 101]. Second, we can use GridFM–v0 and GridFMs
+in general as digital twins of power grids within Reinforcement Learning
+(RL) environments. Leveraging digital twins (data-driven representations of
+systems) enables faster computation of state transitions during RL training.
+This also allows RL agents to be trained on systems with highly complex
+dynamics that are difficult to model explicitly, such as distribution networks.
+As demonstrated in [102], a digital twin of a distribution network was used
+to train an RL agent, improving decision-making in both planning and oper-
+ations. Third, GridFMs can also be used as a pre-trained representation for
+RL agents, for which FMs have been shown to be a valuable asset [103].
+Expansion planning. The pre-training of GridFM–v0, which involves recon-
+structing node-level masked power flow data, can be complemented by edge
+masking and reconstruction. Extending this approach further, we will lever-
+age the model’s generative capabilities to also propose new grid topologies
+that optimize for capacity expansion. By integrating constraints such as net-
+work reliability, load growth forecasts, and economic cost factors, GridFM
+can generate topologies that minimize congestion, maximize redundancy, and
+20
+ensure efficient power distribution. Optimizing grid topology and resource
+dispatch co-optimization has already been achieved with GNNs in [104].
+Cybersecurity. GridFMs can be fine-tuned for anomaly detection tasks to
+identify patterns that signal potential cyber intrusions or physical failures
+[105]. We can also use GridFMs to identify vulnerabilities and conditions
+that lead to cascading failures [106].
+Although the use cases mentioned above are the most apparent, experience
+with FMs and LLMs shows that once a model is available, numerous new
+applications can emerge. Therefore, the reader is encouraged to begin con-
+sidering these possibilities, as FMs for the power grid will soon become a
+reality.
+4.2.2. Building multi-modal GridFMs
+Ideally, GridFMs should be able to handle more than one set of applica-
+tion tasks. This can be done by combining multiple GridFMs together [103]
+or by building self-contained stand-alone larger models, ingesting multi-
+modal spatial, temporal, as well as text data [14]. Finally, concepts such
+as Mixture-of-Experts (MoE) frameworks [107] can be exploited to compose
+GridFMs from a family of GridFMs.
+Regardless of the method used, GridFMs will need to handle diverse data
+modalities in the long term, to account for complex external factors—such
+as climate, weather, economic and societal influences, distributed power
+sources, and the electrification of mobility and heating [76]. Training multi-
+modal FMs requires creating tokens for each modality, aligning them in space
+and time, and potentially normalizing or reducing their dimensionality [108].
+Consequently, tasks beyond power flow and grid topology reconstruction [109]
+will need to be incorporated for pre-training. This approach has been demon-
+strated with models like 4M [110], which unifies different modalities into dis-
+crete tokens for computer vision. We anticipate that the number of trainable
+parameters for such models could approach those of weather models, reaching
+hundreds of millions [56, 111].
+21
+5. Conclusion and Discussion
+The rapid emergence of FMs is reshaping the AI landscape. While FMs
+are well established for text and image analysis, here we have introduced the
+idea of GridFMs: FMs for the power grid, able to learn from grid-relevant
+data to improve power grid operations, planning, and control. We first high-
+lighted the strengths of FMs, which include excellent token prediction skills
+(signal reconstruction and forecasting), broad adaptability and scalability,
+and simulation acceleration. To demonstrate that GridFMs are well suited
+to close the growing gaps between computational capabilities and the in-
+dustry’s need to cope with the increasing uncertainty and complexity of the
+power grid, we draw on the experiences of FMs for weather forecasting. The
+latter is a domain characterized by apparently intractable complexity. Nev-
+ertheless, we have seen scalable and adaptable FMs to produce much more
+computationally efficient models by more than 4 orders of magnitude than
+traditional weather forecasting models.
+We have outlined concrete implementation phases to create an initial
+version, GridFM–v0, which is pre-trained on power flow data and tailored to
+accelerate power flow-related downstream applications (e.g., optimal power
+flow and contingency analysis). In the same way that FMs have been able to
+learn the fundamental equations governing weather, we envision GridFM–v0
+to learn power flow, thereby creating a much more efficient model. The key
+advantage of such a GridFM–v0 is that once pre-trained on multiple grids
+and various networks and operating conditions, it can be readily fine-tuned
+to specific grid topologies and user requirements based on their own private
+data.
+This paper advocates for research and development of FMs for the power
+grid, to facilitate the energy transition through collaboration between the
+various stakeholders. All stakeholders will benefit from GridFMs, simply
+by fine-tuning it to their specific needs and with their proprietary data and
+knowledge – without re-developing a full bespoke AI model each time. To-
+wards that end, we envision, under the leadership of industry associations
+and open source initiatives, for the community of stakeholders to join forces
+and make the required investments to research and develop GridFMs in open
+source, thereby revolutionizing power grid analysis and leveraging AI ad-
+vancements to meet common goals and needs.
+22
+Author contributions
+• H.F.H.: Conceptualization, Investigation, Writing – Original Draft,
+Project Administration
+• B.G., L.S.A.M., A.P., A.V., J.W.: Conceptualization, Investigation,
+Writing – Original Draft
+• J.B., A.B.M., T.B., S.C., I.F., B.H., R.J., K.K., V.M., F.M., M.D.M.,
+O.R., H.S., L.X., E.S.Y., A.Z.: Investigation, Writing – Original Draft
+• A.J.B., R.J.B., B.P.B., J.S., S.S.: Writing – Review & Editing
+Lead contact
+Requests for further information and resources should be directed to and
+will be fulfilled by the lead contact, Hendrik F. Hamann (hehamann.hh@gmail.com).
+Acknowledgment
+The work was supported by the respective organizations of the authors.
+The authors acknowledge the invaluable discussions and interactions in the
+working group for Foundation Models for the Power Grid, including Roya
+Ahmadi, Rich Argentieri, Gianni Vittorio Armani, Venkat Balachandran,
+Ranjini Bangalore, Venkat Banunarayanan, Edmon Begoli, Larry Bekkedahl,
+Keith Benes, Michelle Berti, Budhu Bhaduri, Roberto Bianchessi, Gilbert
+Bindewald, Louise Blais, David Bromberg, Matthias Bucher, Eren C ¸ am,
+Supriya Chinthavali, Julien Chosson, Joseph Collum, Magnus Cormack, Pe-
+ter De Bock, Fei Ding, Kathy Duviella, Darlain Edeme, Yamshid Farhat,
+Mark Fenton, Marcus Freitag, Alirez Ghassemian, Tassos Golnas, Gavin
+Goodland, Luca Grella, John Grosh, Benois Grossin, Andy Hackett, Hagen
+Haentsch, Zeryai Hagos, Grahame Hay, Frank Hellmann, Andy Henton, Raf-
+fael Hilber, Dan Hilton, Gabriela Hug, Alex Hurley, Sorana Ionescu, Kevin
+Johnston, Gareth Jones, Adrian Kelly, Bernd Klockl, Teddy Kott, Benjamin
+Kroposki, Teja Kuruganti, Larry Light, Dalton Lunga, Matt Magill, Adrian
+Maldonado, Antoine Maret, Pete Marsh, Russel Mason, James McClean,
+John Messer, Nikki Militello, Jordan Murkin, Xabi Muruaga, Indu Nambiar,
+Christian Nauck, Caleb Northrop, Gabby Nyirjesy , Marco Padula, Patrick
+23
+Panciatici, Raul Alfaro Pelico, Mark Petri, Pierre Pinson, Abhishek Pon-
+tis, Josh Power, Alan Pressman, Feng Qiu, Mark Rafferty, Pippa Robert-
+son, Nicoletta Rocca, Caroline Rose-Newport, Lyndon Ruff, Bryan Sacks,
+Kelly Sanders, Giovanni Sansavini, Michael Sheppard, Robert Shorten, Vikas
+Singhvi, Pratik Sonthalia, Brian Spears, Declan Stock, Olle Sundstroem,
+Matthew Tarduogno, Roger Thompson, Anna Carolina Tortora, Alex Vivas,
+Lucy Vu, Ben Weiner, Casey Werth, Daniel Wetzel, Gary White, Xin Wu,
+Steven Wysmuller, Yunchi Yang, Thomas Zadlo, Marzia Zafar and many
+others. This material is based upon work supported by the U.S. Department
+of Energy, Office of Science, under contract number DE-AC02-06CH11357.
+Declaration of Interests
+The authors declare no competing interests. H.F.H is also affiliated with
+Yamagata University and University of Illinois Urbana-Champaign. S.S. is
+also affiliated with Masaryk University.
+Declaration of Generative AI and AI-Assisted Technologies
+During the preparation of this work, the authors used ChatGPT to find
+more concise reformulations and to condense paragraphs. After using this
+tool, the authors reviewed and edited the content as needed and take full
+responsibility for the content of the publication.
+References
+[1] G. Constable, B. Somerville, A century of innovation: Twenty engi-
+neering achievements that transformed our lives, Joseph Henry Press,
+2003. doi:10.17226/10726.
+[2] D. S. Mallapragada, Y. Dvorkin, M. A. Modestino, D. V. Esposito,
+W. A. Smith, B.-M. Hodge, M. P. Harold, V. M. Donnelly, A. Nuz,
+C. Bloomquist, K. Baker, et al., Decarbonization of the chemical in-
+dustry through electrification: Barriers and opportunities, Joule 7 (1)
+(2023) 23–41. doi:10.1016/j.joule.2022.12.008.
+[3] X. Qin, B. Xu, I. Lestas, Y. Guo, H. Sun, The role of electricity market
+design for energy storage in cost-efficient decarbonization, Joule 7 (6)
+(2023) 1227–1240. doi:10.1016/j.joule.2023.05.014.
+24
+[4] F. J. M. M. Nijsse, J.-F. Mercure, N. Ameli, F. Larosa, S. Kothari,
+J. Rickman, P. Vercoulen, H. Pollitt, The momentum of the so-
+lar energy transition, Nature Communications 14 (1) (2023) 6542.
+doi:10.1038/s41467-023-41971-7 .
+[5] A. Stankovski, B. Gjorgiev, L. Locher, G. Sansavini, Power black-
+outs in europe: Analyses, key insights, and recommendations from
+empirical evidence, Joule 7 (11) (2023) 2468–2484. doi:10.1016/
+j.joule.2023.09.005.
+[6] T. Levin, A. Botterud, W. N. Mann, J. Kwon, Z. Zhou, Extreme
+weather and electricity markets: Key lessons from the February 2021
+Texas crisis, Joule 6 (1) (2022) 1–7.doi:10.1016/j.joule.2021.12.015.
+[7] A. H. Afsharinejad, C. Ji, R. Wilcox, Large-scale data analytics for
+resilient recovery services from power failures, Joule 5 (9) (2021) 2504–
+2520. doi:10.1016/j.joule.2021.07.006.
+[8] Y. LeCun, B. Boser, J. S. Denker, D. Henderson, R. E. Howard,
+W. Hubbard, L. D. Jackel, Backpropagation applied to handwrit-
+ten Zip code recognition, Neural Computation 1 (4) (1989) 541–551.
+doi:10.1162/neco.1989.1.4.541.
+[9] J. Devlin, M.-W. Chang, K. Lee, K. Toutanova, BERT: Pre-training
+of deep bidirectional transformers for language understanding (2019).
+arXiv:1810.04805.
+[10] D. Silver, A. Huang, C. J. Maddison, A. Guez, L. Sifre, G. van den
+Driessche, J. Schrittwieser, I. Antonoglou, V. Panneershelvam,
+M. Lanctot, S. Dieleman, et al., Mastering the game of Go with deep
+neural networks and tree search, Nature 529 (7587) (2016) 484–489.
+doi:10.1038/nature16961.
+[11] S. J. Harris, M. M. Noack, Statistical and machine learning-based
+durability-testing strategies for energy storage, Joule 7 (5) (2023) 920–
+934. doi:10.1016/j.joule.2023.03.008.
+[12] B. Gjorgiev, L. Das, S. Merkel, M. Rohrer, E. Auger, G. Sansavini,
+Simulation-driven deep learning for locating faulty insulators in a power
+line, Reliability Engineering and System Safety 231 (2023) 108989.
+doi:https://doi.org/10.1016/j.ress.2022.108989.
+25
+[13] A. Varbella, K. Amara, B. Gjorgiev, M. El-Assady, G. Sansavini, Pow-
+erGraph: A power grid benchmark dataset for graph neural networks
+(2024). arXiv:2402.02827.
+[14] S. Majumder, L. Dong, F. Doudi, Y. Cai, C. Tian, D. Kalathil, K. Ding,
+A. A. Thatte, N. Li, L. Xie, Exploring the capabilities and limitations
+of large language models in the electric energy sector, Joule 8 (6) (2024)
+1544–1549. doi:10.1016/j.joule.2024.05.009.
+[15] T. B. Brown, B. Mann, N. Ryder, M. Subbiah, J. Kaplan, P. Dhariwal,
+A. Neelakantan, P. Shyam, G. Sastry, A. Askell, S. Agarwal, et al.,
+Language models are few-shot learners (2020). arXiv:2005.14165.
+[16] J. Wang, Z. T. Liudong Chen, E. Du, N. Liu, J. Ma, M. Sun, C. Li,
+J. Song, X. Lu, C.-W. Tan, G. He, Inherent spatiotemporal uncertainty
+of renewable power in China, Nature Communications 14 (5379) (sept
+2022). doi:10.1038/s41467-023-40670-7 .
+[17] E. Dall’Anese, S. V. Dhople, B. B. Johnson, G. B. Giannakis, Decen-
+tralized optimal dispatch of photovoltaic inverters in residential distri-
+bution systems, IEEE Transactions on Energy Conversion 29 (4) (2014)
+957–967. doi:10.1109/TEC.2014.2357997.
+[18] ERCOT, ERCOT DC tie operations document (2015).
+URL https://www.ercot.com/files/pobs/2015/11/19/
+power operations bulletin 662.doc
+[19] J. Tan, S. Dong, A. Hoke, Island power systems with high levels of
+inverter-based resources: Stability and reliability challenges, https:
+//www.nrel.gov/docs/fy23osti/84981.pdf (2023).
+[20] B. Kroposki, et al., UNIFI specifications for grid-forming inverter-
+based resources Version 1 (2022).
+URL https://www.energy.gov/sites/default/files/2023-09/
+Specs%20for%20GFM%20IBRs%20Version%201.pdf
+[21] J. Choi, S. Debnath, Electromagnetic transient (EMT) simulation al-
+gorithm for evaluation of photovoltaic (PV) generation systems, in:
+IEEE Kansas Power and Energy Conference, 2021, pp. 1–6. doi:
+10.1109/KPEC51835.2021.9446234.
+26
+[22] J. Sun, S. Debnath, M. Saeedifard, P. R. Marthi, Real-time electromag-
+netic transient simulation of multi-terminal hvdc–ac grids based on gpu,
+IEEE Transactions on Industrial Electronics 68 (8) (2021) 7002–7011.
+doi:10.1109/TIE.2020.3005059.
+[23] M. Xiong, B. Wang, D. Vaidhynathan, J. Maack, M. J. Reynolds,
+A. Hoke, K. Sun, J. Tan, Paraemt: An open source, paralleliz-
+able, and hpc-compatible emt simulator for large-scale ibr-rich power
+grids, IEEE Transactions on Power Delivery 39 (2) (2024) 911–921.
+doi:10.1109/TPWRD.2023.3342715.
+[24] M. Xiong, B. Wang, D. Vaidhynathan, J. Maack, M. J. Reynolds,
+A. Hoke, K. Sun, D. Ramasubramanian, V. Verma, J. Tan, An
+open-source parallel emt simulation framework, Electric Power Sys-
+tems Research 235 (2024) 110734. doi:https://doi.org/10.1016/
+j.epsr.2024.110734.
+[25] X. Zhou, System Oscillation Assessment of Inverter Based Resources
+(IBRs) (2024).
+URL https://www.nationalgrideso.com/document/301686/
+download
+[26] P. CAD, Power systems EMT simulations (2024).
+URL https://www.pscad.com/software/pscad/overview
+[27] R. Nellikkath, I. Murzakhanov, S. Chatzivasileiadis, A. Venzke, M. K.
+Bakhshizadeh, Physics–informed neural networks for phase locked loop
+transient stability assessment, in: Power Systems Computation Con-
+ference 2024, 2024, pp. 1–7. doi:10.1016/j.epsr.2024.110790.
+[28] T. Hong, S. Fan, Probabilistic electric load forecasting: A tutorial
+review, International Journal of Forecasting 32 (3) (2016) 914–938.
+doi:10.1016/j.ijforecast.2015.11.011.
+[29] Australian Energy Market Operator, Forecasting approach – electricity
+demand forecasting methodology, https://aemo.com.au/-/media/
+files/electricity/nem/planning and forecasting/nem esoo/
+2023/forecasting-approach electricity-demand-forecasting-
+methodology final.pdf (2023).
+27
+[30] S. I. Kampezidou, S. Grijalva, Distribution transformers short-term
+load forecasting models, in: 2016 IEEE Power and Energy So-
+ciety General Meeting (PESGM), 2016, pp. 1–5. doi:10.1109/
+PESGM.2016.7741174.
+[31] J. Campillo, F. Wallin, D. Torstensson, I. Vassileva, Energy demand
+model design for forecasting electricity consumption and simulating
+demand response scenarios in Sweden, in: 4th International Conference
+in Applied Energy, 2012.
+URL https://api.semanticscholar.org/CorpusID:150572057
+[32] F. Lazzari, G. Mor, J. Cipriano, E. Gabaldon, B. Grillone,
+D. Chemisana, F. Solsona, User behaviour models to forecast electric-
+ity consumption of residential customers based on smart metering data,
+Energy Reports 8 (2022) 3680–3691. doi:https://doi.org/10.1016/
+j.egyr.2022.02.260.
+[33] A. Sheshadri, M. Y. Marshall Borrus, T. Robinson, Midlatitude error
+growth in atmospheric GCMs: The role of eddy growth rate, AGU Geo-
+physical Research Letters 48 (23) (2021). doi:10.1029/2021GL096126.
+[34] NREL, ReEDS: Regional Energy Deployment System (2024).
+URL https://www.nrel.gov/analysis/reeds/
+[35] U.S. Federal Energy Regulatory Commission, Building for the future
+through electric regional transmission planning and cost allocation
+(2024).
+URL https://ferc.gov/media/e1-rm21-17-000
+[36] Xcel Energy, Overhead vs. underground (2021).
+URL https://www.transmission.xcelenergy.com/staticfiles/
+microsites/Transmission/Files/PDF/Projects/CO/Avery/
+Transmission-CO-Avery-Substation-Overhead-Vs-Underground-
+Info-Sheet.pdf
+[37] US EIA, Planned U.S. electric generating unit retirements (2024).
+URL https://www.eia.gov/electricity/monthly/
+epm table grapher.php?t=table 6 06
+[38] A. A. Adekunle, I. Fofana, P. Picher, E. M. Rodriguez-Celis, O. H.
+Arroyo-Fernandez, Analyzing transformer insulation paper prognostics
+28
+and health management: A modeling framework perspective, IEEE
+Access 12 (2024) 58349–58377. doi:10.1109/ACCESS.2024.3391823.
+[39] P. Kaplunovich, K. Turitsyn, Fast and reliable screening of N-2 contin-
+gencies, IEEE Transactions on Power Systems 31 (6) (2016) 4243–4252.
+doi:10.1109/TPWRS.2015.2510586.
+[40] H. A. Alkhazim, S. I. Bajunaid, W. A. Alsulami, M. S. Alghamdi,
+Impact of inverter based resources on power system protective relaying,
+fault calculation and protection setting: A systematic literature review,
+in: 2022 Saudi Arabia Smart Grid (SASG), 2022, pp. 1–11. doi:
+10.1109/SASG57022.2022.10200811.
+[41] C. Carter, C. Lai, N. Jacobs, S. Hossain-McKenzie, P. Cordeiro,
+I. Onunkwo, J. T. Johnson, Cyber security primer for DER vendors
+aggregators and grid operators, Tech. Rep. SAND-2017-13113, Sandia
+National Lab (11 2017). doi:10.2172/1761987.
+[42] K. Sarieddine, M. A. Sayed, C. Assi, R. Atallah, S. Torabi, J. Khoury,
+M. S. Pour, E. Bou-Harb, EV charging infrastructure discovery to
+contextualize its deployment security, IEEE Transactions on Network
+and Service Management 21 (1) (2024) 1287–1301. doi:10.1109/
+TNSM.2023.3318406.
+[43] C. Carter, I. Onunkwo, P. Cordeiro, J. Johnson, Cyber security as-
+sessment of distributed energy resources, in: 2017 IEEE 44th Pho-
+tovoltaic Specialist Conference (PVSC), 2017, pp. 2135–2140. doi:
+10.1109/PVSC.2017.8366503.
+[44] C. Xenofontos, I. Zografopoulos, C. Konstantinou, A. Jolfaei,
+M. K. Khan, K.-K. R. Choo, Consumer, commercial, and indus-
+trial IoT (in)security: Attack taxonomy and case studies, IEEE
+Internet of Things Journal 9 (1) (2022) 199–221. doi:10.1109/
+JIOT.2021.3079916.
+[45] A. Krizhevsky, I. Sutskever, G. E. Hinton, ImageNet classification
+with deep convolutional neural networks, Communications of the ACM
+60 (6) (2017) 84–90. doi:10.1145/3065386.
+[46] R. Bommasani, D. A. Hudson, E. Adeli, R. Altman, S. Arora, S. von
+Arx, M. S. Bernstein, J. Bohg, A. Bosselut, E. Brunskill, et al.,
+29
+On the opportunities and risks of foundation models, arXiv preprint
+arXiv:2108.07258 (2021).
+[47] W. X. Zhao, K. Zhou, J. Li, T. Tang, X. Wang, Y. Hou, Y. Min,
+B. Zhang, J. Zhang, Z. Dong, et al., A survey of large language models,
+arXiv preprint arXiv:2303.18223 (2023).
+[48] R. Lam, A. Sanchez-Gonzalez, M. Willson, P. Wirnsberger, M. Fortu-
+nato, F. Alet, S. Ravuri, T. Ewalds, Z. Eaton-Rosen, W. Hu, et al.,
+Graphcast: Learning skillful medium-range global weather forecasting
+(2023). arXiv:2212.12794.
+[49] M. Mardani, N. Brenowitz, Y. Cohen, J. Pathak, C.-Y. Chen, C.-
+C. Liu, A. Vahdat, K. Kashinath, J. Kautz, M. Pritchard, Genera-
+tive residual diffusion modeling for km-scale atmospheric downscaling,
+arXiv preprint arXiv:2309.15214 (2023).
+[50] J. Schmude, S. Roy, W. Trojak, J. Jakubik, D. S. Civitarese, S. Singh,
+J. Kuehnert, K. Ankur, A. Gupta, C. E. Phillips, et al., Prithvi wxc:
+Foundation model for weather and climate (2024). arXiv:2409.13598.
+[51] M. Mishra, M. Stallone, G. Zhang, Y. Shen, A. Prasad, A. M. Soria,
+M. Merler, P. Selvam, S. Surendran, S. Singh, et al., Granite code mod-
+els: A family of open foundation models for code intelligence (2024).
+arXiv:2405.04324.
+[52] A. Zeng, M. Chen, L. Zhang, Q. Xu, Are transformers effective for
+time series forecasting?, in: AAAI Conference on Artificial Intelligence,
+Vol. 37, 2023, pp. 11121–11128. doi:10.1609/aaai.v37i9.26317.
+[53] J. Jakubik, S. Roy, C. E. Phillips, P. Fraccaro, D. Godwin, B. Zadrozny,
+D. Szwarcman, C. Gomes, G. Nyirjesy, B. Edwards, D. Kimura,
+et al., Foundation models for generalist geospatial artificial intelligence
+(2023). arXiv:2310.18660.
+[54] J. Pathak, S. Subramanian, P. Harrington, S. Raja, A. Chattopadhyay,
+M. Mardani, T. Kurth, D. Hall, Z. Li, K. Azizzadenesheli, et al., Four-
+CastNet: A global data-driven high-resolution weather model using
+adaptive Fourier neural operators (2022). arXiv:2202.11214.
+30
+[55] ECMWF, Newsletter no. 178 - winter 2023/24 (1/2024 2024). doi:
+10.21957/1a8466ec2f.
+[56] K. Bi, L. Xie, H. Zhang, X. Chen, X. Gu, Q. Tian, Accurate medium-
+range global weather forecasting with 3d neural networks, Nature
+619 (7970) (2023) 533–538. doi:10.1038/s41586-023-06185-3 .
+[57] I. Price, A. Sanchez-Gonzalez, F. Alet, T. R. Andersson, A. El-
+Kadi, D. Masters, T. Ewalds, J. Stott, S. Mohamed, P. Battaglia,
+R. Lam, M. Willson, Gencast: Diffusion-based ensemble forecasting
+for medium-range weather (2024). arXiv:2312.15796.
+[58] Introducing Meta Llama 3: The most capable openly available LLM
+to date (2024).
+URL https://ai.meta.com/blog/meta-llama-3/
+[59] S. Sagiroglu, R. Terzi, Y. Canbay, I. Colak, Big data issues in smart
+grid systems, in: IEEE International Conference on Renewable En-
+ergy Research and Applications, 2016, pp. 1007–1012. doi:10.1109/
+ICRERA.2016.7884486.
+[60] Y. Zhou, C. Essayeh, T. Morstyn, Datasets of great britain pri-
+mary substations integrated with household heating information,
+Data in Brief 54 (2024) 110483. doi:https://doi.org/10.1016/
+j.dib.2024.110483.
+[61] P. Kairouz, H. B. McMahan, B. Avent, A. Bellet, M. Bennis, A. N.
+Bhagoji, K. Bonawitz, Z. Charles, G. Cormode, R. Cummings, et al.,
+Advances and open problems in federated learning, Foundations and
+Trends in Machine Learning 14 (1–2) (2021) 1–210. doi:10.1561/
+2200000083.
+[62] T. Hunt, C. Song, R. Shokri, V. Shmatikov, E. Witchel, Chiron:
+Privacy-preserving machine learning as a service (2018). arXiv:
+1803.05961.
+[63] M. Ryu, Y. Kim, K. Kim, R. K. Madduri, APPFL: Open-
+source software framework for privacy-preserving federated learning,
+in: IEEE International Parallel and Distributed Processing Sym-
+posium Workshops, IEEE, 2022, pp. 1074–1083. doi:10.1109/
+IPDPSW55747.2022.00175.
+31
+[64] T. Nguyen, J. Brandstetter, A. Kapoor, J. K. Gupta, A. Grover, Cli-
+maX: A foundation model for weather and climate (2023). arXiv:
+2301.10343.
+[65] M. Tostado-V´ eliz, H. M. Hasanien, R. A. Turky, S. Kamel, F. Jurado,
+Solving realistic large-scale ill-conditioned power flow cases based on
+combination of numerical solvers, International Transactions on Elec-
+trical Energy Systems 31 (12) (2021) e13194. doi:10.1002/2050-
+7038.13194.
+[66] G. J. Hakim, S. Masanam, Dynamical tests of a deep-learning weather
+prediction model, Artificial Intelligence for the Earth Systems (2024).
+doi:10.1175/AIES-D-23-0090 .1.
+[67] Artificial intelligence (AI) — Assessment of the robustness of neural
+networks. Part 2: Methodology for the use of formal methods, Inter-
+national Standard 24029-2:2023, ISO/IEC (2023).
+URL https://www.iso.org/standard/79804.html
+[68] European Parliament, Artificial Intelligence Act (2024).
+URL https://www.europarl.europa.eu/doceo/document/TA-9-
+2024-0138 EN.pdf
+[69] E.-N. S. Youssef, F. Labeau, M. Kassouf, Adversarial dynamic load-
+altering cyberattacks against peak shaving using residential electric
+water heaters, IEEE Transactions on Smart Grid 15 (2) (2024) 2073–
+2088. doi:10.1109/TSG.2023.3300239.
+[70] U.S. Department of Energy: Keith J. Benes, Joshua E. Porterfield,
+and Charles Yang, AI for energy: Opportunities for a modern grid and
+clean energy economy, accessed: 2024-06-27 (April 2024).
+URL https://www.energy.gov/cet/articles/ai-energy
+[71] Office of Electricity Delivery and Energy Reliability, U.S. Department
+of Energy, United states electricity industry primer, Tech. Rep.
+DOE/OE-0017, U.S. Department of Energy (July 2015).
+URL https://www.energy.gov/sites/prod/files/2015/12/f28/
+united-states-electricity-industry-primer .pdf
+[72] R. Keisler, Forecasting global weather with graph neural networks
+(2022). arXiv:2202.07575.
+32
+[73] S. K. Mukkavilli, D. S. Civitarese, J. Schmude, J. Jakubik, A. Jones,
+N. Nguyen, C. Phillips, S. Roy, S. Singh, C. Watson, et al., Ai founda-
+tion models for weather and climate: Applications, design, and imple-
+mentation (2023). arXiv:2309.10808.
+[74] X. Han, Z. Zhang, N. Ding, Y. Gu, X. Liu, Y. Huo, J. Qiu, Y. Yao,
+A. Zhang, L. Zhang, et al., Pre-trained models: Past, present and
+future, AI Open 2 (2021) 225–250. doi:https://doi.org/10.1016/
+j.aiopen.2021.08.002.
+[75] M. Farivar, S. H. Low, Branch flow model: Relaxations and convex-
+ification—part i, IEEE Transactions on Power Systems 28 (3) (2013)
+2554–2564. doi:10.1109/TPWRS.2013.2255317.
+[76] K. J. Benes, J. E. Porterfield, C. Yang, AI for Energy: Opportunities
+for a Modern Grid and Clean Energy Economy (2024).
+URL https://www.energy.gov/cet/articles/ai-energy
+[77] B. Donon, R. Cl´ ement, B. Donnot, A. Marot, I. Guyon, M. Schoenauer,
+Neural networks for power flow: Graph neural solver, Electric Power
+Systems Research 189 (2020) 106547. doi:https://doi.org/10.1016/
+j.epsr.2020.106547.
+[78] Z. Wu, S. Pan, F. Chen, G. Long, C. Zhang, P. S. Yu, A com-
+prehensive survey on graph neural networks, IEEE Transactions on
+Neural Networks and Learning Systems 32 (1) (2021) 4–24. doi:
+10.1109/tnnls.2020.2978386.
+[79] P. J. Lagace, M. H. Vuong, I. Kamwa, Improving power flow con-
+vergence by newton raphson with a levenberg-marquardt method, in:
+2008 IEEE Power and Energy Society General Meeting - Conversion
+and Delivery of Electrical Energy in the 21st Century, 2008, pp. 1–6.
+doi:10.1109/PES.2008.4596138.
+[80] K. Duan, Z. Liu, P. Wang, W. Zheng, K. Zhou, T. Chen, X. Hu,
+Z. Wang, A comprehensive study on large-scale graph training: Bench-
+marking and rethinking, in: S. Koyejo, S. Mohamed, A. Agarwal,
+D. Belgrave, K. Cho, A. Oh (Eds.), Advances in Neural Information
+Processing Systems, Vol. 35, Curran Associates, Inc., 2022, pp.
+5376–5389.
+33
+URL https://proceedings.neurips.cc/paper files/paper/
+2022/file/23ee05bf1f4ade71c0f8f5ca722df601-Paper-
+Datasets and Benchmarks.pdf
+[81] H. Mao, Z. Chen, W. Tang, J. Zhao, Y. Ma, T. Zhao, N. Shah,
+M. Galkin, J. Tang, Position: Graph foundation models are already
+here, arXiv preprint arXiv:2401.01234 (2024).
+[82] L. Thurner, A. Scheidler, F. Sch¨ afer, J. Menke, J. Dollichon, F. Meier,
+S. Meinecke, M. Braun, pandapower — an open-source python tool
+for convenient modeling, analysis, and optimization of electric power
+systems, IEEE Transactions on Power Systems 33 (6) (2018) 6510–
+6521. doi:10.1109/TPWRS.2018.2829021.
+[83] C. Coffrin, R. Bent, K. Sundar, Y. Ng, M. Lubin, Powermodels.jl:
+An open-source framework for exploring power flow formulations, in:
+2018 Power Systems Computation Conference (PSCC), 2018, pp. 1–8.
+doi:10.23919/PSCC.2018.8442948.
+[84] R. D. Zimmerman, C. E. Murillo-S´ anchez, R. J. Thomas, Matpower:
+Steady-state operations, planning, and analysis tools for power systems
+research and education, IEEE Transactions on Power Systems 26 (1)
+(2011) 12–19. doi:10.1109/TPWRS.2010.2051168.
+[85] S. Babaeinejadsarookolaee, A. Birchfield, R. D. Christie, C. Coffrin,
+C. DeMarco, R. Diao, M. Ferris, S. Fliscounakis, S. Greene, R. Huang,
+et al., The power grid library for benchmarking ac optimal power flow
+algorithms (2021). arXiv:1908.02788.
+URL https://arxiv.org/abs/1908.02788
+[86] A. Varbella, B. Gjorgiev, G. Sansavini, Geometric deep learning for
+online prediction of cascading failures in power grids, Reliability Engi-
+neering and System Safety 237 (2023) 109341. doi:https://doi.org/
+10.1016/j.ress.2023.109341.
+[87] S. Lovett, M. Zgubic, S. Liguori, S. Madjiheurem, H. Tomlinson,
+S. Elster, C. Apps, S. Witherspoon, L. Piloto, Opfdata: Large-scale
+datasets for ac optimal power flow with topological perturbations,
+https://arxiv.org/abs/2406.07234 (2024). arXiv:2406.07234.
+34
+[88] P. D. H. Hines, S. Blumsack, E. Cotilla-Sanchez, C. Barrows, The
+topological and electrical structure of power grids, in: Proceedings of
+the 43rd Hawaii International Conference on System Sciences (HICSS),
+2010. doi:10.1109/HICSS.2010.398.
+URL https://phines.w3.uvm.edu/publications
+[89] Z. Hou, X. Liu, Y. Cen, Y. Dong, H. Yang, C. Wang, J. Tang,
+Graphmae: Self-supervised masked graph autoencoders, https://
+arxiv.org/abs/2205.10803 (2022). arXiv:2205.10803.
+[90] Z. Hou, Y. He, Y. Cen, X. Liu, Y. Dong, E. Kharlamov, J. Tang, Graph-
+mae2: A decoding-enhanced masked self-supervised graph learner, in:
+Proceedings of the ACM Web Conference 2023, WWW ’23, Associa-
+tion for Computing Machinery, New York, NY, USA, 2023, p. 737–746.
+doi:10.1145/3543507.3583379.
+URL https://doi.org/10.1145/3543507.3583379
+[91] M. Chatzos, F. Fioretto, T. W. K. Mak, P. V. Hentenryck, High-
+fidelity machine learning approximations of large-scale optimal power
+flow, IEEE Transactions on Power Systems 36 (6) (2021) 6545–6557.
+doi:10.1109/TPWRS.2021.3075953.
+[92] R. Nellikkath, S. Chatzivasileiadis, Physics-informed neural networks
+for ac optimal power flow, Electric Power Systems Research 210 (2022)
+108025. doi:10.1016/j.epsr.2022.108025.
+[93] S. Chai, G. Chadney, C. Avery, P. Grunewald, P. V. Hentenryck, P. L.
+Donti, Defining ’good’: Evaluation framework for synthetic smart me-
+ter data (2024). arXiv:2407.11785.
+URL https://arxiv.org/abs/2407.11785
+[94] U.S. National Science Foundation, Nsf and doe establish a research co-
+ordination network dedicated to enhancing privacy research, accessed:
+2024-09-17 (February 26 2024).
+URL https://new.nsf.gov/news/nsf-doe-establish-research-
+coordination-network
+[95] U.S. Department of Energy, Doe ai risk management playbook
+(airmp), accessed: 2024-09-17 (n.d.).
+35
+URL https://www.energy.gov/ai/doe-ai-risk-management-
+playbook-airmp
+[96] K. Dvijotham, D. K. Molzahn, Error bounds on the dc power flow
+approximation: A convex relaxation approach, in: 2016 IEEE 55th
+Conference on Decision and Control (CDC), 2016, pp. 2411–2418. doi:
+10.1109/CDC.2016.7798623.
+[97] L. Piloto, S. Liguori, S. Madjiheurem, M. Zgubic, S. Lovett, H. Tom-
+linson, S. Elster, C. Apps, S. Witherspoon, Canos: A fast and scalable
+neural ac-opf solver robust to n-1 perturbations, https://arxiv.org/
+abs/2403.17660 (2024). arXiv:2403.17660.
+[98] Y. Q. Chen, O. Fink, G. Sansavini, Combined fault location and clas-
+sification for power transmission lines fault diagnosis with integrated
+feature extraction, IEEE Transactions on Industrial Electronics 65 (1)
+(2018) 561–569. doi:10.1109/TIE.2017.2721922.
+[99] G. S. Misyris, A. Venzke, S. Chatzivasileiadis, Physics-informed neural
+networks for power systems, in: IEEE Power & Energy Society General
+Meeting, 2020, pp. 1–5. doi:10.1109/PESGM41954.2020.9282004.
+[100] H. Heitsch, W. Roemisch, Generation of multivariate scenario trees
+to model stochasticity in power management, 2005, pp. 1 – 7. doi:
+10.1109/PTC.2005.4524696.
+[101] N. Growe-Kuska, H. Heitsch, W. Romisch, Scenario reduction and sce-
+nario tree construction for power management problems, in: 2003 IEEE
+Bologna Power Tech Conference Proceedings,, Vol. 3, 2003, pp. 7 pp.
+Vol.3–. doi:10.1109/PTC.2003.1304379.
+[102] W. Hua, B. Stephen, D. C. Wallom, Digital twin based reinforcement
+learning for extracting network structures and load patterns in plan-
+ning and operation of distribution systems, Applied Energy 342 (2023)
+121128. doi:https://doi.org/10.1016/j.apenergy.2023.121128.
+URL https://www.sciencedirect.com/science/article/pii/
+S0306261923004920
+[103] S. Yang, O. Nachum, Y. Du, J. Wei, P. Abbeel, D. Schuurmans, Foun-
+dation Models for Decision Making: Problems, Methods, and Oppor-
+36
+tunities (3 2023).
+URL https://arxiv.org/pdf/2303.04129
+[104] J. Authier, R. Haider, A. Annaswamy, F. D¨ orfler, Physics-
+informed graph neural network for dynamic reconfiguration of
+power systems, Electric Power Systems Research 235 (2024) 110817.
+doi:https://doi.org/10.1016/j.epsr.2024.110817.
+URL https://www.sciencedirect.com/science/article/pii/
+S037877962400703X
+[105] J. Halvorsen, C. Izurieta, H. Cai, A. Gebremedhin, Applying gen-
+erative machine learning to intrusion detection: A systematic map-
+ping study and review, ACM Comput. Surv. 56 (10) (2024). doi:
+10.1145/3659575.
+[106] S. He, Y. Zhou, Y. Zhou, J. Wu, T. Liu, X. Guan, Data-driven identifi-
+cation model of vulnerable set for cascading failure in power grid, IEEE
+Trans. Autom. Sci. Eng. (2024) 1–16doi:10.1109/TASE.2024.3389455.
+[107] N. Shazeer, A. Mirhoseini, K. Maziarz, A. Davis, Q. Le, G. Hin-
+ton, J. Dean, Outrageously large neural networks: The sparsely-gated
+mixture-of-experts layer, arXiv preprint arXiv:1701.06538 (2017).
+[108] e. a. Jain, Mika Sarkin, Multimap: dimensionality reduction and
+integration of multimodal data, Genome Biology 22 (2021) 342.
+doi:https://doi.org/10.1186/s13059-021-02565-y .
+URL https://genomebiology.biomedcentral.com/articles/
+10.1186/s13059-021-02565-y
+[109] B. P. Chamberlain, S. Shirobokov, E. Rossi, F. Frasca, T. Markovich,
+N. Hammerla, M. M. Bronstein, M. Hansmire, Graph neural networks
+for link prediction with subgraph sketching (2023). arXiv:2209.15486.
+URL https://arxiv.org/abs/2209.15486
+[110] D. Mizrahi, R. Bachmann, O. F. Kar, T. Yeo, M. Gao, A. Dehghan,
+A. Zamir, 4m: Massively multimodal masked modeling (2023). arXiv:
+2312.06647.
+URL https://arxiv.org/abs/2312.06647
+[111] T. Nguyen, R. Shah, H. Bansal, T. Arcomano, S. Madireddy,
+R. Maulik, V. Kotamarthi, I. Foster, A. Grover, Scaling transformer
+37
+neural networks for skillful and reliable medium-range weather fore-
+casting, arXiv preprint arXiv:2312.03876 (2023).
+38

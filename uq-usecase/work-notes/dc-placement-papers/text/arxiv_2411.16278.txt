@@ -1,0 +1,2687 @@
+Even Sparser Graph Transformers
+Hamed Shirzad
+University of British Columbia
+shirzad@cs.ubc.ca
+Honghao Lin
+Carnegie Mellon University
+honghaol@andrew.cmu.edu
+Balaji Venkatachalam
+Meta∗
+bave@meta.com
+Ameya Velingker
+Independent Researcher∗
+ameyav@gmail.com
+David P. Woodruff
+CMU & Google Research
+dwoodruf@cs.cmu.edu
+Danica J. Sutherland
+UBC & Amii
+dsuth@cs.ubc.ca
+Abstract
+Graph Transformers excel in long-range dependency modeling, but generally
+require quadratic memory complexity in the number of nodes in an input graph,
+and hence have trouble scaling to large graphs. Sparse attention variants such as
+Exphormer can help, but may require high-degree augmentations to the input graph
+for good performance, and do not attempt to sparsify an already-dense input graph.
+As the learned attention mechanisms tend to use few of these edges, such high-
+degree connections may be unnecessary. We show (empirically and with theoretical
+backing) that attention scores on graphs are usually quite consistent across network
+widths, and use this observation to propose a two-stage procedure, which we call
+Spexphormer: first, train a narrow network on the full augmented graph. Next, use
+only the active connections to train a wider network on a much sparser graph. We
+establish theoretical conditions when a narrow network’s attention scores can match
+those of a wide network, and show that Spexphormer achieves good performance
+with drastically reduced memory requirements on various graph datasets. Code can
+be found at https://github.com/hamed1375/Sp_Exphormer.
+1 Introduction
+The predominant story of the last half-decade of machine learning has been the runaway success
+of Transformer models (Vaswani et al., 2017), across domains from natural language processing
+(Vaswani et al., 2017; Devlin et al., 2018; Zaheer et al., 2020) to computer vision (Dosovitskiy et al.,
+2020) and, more recently, geometric deep learning (Dwivedi and Bresson, 2020; Kreuzer et al., 2021;
+Ying et al., 2021; Rampášek et al., 2022; Shirzad et al., 2023; Müller et al., 2023). Conventional
+(“full”) Transformers, however, have a time and memory complexity of O(nd2 + n2d), where n
+is the number of entities (nodes, in the case of graphs), and d is the width of the network. Many
+attempts have been made to make Transformers more efficient (see Tay et al. (2020) for a survey on
+efficient variants for sequence modeling). One major line of work involves sparsifying the attention
+mechanism, constraining attention from all O(n2) pairs to some smaller set of connections. For
+instance, for sequential data, BigBird (Zaheer et al., 2020) constructs a sparse attention mechanism
+by combining sliding windows, Erd˝os-Rényi auxiliary graphs, and universal connectors. Similarly,
+for graph data, Exphormer (Shirzad et al., 2023) constructs a sparse interaction graph consisting of
+edges from the input graph, an overlay expander graph, and universal connections. We refer to such a
+network as a sparse attention network.
+Exphormer reduces each layer’s complexity from O(nd2 + n2d) to O((m + n)d2), where n is the
+number of nodes, m is the number of interaction edges in the sparse attention mechanism, and d is
+∗Work done in part while at Google.
+38th Conference on Neural Information Processing Systems (NeurIPS 2024).
+arXiv:2411.16278v1  [cs.LG]  25 Nov 2024
+the hidden dimension or width. Even so, training is still very memory-intensive for medium to large
+scale graphs. Also, for densely-connected input graphs with Θ(n2) edges, there is no asymptotic
+improvement in complexity, as Exphormer uses all of the Θ(n2) edges of the original input graph.
+Our goal is to scale efficient graph Transformers, such as Exphormer, to even larger graphs.
+One general approach for scaling models to larger graphs is based on batching techniques. Prominent
+approaches include egocentric subgraphs and random node subsets (Wu et al., 2022, 2023, 2024).
+Egocentric subgraphs choose a node and include all of its k-hop neighbors; the expander graphs used
+in Exphormer, however, are exactly defined so that the size of these subgraphs grows exponentially
+in the number of layers – prohibitively expensive for larger graphs. A similar issue arises with
+universally-connected nodes, whose representation depends on all other nodes. For uniformly-
+random subset batching, as the number b of batches into which the graph is divided grows, each edge
+has chance 1b to appear in a given step. Thus, b cannot be very large without dropping important edges.A similar problem can happen in random neighbor sampling methods such as GraphSAGE (Hamilton
+et al., 2017). Although this model works well on message-passing neural networks (MPNNs) which
+only use the graph edges, using it for expander-augmented graphs will select only a small ratio of the
+expander edges, thereby breaking the universality properties provided by the expander graph.
+Expander graphs enable global information propagation, and when created with Hamiltonian cycles
+and self-loops, produce a model that can provably approximate a full Transformer (Shirzad et al.,
+2023, Theorem E.3). Yet not all of these edges turn out to be important in practice: we expect some
+neighboring nodes in the updated graph to have more of an effect on a given node than others. Thus,
+removing low-impact neighbors can improve the scalability of the model. The challenge is to identify
+low-impact edges without needing to train the (too-expensive) full model. Figure 1 illustrates other
+advantages of this batching approach; this is also discussed further in Appendix G.
+One approach is to train a smaller network to identify which edges are significant. It is not obvious a
+priori that attention scores learned from the smaller network will estimate those in the larger network,
+but we present an experimental study verifying that attention scores are surprisingly consistent as
+the network size reduces. We also give theoretical indications that narrow networks are capable of
+expressing the same attention scores as wider networks of the same architecture.
+Our approach. We first train a small-width network in order to estimate pairwise attention score
+patterns, which we then use to sparsify the graph and train a larger network. We first train the graphs
+without edge attributes. This reduces the complexity of Exphormer to O(md + nd2) and then by
+training a much smaller width ds ≪ d network, reduces the time and memory complexity by at
+least a factor of d/ds. We also introduce two additions to the model to improve this consistency.
+Training this initial network can still be memory-intensive, but as the small width implies the matrix
+multiplications are small, it is practical to train this initial model on a CPU node with sufficient RAM
+(typically orders of magnitude larger than available GPU memory), without needing to use distributed
+computation. Once this initial model is trained, the attention scores can be used in creating a sparse
+graph, over which we train the second network. These initial attention scores can be used as edge
+features for the second network.
+As mentioned previously, we use the attention scores obtained from the trained low-width network
+to sparsify the graph. By selecting a fixed number c of edges per attention layer for each node, we
+reduce the complexity of each layer to O(nd2 + ndc). This sparsification alleviates the effect of
+a large number of edges, and allows for initial training with a larger degree expander graph, since
+most of the expander edges will be filtered for the final network. This sparsification differs from
+conventional graph sparsification algorithms (for MPNNs) in three ways. First, we use expander
+edges, self-loops, and graph edges and sparsify the combination of these patterns together. Second,
+this sparsification is layer-wise, which means that in a multi-layer network the attention pattern will
+vary from layer to layer. Finally, our sampling uses a smaller network trained on the same task,
+identifying important neighbors based on the task, instead of approaches independent of the task such
+as sampling based on PageRank or a neighbor’s node degree.
+Another advantage of this approach is that the fixed number of neighbors for each node enables
+regular matrix calculations instead of the edge-wise calculations used by Kreuzer et al. (2021);
+Shirzad et al. (2023), greatly improving the speed of the model. After this reduction, batching can
+be done based on the edges over different layers, enabling Transformers to be effectively batched
+while still effectively approximating the main Transformer model, enabling modeling long-range
+dependencies. In batching large graphs, naive implementations of sampling without replacement from
+2
+(a) (b)
+(d) (e) (f)
+(c)
+Figure 1: Figure (a) shows a very simple synthetic graph where each node has a binary classification task of
+determining whether there exists a node of the opposite color in the same connected component. This task
+requires learning long-range dependencies. Figure (b) shows a natural clustering of the graph. This clustering
+would mean no node can do its task if models are trained only on one cluster at a time. Figure (c) shows a
+neighbor sampling starting from the green node, where random sampling fails to select the single important edge
+that bridges to the different-colored nodes. Figure (d) shows a random subset sampling strategy, where the task
+is solvable if and if only the two sides of the bridge between the two colors get selected. If we increase the size
+of each cluster, while keeping just one edge between two colors, the probability of selecting the bridge in any
+batch goes to zero, and thus the training will fail in this scenario. (e) shows attention scores between the nodes if
+trained with an attention-based network. Dashed lines have near zero attention scores, and thicker lines indicate
+a larger attention score. Knowing these attention scores will mean each node with just one directional edge can
+do the task perfectly. The attention edges are shown in (f). In case two nodes are equally informative; selecting
+either of them leads to the correct result.
+attention edges with varying weights can be very slow. This is especially true if the attention scores
+are highly concentrated on a small number of neighbors for most of the nodes. We use reservoir
+sampling (Efraimidis and Spirakis, 2006), enabling parallel sampling with an easy, efficient GPU
+implementation, improving the sampling process significantly.
+We only use the Transformer part of the Exphormer model, not the dual MPNN+Transformer
+architecture used by Shirzad et al. (2023); Rampášek et al. (2022). Unlike the Exphormer approach,
+we do not assume that the expander graph is of degree O(1); we can see this as interpolating between
+MPNNs and full Transformers, where smaller degree expander graphs mostly rely on the graph edges
+and are more similar to MPNNs, while higher degree expander graphs can resemble full attention, in
+the most extreme case of degree n − 1 exactly recovering a full Transformer.
+To summarize, the contributions of this paper are as follows: 1) We experimentally and theoretically
+analyze the similarity of attention scores for networks of different widths, and propose two small
+architectural changes to improve this similarity. 2) We propose layer-wise sparsification, by sampling
+according to the learned attention scores, and do theoretical analysis on the sparsification guarantees
+of the attention pattern. 3) Our two-phase training process allows us to scale Transformers to larger
+datasets, as it has significantly smaller memory consumption, while maintaining competitive accuracy.
+2 Related Work
+Graph Transformer Architectures. Attention mechanisms were proposed in early (message-
+passing) Graph Neural Network (GNN) architectures such as Graph Attention Networks
+(GAT) (Veliˇckovi´c et al., 2018), where they guide node aggregation among neighbors, without
+using positional encodings. GraphBert (Zhang et al., 2020) finds node encodings based on the
+underlying graph structure. Subsequent work has proposed full-fledged graph Transformer models
+that generalize sequence Transformers (Dwivedi and Bresson, 2020) and are not limited to message
+passing between nodes of the input graph; these include Spectral Attention Networks (SAN) (Kreuzer
+et al., 2021), Graphormer (Ying et al., 2021), GraphiT (Mialon et al., 2021), etc. GraphGPS (Ram-
+pášek et al., 2022) combines attention mechanisms with message passing, allowing the best of both
+worlds.
+3
+Efficient Graph Transformers. Several recent works have proposed various scalable graph trans-
+former architectures. NAGphormer (Chen et al., 2022a) and Gophormer (Zhao et al., 2021) use a
+sampling-based approach. On the other hand, Difformer (Wu et al., 2023) proposes a continuous time
+diffusion-based transformer model. Exphormer (Shirzad et al., 2023) proposes a sparse graph that
+combines the input graph with edges of an expander graph as well as virtual nodes. They show that
+their model works better than applying other sparse Transformer methods developed for sequences.
+Another work, NodeFormer (Wu et al., 2022), which is inspired by Performer (Choromanski et al.,
+2021), uses the Gumbel-Softmax operator as a kernel to efficiently propagate information among all
+pairs of nodes. SGFormer (Wu et al., 2024) shows that just using a one layer transformer network
+can sometimes improve the results of GCN-based networks and the low memory footprint can help
+scale to large networks. Perhaps most conceptually similar to our work is Skeinformer (Chen et al.,
+2022b), which uses sketching techniques to accelerate self-attention.
+Sampling and batching techniques. Some sampling-based methods have been used to alleviate the
+problem of “neighborhood explosion.” For instance, sampling was used in GraphSAGE (Hamilton
+et al., 2017), which used a fixed-size sample from a neighborhood in the node aggregation step.
+GraphSAINT (Zeng et al., 2020) scales GCNs to large graphs by sampling the training graph to
+create minibatches.
+Other. Expander graphs were used in convolutional networks by Prabhu et al. (2018).
+3 Preliminaries and Notation
+Exphormer. EXPHORMER is an expander-based sparse attention mechanism for graph transformers
+that uses O(|V | + |E|) computation, where G = (V, E) is the underlying input graph. Exphormer
+creates an interaction graph H that consists of three main components: edges from the input graph,
+an overlaid expander graph, and virtual nodes (which are connected to all the original nodes).
+For the expander graph component, Exphormer uses a constant-degree random expander graph,
+with O(n) edges. Expander graphs have several useful theoretical properties related to spectral
+approximation and random walk mixing, which allow the propagation of information between pairs
+of nodes that are distant in the input graph G without explicitly connecting all pairs of nodes. The
+expander edges introduce many alternative short paths between the nodes and avoid the information
+bottleneck that can be caused by the virtual nodes.
+Our model. We use H to denote the attention pattern, and NH (i) the neighbors of node i under that
+pattern. Let X = (x1, x2, . . . ,xn) ∈ Rd×n be the matrix of d-dimensional embeddings for all of the
+n nodes. Our primary “driver” is then h-head attention: using ⊙ for element-wise multiplication,
+ATTN H (X):,i = xi +
+hX
+j=1
+Vji · σ  Ej ⊙ KjT Qji + Bj ,
+where Vji = WjV XNH (i), K = WjKXNH (i), and Qji = WjQxi, are linear mappings of the node
+features for the neighbors XNH (i), and Ej = WjEENH (i) and Bj = WjBENH (i) are linear maps of
+the edge features E, which is a dE × |NH (i)| matrix of features for the edges coming in to node i.
+Exphormer uses learnable edge features for each type of added edge, and original edge features for
+the graph’s edges. If the graph does not have any original edge features, it uses a learnable edge
+feature across all graph edges. Edge features help the model distinguish the type of attention edges.
+Here, σ is an activation function. In both Exphormer and our work the activation function is ReLU.
+In the absence of edge features, which is the case for most of the transductive datasets, including the
+datasets that have been used in this paper, Ee for any attention edge e can have one of three possible
+representations, and so Ej can be computed more simply by first mapping these three types of edge
+features with WjE for head j, and then replacing the mapped values for each edge type. This simple
+change reduces the complexity of the Exphormer from O(md2 + nd2) to O(md + nd2).
+Compared to prior work, we introduce Bj as a simpler route for the model to adjust the importance
+of different edge types. Considering Exphormer as an interpolation between MPNNs and full
+Transformers, the Bj model has an easier path to allow for attention scores to be close to zero for
+all non-graph attention edges, without restricting the performance of the attention mechanism on
+4
+graph edges. Consequently, it can function roughly as an MPNN (similar to GAT) by zeroing out the
+non-local attention paths. We use dE = d, and have each layer output features of the same width as
+its input, so that each of the Wj· parameter matrices except for WjB are d × d, and WjB is d × 1.
+As a simple illustration that Ej is insufficient to allow near-zero attention scores, thus highlighting the
+importance of Bj, note that if the columns of K and Q are distributed independently and uniformly
+on a unit ball (e.g., under a random initialization), there is no vector Ej which is identical for all
+edges of an expander graph that can make the attention scores for all the expander edges near-zero.
+Our network compared to Exphormer. We use Exphormer as the base model because it provides
+us the flexibility to adjust the sparsity of the attention graph and to interpolate between MPNNs and
+full Transformers. Exphormer can model many long-range dependencies that are not modeled by
+MPNNs and are very expensive to model in a full Transformer. For example, one cannot train a full
+Transformer model in the memory of a conventional GPU device for a dataset such as Physics, which
+has a graph on just 34K nodes. In our instantiation of Exphormer, we add self-loops for every node
+and use d/2 random Hamiltonian cycles to construct our expander graph as described in (Shirzad
+et al., 2023, Appendix C.2). We do not add virtual nodes in our networks. (Even so, the resulting
+network is still a universal approximator; Shirzad et al., 2023, Theorem E.3). Although the best
+known results for Exphormer combine sparse attention with MPNNs, in this work, we avoid the
+MPNN component for scalability reasons. We also make two additional changes; see Section 4.
+4 Method
+Our method consists of a two-phase training process. The first phase trains a model we call the
+Attention Score Estimator Network, whose goal is to estimate the attention scores for a larger network.
+This model is not particularly accurate; its only goal is for each node to learn which neighbors are most
+important. The learned attention scores for each layer of the first network are then used to construct
+sparse interaction graphs for each layer in a second model, which is trained (with hyperparameter
+tuning for the best results) and serves as the final predictor.
+Attention Score Estimator Network. For this network, we use a width of 4 or 8, with just one
+attention head, in our training. We tune the other hyperparameters in order to have a converged
+training process with reasonably high accuracy, but we do not spend much time optimizing this
+network as it is sufficient to learn the important neighbors for each node, i.e., edges with high
+attention scores. This network will be trained with as many layers as the final network we want to
+train. Because it is so narrow, it has many fewer parameters and hence much less memory and time
+complexity, making it cheaper to train. Moreover, we only need to do this training once per number
+of layers we consider, conditioned on the fact that the training converges, even if the final model has
+a large number of hyperparameters. Compared to Exphormer, we use a much higher-degree expander
+graph: 30 to 200 instead of the 6 used for most transductive graphs by Shirzad et al. (2023). As most
+of the considered datasets do not have edge features, we use a learnable embedding for each type of
+edge (graph edge, expander edge, or self-loop). We also make two small changes to the architecture
+and the training process of this model, discussed below. Section 5.1 shows experimentally that the
+low-width network is a good estimator of the attention scores for a large-width network.
+Normalizing V . Having a smaller attention score, αij < αij′, does not necessarily mean that j’s
+contribution to i’s new features is smaller than that of j′: if ∥Vj∥ ≫ ∥Vj′∥, the net contribution of j
+could be larger. Although Transformers typically use layer normalization, they do not typically do
+so after mapping X to V. We normalize the rows of V to have the same vector sizes for all nodes.
+In our experiments, normalizing to size one reduced performance significantly; however, adding a
+learnable global scale s, so that Vi becomes sVi||Vi||2 , maintained performance while making attention
+scores more meaningful.
+Variable Temperature One of the side goals is to have sharper attention scores, guiding the
+nodes to get their information from as few nodes as possible. Using temperature in the attention
+mechanism can do this, where logits will be divided by a temperature factor τ before being fed into a
+softmax. Normal attention corresponds to τ = 1; smaller τ means sharper attention scores. However,
+setting the temperature to a small value from the beginning will make the random initialization more
+significant, and increase the randomness in the training process. Instead, we start with τ = 1 .0
+and gradually anneal it to 0.05 by the end of the training. We set an initial phase for λ epochs
+5
+v1 v2 v3 v4 v5 v6 v7 v8
+v1
+v2
+v3
+v4
+v5
+v6
+v7
+v8
+KV Q
+Add & SoftMax
+Sparse MatMul
+Feed Forward Network
+Normalize
+E B
+Dot Product
+Low-width
+Network
+Layer
+(b)
+v1 v2
+v3
+v4
+v5v6
+v7
+v8
+v1 v2
+v3
+v4
+v5v6
+v7
+v8
++
+v1 v2
+v3
+v4
+v5v6
+v7
+v8
+(a) (c)
+v1 v2 v3 v4 v5 v6 v7 v8
+v1
+v2
+v3
+v4
+v5
+v6
+v7
+v8
+Layer-wise Sampling
+KV Q
+Add & SoftMax
+Sparse MatMul
+Feed Forward Network
+E B
+Dot Product
+High-width
+Network
+Layer
+(f)(d) (e)
+Figure 2: Steps of our method. (a) The attention mechanism for the attention score estimator network combines
+graph edges with an expander graph and self-loops. The expander graphs are constructed by combining a small
+number of Hamiltonian cycles – here two, in red and in purple – then confirming the spectral gap is large enough.
+(b) Self-attention layers in the estimator network use this sparse attention mechanism; its self-attention layers
+normalize V. (c, d) Attention scores are extracted from this network for each layer, and used to sample, in (e), a
+sparse directed graph, which becomes the attention graph for the final network (f). This network, with a much
+larger feature dimension, does not normalize V.
+where we use τ = 1; this lets the model learn which neighbors are more important for each node
+slowly. We multiply τ with a factor γ after each epoch, obtaining a temperature in epoch t > λof
+max(γt−λ, 0.05). We use λ = 5 and γ = 0.99 or 0.95 depending on how fast the learning converges.
+Sparser Attention Pattern. The memory and time complexity of Exphormer is linearly dependent on
+the number of edges. Also, with a small number of layers, the expander degree should be high enough
+to ensure a large enough receptive field for each node in order to learn the long-range dependencies.
+Not all these edges are equally important, and many of them will have a near-zero effect on the
+final embedding of each node. Reducing the number of edges can alleviate memory consumption.
+Additionally, a sparser pattern lets us use batching techniques for the larger graphs. In this work,
+we analyze how effectively the sparser model can work and up to what factor we can sparsify. For
+each layer, e.g., ℓ, we select a degℓ as a fixed degree for each node and sample without replacement
+according to the attention score estimator network’s attention scores in each epoch of training or
+evaluation. Having the same degree for each node’s attention pattern also means that attention can be
+calculated using (much-more-optimized) standard matrix multiplications, rather than the propagation
+techniques used in Exphormer and SAN (Kreuzer et al., 2021).
+To sparsify the graph, in each epoch, we sample a new set of edges according to the learned attention
+scores from the smaller network. The reason why we do this rather than a simpler strategy such as
+selecting top-scored edges is that in many cases, several nodes can have very similar node features. If
+we assume nodes u1, u2, . . . , up from the neighbors of node v have almost the same features, and
+if the attention scores for these nodes are α1, α2, . . . , αp, any linear combination of Ppi=1 αi = αwill lead to the same representation for node v. If features are exactly the same, α will be divided
+between these nodes, and even if α is large, each node’s attention score from v can be small. By
+sampling, we have a total α chance of selecting any of the nodes u1:p. In each epoch, we re-sample a
+new set of edges for each node from its original neighborhood.
+Faster Sampling Using Reservoir Sampling. Sampling without replacement using default li-
+brary calls is very slow, especially if few neighbors dominate the attention scores. We instead
+use reservoir sampling (Efraimidis and Spirakis, 2006), which is GPU-friendly and parallelizable.
+For reservoir sampling of k neighbors from the neighborhood of node i, with attention scores
+a = ( a1, a2, · · ·, a|NH (i)|), we first take a uniform random sample u = ( u1, u2, · · ·, u|NH (i)|),
+where the ui are i.i.d. samples from Uniform(0, 1). Then we calculate 1a ⊙ log(u) with element-wise
+6
+multiplication, and select the indices with the top k values from this list. Selecting k-th rank from
+n values and pivoting has a worst-case O(n) time algorithm, which is much faster than the O(nk)
+worst case time for trial-and-error. Pseudocode is given in Algorithm 1. The GPU-friendly version
+of this can be implemented by sampling for nodes in parallel, but requires forming a regular matrix
+for the attention scores. This can be done by extending each attention score vector to the maximum
+degree, or selecting a value k′ ≫ k and first sampling k′ and selecting the top k′ attention scores
+from each node, making sure that the sum of the rest of the neighbor’s attention scores are very
+near to zero. Then by forming a rectangular attention matrix, uniform sampling and element-wise
+multiplications are much faster on GPU, and sampling from the entire batch is much more efficient.
+Algorithm 1 Reservoir Sampling from a Node’s Neighborhood
+Input: Attention scores a = a(ℓ)i,NH (i), number of neighbors to sample: degℓ
+Output: List of degℓ neighbors of node i
+1: function RESERVOIR SAMPLE (a, degℓ)
+2: u ∼ Uniform(0, 1)|NH(i)|
+3: return argtopdegℓ ( 1a ⊙ log(u))
+4: end function
+Batching. Each batch starts with a random subset of “target” nodes B. These are the nodes whose
+last-layer representations we will update in this optimization step. To calculate these representations,
+we need keys and values based on the previous layer’s representations for the relevant neighbors of
+each target node (again, sampling neighbors from the graph augmented by an expander graph). To
+approximate this, we sample degL neighbors for each target node. Then we have a set of at most
+|B|(degL +1) nodes whose representations we need to calculate in layerL−1; we repeat this process,
+so that in layer ℓ we need to compute representations for up to Q(ℓ) ≤ min(|B| QLi=ℓ+1(degi +1), n)
+query nodes, with |Q(ℓ)| degℓ attention edges. Pseudocode is given in Algorithm 2.
+When the number of layers L and degree degℓ are not too large, this batching can be substantially
+more efficient than processing the entire graph. Moreover, compared to other batching techniques,
+our approach selects neighbors according to their task importance. Except for optimization dynamics
+in the training process corresponding to minibatch versus full-batch training, training with batches
+is identical to training with the entire sparsified graph; if we choose a large degℓ equal to the
+maximum degree of the augmented graph, this is exactly equivalent to SGD on the full graph, without
+introducing any biases in the training procedure. This is in stark contrast to previous approaches, as
+illustrated in Figure 1. Unlike these prior approaches, which typically use the full graph at inference
+time, we can run inference with batch size as small as one (trading off memory for computation).
+Algorithm 2 Neighborhood Sampling for a Batch of Nodes
+Input: Attention scores in each layer: a =
+n
+a(ℓ)i,j | ∀i ∈ V, j∈ NH (i), ,1 ≤ ℓ ≤ Lo, number of
+neighbors to sample in each layer: deg = {deg1, · · ·, degL}, and a batch of nodes B ⊆ V
+Output: Q(ℓ), K(ℓ), V (ℓ), query, key, and value nodes in each layer
+1: function SAMPLE NEIGHBORHOOD (B, a, deg)
+2: V (L+1) ← B
+3: for ℓ ← L to 1 do
+4: Q(ℓ) ← V(ℓ+1)
+5: for i ← i ∈ Q(ℓ) do
+6: K(ℓ)i ← RESERVOIR SAMPLE (ai,NH (i), degℓ)
+7: end for
+8: K(ℓ) ← Si∈Qℓ K(ℓ)i
+9: V (ℓ) ← Q(ℓ) S K(ℓ)
+10: end for
+11: return
+ 
+V (ℓ), Q(ℓ), K(ℓ) | 1 ≤ ℓ ≤ L	
+12: end function
+7
+Fixed Node Degree Layers. Sparse matrix operations are not yet nearly as efficient as dense
+operations on GPU devices. Exphormer and SAN use a gather operation, which is memory-efficient
+but not time-efficient on a GPU (Zaheer et al., 2020). By normalizing the degree, instead of having
+|Q(ℓ)| degℓ separate dot products between the query and key vectors, we can reshape the key vectors
+to be of size |Q(ℓ)| ×degℓ ×d and the query is of shape |Q(ℓ)| ×d. Now the dot product of query
+and key mappings can be done using |Q(ℓ)|, degℓ ×d by d × 1 matrix multiplications. This same size
+matrix multiplication can be done using highly optimized batch matrix multiplication operations in
+e.g. PyTorch and Tensorflow (Paszke et al., 2019; Abadi et al., 2015).
+4.1 Theoretical Underpinnings
+We first study the approximability of a network with a smaller hidden dimension or width. Formally,
+suppose that the width of a wide network is D. Then there exists a network with narrow dimensions
+for WQ and WK, of dimension O( log nε2 ) × D instead of D × D, whose attention scores agreewith those of the wide network up to O(ε) error (Theorem E.4). This reduction helps with the most
+intensive part of the calculation; others are linear with respect to the number of nodes n. While this is
+not the model we use in practice, Shirzad et al. (2024, Section 4) explore some scenarios common in
+graph Transformers that allow for the existence of “fully” narrow networks with accurate attention
+scores. They support these claims with experiments that show compressibility for some datasets we
+use. This is an existence claim; we will justify experimentally that in practice, training a narrow
+network does approximate attention scores well.
+We then study the sampling procedure of our sparsification method. Under certain assumptions,
+we show that sampling roughly O(n log n/ε2) entries of the attention matrix A (corresponding to
+sampling this many edges in the graph) suffices to form a matrix B with ∥A − B∥2 ≤ ε∥A∥2, if
+we can access the entries of A (Theorem E.5). We cannot actually access the matrix A, but we do
+have attention scores A′ from a narrow network. We show that if the entries of A are not seriously
+under-estimated by A′, the same bound on the number of samples still holds (Proposition E.7).
+Table 1: Comparison of our model with other GNNs on six homophilic datasets. The reported metric is accuracy
+for all datasets.
+Model Computer Photo CS Physics WikiCS ogbn-arxiv
+GCN 89.65 ± 0.52 92.70 ± 0.20 92.92 ± 0.12 96.18 ± 0.07 77.47 ± 0.85 71.74 ± 0.29
+GRAPH SAGE 91.20 ± 0.29 94.59 ± 0.14 93.91 ± 0.13 96.49 ± 0.06 74.77 ± 0.95 71.49 ± 0.27
+GAT 90.78 ± 0.13 93.87 ± 0.11 93.61 ± 0.14 96.17 ± 0.08 76.91 ± 0.82 72.01 ± 0.20
+GRAPH SAINT 90.22 ± 0.15 91.72 ± 0.13 94.41 ± 0.09 96.43 ± 0.05 - 68.50 ± 0.23
+NODE FORMER 86.98 ± 0.62 93.46 ± 0.35 95.64 ± 0.22 96.45 ± 0.28 74.73 ± 0.94 59.90 ± 0.42
+GRAPH GPS 91.19 ± 0.54 95.06 ± 0.13 93.93 ± 0.12 97.12 ± 0.19 78.66 ± 0.49 70.92 ± 0.04
+GOAT 90.96 ± 0.90 92.96 ± 1.48 94.21 ± 0.38 96.24 ± 0.24 77.00 ± 0.77 72.41 ± 0.40
+EXPHORMER +GCN 91.59 ± 0.31 95.27 ± 0.42 95.77 ± 0.15 97.16 ± 0.13 78.54 ± 0.49 72.44 ± 0.28
+EXPHORMER * 91.16 ± 0.26 95.36 ± 0.17 95.19 ± 0.26 96.40 ± 0.20 78.19 ± 0.29 71.27 ± 0.27
+SPEXPHORMER 91.09 ± 0.08 95.33 ± 0.49 95.00 ± 0.15 96.70 ± 0.05 78.2 ± 0.14 70.82 ± 0.24
+Avg. Edge Percent 7.6% 8.2% 12.8% 11.3% 8.6% 13.7%
+5 Experimental Results
+5.1 Attention Score Estimation
+To show how well the smaller network estimates the attention scores for a larger network, we conduct
+experiments on two smaller datasets, where we can reasonably train the full network at higher width
+for many runs in order to estimate the distribution of the attention scores. To this end, we use the
+Actor (Lim et al., 2021) and Photo (Shchur et al., 2018) datasets. We train the network for hidden
+dimensions h varying from 4 to 64 for both datasets. For each h we train the network 100 times. We
+consider the distribution of attention scores for each node, and estimate the energy distance (Székely
+and Rizzo, 2013; an instance of the maximum mean discrepancy, Sejdinovic et al., 2013) for that
+node’s attention scores across each pair of h sizes.
+8
+uniformrandom
+4 8 16 32 64
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+Actor Dataset without Expanders
+(a)
+uniformrandom
+4 8 16 32 64
+0.00
+0.05
+0.10
+0.15
+0.20
+Actor Dataset with Expanders (b)
+uniformrandom
+4 8 16 32 64
+0.00
+0.05
+0.10
+0.15
+0.20
+Amazon-Photo Dataset without Expanders (c)
+uniformrandom
+4 8 16 32 64
+0.0
+0.1
+0.2
+0.3
+Amazon-Photo Dataset with Expanders (d)
+Figure 3: Energy distance between the attention scores of various networks to a network of width 64. “Uniform”
+refers to the baseline placing equal scores to each neighbor, while “random” refers to the baseline with uniformly
+distributed logits. The remaining bars refer to networks trained on the appropriately labeled width.
+We ran this experiment in two scenarios: first, with just graph edges, and then, by adding expander
+and self-loop edges. It might be that the model, just by examining the category of the edges, may
+give a lower score to one type, making distributions seem more similar despite not identifying a small
+number of important neighbors as we want. However, in the presence of only one type of edge, the
+model can still consistently estimate which nodes should have a higher attention score.
+We compare attention scores from our model with the uniform distribution on the neighbors (each
+neighbor of node i has score 1di ), and to a distribution with logits uniform over [−8, 8]. The choice of8 here is because in the network we clip the logits with an absolute value higher than8. Figure 3 shows
+that even width-4 networks provide far superior estimates of attention scores than these baselines.
+In Appendix F, we extend our analysis with several experiments: examining pairwise energy distances
+between all pairs of hidden dimensions as well as uniform and random distributions, providing layer-
+wise results (Appendix F.2), analyzing the sharpness or smoothness of attention scores across layers
+(Appendix F.3), assessing their similarity between layers (Appendix F.4), and measuring precision,
+recall, density, and coverage in estimating the attention scores of the larger network using a smaller
+one (Appendix F.5). Additionally, we investigate the sum of top-k attention scores (Appendix F.6)
+and evaluate the role of different edge types in learning representations (Appendix F.7). Our key
+insights are as follows:
+Insight 1. Attention scores from a network with a smaller hidden dimension serve as a good estimator
+for the attention scores in a network with a higher hidden dimension.
+Insight 2. Attention scores are smoother in the first layer, and become sharper in subsequent layers.
+Insight 3. The attention scores in the layers after the first are consistently very similar to one another,
+but distinct from the attention scores in the first layer.
+Insight 4. The sum of the top-k attention scores is substantially lower than one for many nodes, even
+for relatively large k values such as 10.
+Table 2: Comparison of our model with other GNNs on five heterophilic datasets. The reported metric is
+ROC-AUC (×100) for the Minesweeper, Tolokers, and Questions datasets, and accuracy for all others.
+Model Actor Minesweeper Tolokers Roman-Empire Amazon-Ratings Questions
+GLOGNN 36.4 ± 1.6 51.08 ± 1.23 73.39 ± 1.17 59.63 ± 0.69 36.89 ± 0.14 65.74 ± 1.19
+GCN 33.23 ±1.16 89.75 ± 0.52 83.64 ± 0.67 73.69 ± 0.74 48.70 ± 0.63 76.09 ± 1.27
+GRAPH GPS 37.1 ± 1.5 90.63 ± 0.67 83.71 ± 0.48 82.00 ± 0.61 53.10 ± 0.42 71.73 ± 1.47
+NAGPHORMER - 84.19 ± 0.66 78.32 ± 0.95 74.34 ± 0.77 51.26 ± 0.72 68.17 ± 1.53
+NODE FORMER 36.9 ± 1.0 86.71 ± 0.88 78.10 ± 1.03 64.49 ± 0.73 43.86 ± 0.35 74.27 ± 1.46
+GOAT - 81.09 ± 1.02 83.11 ± 1.04 71.59 ± 1.25 44.61 ± 0.50 75.76 ± 1.66
+EXPHORMER +GAT 38.68 ± 0.38 90.74 ± 0.53 83.77 ± 0.78 89.03 ± 0.37 53.51 ± 0.46 73.94 ± 1.06
+EXPHORMER * 39.01 ± 0.69 92.26 ± 0.56 83.53 ± 0.28 84.91 ± 0.25 46.80 ± 0.53 73.35 ± 1.78
+SPEXPHORMER 38.59 ± 0.81 90.71 ± 0.17 83.34 ± 0.31 87.54 ± 0.14 50.48 ± 0.34 73.25 ± 0.41
+Avg. Edge Percent 5.8% 17.8% 8.9% 31.1% 15.3% 13.8%
+9
+Actor Photo
+Minesweeper
+Tolokers
+CS
+ComputerPhysicsogbn-arxiv
+Dataset
+0
+5
+10
+15
+20
+25
+30
+35
+40GigaBytes
+Attention Score Estimator
+Spexphormer
+Exphormer w Degree 6
+Exphormer w Degree 30
+Figure 4: Memory usage comparison: Attention Score
+Estimator network and Spexphormer vs. Exphormer
+with expander degrees 6 and 30. Exphormer with de-
+gree 30 for the ogbn-arxiv dataset could not fit into the
+memory of a 40GB GPU device, and thus the number
+here is a lower bound.
+Model ogbn-proteins Amazon2M Pokec *
+MLP 72.04 ± 0.48 63.46 ± 0.10 60.15 ± 0.03
+GCN 72.51 ± 0.35 83.90 ± 0.10 62.31 ± 1.13
+SGC 70.31 ± 0.23 81.21 ± 0.12 52.03 ± 0.84
+GCN-NS AMPLER 73.51 ± 1.31 83.84 ± 0.42 63.75 ± 0.77
+GAT-NSAMPLER 74.63 ± 1.24 85.17 ± 0.32 62.32 ± 0.65
+SIGN 71.24 ± 0.46 80.98 ± 0.31 68.01 ± 0.25
+NODE FORMER 77.45 ± 1.15 87.85 ± 0.24 70.32 ± 0.45
+SGF ORMER 79.53 ± 0.38 89.09 ± 0.10 73.76 ± 0.24
+SPEXPHORMER 80.65 ± 0.07 90.40 ± 0.03 74.73 ±0.04
+Memory Information for SPEXPHORMER
+Memory (MB) 2232 3262 2128
+Batch Size 256 1000 500
+Hidden Dimension 64 128 64
+Number of layers 2 2 2
+Number of Parameters 79,224 300,209 83,781
+Table 3: Comparative results on large graph datasets,
+with ROC-AUC(×100) reported for the ogbn-proteins
+dataset and accuracy for all others. GPU memory usage,
+batch sizes, hidden dimensions used to obtain these
+numbers, and the total number of parameters have been
+added at the bottom of the table.
+5.2 Model Quality
+We conduct experiments on twelve medium-sized graphs, including six homophilic datasets: CS,
+Physics, Photo, Computer (Shchur et al., 2018), WikiCS (Mernyei and Cangea, 2020), and ogbn-arxiv
+(Hu et al., 2021); and six heterophilic datasets: Minesweeper, Tolokers, Roman-empire, Amazon-
+ratings, Questions (Platonov et al., 2023), and Actor (Lim et al., 2021).
+For the CS, Physics, Photo, and Computer datasets, we use a random train/validation/test split of
+60%/20%/20%. For WikiCS and ogbn-arxiv we follow the standard data split provided by the original
+source. For the Actor dataset, we use a 50%/25%/25% split following Wu et al. (2022). For the
+Minesweeper, Tolokers, Roman-empire, Amazon-ratings, and Questions datasets, we use the standard
+split from Platonov et al. (2023). Results for these experiments are provided in Tables 1 and 2.
+The EXPHORMER model presented in the tables refers to the attention mechanism of EXPHORMER
+without incorporating any MPNN components. Interestingly, the results on the Roman-Empire and
+Amazon-Ratings datasets revealed that removing certain edges led to better performance compared to
+simply adding an expander layout.
+In these medium-sized datasets, we are able to train the full Exphormer model. Our goal is to
+determine the extent of performance reduction when using two memory-efficient networks to estimate
+the original network. Results show that the two memory-efficient networks can efficiently estimate
+the original network, enabling us to scale the Exphormer to larger graph datasets. We compare
+the maximum required memory of the attention score estimator and final networks with that of the
+corresponding Exphormer model in Figure 4.
+We then experiment on large graph datasets: ogbn-proteins, Amazon2M (Hu et al., 2021), and Pokec
+(Takac and Zabovsky, 2012). The results provided in Table 3 demonstrate superior performance of
+our model despite limited memory constraints. We follow the standard data split for the ogbn-proteins
+dataset and follow Wu et al. (2024) for the dataset split on the Amazon2M and Pokec datasets, with
+10%/10%/80% and 50%/25%/25% train/validation/test ratios. We emphasize that this split differs
+from the original dataset split used by many other works, making those numbers incomparable.
+In all our experiments, we train the smaller network once, and then for the second network, we
+always use the same initial network’s learned attention scores. Attention scores are collected from
+the network training step with the highest validation accuracy.
+We use a subset of the following models in each of our tables as baselines, depending on the type of
+the dataset and scalability level of the models, GCN (Kipf and Welling, 2016), GraphSAGE (Hamilton
+et al., 2017), GAT (Veliˇckovi´c et al., 2018), GraphSAINT (Zeng et al., 2020), Nodeformer (Wu et al.,
+2022), Difformer (Wu et al., 2023), SGFormer (Wu et al., 2024), GraphGPS (Rampášek et al., 2022),
+GOAT (Kong et al., 2023), GloGNN (Li et al., 2022), SGC (Wu et al., 2019), NAGphormer (Chen
+et al., 2022a), Exphormer (Shirzad et al., 2023), and SIGN (Frasca et al., 2020). We borrow most of
+the baseline numbers in the tables from Wu et al. (2024); Deng et al. (2024).
+10
+Table 4: Ablation studies on two homophilic and two heterophilic datasets. Metrics: accuracy for Photo and
+Computer, ROC-AUC (×100) for Tolokers and Minesweeper. For the initial network, we report the result for the
+network used for training the Spexphormer and thus, there is no confidence interval for them.
+Model/Dataset Computer Photo Minesweeper Tolokers
+Initial Network 85.23 91.70 85.67 80.16
+Spexphormer-uniform 86.65 ± 0.46 94.21 ± 0.22 84.15 ± 0.22 82.56 ± 0.17
+Spexphormer-max 89.31 ± 0.31 95.07 ± 0.20 87.92 ± 0.26 80.85 ± 0.23
+Spexphormer w.o. temp 89.05 ± 0.35 95.30 ± 0.16 90.02 ± 0.02 83.34 ± 0.13
+Spexphormer w.o. layer norm 89.70 ± 0.25 94.91 ± 0.18 89.65 ± 0.10 84.06 ± 0.10
+Spexphormer 91.09 ± 0.08 95.33 ± 0.49 90.71 ± 0.17 83.34 ± 0.13
+5.3 Ablation Studies
+We benchmark the effect of different parts of the model in Table 4. Spexphormer-uniform, rather
+than sampling based on the estimated attention scores, samples uniformly from the augmented graph;
+this is always worse than attention-based sampling, but the gap is larger for some datasets than others.
+Spexphormer-max takes the edges with the highest attention scores, rather than sampling; this again
+performs somewhat worse across datasets. Spexphormer w.o. temp uses a constant temperature of
+1 in the initial attention score estimator network; Spexphormer w.o. layer norm removes our added
+layer normalization. These changes are smaller, and in one case layer normalization makes the results
+worse. Across the four datasets, however, it seems that both temperature and layer norm help yield
+more informative and sparser attention scores.
+6 Conclusion & Limitations
+We analyzed the alignment of the attention scores among models trained with different widths. We
+found that the smaller network’s attention score distributions usually align well with the larger
+network’s. We also theoretically analyzed the compressibility of the larger Graph Transformer
+models. Based on these observations, we used a sampling algorithm to sparsify the graph on each
+layer. As a result of these two steps, the model’s memory consumption reduces significantly, while
+achieving a competitive accuracy. This strategy also lets us use novel batching techniques that were
+not feasible with expander graphs of a large degree. Having a regular degree enables using dense
+matrix multiplication, which is far more efficient with current GPU and TPU devices.
+While our method successfully scales to datasets with over two million nodes, it relies on large CPU
+memory for the attention score estimation for these datasets. For extremely large datasets, this is
+still infeasible without highly distributed computation. Estimated attention scores can be shared and
+used for training various networks based on attention scores, however, so this only needs to only be
+computed once per dataset and depth. An area for potential future work is to combine sampling with
+simultaneous attention score estimation in a dynamic way, scaling this estimation to larger graphs.
+Acknowledgments and Disclosure of Funding
+This work was supported in part by the Natural Sciences and Engineering Resource Council of
+Canada, the Fonds de Recherche du Québec - Nature et technologies (under grant ALLRP-57708-
+2022), the Canada CIFAR AI Chairs program, the BC DRI Group, Calcul Québec, Compute Ontario,
+and the Digital Resource Alliance of Canada. Honghao Lin was supported in part by a Simons
+Investigator Award, NSF CCF-2335412, and a CMU Paul and James Wang Sercomm Presidential
+Graduate Fellowship.
+References
+Abadi, M., Agarwal, A., Barham, P., Brevdo, E., Chen, Z., Citro, C., Corrado, G. S., Davis, A., Dean,
+J., Devin, M., Ghemawat, S., Goodfellow, I., Harp, A., Irving, G., Isard, M., Jia, Y ., Jozefowicz,
+R., Kaiser, L., Kudlur, M., Levenberg, J., Mané, D., Monga, R., Moore, S., Murray, D., Olah, C.,
+Schuster, M., Shlens, J., Steiner, B., Sutskever, I., Talwar, K., Tucker, P., Vanhoucke, V ., Vasudevan,
+V ., Viégas, F., Vinyals, O., Warden, P., Wattenberg, M., Wicke, M., Yu, Y ., and Zheng, X. (2015).
+11
+TensorFlow: Large-scale machine learning on heterogeneous systems. Software available from
+tensorflow.org.
+Achlioptas, D., Karnin, Z. S., and Liberty, E. (2013). Near-optimal entrywise sampling for data
+matrices. Advances in Neural Information Processing Systems, 26.
+Chen, J., Gao, K., Li, G., and He, K. (2022a). Nagphormer: Neighborhood aggregation graph
+transformer for node classification in large graphs. CoRR, abs/2206.04910.
+Chen, Y ., Zeng, Q., Hakkani-Tur, D., Jin, D., Ji, H., and Yang, Y . (2022b). Sketching as a tool for
+understanding and accelerating self-attention for long sequences. In Carpuat, M., de Marneffe, M.,
+and Ruíz, I. V . M., editors,Proceedings of the 2022 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language Technologies, NAACL 2022,
+Seattle, WA, United States, July 10-15, 2022, pages 5187–5199. Association for Computational
+Linguistics.
+Choromanski, K. M., Likhosherstov, V ., Dohan, D., Song, X., Gane, A., Sarlós, T., Hawkins, P.,
+Davis, J. Q., Mohiuddin, A., Kaiser, L., Belanger, D. B., Colwell, L. J., and Weller, A. (2021).
+Rethinking attention with performers. In ICLR.
+Cramér, H. (1928). On the composition of elementary errors: First paper: Mathematical deductions.
+Scandinavian Actuarial Journal, 1928(1):13–74.
+Deng, C., Yue, Z., and Zhang, Z. (2024). Polynormer: Polynomial-expressive graph transformer in
+linear time. arXiv preprint arXiv:2403.01232.
+Devlin, J., Chang, M.-W., Lee, K., and Toutanova, K. (2018). Bert: Pre-training of deep bidirectional
+transformers for language understanding. arXiv preprint arXiv:1810.04805.
+Di Giovanni, F., Giusti, L., Barbero, F., Luise, G., Lio, P., and Bronstein, M. M. (2023a). On
+over-squashing in message passing neural networks: The impact of width, depth, and topology. In
+International Conference on Machine Learning, pages 7865–7885. PMLR.
+Di Giovanni, F., Rusch, T. K., Bronstein, M. M., Deac, A., Lackenby, M., Mishra, S., and Veliˇckovi´c,
+P. (2023b). How does over-squashing affect the power of gnns? arXiv preprint arXiv:2306.03589.
+Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., Dehghani, M.,
+Minderer, M., Heigold, G., Gelly, S., et al. (2020). An image is worth 16x16 words: Transformers
+for image recognition at scale. arXiv preprint arXiv:2010.11929.
+Dwivedi, V . P. and Bresson, X. (2020). A generalization of transformer networks to graphs.CoRR,
+abs/2012.09699.
+Efraimidis, P. S. and Spirakis, P. G. (2006). Weighted random sampling with a reservoir. Information
+processing letters, 97(5):181–185.
+Finkelshtein, B., Ceylan, ˙I. ˙I., Bronstein, M., and Levie, R. (2024). Learning on large graphs using
+intersecting communities. arXiv preprint arXiv:2405.20724.
+Franks, B. J., Morris, C., Velingker, A., and Geerts, F. (2024). Weisfeiler-leman at the margin: When
+more expressivity matters. arXiv preprint arXiv:2402.07568.
+Frasca, F., Rossi, E., Eynard, D., Chamberlain, B., Bronstein, M., and Monti, F. (2020). Sign:
+Scalable inception graph neural networks. arXiv preprint arXiv:2004.11198.
+Hamilton, W., Ying, Z., and Leskovec, J. (2017). Inductive representation learning on large graphs.
+Advances in neural information processing systems, 30.
+Hu, W., Fey, M., Ren, H., Nakata, M., Dong, Y ., and Leskovec, J. (2021). OGB-LSC: A large-scale
+challenge for machine learning on graphs. CoRR, abs/2103.09430.
+Johnson, W. B. (1984). Extensions of lipshitz mapping into hilbert space. In Conference modern
+analysis and probability, 1984, pages 189–206.
+12
+Kakade, S. and Shakhnarovich, G. (2009). Lecture notes in large scale learning. https://home.
+ttic.edu/~gregory/courses/LargeScaleLearning/lectures/jl.pdf.
+Kipf, T. N. and Welling, M. (2016). Semi-supervised classification with graph convolutional networks.
+arXiv preprint arXiv:1609.02907.
+Kong, K., Chen, J., Kirchenbauer, J., Ni, R., Bruss, C. B., and Goldstein, T. (2023). Goat: A global
+transformer on large-scale graphs. In International Conference on Machine Learning , pages
+17375–17390. PMLR.
+Kreuzer, D., Beaini, D., Hamilton, W. L., Létourneau, V ., and Tossou, P. (2021). Rethinking graph
+transformers with spectral attention. arXiv preprint arXiv:2106.03893.
+Li, X., Zhu, R., Cheng, Y ., Shan, C., Luo, S., Li, D., and Qian, W. (2022). Finding global homophily
+in graph neural networks when meeting heterophily. In International Conference on Machine
+Learning, pages 13242–13256. PMLR.
+Lim, D., Hohne, F., Li, X., Huang, S. L., Gupta, V ., Bhalerao, O., and Lim, S. N. (2021). Large scale
+learning on non-homophilous graphs: New benchmarks and strong simple methods. Advances in
+Neural Information Processing Systems, 34:20887–20902.
+Liu, X., Yan, M., Deng, L., Li, G., Ye, X., and Fan, D. (2021). Sampling methods for efficient
+training of graph convolutional networks: A survey. IEEE/CAA Journal of Automatica Sinica,
+9(2):205–234.
+Mernyei, P. and Cangea, C. (2020). Wiki-cs: A wikipedia-based benchmark for graph neural networks.
+arXiv preprint arXiv:2007.02901.
+Mialon, G., Chen, D., Selosse, M., and Mairal, J. (2021). Graphit: Encoding graph structure in
+transformers. CoRR, abs/2106.05667.
+Müller, L., Galkin, M., Morris, C., and Rampášek, L. (2023). Attending to graph transformers. arXiv
+preprint arXiv:2302.04181.
+Naeem, M. F., Oh, S. J., Uh, Y ., Choi, Y ., and Yoo, J. (2020). Reliable fidelity and diversity metrics for
+generative models. In International Conference on Machine Learning, pages 7176–7185. PMLR.
+Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J., Chanan, G., Killeen, T., Lin, Z., Gimelshein,
+N., Antiga, L., et al. (2019). Pytorch: An imperative style, high-performance deep learning library.
+Advances in neural information processing systems, 32.
+Pei, H., Wei, B., Chang, K. C.-C., Lei, Y ., and Yang, B. (2020). Geom-gcn: Geometric graph
+convolutional networks. arXiv preprint arXiv:2002.05287.
+Platonov, O., Kuznedelev, D., Diskin, M., Babenko, A., and Prokhorenkova, L. (2023). A critical
+look at the evaluation of GNNs under heterophily: Are we really making progress? arXiv preprint
+arXiv:2302.11640.
+Prabhu, A., Varma, G., and Namboodiri, A. M. (2018). Deep expander networks: Efficient deep
+networks from graph theory. In Ferrari, V ., Hebert, M., Sminchisescu, C., and Weiss, Y ., editors,
+Computer Vision - ECCV 2018 - 15th European Conference, Munich, Germany, September 8-14,
+2018, Proceedings, Part XIII, volume 11217 of Lecture Notes in Computer Science, pages 20–36.
+Springer.
+Rampášek, L., Galkin, M., Dwivedi, V . P., Luu, A. T., Wolf, G., and Beaini, D. (2022). Recipe
+for a general, powerful, scalable graph transformer. Advances in Neural Information Processing
+Systems, 35:14501–14515.
+Rizzo, M. L. and Székely, G. J. (2016). Energy distance. wiley interdisciplinary reviews: Computa-
+tional statistics, 8(1):27–38.
+Rusch, T. K., Bronstein, M. M., and Mishra, S. (2023). A survey on oversmoothing in graph neural
+networks. arXiv preprint arXiv:2303.10993.
+13
+Sajjadi, M. S., Bachem, O., Lucic, M., Bousquet, O., and Gelly, S. (2018). Assessing generative
+models via precision and recall. Advances in neural information processing systems, 31.
+Sejdinovic, D., Sriperumbudur, B., Gretton, A., and Fukumizu, K. (2013). Equivalence of distance-
+based and RKHS-based statistics in hypothesis testing. The Annals of Statistics , 41(5):2263 –
+2291.
+Shchur, O., Mumme, M., Bojchevski, A., and Günnemann, S. (2018). Pitfalls of graph neural network
+evaluation. arXiv preprint arXiv:1811.05868.
+Shirzad, H., Lin, H., Venkatachalam, B., Velingker, A., Woodruff, D. P., and Sutherland, D. J. (2024).
+A theory for compressibility of graph transformers for transductive learning. In Machine Learning
+and Compression Workshop at NeurIPS. arXiv preprint arXiv:2411.13028.
+Shirzad, H., Velingker, A., Venkatachalam, B., Sutherland, D. J., and Sinop, A. K. (2023). Exphormer:
+Sparse transformers for graphs. In ICML.
+Székely, G. J. and Rizzo, M. L. (2013). Energy statistics: A class of statistics based on distances.
+Journal of Statistical Planning and Inference, 143(8):1249–1272.
+Takac, L. and Zabovsky, M. (2012). Data analysis in public social networks. InInternational scientific
+conference and international workshop present day trends of innovations, volume 1.
+Tay, Y ., Dehghani, M., Bahri, D., and Metzler, D. (2020). Efficient transformers: A survey.arXiv
+preprint arXiv:2009.06732.
+Topping, J., Di Giovanni, F., Chamberlain, B. P., Dong, X., and Bronstein, M. M. (2021). Understand-
+ing over-squashing and bottlenecks on graphs via curvature. arXiv preprint arXiv:2111.14522.
+Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, L., and
+Polosukhin, I. (2017). Attention is all you need. In NeurIPS, pages 5998–6008.
+Veliˇckovi´c, P., Cucurull, G., Casanova, A., Romero, A., Lio, P., and Bengio, Y . (2018). Graph
+attention networks. In ICLR.
+Wu, F., Souza, A., Zhang, T., Fifty, C., Yu, T., and Weinberger, K. (2019). Simplifying graph
+convolutional networks. In International conference on machine learning , pages 6861–6871.
+PMLR.
+Wu, Q., Yang, C., Zhao, W., He, Y ., Wipf, D., and Yan, J. (2023). Difformer: Scalable (graph)
+transformers induced by energy constrained diffusion. arXiv preprint arXiv:2301.09474.
+Wu, Q., Zhao, W., Li, Z., Wipf, D. P., and Yan, J. (2022). Nodeformer: A scalable graph structure
+learning transformer for node classification. NeurIPS, 35:27387–27401.
+Wu, Q., Zhao, W., Yang, C., Zhang, H., Nie, F., Jiang, H., Bian, Y ., and Yan, J. (2024). Simplifying
+and empowering transformers for large-graph representations. Advances in Neural Information
+Processing Systems, 36.
+Ying, C., Cai, T., Luo, S., Zheng, S., Ke, G., He, D., Shen, Y ., and Liu, T.-Y . (2021). Do transformers
+really perform bad for graph representation? ArXiv, abs/2106.05234.
+Zaheer, M., Guruganesh, G., Dubey, K. A., Ainslie, J., Alberti, C., Ontanon, S., Pham, P., Ravula,
+A., Wang, Q., Yang, L., et al. (2020). Big bird: Transformers for longer sequences. Advances in
+neural information processing systems, 33:17283–17297.
+Zeng, H., Zhou, H., Srivastava, A., Kannan, R., and Prasanna, V . K. (2020). Graphsaint: Graph
+sampling based inductive learning method. In 8th International Conference on Learning Represen-
+tations, ICLR 2020, Addis Ababa, Ethiopia, April 26-30, 2020. OpenReview.net.
+Zhang, J., Zhang, H., Xia, C., and Sun, L. (2020). Graph-Bert: Only attention is needed for learning
+graph representations. arXiv preprint arXiv:2001.05140.
+Zhao, J., Li, C., Wen, Q., Wang, Y ., Liu, Y ., Sun, H., Xie, X., and Ye, Y . (2021). Gophormer:
+Ego-graph transformer for node classification. CoRR, abs/2110.13094.
+14
+A Notation Table
+Table 5: A summary of the notation used in this paper. The hat notation always refers to a compressed network
+equivalent of a vector or matrix from the reference network.
+Notation Definition
+n The number of nodes in the graph
+m The number of attention edges in total, including graph and expander edges
+d Hidden dimension of a narrow network
+D Hidden dimension of the original large graph
+L The total number of layers in the network
+ℓ Arbitrary layer index
+V Value mapping of the vectors in the attention mechanism
+Q Query mapping of the vectors in the attention mechanism
+K Key mapping of the vectors in the attention mechanism
+W(ℓ)· Weight matrix of mapping such as key, query, value, edge features, or bias in layerℓ
+cW(ℓ)· Low dimensional network’s weight matrix for a mapping in layer ℓ
+M· A linear mapping matrix (usually from the higher dimension to the smaller)
+ReLU Rectified Linear Unit
+H(ℓ) Output of layer ℓ − 1 from the reference network
+¯H(ℓ) A low-rank estimation of H(ℓ)
+bH(ℓ) Output of layer ℓ − 1 from a compressed network
+h(ℓ)i column i of matrix H(ℓ)
+a(ℓ)ij The Attention score between nodes i and j in layer ℓ
+ˆa(ℓ)ij The attention score between nodes i and j in layer ℓ from a smaller network
+B Dataset Descriptions
+Below, we provide descriptions of the datasets on which we conduct experiments. A summarized
+statistics of these datasets have been provided in Table 6.
+Amazon datasets Amazon Computers and Amazon Photo are Amazon co-purchase graphs. Nodes
+represent products purchased. An edge connects a pairs of products purchased together. Node features
+are bag-of-words encoded reviews of the products. Class labels are the product category.
+Amazon-Ratings The Amazon-ratings is an Amazon co-purchasing dataset. Each node represents
+a product and the edges are between the nodes purchased together frequently. Node features are the
+average of word embeddings from the product description. The task is to predict the average rating of
+the product.
+Amazon2M Amazon2M dataset is a graph from the co-purchasing network. Each node represents
+an item. Edges between items represents products purchased together. The node features are generated
+from the product description. The node labels are from the top-level categories the product belongs
+to.
+WikiCS WikiCS contains pages from Wikipedia. Each node represents an article from Wikipedia
+related to the Computer Science field. Edges represent the hyperlinks between the articles. The node
+features are the average of the word embeddings from the articles. The task is to classify the nodes
+into ten different branches of the field.
+Actor dataset The actor dataset is created by the actor-only subgraph of a larger graph of actor,
+director, writer, and film co-occuring on a Wikipedia page, limited to English-language films. Each
+node corresponds to an actor. Edges denote co-occurence on a Wikipedia page. Node features are
+based on the terms in the actor’s page. The prediction task is categorizing into one of five categories
+(Pei et al., 2020).
+15
+Roman-Empire This dataset is a graph constructed from the “Roman Empire” article from
+Wikipedia. Each node is a word from this text. Two words are connected to each other if they
+follow each other in the text, or they are connected in the dependency tree of the sentence. The task
+is to predict the syntactic role of the word in the sentence. Graph is highly sparse and heterophilic.
+Coauthor datasets The datasets, CS and Physics are co-authorship graphs from Microsoft Aca-
+demic Graph. The nodes represent the authors and an edge connects two authors who share a paper.
+The node features are the keywords in the papers. The class represents the active area of study for the
+author.
+ogbn-arxiv (Hu et al., 2021) The ogbn-arxiv dataset is from OGBN datasets. The nodes represents
+the papers and edges represent the citations between the papers. Nodes are 128-dimensional feature
+vector that is an average of the embeddings of words in the title and abstract. The prediction task is to
+identify the category of the 40 subject areas.
+ogbn-proteins dataset The ogbn-proteins dataset is an undirected graph with edge weights and
+types based on species. The nodes represent proteins from eight different species. Edges indicate
+various biologically meaningful associations between the proteins (e.g., co-expression, homology
+etc.). The edges are eight-dimensional, with each dimension having a value from [0,1] indicates the
+confidence score. The prediction task is a multi-label binary classification among 112 labels — to
+predict the presence of protein functions. The performance measurement is the average of ROC-AUC
+scores across the 112 tasks.
+Minesweeper The dataset is a graph representation of the 100x100 grid from the Minesweeper
+game. A node represents a cell and the edges connect a node to its eight neighboring cells. 20% of
+the nodes are marked as mines. The features of the nodes are the one-hot encoding of the mines
+among the neighbors. For 50% of the nodes the features are unknown and indicated by a separate
+binary feature.
+Tolokers Tolokers is a graph representation of the workers in a crowd-sourcing platform, called
+Toloka. Each node represents a worker. Two nodes are connected if the workers have worked on
+the same task. Node features are based on the worker’s task performance statistics and other profile
+information. The task is to predict which nodes have been banned for a project.
+Questions This dataset is derived from the Yandex Q question-answering platform, focusing on
+interactions among users interested in the topic of medicine from September 2021 to August 2022.
+Nodes represent users, and edges denote answers given to another user’s questions. Node features
+include fastText-based embeddings of user descriptions, supplemented by a binary indicator for
+missing descriptions. The task is to predict user activity status at the end of the period.
+Pokec Pokec is a large-scale social network dataset. Nodes represents users of the network. Nodes
+features include profile data like geographical region, age etc. The task is to predict the gender of
+users based on the graph.
+C More Experiments
+C.1 Time-Memory Trade-off
+One advantage of our method is its ability to trade time for memory without sacrificing accuracy.
+Figure 5 illustrates this trade-off on two datasets: ogbn-proteins and arxiv. In these experiments,
+all hyperparameters are kept constant, with the only variation being the batch size. The results
+demonstrate that memory usage and runtime can be adjusted without introducing bias into the training
+process.
+It is important to note that in random subset batching, the average degree of nodes and the number
+of edges included in the training process are closely related to the batch size. A very small batch
+size relative to the graph size can randomly exclude a significant portion of the graph’s edges during
+training, potentially ignoring critical edges without considering their importance.
+16
+Table 6: Dataset statistics. The reported number of edges is the number of directed edges, which will be twice
+the number of actual edges for the undirected graphs.
+Dataset Nodes Edges Average Degree Node Features Classes Metric
+Amazon Photo 7,487 238,162 31.13 745 8 Accuracy
+Coauthor Physics 34,493 495,924 14.38 8,415 5 Accuracy
+Amazon Computer 13,381 491,722 35.76 767 10 Accuracy
+Coauthor CS 18,333 163,788 8.93 6,805 15 Accuracy
+WikiCS 11,701 431,726 36.90 300 10 Accuracy
+ogbn-arxiv 169,343 2,332,486 13.77 128 40 Accuracy
+Actor 7,600 33,391 4.39 932 5 Accuracy
+Minesweeper 10,000 78,804 7.88 7 2 AUC
+Tolokers 11,758 1,038,000 88.28 10 10 AUC
+Roman-Empire 22,662 65,854 2.91 300 18 Accuracy
+Amazon-Ratings 24,492 186,100 7.60 300 5 Accuracy
+Questions 48,921 307,080 6.28 301 2 AUC
+Pokec 1,632,803 30,622,564 18.75 65 2 AUC
+ogbn-proteins 132,534 79,122,504 597.00 8 112 AUC
+Amazon2M 2,449,029 123,718,280 50.52 100 47 AUC
+256 512 1000 2048 4096
+Batch Size
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0Memory (GB)
+60
+70
+80
+90
+100
+110
+Time per Epoch (s)
+ogbn-proteins Dataset
+(a)
+128 256 512 1000 2048 4096 8192
+Batch Size
+1.5
+2.0
+2.5
+3.0
+3.5
+4.0Memory (GB)
+15
+20
+25
+30
+35
+Time per Epoch (s)
+ogbn-arxiv Dataset (b)
+Figure 5: The memory and runtime trade-off for the ogbn-proteins and ogbn-arxiv datasets. The plot demon-
+strates that memory and time can be effectively exchanged in our approach. The reported runtime includes the
+whole process of preprocessing the batches, train, and validation on validation and test sets. All experiments
+were conducted on a V100 GPU with 32GB of memory.
+C.2 Neighborhood Expansion
+The level of neighborhood expansion significantly impacts the efficiency of our model. As described in
+Algorithm 2, neighborhood expansion begins from the final nodes for which we require representations
+in the final layer and proceeds backward through the layers, sampling neighbors based on attention
+scores at each layer.
+We analyze the number of nodes across four datasets: Amazon-Photo, Coauthor-CS, Minesweeper,
+and Tolokers, to observe how the number of nodes increases as we trace back through the layers. This
+experiment is conducted with varying sampling degrees per layer, and the results are summarized
+in Figure 6. In all experiments, we assume that representations are needed for 10 final nodes. We
+sample 100 times of these 10 random seed nodes and plot average and standard deviations of the
+neighborhood node counts.
+The process has an upper bound, which is the total number of nodes in the graph. As the number of
+sampled nodes approaches this limit, the likelihood of encountering new nodes decreases. We compare
+these results with full-neighborhood sampling methods, as employed in k-hop neighborhood-induced
+subgraph techniques, and demonstrate that in the presence of expander graphs, this neighborhood can
+rapidly encompass the entire graph. The impact of limited neighborhood sampling becomes even
+more pronounced on extremely large graphs.
+17
+4 3 2 1 0
+Layer Number
+0
+2000
+4000
+6000
+8000Number of Nodes
+Dataset: Amazon-Photo
+4 3 2 1 0
+Layer Number
+0
+5000
+10000
+15000
+20000
+25000
+30000
+35000Number of Nodes
+Dataset: Coauthor-Physics
+4 3 2 1 0
+Layer Number
+0
+2000
+4000
+6000
+8000
+10000Number of Nodes
+Dataset: Minesweeper
+4 3 2 1 0
+Layer Number
+0
+2000
+4000
+6000
+8000
+10000
+12000Number of Nodes
+Dataset: Tolokers
+degree = 1 degree = 3 degree = 5 degree = 10 Full Neighborhood
+Figure 6: The neighborhood expansion of the graph is analyzed to determine the number of nodes required in
+each layer to obtain representations for 10 nodes in the final layer. This is compared between Spexphormer’s
+degree-based sampling and full-neighborhood selection. The shadowed regions in the plot represent the 95%
+confidence intervals, calculated from 100 iterations of sampling the ten final nodes.
+C.3 Memory and Runtime with Graph Size
+Inspired by Finkelshtein et al. (2024), we compare the memory and runtime of our method to a Graph
+Convolutional Network (GCN) during a forward pass. In many real-world scenarios, the average
+degree of nodes is not constant and tends to scale with the graph size. One advantage of our method
+is its ability to subsample neighborhoods for each node, identifying a small yet representative set of
+neighbors. While GCN is a more computationally efficient network, we demonstrate that, even with a
+small but superlinear growth in neighborhood size, the memory and runtime requirements of GCN
+can surpass those of our method, which employs a sparse but regular self-attention layer with a fixed
+neighborhood size.
+In these experiments, we evaluate different growth factors for the GCN and varying neighborhood
+sampling sizes for our sparse self-attention method. For these comparisons, no batching is used; the
+entire process operates on the whole graph. Both models consist of a single layer of the corresponding
+network followed by a linear layer that maps the values to dimension 1. We use a hidden dimension
+of 128. In this setup, the GCN has approximately 16K parameters, while the self-attention layer in
+our method has about 65K parameters.
+We vary the number of nodes from 10K to 50K, using an Erd˝os-Rényi distribution with specified
+probabilities p, denoted as ER(n, p). Here, n represents the number of nodes, and p is the probability
+that any pair of nodes is independently connected. In the GCN model input, p varies with n and
+can also be viewed as a function of n. The average degree of a node in this model is pn. For the
+Spexphormer model, we sample d-regular graphs as input. Node features are drawn from N (0, I128),
+where I128 is the 128-dimensional identity matrix.
+18
+The results, shown in Figure 7, indicate that except for a constant average degree in the GCN model,
+the memory and runtime growth rates are higher for the GCN under all other configurations. For
+sufficiently large and dense graphs, our method proves to be significantly more efficient in both
+memory and runtime.
+10 15 20 25 30 35 40 45 50
+Number of Nodes (×1000)
+0
+1
+2
+3
+4
+5Memory Usage (GB)
+Spexphormer, d=5
+Spexphormer, d=10
+Spexphormer, d=20
+GCN, p = 20n
+GCN, p = 4log nn
+GCN, p = 14 n
+GCN, p = 0.002
+(a)
+10 15 20 25 30 35 40 45 50
+Number of Nodes (×1000)
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0Runtime (ms)
+Spexphormer, d=5
+Spexphormer, d=10
+Spexphormer, d=20
+GCN, p = 20n
+GCN, p = 4log nn
+GCN, p = 14 n
+GCN, p = 0.002 (b)
+Figure 7: The memory and runtime comparison between our model and the GCN demonstrates that our model,
+with sparsification, significantly outperforms even a very simple GCN model on a forward pass.
+C.4 Accuracy, Memory, and Runtime with Sampling Degree
+For four datasets—Tolokers, Minesweeper, Amazon-Photo, and Coauthor-CS—we analyze how
+accuracy, memory usage, and runtime change as the sampling degree is varied. In this experiment,
+all hyperparameters are fixed except for the sampling degree degℓ, which is kept consistent across
+all layers to simplify the analysis. The results are shown in Figure 8, where we plot both the
+Accuracy/AUC results and the memory/runtime metrics.
+For more heterophilic datasets, larger neighborhood sampling generally improves performance;
+however, the improvement becomes marginal beyond a certain point, while memory usage and
+runtime continue to increase linearly. For homophilic datasets, a very small neighborhood size is
+sufficient, and increasing the neighborhood size further does not provide noticeable benefits.
+D Experiment Details
+D.1 Hyperparameters
+In our networks, we use a higher expander degree than what was used in the EXPHORMER paper.
+Since many of these edges will get a small attention score, a higher attention score increases the
+receptive field of the nodes, letting the final network be able to sample from wider options and have
+better access to long-range dependencies. We also noticed, the attention scores in the first layer are
+usually more flat than the other layers and so we usually sample more edges from the first attention
+layer. For the comparisons both on the results and the memory we have given the same expander
+degree to the Exphormer and the ogbn-arxiv dataset could barely fit into a 40GB GPU memory device
+with higher expander degree. For the attention score estimator network, we do not use dropout, and
+we only use one attention head in these networks. The number of layers is always equal between
+both networks.
+We use AdamW optimization algorithm in all our networks and use a cosine learning rate scheduler
+with it. We use weight decay of 1e − 3 in all networks. We use layer norm in attention score estimator
+networks to keep attention scores more meaningful, but use a batch norm for better results in the final
+SPEXPHORMER model. Other key hyperparameters can be found in Tables 7 to 9.
+19
+1 3 5 7 10 15
+Sampled Graph Node Degree
+76
+77
+78
+79
+80
+81
+82
+83
+84AUC
+(a) Tolokers AUC
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0
+100
+200
+300
+400
+500
+600
+700Memory Usage (MB) (b) Tolokers memory
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0.00
+0.05
+0.10
+0.15
+0.20Runtime(s) (c) Tolokers runtime
+1 3 5 7 10 15
+Sampled Graph Node Degree
+80
+82
+84
+86
+88
+90
+92AUC
+(d) Minesweeper AUC
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0
+100
+200
+300
+400
+500
+600Memory Usage (MB) (e) Minesweeper memory
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200Runtime(s) (f) Minesweeper runtime
+1 3 5 7 10 15
+Sampled Graph Node Degree
+93.5
+94.0
+94.5
+95.0
+95.5
+96.0
+96.5Accuracy
+(g) Photo accuracy
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0
+100
+200
+300
+400
+500
+600
+700
+800Memory Usage (MB) (h) Photo memory
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30Runtime(s) (i) Photo runtime
+1 3 5 7 10 15
+Sampled Graph Node Degree
+94.2
+94.4
+94.6
+94.8
+95.0
+95.2Accuracy
+(j) CS accuracy
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0
+500
+1000
+1500
+2000Memory Usage (MB) (k) CS memory
+1 3 5 7 10 15
+Sampled Graph Node Degree
+0.0
+0.2
+0.4
+0.6
+0.8Runtime(s) (l) CS runtime
+Figure 8: AUC and accuracy results, along with memory and runtime analysis, are presented for four datasets:
+two homophilic datasets (Amazon-Photo and Coauthor-CS) and two heterophilic datasets (Tolokers and
+Minesweeper). Larger sampling degrees generally lead to better results; however, for the homophilic datasets,
+even a very small neighborhood size can yield substantial performance. Increasing the sampling degree increases
+memory and runtime requirements accordingly.
+D.2 Hardware
+For all trainings of the medium-sized graph datasets and the final network training of the large-sized
+graphs, we used GPUs of type A100 with 40GB memory, and V100, both 32GB and 16GB versions.
+While these are powerful GPUs, we have always monitored the GPU memory usage for computational
+efficiency, ensuring that no more than 8GB is used for whole graph training and no more than 4GB of
+GPU memory is used with batching. Training with even less memory is feasible with smaller batch
+sizes.
+20
+Table 7: Hyperparameters used for training the networks for homophilous datasets.
+Hyperparameter OGBN-Arxiv Computer Photo CS Physics WikiCS
+Attention Score Estimator
+L 3 4 4 4 4 4
+ds 8 4 4 4 4 4
+Num Epochs 200 200 200 200 200 100
+Learning Rate 0.01 0.1 0.001 0.002 0.001 0.1
+Final Spexphormer Network
+dl 96 80 56 64 64 64
+degℓ [6, 6, 6] [5, 5, 5, 5] [5, 5, 5, 5] [5, 5, 5, 5] [5, 5, 5, 5] [8, 5, 5, 5]
+Number of Heads 2 2 2 2 2 2
+Learning Rate 0.01 0.001 0.01 0.002 0.001 0.001
+Num Epochs 600 150 100 120 80 100
+Dropout 0.3 0.5 0.5 0.4 0.4 0.5
+Table 8: Hyperparameters used for training the networks for heterophilic datasets.
+Hyperparameter Actor Minesweeper Tolokers Roman-Empire Amazon-ratings Questions
+Attention Score Estimator
+L 3 4 4 4 4 4
+ds 4 4 4 4 4 4
+Num Epochs 100 100 200 200 100 100
+Learning rate 0.01 0.01 0.01 0.01 0.01 0.01
+Final Spexphormer Network
+dl 32 32 32 40 64 32
+degℓ [2, 2, 2] [12,5,5,5] [12, 10, 10, 10] [12, 10, 10, 10] [8, 5, 5, 5] [5, 5, 5, 5]
+Number of Heads 4 4 4 2 2 2
+Learning Rate 0.01 0.01 0.01 0.03 0.01 0.01
+Num Epochs 100 80 200 200 200 80
+Dropout 0.5 0.2 0.25 0.1 0.1 0.5
+For calculating the attention scores on the large graph datasets, we have used CPU devices Intel
+Xeon E5-2680 v4, with 500GB of memory. Except for the Amazon2M dataset, for the other datasets
+200GB of memory would be sufficient.
+E Theory
+In this section, we theoretically analyze the compressibility of the Graph Transformer architecture
+and also sparsification guarantees using the attention score estimator network.
+For simplification, we use the following formulation of a single head Transformer network:
+h(ℓ+1/2)i =
+degiX
+j=1
+a(l)ij V(ℓ)j ,
+h(ℓ+1)i = W(ℓ)2
+
+σ
+
+W(ℓ)1
+
+h(ℓ+1/2)i
+
+,
+a(l)ij = exp
+
+K(ℓ)j · Q(ℓ)i
+
+P
+u∈NH (i) exp
+
+K(ℓ)u · Q(ℓ)i
+ ,
+where, V(ℓ) = W(ℓ)V h(ℓ), Q(ℓ) = W(ℓ)Q h(ℓ), K(ℓ) = W(ℓ)K h(ℓ), and σ can be any 1-Lipchitz
+activation function, such as ReLU, which has been used in practice in our networks. We re-
+move the normalization parts from the architecture but assume that in all steps for all vectors,
+∥Xi∥2, ∥h(ℓ+1/2)i ∥2, ∥h(ℓ)i ∥2 ≤ √α, and all linear mapping W· matrices’ operator norm is bounded
+by a constant β. The first assumption is realistic because of the layer-norm applied between the layers
+in real-world architectures. The second assumption is also justified as the operator norms are near 2
+21
+Table 9: Hyperparameters used for training the networks for the large graphs datasets.
+Hyperparameter ogbn-proteins Amazon2M Pokec
+Attention Score Estimator
+L 2 2 2
+ds 8 8 8
+expander degree 200 30 30
+Num Epochs 150 150 150
+Learning rate 0.01 0.01 0.01
+Final Spexphormer Network
+dl 64 128 64
+degℓ [50, 30] [10,10] [20, 20]
+Number of Heads 1 1 1
+Learning Rate 0.005 0.001 0.01
+Num Epochs 200 200 300
+Dropout 0.1 0.2 0.2
+Batch size 256 1000 500
+GPU Memory 2232MB 3262MB 2128MB
+in the initialization of the network by the default PyTorch initialization and during the optimization
+we expect the operator norm to not increase drastically from the initialization. Also, we assume
+h(0) = X, which is the input features. For a simpler notation, we will use D for a hypothetical large
+network hidden dimension in this analysis, and d is the hidden dimension of the narrow network. For
+simplicity, in our analysis, we assume X ∈ Rn×D. In case each node has less than D features, we
+can concatenate them with zeros.
+E.1 On the Compressibility of the Graph Transformer
+Our approach uses a narrow network to estimate the attention scores. We want to show if we have a
+large network with good accuracy for a task on a graph, we can have a less complex network that
+can work on the same input graph and the error of this network is bounded by O(ε) from the large
+network.
+The most memory/time-intensive part of a Transformer architecture is its attention score calculation
+part. The rest of the sections are node/token-wise and linear with respect to the number of nodes. The
+attention score estimation part of a full-Transformer layer requires O(n2d) operations and O(md)
+operators are required for a sparse Transformer with m attention edges. In the main Exphormer
+network, this would also be more intensive as the edge features mappings requireO(md2) operations,
+but since we replace edge feature mappings with edge embeddings by their type, this part in case
+we do not have other edge features is O(md), but m still can be ω(n), and it will be the most
+computationally-intensive part.
+Assume we have a large network with L layers, where L is O(1), and hidden dimension D, we will
+show that there is a similar network with L layers where the attention score calculation matrices
+WQ, WK ∈ RD×d, and all other matrices are of the same size and d is O(C L log nϵ2 ), where C is aconstant based on α and β. For this proof we use the distributional Johnson-Lindenstrauss transform
+lemma (Johnson, 1984):
+Lemma E.1 (Johnson-Lindenstrauss Transform Lemma ( JLT)). Assume 0 < ϵ, δ <12 and any
+positive integer D, if d = O( log(1/δ)ϵ2 ), there exist a distribution over matrices M ∈ Rd×D that for
+any x ∈ RD and ∥x∥ = 1:
+Pr(∥Mx∥ −1 > ϵ) < δ
+The following corollary is an immediate conclusion from the JLT.
+Corollary E.2. Assume 0 < ϵ, δ <12 and any positive integer D, if d = O( log(1/δ)ε2 ), there exist a
+distribution over matrices M ∈ Rd×D that for any x, y∈ RD:
+22
+Pr((1 − ε)∥x − y∥ < ∥Mx − My∥ < (1 + ε)∥x − y∥) < δ
+This can derived by replacing x from JLT with x−y∥x−y∥.
+From this, we can derive another corollary about the dot product of the vectors in low-dimensional
+space.
+Corollary E.3 (JLT-dot product). Assume 0 < ϵ, δ <12 and any positive integer D, if d =
+O( log(1/δ)ε2 ), there exist a distribution over matrices M ∈ Rd×D that for any x, y∈ RD, and
+∥x∥, ∥y∥ ≤√α:
+Pr((1 − εα)xTy < xTMTMy <(1 + εα)xTy) < δ
+For the proof see (Kakade and Shakhnarovich, 2009, Corollary 2.1). As a result of this corollary, if
+we have m pairs of vectors (xi, yi), and for each i ∥xi∥2, ∥yi∥2 ≤ √α of √α, and d = O( log(m)ε2 ),
+there exists an M such that for all these pairs |xTi MTMyi − xTi yi| < εα. The proof can be done
+using a union bound over the error from Corollary E.3. Also, in our case where m is the number of
+edges, we know that m ≤ n2, thus we can also say d = O( log(n)ε2 ).
+Theorem E.4. Assume we have a Transformer network T with arbitrary large hidden dimension
+D, L = O(1) layers, and in this network, in all layers, we have ∥h·∥2 ≤ √α, and ∥W·∥op ≤ β.
+There exists a Transformer bT , that for any layer WQ and WK are in Rd×D for a d = O( log nε2 ),
+with a sufficiently small ε, and for all i ∈ [n], ∥T (X)i − bT (X)i∥2 = O(ε). And furthermore, for
+any attention score
+a(ℓ)ij
+ba(ℓ)ij = 1 + O(ε).
+Proof. In the proof we use hat notation, b□, for the vectors and matrices from bT , for example, ˆh(ℓ) are
+the outputs of layer ℓ, and cW· are the weight matrices for this network. In all layers for both networks
+WV , W1, and W2, are of the same size, so we set cWV = WV , cW1 = W1, and cW2 = W2.
+For the proof, we want to findε(0), · · ·, ε(L) in a way that for anyv in layer ℓ, |h(ℓ)v −ˆh(ℓ)v | < ε(ℓ). We
+will find these bounds inductively, starting from the first layer. We haveε(0) = 0, as both networks
+have the same input, and we want to bound ε(ℓ+1) based on ε(ℓ).
+We have Q(ℓ) = W(ℓ)Q H(ℓ), K(ℓ) = W(ℓ)K H(ℓ) and assume ¯Q(ℓ) = W(ℓ)Q bH(ℓ), ¯K(ℓ) = W(ℓ)K bH(ℓ).
+Because of the operator norm of matricesWQ and WK, for each i we have ∥q(ℓ)i − ¯q(ℓ)i ∥ ≤ε(ℓ)β and
+∥k(ℓ)i − ¯k(ℓ)i ∥ ≤ε(ℓ)β. Also, we have ∥q(ℓ)i ∥, ∥k(ℓ)i ∥ ≤β√α, thus ∥¯q(ℓ)i ∥, ∥¯k(ℓ)i ∥ ≤β(ε(ℓ) + √α).
+Now, for each pair of i and j, we have:
+|q(ℓ)i · k(ℓ)j − ¯q(ℓ)i · ¯k(ℓ)j | = |q(ℓ)i · k(ℓ)j − ¯q(ℓ)i · k(ℓ)j + ¯q(ℓ)i · k(ℓ)j − ¯q(ℓ)i · ¯k(ℓ)j |
+≤ |q(ℓ)i · k(ℓ)j − ¯q(ℓ)i · k(ℓ)j | + |¯q(ℓ)i · k(ℓ)j − ¯q(ℓ)i · ¯k(ℓ)j |
+= |(q(ℓ)i − ¯q(ℓ)i ) · k(ℓ)j | + |¯q(ℓ)i · (k(ℓ)j − ¯k(ℓ)j )|
+≤ ∥q(ℓ)i − ¯q(ℓ)i ∥∥k(ℓ)j ∥ + ∥¯q(ℓ)i ∥∥k(ℓ)j − ¯k(ℓ)j ∥
+≤ √αβε(ℓ) + (√α + βε(ℓ))βε(ℓ)
+= 2√αβε(ℓ) + (βε(ℓ))2
+On the other hand, according to the E.3, for a 0 < ε < 1/2 and d = O( log(n)ε2 ) there exists
+a matrix MQK ∈ Rd×D, such that if we define bQ(ℓ) = MQK ¯Q(ℓ) and bK(ℓ) = MQK ¯K(ℓ),
+|¯q(ℓ)i · ¯k(ℓ)j − ˆq(ℓ)i · ˆk(ℓ)j | < β2(α + (ε(ℓ))2 + 2√αε(ℓ))ε for all (i, j) pairs in the attention pattern.
+Note that we can define cW(ℓ)Q = M(ℓ)QK W(ℓ)Q , and cW(ℓ)K = M(ℓ)QK W(ℓ)K , both in Rd×D, as weights
+23
+for the narrow attention score estimator network. With a triangle inequality we have
+|q(ℓ)i · k(ℓ)i − ˆq(ℓ)i · ˆk(ℓ)i | < β2(α + (ε(ℓ))2 + 2√αε(ℓ))ε + 2√αβε(ℓ) + (βε(ℓ))2.
+By setting ε(ℓ) ≤ 1, we have
+|q(ℓ)i · k(ℓ)i − ˆq(ℓ)i · ˆk(ℓ)i | < β2(α + 1 + 2√α)ε + β(2√α + β)ε(ℓ).
+Let us define εa = β2(α + 1 + 2√α)ε + β(2√α + β)ε(ℓ), we have:
+ba(ℓ)ij = exp(ˆq(ℓ)i · ˆk(ℓ)j )P
+u∈NH (i) exp(ˆq(ℓ)i · ˆk(ℓ)u ) ≤
+exp(q(ℓ)i · k(ℓ)j + εa)P
+u∈NH (i) exp(q(ℓ)i · k(ℓ)j − εa) ≤ a(ℓ)ij exp(2εa)
+ba(ℓ)ij = exp(ˆq(ℓ)i · ˆk(ℓ)j )P
+u∈NH (i) exp(ˆq(ℓ)i · ˆk(ℓ)u ) ≥
+exp(q(ℓ)i · k(ℓ)j − εa)P
+u∈NH (i) exp(q(ℓ)i · k(ℓ)u + εa) ≥ a(ℓ)ij exp(−2εa)
+Now we bound ∥h(ℓ+1/2)i − ˆh(ℓ+1/2)i ∥:
+∥h(ℓ+1/2)i − ˆh(ℓ+1/2)i ∥ = ∥ X
+j∈N ei(i)
+a(ℓ)ij v(ℓ)j − baij ˆv(ℓ+1/2)j ∥
+= ∥
+X
+j∈N ei(i)
+a(ℓ)ij v(ℓ)j − ba(ℓ)ij v(ℓ)j + ba(ℓ)ij v(ℓ)j − baij ˆv(ℓ)j ∥
+= ∥
+X
+j∈N ei(i)
+(a(ℓ)ij − ba(ℓ)ij )v(ℓ)j + ba(ℓ)ij (v(ℓ)j − ˆv(ℓ)j )∥
+= ∥(v(ℓ)j − ˆv(ℓ)j ) + v(ℓ)j X
+j∈N ei(i)
+(a(ℓ)ij − ba(ℓ)ij )∥
+≤ ∥v(ℓ)j − ˆv(ℓ)j ∥ + ∥v(ℓ)j ∥ X|a(ℓ)ij − ba(ℓ)ij |
+≤ ε(ℓ)β + √α X max(1 − exp(−2εa), exp(2εa) − 1)a(ℓ)ij
+≤ ε(ℓ)β + √α(exp(2εa) − 1),
+and since 1 + x <exp(x) < 1 + 2x for 0 < x <1, if we have εa < 1, we have
+∥h(ℓ+1/2)i − ˆh(ℓ+1/2)i ∥ ≤βε(ℓ) + 4√αεa (1)
+For the feed-forward network part, we know that this network is β2-Lipschitz because W(ℓ)1 and
+W(ℓ)2 have maximum operator norm β and σ is a 1-Lipschitz activation function. Thus we have
+∥h(ℓ+1)i − ˆh(ℓ+1)i ∥ ≤β2(βε(ℓ) + 4√αεa) = (β3 + 8βα + 4β2√α)ε(ℓ) + 4β2(α√α + 2α + √α)ε.
+Both β3 + 8βα + 4β2√α and 4β2(α√α + 2α + √α) are constants, and if we define them as c1 and
+c2, we have
+ε(ℓ+1) ≤ c1ε(ℓ) + c2ε
+Given ε(0) = 0, as both networks get the same input, we have
+ε(L) ≤ c1ε(L−1) + c2ε
+≤ c1(c1ε(L−2) + c2ε) + c2ε
+· · ·
+≤ c2ε(cL−11 + · · ·+ c1)
+= c1(cL2 − 1)c2 − 1 ε
+24
+While the error increases exponentially with the number of layers, when we have L = O(1), then the
+error is bounded by a constant factor of chosen ε. Now, we know that ∥T (X)i − bT (X)i∥2 ≤ ε(L) =
+O(ε).
+While from the theorem it seems that the error is increasing exponentially by the layers, in practice
+the maximum number of layers used in this work is four with most large graph experiments using
+just two layers. Thus the constant factor will not be as large as it might look. Also, in real-world
+graphs usually, the columns of X are not quite n distinct vectors and many vectors would be equal or
+very similar to each other if we have κ unique vectors in the first layer the complexity for the d can
+be reduced to O( log κε2 ). In the homophily graphs the representations h(ℓ) tend to converge to eachother and thus again the number of unique vectors will be reduced letting us have smaller d, but these
+assumptions are not considered in the proof as we keep it general.
+Although we have proved the existence of the bT , this does not mean that training with a gradient-
+based algorithm will necessarily lead to the introduced weights, but this gives at least the guarantee
+that such a network exists. However, on the other hand, it is also possible that the training process
+finds a set of weights that work better than the weights constructed in this proof.
+Theorem E.4, by narrowing the attention score calculation part, reduced the complexity fromO(mD+
+nD2) to O(md + nD2), and for dense graphs or in scenarios we add denser expander graphs, where
+m ≫ n, already the introduced network has a much lower complexity. However, our narrow network
+uses narrow hidden dimensions in all steps and has complexity O(md + nd2). Proving the same
+guarantee along the whole network is not easy, if not impossible, without any further assumptions
+on X and the large network. Shirzad et al. (2024) explores these settings further, in the presence of
+various additional assumptions.
+E.2 Analysis of the Sampling Process
+After training a network with a smaller width d, we sample the edges from the original graph and use
+them in the second-phase training with a large hidden width D. In this section, we shall analyze our
+sampling process. Formally, we model our process as follows. Suppose that A is the attention score
+matrix with hidden width D, then we sample and rescale s entries of A to form a sparse matrix B
+where the goal is the matrix B can approximate A well, i.e., ∥A − B∥2 ≤ ε∥A∥2. However, recall
+that we can not access the entries of A precisely. Instead, we consider another attention score matrix
+A′, which corresponds to hidden width d.
+The first question is how many samples we indeed need to form the matrix B that approximates A
+well? To answer this, we have the following lemma for the attention score matrix A.
+Theorem E.5. Suppose that an n × n matrix A satisfies the following conditions:
+1. For each i, we have ∥A(i)∥1 = 1.
+2. maxj∥A(j)∥1 = K
+3. Each column A(j) is ℓ-sparse.
+Then, consider the sampling procedure that samples s ≥ s0 = O(nK log n/(ε2∥A∥22)) =
+O(nℓ log n/(ε2K)) entries of A with replacement:
+1. For each sampleBt, the probability that Bt samples entry Aij is pij = 1n · |Aij |∥A(i)∥1 = 1n |Aij|
+(with a rescale factor 1/pij, i.e., Bt[i, j] = Aij/pij), and each Bt only samples one entry
+of A.
+2. Form the matrix B = (B1 + B2 + · · ·+ Bs)/s.
+Then, we have that with probability at least 9/10,
+∥A − B∥2 ≤ ε∥A∥2.
+To prove this lemma, we need the following matrix Bernstein inequality.
+25
+Lemma E.6 (Matrix Bernstein inequality). Consider a finite sequence Xi of i.i.d. random m × n
+matrices, with E[Xi] = 0 and Pr(∥Xi∥2 ≤ R) = 1. Let σ2 = max{∥E[XiX Ti ]∥2, ∥E[X Ti Xi]∥2}.
+For some fixed s ≥ 1, let X = (X1 + X2 + · · ·+ Xs)/s, then we have that
+Pr[∥X∥2 ≥ ε] ≤ (m + n) · exp
+ sε2
+−σ2 + Rε/3
+
+.
+Proof. We follow a similar proof strategy to that of Achlioptas et al. (2013). At a high level, the work
+of Achlioptas et al. (2013) considers the matrix Bernstein inequality, whose tail bound is dependent
+on the following two quantities:
+σ2 = max{∥E[(A − B1)(A − B1)T ]∥, ∥E[(A − B1)T (A − B1)]∥} and
+R = max∥A − B1∥ over all possible realizations of B1.
+Here B1 is the matrix that only samples one entry, and the final output isB = (B1 +B2 +· · ·+Bs)/s.
+Instead, we consider the following quantities,
+˜σ2 = max
+
+
+maxi
+X
+j
+A2ij/pij, maxj Xi A2ij/pij
+
+
+
+˜R = max
+ij
+|Aij|/pij.
+It is shown in Lemma A.2 of Achlioptas et al. (2013) that |σ/˜σ − 1| ≤ ∥A∥22P
+i ∥A(i)∥21 and |R/ ˜R − 1| ≤
+∥A∥2
+∥A∥1 . From our condition on the matrix A, both of the upper bounds are at most 1. Hence, we only
+need to consider ˜σ and ˜R. Back to our case, we have that pij = 1n · |Aij |∥A(1)∥1 = 1n · |Aij|, from this
+and the assumption of A we have
+˜σ2 = n · max
+
+
+maxi
+X
+j
+|Aij|, maxj
+X
+i
+|Aij|
+
+
+ ≤ n · K
+˜R = max
+ij
+|Aij|/pij = n.
+Hence, to make δ ≤ 0.1, we only need to set ε′ = ε∥A∥2 in the Matrix Bernstein inequality and
+then we have s ≥ O(nK log n/(ε2∥A∥22)). Finally, note that if ∥A(j)∥1 = K, then we have ∥A∥2 ≥
+∥Aej∥2 = ∥A(j)∥2 ≥ K/√ℓ, which means that nK log n/(ε2∥A∥22) ≤ nℓ log n/(ε2K).
+However, as mentioned, we can not access the value of the entries of A but the entries of A′ (which
+corresponds to the trained network with a small hidden width d). We next show that even in the case
+where we sample the entries of A from A′, we can still get the same order of the bound if the entries
+of A are not under-estimated seriously in A′.
+Proposition E.7. Suppose that the matrices A and A′ satisfy the condition in Theorem E.5 and for
+every i, jwe have
+|A′ij| ≥1α |Aij|
+for some sufficiently large constant α. Then consider the same sampling procedure in Theorem E.5
+but sampling the entries of A from the value of A′. Then, the guarantee in Theorem E.5 still holds.
+Proof. We only need to note that from the assumption, the actual sampling probability p′ij ≥ 1α · pij
+in Theorem E.5, hence it will increase the ˜σ2 and ˜R by at most α times, which means that we can
+increase s by an α factor to make the error probability at most 0.1.
+26
+F Attention Score Analysis
+In Figure 3, we observed that the attention scores are relatively close to the reference attention scores.
+In this section, we provide further details on these experiments and offer additional analysis of the
+attention scores.
+For our experiments, we used an implementation of the Exphormer model with normalization on V
+mappings and temperature adjustment for the attention scores. For each random seed, we selected
+the model with the best result on the validation set. We used an expander degree of 10 for the Actor
+dataset and 30 for Amazon-Photos. The difference in expander degrees is due to the significant
+variation in the average degree of nodes across the datasets. We aimed to balance the number of
+expander edges and graph edges since it has an impact on some of the experiments. In addition to the
+expander edges, we also included self-loops, which are necessary for the universal approximation
+theorem outlined by Shirzad et al. (2023).
+All networks in these experiments were trained with four layers. For each hidden dimension, we
+ran 100 experiments with different initializations. The learning rate was adjusted for each hidden
+dimension to ensure more stable convergence. However, for smaller hidden dimensions, some
+experiments led to drastically lower accuracy results, which we did not exclude from the analysis.
+All results, including those with lower accuracy, were considered in our analysis.
+F.1 Preliminaries
+Before presenting further experimental results, we provide a brief introduction to the metrics used.
+For two random variables X ∼ Pand Y ∼ Q, both defined in Rd (or equivalently, defined by their
+cumulative distribution functions (CDFs) F and G), we can define the following metrics:
+Energy Distance Energy distance is a metric used to measure the distance between two distributions
+(Székely and Rizzo, 2013; Sejdinovic et al., 2013; Rizzo and Székely, 2016), and is defined as:
+D2(F, G) = 2E[X − Y ] − E[X − X ′] − E[Y − Y ′],
+where X, X′ ∼ Pand Y, Y′ ∼ Q, with all variables being independent of each other. This value is
+shown to be twice the Harald Cramer’s distance (Cramér, 1928), which is defined as:
+Z
+(F (x) − G(x))2 dx.
+This metric is non-negative; however, an unbiased estimator based on samples may yield negative
+results.
+Although the energy distance is a useful metric for identifying the distance between two probability
+distributions, it may not fully capture the variations between them. This issue becomes particularly
+relevant when measuring the performance of generative models, as it helps assess whether the
+generative model correctly approximates the real distribution. The following pairs of metrics provide
+finer-grained understanding of two different types of approximation.
+Precision & Recall (Sajjadi et al., 2018) These metrics assess generative models by constructing
+a manifold for both real and generated data. This is done by forming a hypersphere around each
+data point, extending its radius to the k-th nearest neighbor, and then aggregating these hyperspheres.
+Precision measures the proportion of generated samples that fall within the real data manifold, while
+recall quantifies the fraction of real samples covered by the generated data manifold. These metrics
+correlate well with human judgments in the visual domain and are effective in detecting issues like
+mode collapse and mode dropping.
+Density & Coverage (Naeem et al., 2020) These metrics, similar to Precision and Recall, evaluate
+generative models by considering individual hyperspheres rather than aggregating them into a
+manifold. Density measures the average number of real hyperspheres that each generated sample
+falls into, while Coverage quantifies the fraction of real samples that fall into at least one generated
+hypersphere. These metrics have been shown to be more robust than the Precision and Recall metrics
+in certain scenarios.
+27
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.003 0.017 0.013 0.020 0.017 0.163
+0.003 0.000 0.009 0.006 0.012 0.029 0.145
+0.017 0.009 0.000 0.002 0.003 0.054 0.108
+0.013 0.006 0.002 0.000 0.003 0.050 0.121
+0.020 0.012 0.003 0.003 0.000 0.059 0.109
+0.017 0.029 0.054 0.050 0.059 0.000 0.219
+0.163 0.145 0.108 0.121 0.109 0.219 0.000
+Actor Dataset without Expanders
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+(a)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.000 0.004 0.008 0.018 0.187 0.115
+0.000 0.000 0.000 0.007 0.018 0.200 0.102
+0.004 0.000 0.000 0.001 0.009 0.214 0.120
+0.008 0.007 0.001 0.000 0.017 0.208 0.125
+0.018 0.018 0.009 0.017 0.000 0.228 0.154
+0.187 0.200 0.214 0.208 0.228 0.000 0.360
+0.115 0.102 0.120 0.125 0.154 0.360 0.000
+Actor Dataset with Expanders
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+ (b)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.028 0.004 0.067 0.037 0.027 0.197
+0.028 0.000 0.029 0.035 0.043 0.095 0.108
+0.004 0.029 0.000 0.057 0.025 0.039 0.203
+0.067 0.035 0.057 0.000 0.024 0.144 0.137
+0.037 0.043 0.025 0.024 0.000 0.091 0.198
+0.027 0.095 0.039 0.144 0.091 0.000 0.306
+0.197 0.108 0.203 0.137 0.198 0.306 0.000
+Amazon-Photo Dataset without Expanders
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+(c)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.009 0.008 0.040 0.068 0.225 0.095
+0.009 0.000 0.022 0.080 0.116 0.217 0.065
+0.008 0.022 0.000 0.024 0.053 0.276 0.124
+0.040 0.080 0.024 0.000 0.011 0.340 0.225
+0.068 0.116 0.053 0.011 0.000 0.362 0.271
+0.225 0.217 0.276 0.340 0.362 0.000 0.208
+0.095 0.065 0.124 0.225 0.271 0.208 0.000
+Amazon-Photo Dataset with Expanders
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+ (d)
+Figure 9: Pairwise energy distance across networks with different hidden dimensions, uniform distribution, and
+randomly generated attention scores.
+For all these metrics, we first consider the distribution of attention scores for each individual node’s
+neighborhood in a single layer, trained with a specific hidden dimension, represented as a vector.
+We then compare these distributions across different hidden dimensions or among different layers.
+Finally, we average the results over all nodes.
+F.2 Pairwise Distances
+While we demonstrated the energy distances from the reference hidden dimension of 64 in Figure 3,
+it is also valuable to examine all pairwise distances. We present these pairwise distances in Figure 9.
+Additionally, these distances may vary layer by layer, so it is insightful to explore how these distances
+change across different layers of the network. To this end, we provide the results in Figures 10 to 13.
+These experiments consistently show that attention scores obtained from different hidden dimension
+sizes are close to each other. In contrast to uniform sampling, or randomly generated attention scores,
+this distribution provides a much better reference for drawing neighborhood samples when the goal is
+to select nodes based on their attention score importance.
+♂lightbulb Insight 1
+Attention scores from a network with a smaller hidden dimension serve as a good estimator
+for the attention scores in a network with a higher hidden dimension.
+28
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.000 0.000 0.000 0.000 0.000 0.219
+0.000 0.000 0.000 0.000 0.000 0.000 0.219
+0.000 0.000 0.000 0.000 0.000 0.000 0.219
+0.000 0.000 0.000 0.000 0.000 0.000 0.219
+0.000 0.000 0.000 0.000 0.000 0.000 0.218
+0.000 0.000 0.000 0.000 0.000 0.000 0.219
+0.219 0.219 0.219 0.219 0.218 0.219 0.000
+Actor Dataset without Expanders, Layer 0
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+(a)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.004 0.020 0.020 0.029 0.022 0.148
+0.004 0.000 0.009 0.009 0.016 0.039 0.121
+0.020 0.009 0.000 0.002 0.004 0.064 0.078
+0.020 0.009 0.002 0.000 0.003 0.069 0.086
+0.029 0.016 0.004 0.003 0.000 0.078 0.069
+0.022 0.039 0.064 0.069 0.078 0.000 0.219
+0.148 0.121 0.078 0.086 0.069 0.219 0.000
+Actor Dataset without Expanders, Layer 1
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+ (b)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.004 0.026 0.016 0.028 0.021 0.148
+0.004 0.000 0.011 0.005 0.014 0.040 0.120
+0.026 0.011 0.000 0.003 0.003 0.073 0.071
+0.016 0.005 0.003 0.000 0.004 0.060 0.092
+0.028 0.014 0.003 0.004 0.000 0.077 0.071
+0.021 0.040 0.073 0.060 0.077 0.000 0.219
+0.148 0.120 0.071 0.092 0.071 0.219 0.000
+Actor Dataset without Expanders, Layer 2
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+(c)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.002 0.023 0.015 0.024 0.026 0.136
+0.002 0.000 0.014 0.008 0.017 0.039 0.121
+0.023 0.014 0.000 0.003 0.006 0.080 0.066
+0.015 0.008 0.003 0.000 0.005 0.070 0.086
+0.024 0.017 0.006 0.005 0.000 0.080 0.075
+0.026 0.039 0.080 0.070 0.080 0.000 0.219
+0.136 0.121 0.066 0.086 0.075 0.219 0.000
+Actor Dataset without Expanders, Layer 3
+0.000
+0.025
+0.050
+0.075
+0.100
+0.125
+0.150
+0.175
+0.200
+ (d)
+Figure 10: Pairwise energy distance between networks with different hidden dimensions, uniform distribution,
+and random attention scores for the Actor dataset, without the expander graph, on individual layers. This dataset
+has a very low average degree and it appears that almost always the first layer’s attention scores are very similar
+to the uniform distribution.
+F.3 Entropy of Attention Scores
+In this experiment, we analyze the entropy of the attention scores to examine how they change across
+layers. When the scores approach a one-hot vector, we refer to them as sharp attentions, while more
+smooth scores resemble a uniform distribution over the neighbors. The goal is to assess how sharp or
+smooth the attention scores are, on average, across the nodes. To achieve this, we use the entropy
+metric. Higher entropy indicates more smooth attention scores, while entropy is zero for one-hot
+vectors. We calculate the entropy for each node’s neighborhood and then average the entropies across
+all nodes and all random seeds in the layer. The results are presented in Figure 14.
+An insightful observation from this experiment is that the first layer, across all four datasets, con-
+sistently exhibits smoother attention scores, while the scores become sharper in subsequent layers.
+Generally, however, the attention scores are not very sharp in experiments without expander graphs,
+suggesting that all neighbors are likely similarly informative. This does not necessarily imply that all
+these nodes are equally important. If identical nodes with the same neighborhoods surround a node,
+all of them will receive equal attention scores, which indicates no selection in this case. Thus, this
+does not contradict the idea that a sparse matrix can estimate the same results.
+Sharpness varies across different hidden dimensions, which may be due to factors such as training dy-
+namics, learning rate, and the varying temperature setup for different hidden dimensions. Regardless,
+in all datasets and across all hidden dimensions, the first layer consistently has higher entropy. This
+29
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.000 0.009 0.027 0.035 0.168 0.153
+0.000 0.000 0.001 0.015 0.029 0.147 0.159
+0.009 0.001 0.000 0.003 0.013 0.139 0.185
+0.027 0.015 0.003 0.000 0.014 0.111 0.216
+0.035 0.029 0.013 0.014 0.000 0.187 0.228
+0.168 0.147 0.139 0.111 0.187 0.000 0.360
+0.153 0.159 0.185 0.216 0.228 0.360 0.000
+Actor Dataset with Expanders, Layer 0
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+(a)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.000 0.005 0.004 0.010 0.175 0.104
+0.000 0.000 0.000 0.000 0.014 0.209 0.082
+0.005 0.000 0.000 0.000 0.009 0.229 0.099
+0.004 0.000 0.000 0.000 0.013 0.218 0.090
+0.010 0.014 0.009 0.013 0.000 0.245 0.125
+0.175 0.209 0.229 0.218 0.245 0.000 0.360
+0.104 0.082 0.099 0.090 0.125 0.360 0.000
+Actor Dataset with Expanders, Layer 1
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+ (b)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.001 0.001 0.004 0.017 0.214 0.100
+0.001 0.000 0.002 0.018 0.013 0.205 0.087
+0.001 0.002 0.000 0.007 0.009 0.244 0.102
+0.004 0.018 0.007 0.000 0.035 0.269 0.104
+0.017 0.013 0.009 0.035 0.000 0.238 0.134
+0.214 0.205 0.244 0.269 0.238 0.000 0.360
+0.100 0.087 0.102 0.104 0.134 0.360 0.000
+Actor Dataset with Expanders, Layer 2
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+(c)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.001 0.000 0.000 0.009 0.192 0.101
+0.001 0.000 0.000 0.000 0.015 0.239 0.079
+0.000 0.000 0.000 0.000 0.003 0.242 0.093
+0.000 0.000 0.000 0.000 0.007 0.232 0.089
+0.009 0.015 0.003 0.007 0.000 0.243 0.128
+0.192 0.239 0.242 0.232 0.243 0.000 0.360
+0.101 0.079 0.093 0.089 0.128 0.360 0.000
+Actor Dataset with Expanders, Layer 3
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+ (d)
+Figure 11: Pairwise energy distance between networks with different hidden dimensions, uniform distribution,
+and random attention scores for the Actor dataset, with the expander graph, on individual layers.
+suggests that for sampling, larger neighborhood sizes may be needed in the first layer, while smaller
+neighborhood sizes could suffice in the subsequent layers.
+♂lightbulb Insight 2
+Attention scores are smoother in the first layer, and become sharper in subsequent layers.
+F.4 Inter-layer Attention Scores Similarity
+After observing that the entropy is higher in the first layer and similar across the subsequent layers, it
+is worth examining the distance between the attention scores of each pair of layers. The experimental
+results are presented in Figure 15. All values are relatively small compared to the previous ones,
+so they are multiplied by 100 for better presentation. The results show that, consistently, the first
+layer has some distance from all other layers, but the layers following it exhibit very similar attention
+scores. This suggests that the initial network may be trained using fewer layers, and further layer
+sampling could be achieved by repeating the attention scores from the final layer to train a deeper
+Spexphormer model.
+30
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.004 0.002 0.038 0.016 0.012 0.239
+0.004 0.000 0.012 0.022 0.013 0.029 0.207
+0.002 0.012 0.000 0.049 0.021 0.006 0.270
+0.038 0.022 0.049 0.000 0.010 0.079 0.197
+0.016 0.013 0.021 0.010 0.000 0.040 0.213
+0.012 0.029 0.006 0.079 0.040 0.000 0.306
+0.239 0.207 0.270 0.197 0.213 0.306 0.000
+Amazon-Photo Dataset without Expanders, Layer 0
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+(a)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.031 0.004 0.075 0.041 0.034 0.176
+0.031 0.000 0.030 0.033 0.047 0.114 0.074
+0.004 0.030 0.000 0.061 0.026 0.050 0.175
+0.075 0.033 0.061 0.000 0.031 0.170 0.094
+0.041 0.047 0.026 0.031 0.000 0.108 0.181
+0.034 0.114 0.050 0.170 0.108 0.000 0.306
+0.176 0.074 0.175 0.094 0.181 0.306 0.000
+Amazon-Photo Dataset without Expanders, Layer 1
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+ (b)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.037 0.005 0.082 0.044 0.031 0.189
+0.037 0.000 0.034 0.040 0.054 0.114 0.075
+0.005 0.034 0.000 0.062 0.026 0.052 0.183
+0.082 0.040 0.062 0.000 0.033 0.171 0.116
+0.044 0.054 0.026 0.033 0.000 0.108 0.196
+0.031 0.114 0.052 0.171 0.108 0.000 0.306
+0.189 0.075 0.183 0.116 0.196 0.306 0.000
+Amazon-Photo Dataset without Expanders, Layer 2
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+(c)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.041 0.005 0.072 0.045 0.031 0.183
+0.041 0.000 0.040 0.043 0.057 0.125 0.075
+0.005 0.040 0.000 0.055 0.028 0.049 0.187
+0.072 0.043 0.055 0.000 0.023 0.156 0.142
+0.045 0.057 0.028 0.023 0.000 0.108 0.204
+0.031 0.125 0.049 0.156 0.108 0.000 0.306
+0.183 0.075 0.187 0.142 0.204 0.306 0.000
+Amazon-Photo Dataset without Expanders, Layer 3
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+ (d)
+Figure 12: Pairwise energy distance between networks with different hidden dimensions, uniform distribution,
+and random attention scores for the Amazon-Photo dataset, without the expander graph, on individual layers.
+♂lightbulb Insight 3
+The attention scores in the layers after the first are consistently very similar to one another,
+but distinct from the attention scores in the first layer.
+F.5 Precision, Recall, Density, & Coverage (PRDC)
+Since the energy distance may not fully capture how distributions match in some cases, alternative
+metrics have been proposed, primarily for assessing the performance of generative models (Sajjadi
+et al., 2018; Naeem et al., 2020). In this work, we apply these metrics by considering the attention
+scores from the network with a hidden dimension of 64 as the reference distribution, assuming that
+all other dimensions aim to generate the same distribution. We use violin plots to illustrate the
+distribution of PRDC values across the nodes in each layer. The results are presented in Figures 16
+to 19. The plots show the kernel density estimate of the corresponding metrics across all nodes,
+layers, and random initializations.
+Precision & Recall and Density & Coverage are pairs of metrics that together describe how well
+the distribution has been learned. Excelling in just one of these metrics does not necessarily imply
+that the samples are close to each other. As shown in the results, attention scores from other hidden
+dimensions consistently achieve high values across all metrics, while uniform distribution and random
+attention scores fall short in at least one of the metrics from each pair.
+31
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.009 0.014 0.042 0.064 0.241 0.146
+0.009 0.000 0.041 0.079 0.104 0.226 0.122
+0.014 0.041 0.000 0.008 0.020 0.327 0.232
+0.042 0.079 0.008 0.000 0.004 0.396 0.307
+0.064 0.104 0.020 0.004 0.000 0.437 0.348
+0.241 0.226 0.327 0.396 0.437 0.000 0.208
+0.146 0.122 0.232 0.307 0.348 0.208 0.000
+Amazon-Photo Dataset with Expanders, Layer 0
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+0.35
+0.40
+(a)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.012 0.004 0.036 0.060 0.229 0.088
+0.012 0.000 0.015 0.087 0.117 0.222 0.042
+0.004 0.015 0.000 0.031 0.058 0.260 0.087
+0.036 0.087 0.031 0.000 0.012 0.327 0.205
+0.060 0.117 0.058 0.012 0.000 0.324 0.230
+0.229 0.222 0.260 0.327 0.324 0.000 0.208
+0.088 0.042 0.087 0.205 0.230 0.208 0.000
+Amazon-Photo Dataset with Expanders, Layer 1
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+ (b)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.003 0.006 0.037 0.071 0.212 0.074
+0.003 0.000 0.007 0.054 0.098 0.220 0.058
+0.006 0.007 0.000 0.024 0.063 0.258 0.087
+0.037 0.054 0.024 0.000 0.015 0.314 0.187
+0.071 0.098 0.063 0.015 0.000 0.338 0.246
+0.212 0.220 0.258 0.314 0.338 0.000 0.208
+0.074 0.058 0.087 0.187 0.246 0.208 0.000
+Amazon-Photo Dataset with Expanders, Layer 2
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+(c)
+4 8 16 32 64
+uniformrandom
+4
+8
+16
+32
+64
+uniform
+random
+0.000 0.012 0.008 0.045 0.078 0.216 0.072
+0.012 0.000 0.026 0.100 0.145 0.200 0.037
+0.008 0.026 0.000 0.031 0.070 0.261 0.090
+0.045 0.100 0.031 0.000 0.012 0.323 0.202
+0.078 0.145 0.070 0.012 0.000 0.348 0.258
+0.216 0.200 0.261 0.323 0.348 0.000 0.208
+0.072 0.037 0.090 0.202 0.258 0.208 0.000
+Amazon-Photo Dataset with Expanders, Layer 3
+0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30
+ (d)
+Figure 13: Pairwise energy distance between networks with different hidden dimensions, uniform distribution,
+and random attention scores for the Amazon-Photo dataset, with the expander graph, on individual layers.
+F.6 Top-k Attention Sum
+Another way to assess the sharpness of the attention scores is by examining the sum of the top- k
+attention scores. If the top-k attention scores for a small k almost sum to one for all nodes, then using
+the top-k scores can closely approximate the representations of the larger network. However, this
+is not always the case. In this experiment, we analyze the sum of the top- k attention scores for k
+ranging from one to ten, across all nodes for hidden dimensions of 64 and 4. While the top-k attention
+score distributions are similar, the assumption that the sum will be close to one is unrealistic and does
+not occur frequently. The results, shown in Figure 20, include mean, median, and interquartile range,
+which indicate the spread of the middle 50% of the results. These results suggest that top-k attention
+selection may not be fully representative in transductive learning on graphs. This could be due to
+the presence of many similar nodes, causing the attention to be distributed across these nodes rather
+than being concentrated on a small subset, which affects the ability to approximate the larger network
+effectively using just the top-k scores.
+♂lightbulb Insight 4
+The attention scores in the layers after the first are consistently very similar to one another,
+but distinct from the attention scores in the first layer.
+32
+4 8 16 32 64
+uniformrandom
+0123
+0.799 0.799 0.799 0.799 0.799 0.799 0.281
+0.767 0.740 0.653 0.682 0.609 0.799 0.280
+0.768 0.738 0.629 0.692 0.619 0.799 0.281
+0.754 0.738 0.619 0.681 0.624 0.799 0.280
+Actor Dataset without Expanders
+(a)
+4 8 16 32 64
+uniformrandom
+0123
+2.100 2.217 2.311 2.464 2.314 2.644 1.060
+1.830 1.752 1.749 1.738 1.655 2.644 1.061
+1.714 1.786 1.709 1.615 1.675 2.644 1.060
+1.768 1.658 1.658 1.665 1.615 2.644 1.060
+Actor Dataset with Expanders (b)
+4 8 16 32 64
+uniformrandom
+0123
+2.817 2.788 2.855 2.743 2.755 2.879 1.379
+2.668 2.224 2.647 2.069 2.572 2.879 1.379
+2.695 2.215 2.677 2.158 2.602 2.879 1.379
+2.677 2.188 2.679 2.276 2.616 2.879 1.379
+Amazon-Photo Dataset without Expanders
+(c)
+4 8 16 32 64
+uniformrandom
+0123
+2.896 2.767 2.882 2.908 2.902 4.015 2.263
+2.566 2.263 2.303 2.668 2.856 4.015 2.264
+2.596 2.387 2.316 2.635 2.879 4.015 2.263
+2.549 2.361 2.323 2.680 2.885 4.015 2.264
+Amazon-Photo Dataset with Expanders (d)
+Figure 14: Average entropy of attention scores for nodes across different layers.
+F.7 Attention Scores by Edge Type
+An interesting question is to examine the ratio of attention scores coming from graph edges versus
+expander edges and self-loops. Figure 21 illustrates how much of the attention score, on average, is
+attributed to each edge type across different hidden dimensions. We average the values over all nodes
+in all layers and random initializations. As expected, for a homophilic dataset like Amazon-Photo,
+the graph edges are more important. As the model’s hidden dimension increases, the model learns
+to place more attention on these edges. However, for a heterophilic dataset like Actor, the story
+is different, with graph edges playing a lower role. In Figure 22, we present a normalized version
+showing the average attention score by edge type.
+G Discussion
+Graph datasets arise from various domains, meaning that they might have differing inductive biases.
+More expressive methods may not necessarily yield better results on all datasets (Franks et al., 2024).
+Depending on the architecture and the task, more complex models can even lead to poorer results.
+Here, we discuss possible scenarios in which our model can be a good fit as well as the shortcomings
+of other classes of models that are overcome by our model.
+Graph Structure The relevance of the structure of the graph to the task can vary. For the simple
+synthetic task introduced in 1, the structure of the graph does not matter. So Transformers without
+inductive biases of the graphs are expressive enough to solve this problem; however message-passing
+networks will be restricted to the graph edges and rely on enough number of layers and may be
+challenged by oversquashing and oversmoothing problems. On the other hand, if the structure of the
+graph matters, such as counting the number of neighbor nodes with the same color for each node, the
+structure and the edges will be an important part. Transformers without expressive enough encodings
+to identify the graph edges will fail in this task. On the other hand, MPNNs even with one layer can
+easily solve this problem. Our approach enables solving problems in either case, by having both
+expander graphs for universal information propagation and the actual graph edges for inductive bias,
+33
+0 1 2
+1
+2
+3
+2.146
+2.104 0.000
+2.641 0.017 0.039
+hidden dim = 4
+0 1 2
+1
+2
+3
+3.910
+3.960 0.010
+3.865 -0.007 -0.022
+hidden dim = 8
+0 1 2
+1
+2
+3
+6.401
+7.322 0.016
+7.950 0.059 -0.002
+hidden dim = 16
+0 1 2
+1
+2
+3
+6.916
+6.002 0.035
+6.940 -0.027 0.025
+hidden dim = 32
+0 1 2
+1
+2
+3
+7.719
+7.605 -0.060
+7.931 0.067 0.077
+hidden dim = 64
+(a) Actor Dataset without Expander
+0 1 2
+1
+2
+3
+1.003
+0.497 0.387
+0.498 0.085 -0.388
+hidden dim = 4
+0 1 2
+1
+2
+3
+1.760
+1.609 -0.304
+2.618 -0.048 0.210
+hidden dim = 8
+0 1 2
+1
+2
+3
+2.865
+3.632 -0.002
+3.758 -0.287 -0.231
+hidden dim = 16
+0 1 2
+1
+2
+3
+5.256
+8.981 0.761
+6.172 -0.379 0.273
+hidden dim = 32
+0 1 2
+1
+2
+3
+4.602
+3.182 -0.058
+3.917 -0.061 -0.250
+hidden dim = 64
+(b) Actor Dataset with Expander
+0 1 2
+1
+2
+3
+0.679
+0.515 0.011
+0.554 -0.037 -0.032
+hidden dim = 4
+0 1 2
+1
+2
+3
+4.414
+4.533 -0.077
+5.172 0.043 -0.045
+hidden dim = 8
+0 1 2
+1
+2
+3
+2.562
+2.683 -0.016
+2.527 0.034 -0.035
+hidden dim = 16
+0 1 2
+1
+2
+3
+5.920
+5.883 0.146
+5.077 0.746 0.299
+hidden dim = 32
+0 1 2
+1
+2
+3
+2.933
+3.048 0.025
+3.112 0.257 0.024
+hidden dim = 64
+(c) Amazon-Photo Dataset without Expander
+0 1 2
+1
+2
+3
+0.943
+1.295 -0.069
+1.563 0.005 -0.190
+hidden dim = 4
+0 1 2
+1
+2
+3
+2.930
+1.836 0.047
+2.976 -0.067 0.371
+hidden dim = 8
+0 1 2
+1
+2
+3
+5.029
+5.319 -0.156
+5.619 -0.051 -0.142
+hidden dim = 16
+0 1 2
+1
+2
+3
+3.754
+4.692 0.024
+4.066 -0.024 -0.004
+hidden dim = 32
+0 1 2
+1
+2
+3
+7.902
+6.771 0.075
+5.896 0.427 0.025
+hidden dim = 64
+(d) Amazon-Photo Dataset with Expander
+Figure 15: Inter-layer energy distances (×100) for different hidden dimensions.
+allowing the model to decide the subset of edges that suit the task better — only graph edges, only
+expander edges or a combination of both.
+Short-range Vs. Long-range Dependencies If the neighboring nodes tend to be from the same
+class, i.e., high homophily, MPNNs and methods such as NAGphormer (Chen et al., 2022a), which
+summarize the neighborhood have good inductive biases; whereas Transformers without proper
+identification for the neighborhoods may not be as fit for this task. Heterophily may not necessarily
+mean long-range dependencies, label of each node may just depend on the neighbor nodes, but
+still label of the neighbor nodes may be different most of the time. For example, for finding the
+grammatical function of the words in a sentence from a very long text, neighboring words are usually
+enough for this identification, and nearby words would be from different classes. On the other hand,
+some tasks may require long-range dependencies — identifying if there are other people in a social
+network with similar interests or the synthetic task introduced in 1 are some examples. Local models
+such as MPNNs would require deeper networks for modeling long-range dependencies that makes
+them prone to common problems such as oversquashing and oversmoothing (Topping et al., 2021;
+Di Giovanni et al., 2023b,a; Rusch et al., 2023). Our approach can be reduced to MPNN by giving
+lower attention scores to the expander edges, for learning on the tasks with short-range dependencies
+only. And also lets the long-range dependency modeling using expander edges. While models
+34
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Precision
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Recall
+4 8 16 32
+uniform random
+0.0
+2.5
+5.0
+7.5
+10.0Density
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Coverage
+Actor Dataset without Expanders
+Figure 16: Violin plots of Precision, Recall, Density, and Coverage metrics for the Actor dataset without
+expander graphs.
+4 8 16 32
+uniform random
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Precision
+4 8 16 32
+uniform random
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Recall
+4 8 16 32
+uniform random
+0
+2
+4
+6
+8Density
+4 8 16 32
+uniform random
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Coverage
+Actor Dataset with Expanders
+Figure 17: Violin plots of Precision, Recall, Density, and Coverage metrics for the Actor dataset with expander
+graphs.
+35
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Precision
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Recall
+4 8 16 32
+uniform random
+0
+2
+4
+6
+8
+10Density
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Coverage
+Amazon-Photo Dataset without Expanders
+Figure 18: Violin plots of Precision, Recall, Density, and Coverage metrics for the Amazon-Photo dataset
+without expander graphs.
+4 8 16 32
+uniform random
+0.00
+0.25
+0.50
+0.75
+1.00Precision
+4 8 16 32
+uniform random
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Recall
+4 8 16 32
+uniform random
+0
+1
+2
+3
+4Density
+4 8 16 32
+uniform random
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Coverage
+Amazon-Photo Dataset with Expanders
+Figure 19: Violin plots of Precision, Recall, Density, and Coverage metrics for the Amazon-Photo dataset with
+expander graphs.
+36
+1 2 3 4 5 6 7 8 9 10
+k
+0.2
+0.4
+0.6
+0.8
+1.0Top-k Attention Scores Sum
+Amazon-Photo without Expander Dataset 
+1 2 3 4 5 6 7 8 9 10
+k
+0.0
+0.2
+0.4
+0.6
+0.8Top-k Attention Scores Sum
+Amazon-Photo with Expander Dataset 
+1 2 3 4 5 6 7 8 9 10
+k
+0.4
+0.6
+0.8
+1.0Top-k Attention Scores Sum
+Actor without Expander Dataset 
+1 2 3 4 5 6 7 8 9 10
+k
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7Top-k Attention Scores Sum
+Actor with Expander Dataset 
+Top-k Attention Scores Sum, Across Datasets
+dim=4 Mean
+dim=4 Median
+dim=4 Interquartile Range
+dim=64 Mean
+dim=64 Median
+dim=64 Interquartile Range
+Figure 20: Top-k attention scores sum for k values between 1 to 10.
+4 8 16 32 64
+Hidden Dimension
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Ratio
+Amazon-Photo Dataset
+4 8 16 32 64
+Hidden Dimension
+Actor Dataset
+Ratio of Attention Scores by Edge Type
+Graph Edges Expander Edges Self-loops
+Figure 21: Average sum of attention scores for different edge types—graph edges, expander edges, and self-
+loops—per node neighborhood. The total sum of attention scores per node is one.
+37
+4 8 16 32 64
+Hidden Dimension
+0.00
+0.02
+0.04
+0.06
+0.08Average Attention Score
+Amazon-Photo
+4 8 16 32 64
+Hidden Dimension
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5Average Attention Score
+Actor
+Average Attention Scores by Edge Type
+Graph Edges Expander Edges Self-loops
+Figure 22: Average attention scores for different edge types across two datasets and for different hidden
+dimensions.
+designed specifically for some of these tasks may have the advantage of reduced complexity. But our
+approach lets learning without concern about the nature of the problem or having domain knowledge
+for the task or graph.
+Subsampling Graphs Many approaches break the graph into sections or subsample nodes or
+neighbors for training. This approach has shown promising results in many works such as (Zeng
+et al., 2020; Hamilton et al., 2017; Liu et al., 2021). However, there are many cases in which these
+approaches are not expressive enough. Clustering the nodes or batching and subsampling based
+on the neighborhood will not have the required inductive biases to solve the tasks with long-range
+dependencies. Approaches such as neighbor sampling or connected-subgraph sampling not only
+inherit the limits of the MPNN networks, but may even miss short-range dependencies. For example,
+Example (c) in 1 by merely random selection of the neighbors or subgraphs without considering
+the task. Random subset of node selection that has been used in several promising papers such as
+Wu et al. (2022, 2023, 2024) gives a chance for nodes from the same label to appear in the same
+batch, but the batch-size should increase with the graph size accordingly. Very small ratio of batch
+size to graph size would mean many edges or possible pair of nodes will never be appear in any
+batch and depending on the task this can limit the power of these models. Also, these models are
+usually not memory efficient, as graph size grows, they can not keep the batches small, and the
+required memory grows accordingly. On the other hand, our approach (1) makes smarter selection
+of neighbors based on the small network’s attention scores; (2) our sampling allows making k-hop
+neighborhood subgraphs from the extended graph connectivity, and (3) allows the training by trading
+off memory and time, without critical harm to the model’s expressive power. Unline the GraphSAGE
+and SGFormer, which use the full graph for the inference time our model uses the same sampling and
+batching techniques, letting efficient inference beside the efficient training.
+38

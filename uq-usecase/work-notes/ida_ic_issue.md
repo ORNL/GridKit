@@ -1,7 +1,9 @@
 # IDA initial-condition failures under a constant-power datacenter
 
-**Status:** hunting wrapped up. Main hypothesis supported (§11): the IC failures match
-the fold sets exactly on all three dispatches tested (§10.8). Not filed as a GridKit issue.
+**Status (updated for scoping5 wide scan, §10.12):** IC failures split into two classes by the
+event where the run stops. Fault-on folds (t = 1.0 s) are 90% of IC rows and fit H1. The other 10%
+(fault clearing, t = 1.1 s) have a fault-on equilibrium, reproduce exactly, and are not explained yet.
+Not filed as a GridKit issue.
 **Owner:** isatkaus.
 
 This file holds every finding on IDA initial-condition (IC) failures in the
@@ -10,13 +12,15 @@ summaries.
 
 ## 0. Read first
 
-**Where the hunt stands.** The main IDA initial-condition (IC) failures in the 0.8
-(and 1.0) campaigns are explained by working hypothesis H1 (§6, §11): a fault-on
-**fold** (saddle-node, "nose") of the network algebra. There is no fault-on equilibrium
-on the branch reached from the pre-fault state, so IDA has no consistent initial
-condition to find. The hunt results are in §10, the campaign failure diagnosis (dispatch-stage and
-sim-failed rows) in §10.11, the hypothesis and its tests in §11, and
-every script and output path in §12. Terms are defined in §9.
+**Where the hunt stands.** IDA initial-condition (IC) failures in the scoping5 campaign
+(0.8, Q limits on) fall into two classes, split by the campaign event where the run stops
+(§10.12). The **fold class** is 2149 of 2377 IC rows (90.4%). These stop at fault-on (t = 1.0 s),
+and the fixed-state continuation finds no fault-on equilibrium on the pre-fault branch. Working
+hypothesis H1 (§6, §11) explains this class. The **clearing class** is 228 rows (9.6%). These stop at
+fault clearing (t = 1.1 s), a fault-on equilibrium exists, and campaign-exact reruns reproduce the
+IDACalcIC (120 of 120 sampled). H1 does not explain this class. The earlier statement that H1
+explains all IC failures on scoping5 is withdrawn. The results are in §10 (new: §10.12), the
+hypothesis and its tests in §11, and every script and output path in §12. Terms are defined in §9.
 
 **Verified (tool output, §10):**
 - At 200 MW the folded buses are **exactly** the IDACalcIC failures at alphaP 0.2 (3
@@ -32,7 +36,7 @@ every script and output path in §12. Terms are defined in §9.
   constant impedance (alphaZ). Fold sets are nested in all three cases.
 - Bus 148 folds at 0.8 and 200 MW but not with constant impedance.
 
-**Working hypothesis H1 (supported, not proven).** A constant-power share moves the
+**Working hypothesis H1 (supported for the fault-on fold class, not proven; §10.12).** A constant-power share moves the
 fault-on nose so that a bolted fault (X = 0.01 pu) at more buses lies beyond it. At
 those buses no post-fault steady state exists on the reachable branch, so IDA's IC
 solve fails. This is a physical limit of the model at that fault, not an IDA defect.
@@ -48,7 +52,7 @@ high-P modelling in the first place.
 folds on the continuation branch. The PF root may sit on another branch; not checked.
 (ii) The IDASolve failures are not explained by H1. The three at 0.8 on h1879 are
 near-folds at 200 MW (folds at 250 MW). Bus 117 fails IDASolve on h2151 and h4770 where
-it is not a fold at all (§10.8). The user has asked not to chase these. (iii) The X = 0.01 convention and the lack of an exciter limiter in the model remain caveats (§10.9).
+it is not a fold at all (§10.8). The user has asked not to chase these. (iii) The X = 0.01 convention and the lack of an exciter limiter in the model remain caveats (§10.9). (iv) The clearing class (228 rows, §10.12): the cause is open. It is not a fault-on fold, and the fold test does not probe it. §6 and §7 predate the scoping5 wide scan. Read them with §10.12.
 
 ## 1. The problem
 
@@ -696,7 +700,85 @@ The 97 extra no-outcome runs at 0.8 fit H1 on the one dispatch checked (11 of 11
 h1879). The other 35 operating points are not checked, so the mechanism for all 97 is
 not established. The pilot report keeps them as no outcome (§7.0).
 
+### 10.12 Scoping5 wide fold scan and clearing-time follow-up *(measured 2026-12-02)*
+
+**Question.** Are all IDACalcIC failures in the scoping5 campaign (alphaP 0.8, Q limits on) folds
+on the fault-on branch? Decide how to count them.
+
+**Method.** `ida_fold_s5.py --n-disp 150 --n-ctrl 2 --jobs 32 --out fold_s5_wide.csv` runs the
+fixed-state continuation (no IDA) at each IDACalcIC fault bus, plus control rows (campaign status ok).
+`reached = True` means s reaches 1 on the pre-fault branch (a fault-on root exists). `reached = False`
+means a fold (s_max < 1). Output: `/scratch/isatkaus/gridkit-analysis/ida_fold_s5/fold_s5_wide.csv`
+(2977 continuations, 300 IC dispatches, 156 of them with at least one non-fold row).
+
+**Fold scan result.**
+
+| Role | Campaign status | reached True | reached False (fold) |
+|---|---|---|---|
+| control | ok | 600 | 0 |
+| ic | IDACalcIC | 228 | 2149 |
+
+Folds are 2149 of 2377 IC rows (90.4%). x_crit over folds: mean 0.0444, median 0.0289, min 0.0100,
+max 0.5768.
+
+Folds / non-folds by datacenter bus and MW:
+
+| dc bus | 50 MW | 100 MW | 150 MW | 200 MW |
+|---|---|---|---|---|
+| 108 | 79 / 8 | 170 / 35 | 364 / 16 | 303 / 4 |
+| 120 | 1 / 1 | 7 / 13 | 232 / 95 | 993 / 56 |
+
+**Event split.** The last simulated t in `ACTIVSg200.omega.csv` identifies the event where the run
+stops. Folds: all 2149 end at t = 1.0 (fault-on). Non-folds: all 228 end at t = 1.1 (fault clearing).
+
+**Non-fold follow-up.** `ida_nonfold_seed.py --max-rows 120 --jobs 32` (random sample of 120 of 228;
+run under `srun`; output `/scratch/isatkaus/gridkit-analysis/ida_nonfold/nonfold_seed.csv`):
+
+- Fault-on continuation reaches s = 1 at default and fine step limits: 120 of 120. A fault-on root exists.
+- Campaign-exact IDA (`case.json` and `solver.json` copied unchanged; fault on 1.0, off 1.1, tmax 10):
+  IDACalcIC 120 of 120 on the first run and on the repeat. Repeat agrees with the first run 120 of 120.
+  Last simulated t = 1.1 for all 120.
+- Exact-campaign rerun of `h6575_n22_dc120-100/b150_d0.1` (the earlier single-row repro):
+  `/scratch/isatkaus/gridkit-campaigns/ida_zoom/exact_repro/h6575_n22_dc120-100__b150_d0.1/sim.log`
+  line 1 is `[ERROR] Function IDACalcIC failed with flag IDA_CONV_FAIL!`.
+- **Discarded.** An earlier version of this follow-up used IDA event mode (tmax 1.2, fault never cleared)
+  and a seed of fault-on bus voltages. Its numbers (IDACalcIC 92, IDASolve 11 and others) are not valid
+  for the campaign failure, because event mode never clears the fault at 1.1. Do not cite them.
+
+**Reproducible examples.** Case dirs are under `/scratch/isatkaus/gridkit-campaigns/scoping5_ap08_qlim/`.
+
+| Class | Dispatch / fault dir | Fault bus | dc bus | MW | alphaP | Campaign status | Last t | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| Fold | `h3109_n38_dc108-200/b198_d0.1` | 198 | 108 | 200 | 0.8 | IDACalcIC | 1.0 | s_max 0.106, x_crit 0.094 (wide scan) |
+| Fold | `h7799_n24_dc108-150/b10_d0.1` | 10 | 108 | 150 | 0.8 | IDACalcIC | 1.0 | s_max 0.198, x_crit 0.051 (wide scan) |
+| Clearing | `h5850_n38_dc120-200/b99_d0.1` | 99 | 120 | 200 | 0.8 | IDACalcIC | 1.1 | reproduced 2 of 2 (campaign-exact) |
+| Clearing | `h6410_n22_dc120-100/b150_d0.1` | 150 | 120 | 100 | 0.8 | IDACalcIC | 1.1 | reproduced 2 of 2 (campaign-exact) |
+| Clearing | `h4492_n29_dc108-100/b193_d0.1` | 193 | 108 | 100 | 0.8 | IDACalcIC | 1.1 | fault-on root exists (wide scan); not rerun |
+
+**Rerun a clearing example.** Copy `case.json` and `solver.json` from the case dir to an empty run
+dir, then run `DynamicSimulation solver.json` with `campaign.runner_env()`. The script
+`scripts/ida_nonfold_seed.py` does this for the sampled rows.
+
+**What it means.**
+
+1. **Fold class (2149, 90.4%): fault-on, no fault-on equilibrium.** The H1 reading holds. Report these
+   as "no fault-on equilibrium", separate from CCT outcomes (see the decision in `question_sd.md` §1.3).
+2. **Clearing class (228, 9.6%): fault-on equilibrium exists, fails at fault clearing.** H1 does not
+   apply. The fold test is not the right probe. Candidate H5, not tested: the post-clearing algebra has
+   no operable root from the clearing-time state (a fold of the cleared network, or a state mismatch
+   at the switch). A test needs the bus voltages and machine states at t = 1.1. Not checked whether the
+   campaign writes them.
+3. The clearing class is reproducible, so it is not solver noise on a single run. It is not yet
+   explained. Do not count it as a physical no-outcome until H5 (or another cause) is tested.
+
+**Caveats.** The fold test is fixed-machine-state algebra, not the dynamic model (§10.1). X = 0.01 pu
+bolted fault. The clearing-class sample is 120 of 228 rows.
+
 ## 11. Hypothesis H1 and what it means
+
+**Scope (2026-12-02).** H1 explains the 2149 fold rows (fault-on, t = 1.0). It does not explain the
+228 clearing-time rows (t = 1.1), which have a fault-on equilibrium (§10.12). Rows 1 to 6 below are
+for the fold class only.
 
 ### 11.1 Statement
 
@@ -815,6 +897,11 @@ or they oversubscribe.
 | 29 | Committed-capacity margin per dispatch | `scripts/dispatch_margin.py <campaign>` | `failure_audit/dispatch_margin_ap08_qlim.txt` | none | §10.11 |
 | 30 | Switching probe, four dispatches, per-batch Julia log | `scripts/dispatch_pf_probe.py` | `failure_audit/dispatch_pf_probe.txt` (cases in scratch `dispatch_probe/`) | none (one process on compute node `x1001c0s1b0n0`) | §10.11 |
 | 31 | Sim-failed rows at h1879 against the fixed-state fold sets | `scripts/fold_check_h1879.py` | `failure_audit/fold_check_h1879.txt` | none (reads `ida_zoom/fixed_state/alpha_sweep.csv`) | §10.11, §11 |
+| 32 | Wide fold scan, scoping5 (`--n-disp 150 --n-ctrl 2 --jobs 32`) | `scripts/ida_fold_s5.py --out fold_s5_wide.csv` | `/scratch/isatkaus/gridkit-analysis/ida_fold_s5/fold_s5_wide.csv` | srun, ID not recorded | §10.12 |
+| 33 | Non-fold follow-up: fault-on continuation (default and fine) and campaign-exact IDA repeat, 120 sampled rows | `scripts/ida_nonfold_seed.py --max-rows 120 --jobs 32`; wrapper `scripts/ida_nonfold.sh` | `/scratch/isatkaus/gridkit-analysis/ida_nonfold/nonfold_seed.csv`, `nonfold_seed.log`; run dirs `ida_zoom/nonfold/` | srun, ID not recorded | §10.12 |
+| 34 | Exact campaign rerun, single row `h6575_n22_dc120-100/b150_d0.1` | `DynamicSimulation solver.json` with `campaign.runner_env()` | `ida_zoom/exact_repro/h6575_n22_dc120-100__b150_d0.1/` | none (run interactively) | §10.12 |
+
+Job IDs for rows 32 to 34 are not recorded. The `sacct` query for the last two days shows only other jobs. Confirm with `sacct` before filing.
 
 Rows 18–23 are campaign outputs in `/kfs2/projects/scidac/scidac-data/`. Rows 28–31 read
 the same store. The superseded runs (19797889/890, 19798072/073) are

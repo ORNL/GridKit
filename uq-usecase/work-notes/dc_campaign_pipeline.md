@@ -67,7 +67,7 @@ directories.
 
 Campaigns run so far: `phase3b`, `aleatoric1`, `faultscreen1`, `afront1`,
 `afront2`, `afront3`, `cct_check`, `cct181`, `faultscreen1_ap1`,
-`aleatoric1_ap1`, `faultscreen1_ap08`, `aleatoric1_ap08`. The `aleatoric1_ap08_qlim` and `aleatoric2_ap08_qlim` campaigns have `dispatch/` backfilled from scratch (§4.5).
+`aleatoric1_ap1`, `faultscreen1_ap08`, `aleatoric1_ap08`, and the scoping campaigns `aleatoric3_ap08_qlim` and `aleatoric4_ap08_qlim` (§1, rerun section). The `aleatoric1_ap08_qlim` and `aleatoric2_ap08_qlim` campaigns have `dispatch/` backfilled from scratch (§4.5).
 
 **Never put campaign data in `/tmp`** on these nodes: it is tmpfs, i.e. RAM.
 
@@ -128,12 +128,35 @@ Do **not** export it globally: that makes Julia load the wrong SuiteSparse.
 | `scripts/plot_delta_unstable_vs_censored.py` | 97 | Report Figure 5.1: rotor-angle deviation from COI (`$\delta_i - \delta_{COI}$`, rad, $\pi$ ticks) for one unstable and one censored replay, same time axis. Inputs are replay folders with `case.json`, `solver.json` and `replay.csv`; fault times come from `solver.json`. `python plot_delta_unstable_vs_censored.py <unstable_dir> <censored_dir> --out <png>`. Current inputs: `/scratch/isatkaus/dc_delta_replay/base` (hour 4674, 0.25 s fault) and `…/censored` (hour 1252, 0.5 s fault); output `work-notes/figures/delta_unstable_vs_censored.png` |
 | `scripts/plot_faultscreen2_lost_by_quintile.py` | 87 | Report Figure 7.6: share of faultscreen-2 runs losing synchronism before the 0.5 s cap, by net-load quintile (`bin`), one line per fault bus. Left: no datacenter. Right: 100 MW at bus 108. Denominator is ok runs with a CCT. No title is drawn (the report caption carries it). Input: `faultscreen2_ap08_qlim/results.parquet`. `python plot_faultscreen2_lost_by_quintile.py [--out <png>]`. Default output `work-notes/figures/main_faultscreen2_lost_by_quintile.png`. The `test_figs/faultscreen2_lost_by_quintile_all.png` copy is made with `--out` |
 | `scripts/fold_check_h1879.py` | 72 | Checks h1879 sim-failed rows against the fixed-state fold sets (`ida_zoom/fixed_state/alpha_sweep.csv`, IDACalcIC at 200 MW). Assumes the sweep used the same datacenter bus (not checked). `python fold_check_h1879.py` |
+| `scripts/scoping_summary.py` | — | Preliminary summary of `aleatoric3_ap08_qlim` and `aleatoric4_ap08_qlim`. Loads the records, drops duplicate baseline rows by `tag`, and prints status counts, a per-arm table, a median-CCT pivot by fault bus × arm, and one-way eta-squared. Read only. `$PY scripts/scoping_summary.py`. Output is in [question_sd.md §1](question_sd.md#1-scoping-campaigns) |
 | `scripts/check_docs.py` | — | validates work-notes tables, fences, anchors, links |
 
 `slurm_utils.generate_sim_script` is **not** used: it xargs `DynamicSimulation`
 over pre-built directories with no Python in the loop, which does not fit this
 pipeline. Only `compute_slices`, `submit_jobs_batch` and the `sacct` helpers are
 reused.
+
+### Rerunning the scoping campaigns
+
+Built with `sweep_build.py` and run by `sweep_worker.py`, both unchanged (git
+`751c5f2`, seed 0). Both use the default `alphaP` 0.8 and PV→PQ switching. Design
+in [question_sd.md](question_sd.md#11-what-the-campaigns-were-made-of).
+
+```bash
+PY=/home/isatkaus/flash-w-dom/conda-envs/h-py312-basic/bin/python
+DESIGN="--nodes 4 --workers 16 --hours 12 --net-bins 5 --commit-fracs 0.25,0.5,0.75 \
+  --fault-buses 1,4,8,11,23,31,66,68,88,94,108,118,141,148,165,177,181 \
+  --durations 0.1 --h-scales 0.8,1.0 --seed 0 --account scidac --partition short"
+$PY /home/isatkaus/gridkit/uq-usecase/scripts/sweep_build.py --name aleatoric3_ap08_qlim $DESIGN --dc-buses 108 --dc-mw 100,150,200 --submit
+$PY /home/isatkaus/gridkit/uq-usecase/scripts/sweep_build.py --name aleatoric4_ap08_qlim $DESIGN --dc-buses 158,38 --dc-mw 100,150,200 --submit
+$PY /home/isatkaus/gridkit/uq-usecase/scripts/scoping_summary.py
+```
+
+- Without `--submit`, `sweep_build.py` writes `conditions.csv`, `meta.json` and `slurm/chunk_NN.sh` only.
+- A new `--name` gives a fresh store. Reusing an existing name resumes it: `sweep_worker.py` skips records already on disk.
+- `meta.json` records `workers` 16, but each chunk script ran 15 worker slices, because slices follow operating points. Treat the recorded number as the request.
+- Chunks use the default `--walltime 01:00:00`. Both campaigns finished within it.
+- Check the record count against `conditions.csv` and grep `slurm/*.log` for `Traceback`. `sacct` COMPLETED is not enough (§6).
 
 ---
 

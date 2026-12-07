@@ -1,0 +1,1457 @@
+Real-Time DynamicN−1Screening: Identifying
+High-Risk Lines and Transformers After Common
+Faults
+Ayrton Almada ∗†, Laurent Pagnier ∗, Igal Goldshtein ‡, Saif R. Kazi †, and Michael (Misha) Chertkov ∗
+∗ Program in Applied Mathematics and Department of Mathematics,
+University of Arizona, Tucson, AZ 85721, USA
+† Applied Mathematics and Plasma Physics,
+Los Alamos National Laboratory, Los Alamos, NM 87519, USA
+‡ NOGA, Power System Operator of Israel, Haifa, Israel
+Abstract—Static contingency screening does not identify all
+of the transient exposure that may follow a common trans-
+mission fault, particularly when the affected element and the
+overloaded element are different. We examine this problem using
+a linear stochastic swing surrogate with short-lived, fault-local
+multiplicative variability. A cumulative overload indicator distin-
+guishes persistent exposure from brief crossings, and categorical–
+exponential importance sampling estimates its exceedance prob-
+abilities under a fixed nominal scenario law. On the IEEE
+118-bus system, the stochastic and deterministic formulations
+produce different patterns of predicted exposure, with more
+monitored lines affected in the reported stochastic comparisons.
+The sampling tables report lower CEM runtimes at their selected
+budgets, but do not establish equal statistical precision or an
+end-to-end real-time update. The results demonstrate sensitivity
+to the prescribed uncertainty representation and identify con-
+tingencies and monitored elements for further assessment. They
+do not independently establish that the stochastic probabilities
+are physically more accurate than those from the deterministic
+model.
+Index Terms—Importance Sampling, Instantons for Rare Im-
+pactful Events, N-1 Contingencies, Power System Dynamics
+under Faults, Fluctuations, Transmission Grids.
+I. INTRODUCTION
+A. Motivation
+Power-system stability is concerned with the ability of
+the grid to regain an acceptable operating state after distur-
+bances without loss of synchronism or cascading failures. Of
+particular relevance is transient stability, which governs the
+short post-fault interval where electromechanical dynamics,
+protection actions, and topology changes interact most strongly
+[1]. Increasing heterogeneity and uncertainty in modern grids
+motivate real-time dynamic security assessment as a comple-
+ment to traditional offline studies [2]. Recent large-scale events
+demonstrate that fast fault-driven interactions can trigger low-
+probability, high-impact outcomes that static screening fails to
+capture [3], [4].
+From an operator’s perspective, not allN−1contingencies
+are equally informative. If a particular transmission line –
+when faulted – repeatedly appears among the highest-risk
+scenarios leading to transformer overcurrent, that line deserves
+increased operational scrutiny, even if it is not tradition-
+ally classified as critical. Likewise, assets – and especially
+transformers – that systematically accumulate post-fault stress
+become natural targets for monitoring and preventive control.
+This work develops an online decision-support framework
+that quantifies, in probabilistic terms, the risk associated with
+counterfactual transmission faults. We focus on single-phase
+disturbances and on the likelihood of secondary effects during
+the seconds-long post-fault transient, such as overloads of
+critical equipment, e.g. transformers. Building on [5], which
+employs a deterministic linear swing model, we introduce
+fault-induced dynamic uncertainty by modeling short-lived,
+localized fluctuations in the parameters of the faulted line 1.
+The approach is demonstrated on the IEEE 118-bus model
+of the American Electric Power (AEP) system, aiming at
+scalable probabilistic transient security assessment for large
+transmission networks 2.
+B. Main Contributions
+This work introduces the following contributions:
+•EfficientN−1dynamic screening methodology—
+a scalable approach to analyze ensembles of transient
+responses associated with counterfactual faults on any
+transmission line, conditioned on a given operating state.
+Fig. (1) illustrates an example of undesirable transient
+behavior triggered by a0.5 sline fault.
+•Probabilistic risk framework— a stochastic modeling
+and estimation framework that characterizes the tem-
+poral evolution of system overloads driven by phase-
+angle dynamics, enabling quantitative assessment of grid
+reliability under fault-induced uncertainty.
+1Fault-induced (co-occurring) uncertainty refers to transient, localized vari-
+ability during a fault, distinct from ambient system-wide noise.
+2Not a replacement for detailed dynamic simulation, the framework enables
+fast transient-based screening.
+arXiv:2602.12293v2  [math.OC]  15 Nov 2026
+Operator View — What this tool provides
+For a given operating state, the proposed dynamic N−1
+screening addresses three questions relevant to an even-
+tual operational screening tool:
+•Which faulted transmission linesmost frequently
+trigger dangerous post-fault overloads elsewhere in
+the grid.
+•Which transformers or critical linesrepeatedly
+appear overloaded across the top-ranked fault sce-
+narios.
+•How likelythese overloads are to occur during the
+first seconds following fault clearance.
+This information enables operators to focus attention on
+specific lines or transformers during stressed conditions,
+even when those elements are not flagged as critical by
+conventional N−1analysis.
+The framework separates reduced trajectory evaluation from
+targeted contingency sampling 3. These components address
+different computational costs:
+1)Reduced dynamics:linear stochastic propagation during
+the modified coupling interval, followed by deterministic
+matrix-exponential propagation after reclosure.
+2)Targeted sampling:use of cross-entropy–based impor-
+tance sampling to focus computational effort on low-
+probability but highest-impact contingency scenarios.
+Fig. 1:Example of a single-phase transmission fault whose post-
+clearing transient leads to severe downstream stress. While the faulted
+line is re-energized, secondary overloads on other elements may
+persist –motivating the need for dynamicN−1screening beyond
+static criteria.
+C. Outline
+The remainder of this paper is organized as follows (Sec-
+tionsIII–VIII):
+•System and Fault Modeling[SectionIII]:
+We develop a scalable linearized second-order stochastic
+model of transmission-level dynamics based on the swing
+equations, explicitly incorporating co-occurring noise lo-
+calized on the faulted line(s). Single-phase transmission
+3A counterfactual contingency is a simulated event evaluated under the
+current operating state, not a fault currently active in the network.
+faults are modeled over three regimes—pre-fault, fault-
+on, and post-clearing—capturing both deterministic and
+stochastic transient effects.
+•Overload Indicator[SectionIV]:
+We introduce a continuous overload indicator that quan-
+tifies fault severity by combining thermal limits, fault
+duration, and phase-angle oscillations, enabling a time-
+resolved assessment of transient system stress.
+•Scalable Dynamic Evaluation[SectionV]:
+We derive analytic and semi-analytic reductions of the
+governing dynamics that enable efficient re-evaluation
+of fault-induced transients across large ensembles of
+counterfactual contingencies.
+•Probabilistic Risk Estimation[SectionVI]:
+We estimate rare-event probabilities using Monte Carlo
+techniques and an efficient Cross-Entropy–based impor-
+tance sampling method, compared with independent di-
+rect MC, and implemented within our custom simulator,
+N1Plus.
+•Case Study: IEEE 118-Bus System[SectionVII]:
+The proposed framework is evaluated on the IEEE 118-
+bus test system (118 buses, 177 lines, 19 generators, 9
+transformers, and 91 loads), examining the consequences
+of the prescribed stochastic correction and the reported
+sampling costs.
+•Conclusion and Outlook[SectionVIII]:
+We summarize the main findings and discuss extensions
+to larger and more heterogeneous grids, including the
+integration of data-driven and AI-assisted tools to further
+scale the methodology.
+Appendix A provides the analytical foundation for the
+stochastic model, including its diffusion structure, exact solu-
+tion representation, time-resolved sampling constructions, and
+conditional moment equations. The overall structure and com-
+putational pipeline of the proposed approach are illustrated in
+Fig. (2): Appendix B gives the algebraic form, normalization,
+Fig. 2:Conceptual Dashboard for Dynamic Contingency Screening.
+and discrete moments of the Milstein sampler. Appendix C
+records the supplied CEM configuration, evaluation counts,
+and limits of the retained experimental summaries.
+II. RELATEDWORK ANDBACKGROUND
+A.N−1Contingency Analysis
+N−1contingency analysis 4 is a cornerstone of power-
+system reliability assessment, requiring the grid to remain
+stable and within operational limits following the loss of
+any single critical component. This criterion underpins opera-
+tional standards adopted by organizations such as NERC and
+ENTSO-E [6]. ConventionalN−1studies rely on static power-
+flow simulations to identify limit violations and rank contin-
+gencies for corrective actions [7] 5. While effective in steady-
+state analysis, such approaches are computationally intensive
+and largely insensitive to transient dynamics, particularly in
+large, low-inertia systems with high renewable penetration. To
+address these limitations, we propose a framework for real-
+time screening ofdynamicN−1contingenciesthat explicitly
+targets short-term post-fault behavior (sub-second to tens-of-
+seconds; see Table I). Focusing on common disturbances such
+as single-phase short circuits 6, the framework estimates the
+probability of secondary effects – specifically, transient but
+severe overloads on critical transmission elements – that may
+precipitate further instability in stressed operating conditions.
+In operational environments, contingency analysis results
+are typically presented as ranked lists of limit violations or
+security margins, rather than as explicit probability estimates.
+Control room tools such as EMS-based contingency analysis
+and real-time security assessment systems prioritize clarity,
+speed, and consistency with established reliability criteria,
+including NERC TPL standards and ENTSO-E operational
+practices [6], [8], [9], [10]. In this context, the probabilistic
+quantities computed in the proposed framework arenot in-
+tended for direct display. Instead, they are used internally to
+construct ranked risk categories and identify contingencies
+that warrant further analysis. This representation is consistent
+with existing operational paradigms, where operators rely on
+severity indices, violation counts, and contingency rankings
+to guide decision-making. Accordingly, the proposed method
+should be interpreted as a screening layer that augments
+standardN−1analysis by prioritizing contingencies based
+on their transient impact, while preserving compatibility with
+established tools and procedures. Despite extensive prior work
+on dynamic security assessment, most operational tools remain
+grounded in deterministic simulations of a limited set of
+contingencies, with emphasis on worst-case trajectories and
+security margins [1], [2], [7], [11], [12], [13]. While these
+approaches are well established and widely deployed, they do
+not explicitly quantify the variability of post-fault responses
+or the likelihood of rare but high-impact transient events. In
+4The proposed methodology also extends to broader contingency classes,
+including scenarios derived from historical fault data rather than strictN−1
+rules.
+5V oltage regulation and dispatch corrections are not considered in this work.
+6This paper focuses exclusively on single-phase transmission-line faults,
+which account for the majority of real-world events. Three-phase faults
+are intentionally excluded to maintain a tight operational scope and avoid
+conflating distinct protection and dynamic regimes.
+particular, conventional time-domain simulation evaluates indi-
+vidual trajectories and therefore provides limited information
+on how sensitive system behavior is to small perturbations
+in fault conditions, clearing times, or localized disturbances.
+The present work differs in thatit considers an ensemble of
+fault realizations and evaluates the distribution of transient
+outcomesusing a stochastic formulation. This enables the
+identification of contingencies that are not necessarily critical
+under nominal conditions, but that exhibitelevated risk due
+to variability in the post-fault response. By combining
+analytic reductions of the swing equations with importance
+sampling techniques, the proposed approach provides a com-
+putationally efficient means of approximating this ensemble
+behavior, complementing existing deterministic methods rather
+than replacing them. The goal is to provide a concise ranking
+of contingencies based on estimated transient overload risk,
+enabling prioritization within existing contingency analysis
+workflows.
+In practice, the proposed method can be used upstream of
+standardN−1analysis to identify a subset of contingencies
+for detailed time-domain simulation, thereby reducing compu-
+tational burden while retaining compatibility with established
+reliability criteria.
+B. Rare Event/Instanton Sampling
+Rare–event (instanton) methods provide an efficient frame-
+work for identifying low-probability, high-impact events in
+complex systems [14], [15], [16], [17], [18], [19], [20], includ-
+ing power grids [21], [22], [23], [24], [25]. Unlike standard
+Monte Carlo, these approaches leverage large-deviation theory
+to characterize the most probable rare trajectories –instantons
+– that drive extreme outcomes such as blackouts and cascading
+failures [21], [24]. The instanton minimizes a stochastic action
+(Freidlin–Wentzell) and thereby reveals both the physical
+mechanism and the exponential scaling of the associated
+probabilities [14], [18], [20]. Adaptive importance sampling
+(AIS), and in particular the cross-entropy (CE) method [26],
+[27], can be interpreted as using instanton-informed proposal
+families to bias sampling toward the most relevant regions
+of state space; iterative CE/AIS updates refine this bias via
+stochastic optimization, yielding substantial variance reduction
+and, in the low-probability regime, efficient estimators under
+suitable proposal families and sampling conditions [26], [27],
+[15], [19], [28].
+III. DYNAMICS, FAULTS ANDOVERLOADS
+This section introduces the core modeling framework used
+throughout the paper: a transmission-level power grid dynam-
+ics model based on swing equations. We begin by formulating
+the system’s behavior under small-to-moderate disturbances,
+then describe how line faults are incorporated into the model,
+and finally define a safety domain that encodes grid element
+overload constraints. This framework enables both theoretical
+analysis and efficient numerical simulation of dynamic con-
+tingencies.
+TABLE I:N-1 Analysis vs Dynamic Evaluation.
+Aspect N-1 Contingency Swing Equations
+Objective Secure post-fault Assess transient stability
+Time Scale [s]10 0 −10 2 10−3 −10 0
+Application Operations and planning Dynamic stability studies
+Model AC/DC power flow Generator and load responses as ODEs
+A. Modeling with Swing Equations
+We model the transmission network as a collection of gener-
+ators, loads, and transmission lines operating on multiple time
+scales. The retained variables describe a reduced electrome-
+chanical response; the equations do not resolve independent
+device-level load, voltage-control, or protection dynamics.
+These omissions define the scope of the surrogate rather than
+a claim that physical load dynamics are always slow.
+Each busi∈ Vis associated with a complex voltage
+vi =V iejθi, whereV i denotes the voltage magnitude and
+θi the phase angle. Although transmission systems are in-
+herently three-phase, we adopt the standard balanced-network
+assumption and represent each line by a single equivalent
+phase [29]. The grid is modeled as an undirected graph
+G= (V,E), whereVdenotes the set of buses andEthe set of
+transmission lines. The reduced model uses a lossless network
+with fixed voltage magnitudes. This assumption neglects volt-
+age magnitude variations and unbalanced conditions during
+faults, which can affect transient power flows and overload
+levels. More detailed models capture these effects through
+coupled voltage and dynamic equations [30]. As a result,
+the present formulation may misestimate transient stress in
+some scenarios, reflecting a trade-off between physical fidelity
+and computational efficiency appropriate for fast contingency
+screening.
+Following [5], system dynamics are described by the lin-
+earized swing equations
+mi ¨θi +d i ˙θi + X
+{i,j}∈E
+βij(θi −θ j) =p i, i∈ V,(1)
+wherem i andd i denote inertia and damping coefficients,p i
+represents net power injection, andβ ij =V iVjBij is the
+effective stiffness of line{i, j}. In vector form,
+M ¨θ+D ˙θ+Lθ=p,(2)
+with diagonal inertia and damping matricesMandD, and
+weighted graph LaplacianL=
+ 
+Lij
+
+defined by
+Lij =
+(P
+k∈V βik, i=j,
+−βij, i̸=j.
+Eq. (2) should be interpreted as a linearization of more general
+seconds-scale dynamics around a pre-disturbance operating
+point. During fault events, the parametersβ ij associated with
+the affected line may change partially or completely, altering
+the network Laplacian and driving transient behavior. The
+modeling of these fault-induced variations is addressed in the
+following subsection.
+B. Effect of Co-Occurring Noise
+The reduced model does not resolve the fast electrical and
+device processes associated with a fault. We represent part of
+their possible influence by a short-lived, line-local stochastic
+correction [10], [31]. The correction is prescribed in this study
+rather than identified from EMT observations. Its purpose
+is to examine sensitivity of the predicted electromechanical
+response to localized variability, not to derive a white-noise
+law from arcing or protection physics. The formal coupling
+perturbation in (3) motivates the location of the correction;
+the actual phase-block SDE is specified in Sec. V.
+C. Simulating Faults
+We consider faults occurring exclusively on transmission
+lines; faults at buses (e.g., generators or transformers) are
+excluded, although the framework readily extends to these
+cases. The assessment is conditional on a fault occurring; it
+does not estimate calendar-time fault-arrival rates. The nom-
+inal experiment selects an initiating contingency uniformly
+from the specified fault catalogue. In this work, we focus on
+single-phase-to-ground faults, which constitute the dominant
+class of transmission disturbances [32].
+Under standard operating rules, the remaining two phases
+may continue to operate during a single-phase fault until
+clearance, typically within one second. Adopting a balanced-
+network approximation, a single-phase fault of durationτis
+modeled by a temporary reduction of the affected line’s sus-
+ceptance fromβ ij to 23 βij, reflecting reduced transfer capabil-
+ity; upon clearance, the susceptance is restored to its nominal
+value7. The nominal durationτis exponentially distributed
+with meanλ 0 = 0.1 s, equivalently rate10 s −1, independently
+of the initiating line. This law describes the sampled modified-
+coupling interval; it is not a fitted distribution of relay settings.
+Conditioned on a fault of durationτ, a formal line-local
+representation of the coupling variability is
+βij(t) = βij(t) +a ijζ(t)I
+ 
+t∈[0, τ]
+
+,(3)
+whereζ(t)is formal unit white noise, not a pointwise electrical
+measurement, βij(t) =
+(
+2
+3 βij, t≤τ,
+βij, t > τ, anda ij is a formal
+susceptance-noise amplitude, with units[β ij] s1/2. It is not the
+phase-diffusion parameterσ ij in (6); no such susceptance pro-
+cess is sampled in the reported runs. The reported assignment
+σij =β ij is a numerical scaling in the fixed unit convention
+7This approximation neglects millisecond-to-second unbalanced dynamics;
+more detailed fault representations are left for future work.
+used by the reduced model, not an equality of physical di-
+mensions between a white-noise amplitude and a susceptance.
+It is not an EMT-fitted coefficient. This formulation captures
+the three stages of system evolution—Pre-Fault, Fault, and
+Operational intervals—summarized schematically in Fig. (3).
+Fig. 3:Fault timeline: system is balanced, pre-fault; fault is cleared, a
+faulty line is de-energized; line is back in service, post-fault transient.
+D. Relation to Standard Fault Models
+The fault representation adopted in this work is intentionally
+simplified relative to detailed electromagnetic transient (EMT)
+and three-phase dynamic models commonly used in protection
+and stability studies. In standard transient stability analysis,
+faults are typically modeled as balanced three-phase short
+circuits followed by instantaneous line tripping, resulting in a
+temporary removal of the affected element from the network
+admittance matrix [1], [32]. In contrast, real-world trans-
+mission faults are frequently single-phase-to-ground events,
+during which partial power transfer may persist until protection
+clears the fault, and system variables exhibit fast, localized
+fluctuations due to arcing phenomena and switching actions.
+The model used in this paper should therefore be interpreted
+as areduced-order surrogatedesigned for rapid screening of
+large ensembles of contingencies, rather than as a replacement
+for high-fidelity EMT simulation. The temporary reduction of
+line susceptance to a fraction of its nominal value during the
+fault interval provides a tractable approximation of diminished
+transfer capability, while preserving network connectivity and
+permitting a linear reduced description of the resulting dynam-
+ics. This approach is consistent with simplified representations
+used in classical transient stability studies, where faults are
+modeled through modifications of network parameters within
+the swing-equation framework [23].
+The stochastic term is a prescribed effective correction
+localized at the faulted line’s endpoints. Arcing, grounding,
+and protection interactions motivate attention to that interval,
+but this study does not derive a white-noise limit for those
+processes. In particular, the phase-block diffusion in (6) is
+not obtained by substituting a random susceptance into the
+acceleration equation. The comparison tests the consequences
+of this specified correction within the reduced model.
+We emphasize that the proposed formulation does not
+attempt to replicate detailed unbalanced or voltage-dependent
+dynamics. Instead, it provides a computationally efficient
+approximation of post-fault electromechanical behavior that
+is suitable forscreening, ranking, and prioritization of
+contingencieswithin real-time operational workflows. More
+detailed validation against high-fidelity dynamic simulations
+and extension to voltage-coupled models remain important
+directions for future work.
+E. Safety Polytope
+We define thesafety polytopeas the domain of phase
+configurations that ensure all line flows remain within their
+respective thermal (or angular) limits. Specifically, it charac-
+terizes the set of phase angles for which the power transmitted
+along every line does not exceed its safety threshold:
+Πθ
+.= nθ∈[−π, π]|V| ∀{i, j} ∈ E:|βij (θi −θj)| ≤¯pijo ,
+where¯pij is the allowable power-flow magnitude in the lin-
+earized relation, not an angle threshold. The setΠ θ describes
+instantaneous compliance with those reduced flow limits. It is
+not a certificate of transient stability, thermal safety, or pro-
+tection performance outside the assumptions of the linearized
+model.
+IV. OVERLOADINDICATOR
+To quantifytransient line stress, we define anoverload
+indicatorbased on the solution of the linearized stochastic
+swing eqs. (6). Letθ(t) = (θ i(t)|i∈ V)denote the phase
+angles overt∈[0, T], and letβ ij(t)in this observable
+denote the deterministic effective coupling used for scoring:
+the prescribed reduced coupling during the open-phase interval
+and the nominal coupling afterward. The stochastic phase
+correction enters through (6); no formal white-noise value
+is inserted into a flow-threshold test. For a monitored line
+{i, j} ∈ E, theline-specific overload indicatoris
+Sij(θ0→T ) .= Z T
+0
+I
+ βij(t) θi(t)−θ j(t) >¯pij dt,(4)
+where¯pij is a safety threshold associated with the line’s
+thermal limit andI(·)is the indicator function. The monitored
+line need not coincide with the faulted line; overloads may
+be induced anywhere in the network by a given fault. To
+assess system-wide impact, we also define theglobal overload
+indicatoracross a set of monitored linesE m ⊆ E:
+S(θ0→T ) .= X
+{i,j}∈Em
+Sij(θ0→T ),(5)
+withθ 0→T
+.= (θi(t)|i∈ V, t∈[0, T]). The quantityS(θ 0→T )
+sums overload duration across monitored lines and can exceed
+Twhen several lines are exposed. Its cumulative continuous-
+time integral is nondecreasing and continuous; numerical ac-
+cumulation proceeds on the chosen observation grid. It records
+exposure duration, not peak flow or thermal damage.
+The indicators are evaluated at the specified pre-fault operat-
+ing state. The probability law varies the initiating contingency
+and duration, together with the Wiener path. The numeri-
+cal score is denoted byS h,∆, wherehdescribes trajectory
+approximation and∆the observation/quadrature grid. The
+algorithm writesS k for this computed score. Accordingly,
+Qh,∆(γ) =P[S h,∆ > γ]is the target of the implemented
+estimator; agreement of sampling methods does not remove
+the difference betweenQ h,∆ andQ. Appendix C-B states the
+scoring and conditioning distinctions.
+V. SCALABLEDYNAMICEVALUATION
+Letx= (ω,θ) T contain the swing frequency-deviation
+variables and phase coordinates. The deterministic drift is
+obtained from (2); the fault-local phase correction is specified
+separately. On the observation window,
+dx= ( A(t)x+P)dt+I{0≤t≤τ}G ijxdW t,(6)
+Gij =
+On×n On×n
+On×n σijM −1vijvTij
+
+, v ij =e i −e j,
+P=
+M −1p
+0
+
+,x 0 =
+ 0
+θ0
+
+,
+A(t) =
+
+−M −1D−M −1L(t)
+1n×n On×n
+
+=A 0 +I{0≤t≤τ}δA.
+The initial phase vector solvesL 0θ0 =pwith a fixed
+additive phase reference. This does not require an inverse of
+the ungrounded Laplacian. The inverse ofMapplies only to
+an invertible retained differential model; it is not a prescription
+for inverting zero-inertia physical load rows.
+Equation (6) is interpreted in the Itô sense. Its lower-
+right diffusion block specifies the effective phase correction.
+Consequently, during the stochastic intervaldθ=ωdt+
+σijM −1vijvTijθdW t:ωis not a pathwise derivative of the
+noisy phase. When the correction is absent,ω= ˙θand the
+deterministic swing equation is recovered. A literal white-
+noise perturbation of the Laplacian in (2) would instead enter
+the acceleration block. The phase correction here is therefore
+an effective closure motivated by fault locality, not an algebraic
+identity obtained by substituting (3) into the second-order
+equation.
+Let eA=A 0 +δA. The stochastic fundamental matrix is
+defined by
+dΦ(t, s) = eAΦ(t, s)dt+G ijΦ(t, s)dWt,Φ(s, s) =I.
+Variation of constants gives
+x(t) = Φ(t,0)x 0 +
+Z t
+0
+Φ(t, s)Pds,0≤t≤τ,
+x(t) =e A0(t−τ) xτ +
+Z t
+τ
+eA0(t−s)Pds, t > τ.
+(7)
+This representation is exact for the stated SDE, but it is not by
+itself an algorithm for evaluatingΦ. In the special commuting
+case[ eA, Gij] = 0, it reduces to
+Φ(t, s) = exp
+h
+( eA− 12 G2ij)(t−s) +G ij(Wt −W s)i .
+Without that commutation property, the single-exponential
+expression is not an exact propagator; the general stochastic
+flow must be evaluated with a method that accounts for the
+noncommuting operators [33], [34]. No commutation assump-
+tion is imposed on the network operators in this paper.
+For the diffusion specified in (6), (A.3) shows that the drift
+and diffusion do not commute wheneverσ ij ̸= 0.
+A change to eigenvector coordinates also retains the com-
+plete diffusion transformation. If eA= eU eΛ eU −1 andA 0 =
+UΛU −1, then
+dξf =
+
+eΛξf + eU −1P  dt+ eU −1Gij eU ξf dWt, t≤τ,
+˙ξ0 =Λξ 0 +U −1P, t > τ.
+The initial coordinates areξ f (0) = eU −1x0 andξ 0(τ) =
+U −1xτ . Diagonalizing the drift does not generally diagonal-
+ize the diffusion or make the stochastic modes independent.
+Spectral evaluation of the post-reclosure deterministic interval
+can be reused across samples [35]; the stochastic propagation
+cost remains a separate part of each sampled trajectory.
+Appendix A-B derives (7) and its integrating-factor rep-
+resentation. The stochastic trajectories reported in this study
+are sampled with the scalar-driver Milstein method in Ap-
+pendix A-C. Exponential splitting is retained there as an
+analytical alternative, not as the method used to generate the
+reported results. Milstein approximates the stochastic flow;
+the variation-of-constants formula is not an exact finite-step
+sampling rule. The method retains the fault-endpoint coupling
+and the random state attained at reclosure. Appendix B derives
+its discrete moment recursions and distinguishes them from the
+exact continuous moments.
+The conditional mean and covariance satisfy the closed
+equations in Appendix A-D. For the fixed Itô drift, the mean
+follows the deterministic baseline, while covariance and non-
+linear overload probabilities can depend on the noise ampli-
+tude. The moment equations provide deterministic references
+for checking a numerical sampler; they do not replace the
+temporally consistent trajectories required by (4).
+VI. PROBABILISTICRISKASSESSMENT
+The overload indicators in (4) and (5) define the events to
+be estimated. For a thresholdγ≥0, let
+Qij(γ) =P pZ [Sij(θ0→T )> γ],
+Q(γ) =P pZ [S(θ0→T )> γ]. (8)
+The comparison is strict throughout: an exposure equal to the
+threshold is not counted. In particular,Q(0)is the probability
+of positive accumulated overload, not the probability of the
+certain eventS≥0. The line-specific indicator measures
+accumulated overload duration; the global indicator sums
+that duration over monitored elements and can exceed the
+observation horizon. Neither quantity is a thermal-damage
+model or a probability of loss of synchronism.
+A. Cross-Entropy Method (CEM)
+a) Nominal contingency law.:LetFbe the finite cata-
+logue of candidate initiating contingencies, and letE=|F |.
+An entry identifies the line whose coupling is modified; the
+catalogue and its mapping to network branches are part of the
+case specification. This distinguishes sampled identifiers from
+the monitored setE m and from an aggregate count of network
+elements. WithZ= (e, τ), the nominal law is
+pZ(e, τ) = 1Eλ0 exp− τλ0  , e∈ F, τ≥0,(9)
+whereλ 0 = 0.1 sis the exponential mean. Consequently,
+E[τ] = 0.1 sand the rate is10 s −1. Initiating-category se-
+lection and duration are independent. These probabilities are
+conditional on an initiating fault inF; they do not include a
+no-fault probability or a calendar-time occurrence rate. The
+duration law defines the nominal scenario ensemble, not a
+fitted distribution of protection settings.
+b) Proposal family and initialization.:The proposal re-
+tains the line-indexed exponential means of the original for-
+mulation:
+qν(e, τ) =ϕere exp− τre  ,
+ν= ((ϕ e, re)e∈F ),
+ϕe >0,
+X
+e∈F
+ϕe = 1, r e >0.
+(10)
+The restrictionr e ≡rgives a shared-mean family. All duration
+parameters are exponential means measured in seconds;λ 0
+remains fixed. The supplied scalarr (0) specifies the common
+initial valuer (0)e =r (0). It does not by itself determine
+whether the means remain tied during subsequent updates. The
+recorded initialization and adaptation budget are
+NCE = 200, K= 15, ρ= 0.1,
+E= 177, n elite = 20, κ= 0.9,
+ϕ(0)e = 1E , r (0) = 1.0 s.
+(11)
+HereE= 177is the number of transmission lines in the
+initiating-fault catalogue. Nominal line selection and proposal
+initialization assign probability1/177to each line. The mon-
+itored elements are specified separately and do not increase
+this initiating-fault count. Appendix C records the sampling
+configuration and evaluation counts.
+c) Elite selection and updates.:At iterationℓ, drawN CE
+scenarios fromq ν(ℓ−1) and compute their global overload
+scores. LetI ℓ contain then elite =ρN CE largest scores, with
+ties resolved to retain exactly that number. The proposal is
+fitted by maximizing the unweighted elite log-likelihood [26],
+[27]:
+bϕ(ℓ)e = 1nelite Xk∈Iℓ I{ek =e},
+br(ℓ)e =
+P
+k∈Iℓ τkI{ek =e}P
+k∈Iℓ I{ek =e} .
+(12)
+This duration update applies to categories represented in the
+elite set; otherwise their previous means are retained. Under
+the tied restriction, the update is instead the pooled mean
+br(ℓ) =n −1elite Pk∈Iℓ τk. Neither update takes the reciprocalof the mean. Smoothing gives
+ϕ(ℓ)e = 0.9ϕ(ℓ−1)e + 0.1bϕ(ℓ)e ,
+r(ℓ)e = 0.9r(ℓ−1)e + 0.1br(ℓ)e . (13)
+The coefficientκ= 0.9is the fraction of the previous value
+retained. In exact arithmetic,ϕ (ℓ)e ≥0.9 ℓ/E >0; a category
+absent from an elite set therefore keeps positive proposal
+probability. Adaptation stops after exactlyK= 15iterations.
+The elite cutoff guides proposal learning; it is not the final
+exposure thresholdγ, and reachingγis not the stopping
+condition.
+This unweighted elite fit is distinct from a nominal-density-
+weighted cross-entropy objective. It is a proposal-learning rule,
+not a proof of optimality for the final event. The complete
+likelihood ratio is used in final estimation regardless of the
+adaptation rule.
+d) Frozen-proposal estimation.:After iterationK, freeze
+ϕ∗e =ϕ (K)e andr ∗e =r (K)e , and drawNfresh scenarios. Their
+weights are
+wk = pZ(ek, τk)qν∗ (ek, τk) = r∗ekEϕ∗ek λ0 exp 1r∗ek − 1λ0  τk .(14)
+Both category selection and duration are corrected. In the
+shared-mean case, substituter ∗ek =r ∗. The weights must use
+the means that generated the final draws; the initializer alone
+does not identify them. The estimators are
+bQ(γ) = 1N
+NX
+k=1
+wkI{Sk > γ},
+bQij(γ) = 1N
+NX
+k=1
+wkI{S(k)ij > γ}.
+(15)
+The weights are not self-normalized. For independent final
+draws from the frozen proposal with the stated support, condi-
+tioning on the adaptation history gives the nominal expectation
+of the scored event [25]. WhenS k is obtained by numerical
+propagation and quadrature, this statement applies to that
+numerical score, not automatically to the continuous-time
+functional. A fault-conditioned estimate includes the additional
+factorI{e k =e}/π e, withπ e = 1/E; proposal probabilities
+are not conditional risk scores.
+Conditional on(e, τ), the Milstein construction in Ap-
+pendix A-C samples the Wiener path independently of the
+scenario-selection law. The conditional Wiener distribution
+is unchanged under nominal and proposal sampling, so its
+likelihood factors cancel from (14).
+e) Direct Monte Carlo.:Direct MC drawse k uniformly
+from the same catalogueFand drawsτ k independently
+from the exponential law with meanλ 0 = 0.1 s. It uses the
+same dynamics, scoring rule, observation horizon, and strict
+comparison, without adaptation or likelihood weighting:
+bQMC(γ) = 1N
+NX
+k=1
+I{Sk > γ}.(16)
+Algorithm 1N1Plus with a categorical–exponential proposal
+Require:Reduced model; identified fault catalogueF; nom-
+inal meanλ 0 = 0.1 s; horizonT; thresholdγ≥0; final
+sizeN; recorded duration-parameter tying rule.
+1:SetN CE = 200,K= 15,n elite = 20, andκ= 0.9.
+2:SetE=|F |,ϕ (0)e = 1/E, andr (0)e = 1.0 sfor eache.
+3:Check that the catalogue cardinality matches the case/run
+record.
+4:forℓ= 1, . . . , Kdo
+5:DrawN CE pairs(e k, τk)from (10).
+6:Draw independent scalar Wiener increments for each
+path.
+7:Evaluate the fault-on SDE by Milstein and continue
+the attained state after reclosure; accumulate the scores
+Sk.
+8:Select exactlyn elite largest scores.
+9:Apply (12) with the recorded tying rule, then (13).
+10:end for
+11:Freeze everyϕ ∗e and duration meanr ∗e.
+12:DrawNfresh scenarios from the frozen proposal.
+13:Draw independent Wiener paths for the final scenarios
+and use the same Milstein and observation settings as in
+adaptation.
+14:EvaluateS k andS (k)ij throughT.
+15:Apply the complete weights (14).
+16:Estimate strict exceedances using (15).
+17:RecordKN CE adaptation evaluations separately fromN.
+18:return bQand( bQij){i,j}∈Em.
+These are independent draws, not a Markov chain. Ifτ k > T,
+reclosure lies outside the observation window. The original
+sampled duration remains in the likelihood ratio; it is not
+replaced byT.
+B. N1Plus
+N1Plus combines a reduced trajectory model, the overload
+observables, and contingency sampling. For every sampled
+initiating line and duration, the switching times are retained,
+the response is evaluated through the observation horizon,
+and the monitored-line scores are accumulated. The method
+estimates overload exposure under the specified model rather
+than certifying network security. It extends the static contin-
+gency screening perspective in [22] to transient observables
+and uses importance weighting to preserve the nominal law
+[25]. Algorithm 1 separates proposal learning from the fresh
+estimation batch.
+VII. CASESTUDY: IEEE 118-BUSSYSTEM
+The reported case is the IEEE 118-bus system, with19gen-
+erators,35synchronous condensers,177transmission lines,
+9transformers, and91loads [36]. These device counts do
+not form a partition of buses: a bus may contain more than
+one type of injection or device. The initiating-fault catalogue
+consists of the177transmission lines, with nominal proba-
+bility1/177per line. The separate transformer count does
+not increaseE; initiating faults and monitored elements have
+distinct roles in the screening calculation.
+The study compares the prescribed stochastic correction
+with its zero-noise deterministic counterpart. Both use the
+stated single-phase coupling change, exponential duration
+mean0.1 s, and strict exposure thresholdT (∗) = 1 s. The
+stochastic runs use Milstein during the noise-active interval.
+The comparison is at a specified operating state; it does
+not include EMT-based parameter calibration. Appendix C
+distinguishes the confirmed method and adaptation settings
+from the run details not contained in the retained summaries.
+The deterministic comparator is
+˙x=A(t)x+P,x=
+
+ω
+θ
+
+,(17)
+P=
+M −1p
+0
+
+,x 0 =
+ 0
+θ0
+
+,ω= ˙θ,
+A(t) =
+−M −1D−M −1L(t)
+1n×n On×n
+
+=A 0 +I{0≤t≤τ}δA.
+The same thresholdT (∗) = 1 sand risk classification are
+used for consistency. These thresholds are illustrative and
+are not intended to represent operational limits; in practice,
+such values should be specified by system operators based on
+empirical data and engineering judgment.
+A. Statistics of the Single Phase Fault withT (∗) = 1s
+Figures 4a and 5a retain the reported stochastic study,
+described byN= 100,000simulations. During each modified-
+coupling interval, the affected line has two thirds of its nominal
+coupling and the SDE is sampled by Milstein. The nominal
+duration law has mean0.1 s; the per-duration construction of
+the figures is a separate part of the plotting procedure.
+The displayed monitored lines{69,77},{81,80}, and
+{75,77}have recorded exposures above1 sin the longer-
+duration examples. These monitored elements need not be the
+initiating lines. The corresponding probability-scale graphics
+cross the illustrative4%band at longer displayed durations.
+Because the per-duration estimator is not reconstructed, those
+crossings are reported features of the graphic, not indepen-
+dently verified nominal risk probabilities.
+B. Statistics of the Single Phase Fault withT (∗) = 1s and no
+noise in the system
+Figures 4b and 5b retain the deterministic comparison, also
+described byN= 100,000simulations. The physical coupling
+change, nominal duration law, and strict exposure threshold
+are the same. The displayed{69,77}response exceeds1 sof
+exposure for longer-duration examples. A common scenario
+law does not by itself establish that the two experiments used
+paired random draws.
+The reported selections contain45monitored lines with
+larger exposures in the stochastic setting and8in the determin-
+istic comparison. The displayed extrema satisfyS ij >5.5 s
+(a) Overload indicator vs. fault duration (single-phase faults). Each
+curve represents the overload of an individual line as a function of the
+fault durationτ.Tripped lines(X n,m)identify initiating contingencies;
+critical transformer-connected lines(i, j)are monitored elements with
+large accumulated overload duration. Relevant lines in the IEEE-118 network
+are highlighted.
+(b) Overload indicator vs. fault duration without multiplicative noise
+(single-phase faults). Same definitions and notation as in Fig. 4a.
+Fig. 4: Overload evolution versus fault duration. Comparison between stochastic dynamics (SDE, left) and deterministic dynamics (ODE,
+right).
+(a)Retained duration-resolved probability-scale summaries for the stochastic
+model and strict thresholdT (∗) = 1 s. The bands are below0.025, from
+0.025through0.04, and above0.04. The construction of the per-duration
+estimator is not identified in the retained plotting record; see Appendix C-B.
+(b)Retained duration-resolved summaries for the deterministic comparator,
+with the same strict exposure threshold and illustrative bands as in Fig. 5a.
+The distinction between graphical scores and conditional probabilities is the
+same.
+Fig. 5:Duration-resolved graphical summaries for the stochastic (left) and deterministic (right) descriptions. These plots are distinct from
+the duration-marginalized sampling tables.
+in Fig. 4a andS ij <3.5 sin Fig. 4b. These counts de-
+scribe the reported selections; a complete selection rule and
+paired-scenario ledger are not available in the retained record.
+They support a comparison of the displayed responses, not a
+population-wide classification rate. The stochastic probability-
+scale curves also reach larger displayed levels, but that ob-
+servation is kept separate from validation of their probability
+estimator.
+C. Benchmark Analysis
+Tables II and III report the stochastic and deterministic
+results from (6) and (17), respectively. Both targetQ(γ) =
+P[S > γ]under the same exponential duration law with mean
+0.1 s. The tested global thresholds areγ∈ {0,0.5,5,10}s;
+their numerical values are unchanged. Theγ= 0row counts
+positive accumulated exposure.
+Using the displayed mean runtimes, the MC-to-CEM ratios
+in Table II are approximately5.105,6.601,5.011, and3.846.
+The corresponding ratios in Table III are4.950,7.292,5.080,
+and4.117. The two tables contain different recorded timing
+values. Neither table separates adaptation from final estimation
+or identifies the repetition count and timing boundaries. The
+comparisons therefore describe the listed budgets; they do not
+establish equal precision, a convergence rate, or a controlled
+speedup relative to EMT [37].
+The supplied adaptation budget contributes200×15 =
+3,000trajectory evaluations before a final batch. Appendix C
+separates this count from final sample sizes. No adaptation
+wall time is inferred from a per-trajectory average or added to
+the recorded times without a stage-specific log.
+The MC probability column preserves the reported sum-
+maries rather than reconstructing unrecorded event counts.
+In Table III, the entries9.85×10 −6 and1.89×10 −6 at
+N= 50,000are both below1/N= 2×10 −5. They cannot
+be single-batch empirical Bernoulli frequencies of the form
+(16) at that batch size. Rounding alone is not evidence of
+an estimator error, but it cannot explain these positive values
+below the smallest positive single-batch frequency. The table
+does not specify any repeated-batch aggregation or other esti-
+TABLE II:Reported sampling budgets, strict-exceedance summaries, and mean runtimes for the stochastic model. CEM and the nominal-
+sampling MC comparator target the law in (9). The entries do not establish matched precision or a convergence rate; see Sec. VII-C.
+Cross Entropy Method Monte Carlo Method
+γ[s]Sample Size ˆQ≈P[S > γ]Mean Time [s]Sample Size ˆQ≈P[S > γ]Mean Time [s]
+02.000×10 3 2.426×10 −1 1.862×10 2 1.000×10 4 2.426×10 −1 9.505×10 2
+0.53.500×10 3 1.314×10 −1 3.598×10 2 2.500×10 4 1.314×10 −1 2.375×10 3
+5.01.000×10 4 1.311×10 −2 9.479×10 2 5.000×10 4 1.310×10 −2 4.750×10 3
+10.01.250×10 4 2.121×10 −3 1.235×10 3 5.000×10 4 2.120×10 −3 4.750×10 3
+TABLE III:Reported sampling budgets, strict-exceedance summaries, and mean runtimes for the deterministic comparator without
+multiplicative noise. The numerical entries are retained as reported. Their estimator and timing interpretation is qualified in Sec. VII-C.
+Cross Entropy Method Monte Carlo Method
+γ[s]Sample Size ˆQ≈P[S > γ]Mean Time [s]Sample Size ˆQ≈P[S > γ]Mean Time [s]
+02.000×10 3 8.066×10 −2 1.905×10 2 1.000×10 4 8.066×10 −2 9.429×10 2
+0.53.500×10 3 3.374×10 −2 3.334×10 2 2.500×10 4 3.374×10 −2 2.431×10 3
+5.01.000×10 4 1.020×10 −5 9.505×10 2 5.000×10 4 9.850×10 −6 4.829×10 3
+10.01.250×10 4 2.100×10 −6 1.188×10 3 5.000×10 4 1.890×10 −6 4.891×10 3
+mator construction that would account for this. The values are
+retained as reported, without assigning single-batch binomial
+uncertainty or using those entries to establish resolved rare-
+event precision.
+D. Interpretation and Limits of the Comparison
+The results in Figs. 4a–5b demonstrate sensitivity of the
+modeled exposure to the prescribed stochastic correction. In
+the reported comparisons, more lines accumulate substantial
+exposure and the displayed probability-scale summaries reach
+higher levels than those in the deterministic comparison. This
+is an observation about the two reduced descriptions, not a
+general theorem that adding noise increases every overload
+probability or that a deterministic calculation always under-
+states physical risk.
+The overload indicator retains a linearized-flow interpreta-
+tion only within the assumptions of the underlying model.
+V oltage changes, unbalanced electrical dynamics, protection
+actions, and large angle separations can affect the physical
+consequences of the same initiating fault [1], [31]. The present
+comparison does not resolve those mechanisms. Agreement
+between MC and CEM when both use the same surrogate
+concerns sampling, not validation of that surrogate against a
+higher-fidelity reference.
+VIII. CONCLUSION ANDOUTLOOK
+This study extends random-contingency screening by pre-
+scribing a fault-local stochastic correction within the reduced
+dynamics. The IEEE 118-bus comparisons show that this
+modeling choice changes the predicted pattern of secondary
+exposure: the initiating line need not be the monitored element
+with sustained overload, and the stochastic and deterministic
+descriptions identify different extents of exposure within the
+tested ensemble.
+The nominal probability law selects a line uniformly and
+a continuous fault duration with mean0.1 s. CEM changes
+the proposal, not that target, and strict exceedance is used
+throughout. The displayed sampling runs have lower recorded
+CEM costs at their selected budgets, but neither uniform vari-
+ance reduction nor a real-time operational update follows from
+those tables. Per-trajectory calculations and total ensemble
+runtimes are distinct, and the probability-summary limitations
+in Sec. VII-C remain relevant to any precision claim.
+The main modeling conclusion is that the prescribed vari-
+ability matters to the reduced predictions. Establishing its
+physical magnitude and appropriate representation requires a
+reference-based study. In particular, an extension should iden-
+tify effective parameters from high-fidelity electromechanical
+observations and examine how those parameters depend on
+the pre-fault operating state. That extension may modify the
+diffusion structure and stochastic convention; it should not be
+described as fitting an unchanged model solely because both
+representations are linear SDEs with fault-local noise.
+Further work should retain the distinction between numer-
+ical integration accuracy, sampling uncertainty, and physical-
+model discrepancy. V oltage-coupled dynamics and protection-
+specific switching sequences are needed where they materially
+change the screening observable. The framework is intended
+to prioritize high-fidelity follow-up, rather than replace EMT
+simulation, infer thermal damage from an exposure threshold,
+or prescribe protection actions from an illustrative risk cate-
+gory.
+APPENDIXA
+FAULT-LOCALPHASENOISE: FLOW, SAMPLING,AND
+MOMENTS
+This appendix develops the solution and moment equations
+for (6), conditional on the faulted line, durationτ, operating
+condition, and initial state. The interpretation remains Itô. For
+compactness, boldface is suppressed below:x=x,P=P,
+A0 =A 0, andA f = eA=A 0 +δA. WriteG=G ij,d= 2n,
+andL f = L(t)on0≤t < τ. The positive diagonal matrixM
+acts on the retained differential coordinates. No commutation
+assumption is imposed onA f andG.
+A. Meaning and structure of the diffusion
+Letv=e i −e j andB=σ ijM −1vv T. The lower-right
+diffusion block gives
+dω= (−M −1Dω−M −1L(t)θ+M −1p)dt,
+dθ=ω dt+I{t≤τ}Bθ dW t.(A.1)
+Thusωis not the pathwise derivative of the noisy phase.
+A literal stochastic perturbation of the line Laplacian would
+enterdω, notdθ. The specified diffusion is an effective phase
+correction supported at the fault endpoints. Its two nonzero
+components share one Wiener driver, and its coefficientBhas
+unitss −1/2. This interpretation does not identify the correction
+with a measured susceptance process.
+Witha= (0, M −1v)T andb= (0, v) T, define
+c=b Ta >0,Π = abT
+c , χ ij =σ ijc.(A.2)
+ThenΠ 2 = Π,G=χ ijΠ, andG 2 =χ ijG. The matrixGis
+not nilpotent for nonzeroσ ij. ForK f =M −1Lf,
+[Af , G] =
+ 0−K f B
+−B0
+
+̸= 0ifσ ij ̸= 0.(A.3)
+Consequently, the usual single-exponential formula for com-
+muting linear SDEs does not give the coupled flow here [33].
+B. Exact flow and reclosure
+The coefficients are globally Lipschitz with linear growth,
+giving a unique continuous strong solution and finite moments
+on every finite horizon for the specified initial state [38]. On
+0≤s≤t≤τ, define
+dΦ(t, s) =Af Φ(t, s)dt+GΦ(t, s)dWt,Φ(s, s) =I d.
+(A.4)
+The Itô product rule applied toΦ(t,0) −1xt gives
+xt = Φ(t,0)x 0 +
+Z t
+0
+Φ(t, s)P ds.(A.5)
+The last integral is an ordinary time integral along the stochas-
+tic flow [34]. This is an exact representation, not a claim that
+Φdepends only on the final Brownian increment. Equivalently,
+xt =x det(t) +
+Z t
+0
+eAf (t−s)Gxs dWs.(A.6)
+Herex det(t)is the deterministic response with the same
+Af,P, andx 0, obtained by settingG= 0in (A.5). The
+random integrand prevents replacing this convolution by a
+deterministic-kernel Gaussian draw.
+The rank-one structure also gives the exact integrating factor
+Rt =I d +
+
+eχij Wt−χ2ij t/2 −1  Π,
+R−1t =I d + e−χij Wt+χ2ij t/2 −1  Π.(A.7)
+SinceGP= 0, settingx t =R tyt reduces the SDE to
+˙yt =R −1t Af Rtyt +P, y 0 =x 0.(A.8)
+This is an ordinary differential equation for each continuous
+Brownian path. Its coefficient remains random and time de-
+pendent; no commuting matrix approximation has been made.
+At reclosure, the state remains continuous. Fort > τ,
+xt =e A0(t−τ) xτ +
+Z t
+τ
+eA0(t−s)P ds.(A.9)
+The continuation is deterministic conditional onx τ , but its
+unconditional law is still random. No reset to the mean is
+justified.
+C. Time-resolved sampling
+The reported stochastic simulations use scalar-driver Mil-
+stein. For a step wholly inside the active interval, its update
+is
+xk+1 =x k + (Af xk +P)h k +Gx k∆Wk
++ 12 G2xk (∆Wk)2 −h k,∆W k ∼ N(0, hk).
+(A.10)
+The same scalar increment acts at both endpoints. A grid
+containingτavoids mixing the two coefficient regimes. For
+these smooth linear coefficients, this construction has the
+standard strong-order-one finite-horizon convergence under
+refinement [39], [40]. Afterτ, use (A.9); no new Wiener
+increments are drawn.
+For comparison at the level of numerical constructions, an
+exponential splitting alternative first applies the exact noise
+substep
+x+ = hId + eχij ∆Wk−χ2ij hk/2 −1  Πi xk (A.11)
+and then the affine deterministic flow overh k. The individual
+substeps are exact, but their composition approximates the
+coupled SDE because of (A.3). This alternative is not the
+production sampler used for the reported stochastic exper-
+iments. Neither construction is an exact Gaussian terminal-
+state sampler. A path-dependent overload calculation requires
+temporally consistent samples and a separate refinement of its
+observation grid.
+D. Exact first and second moments
+Letµ=E[x],R 2 =E[xx T], andC=R 2 −µµ T. The Itô
+product rule yields
+˙µ=A(t)µ+P,(A.12)
+˙R2 = A(t)R2 +R 2A(t)T +P µT +µP T
++I{t≤τ}GR 2GT,(A.13)
+˙C= A(t)C+C A(t)T
++I{t≤τ}G(C+µµ T)GT.(A.14)
+Initiallyµ(0) =x 0 andC(0) = 0. These equations close
+exactly; no Gaussian assumption is needed [41], [42]. The
+fixed-drift Itô mean does not depend onσ ij. Fort > τ,
+C(t) =e A0(t−τ) C(τ)e AT0 (t−τ) .(A.15)
+For one constant segment with driftAand diffusionH, put
+KA,H =I d ⊗A+A⊗I d +H⊗H,
+JP =I d ⊗P+P⊗I d,
+z= (vecR 2, µ,1)T,
+TA,H =
+
+
+KA,H JP 0
+0A P
+0 0 0
+
+ .(A.16)
+With column-wise vectorization,
+z(t+h) =e hTA,H z(t).(A.17)
+Use(A, H) = (Af , G)before reclosure and(A 0,0)afterward.
+This gives exact continuous moment propagation up to numer-
+ical exponential evaluation. A matrix-free action can avoid
+forming the full Kronecker matrix, although storing a full
+covariance remains quadratic ind. FreezingGµ(s)µ(s) TGT at
+a step endpoint is instead a time-discretization approximation.
+For an ensemble of independently sampled scenariosZ,
+conditional moments must be combined as
+µmix =E Z[µZ],
+Cmix =E Z[CZ] + CovZ(µZ).(A.18)
+This distinguishes within-scenario Wiener variability from
+variability across fault locations, durations, or operating states.
+The equivalent Stratonovich drift of the present Itô equation
+is A(t)− 12 I{t≤τ}G 2. A model instead postulated with
+Stratonovich drift A(t)has a different Itô drift and can have
+a noise-dependent mean. Moment formulas must use the drift
+corresponding to the stated convention. Mathematical well-
+posedness, numerical convergence, and physical validation
+remain distinct questions.
+APPENDIXB
+MILSTEINIMPLEMENTATION ANDALGEBRAIC
+VERIFICATION
+The stochastic simulations use Milstein. This appendix
+makes its matrix and component forms explicit and derives
+its exact discrete moments. The derivation complements the
+continuous moment equations in Appendix A-D; it is not a
+claim of a newly executed convergence experiment.
+A. Endpoint update and switching
+Use the notation of Appendix A. Conditional on a sampled
+(e, τ)and a specified time grid,∆W k = √hk ξk, where the
+ξk are independent standard normal variables. Each trajectory
+has its own sequence. The same scalar∆W k acts at both
+endpoints of its faulted line. Independent endpoint increments
+would define a different SDE. SinceG 2 =χ ijG, the fault-on
+step becomes
+ωk+1 =ω k +h kM −1(p−Dω k −L f θk),
+θk+1 =θ k +h kωk +Bθ kηk,
+ηk = ∆Wk + χij2 ((∆Wk)2 −h k),
+B=σ ijM −1vijvTij.(B.1)
+All right-hand sides use the state att k. The diffusion action
+is
+(Bθ) r =
+
+
+
+σij(θi −θ j)/mi, r=i,
+−σij(θi −θ j)/mj, r=j,
+0, r /∈ {i, j}.
+(B.2)
+Its evaluation requires the endpoint difference, not a dense
+product. The symbolχ ij is the diffusion coefficient from
+(A.2); it is distinct from the dimensionless CEM retention
+factorκ= 0.9.
+The integration grid containsτwhenever0< τ < T. A step
+ending at reclosure uses the fault-on coefficients; the following
+segment usesA 0 and zero diffusion. The state reached atτis
+retained for the deterministic continuation (A.9). Forτ≥T,
+only the fault-on branch is evaluated throughT. None of these
+rules clips the sampledτin its probability weight.
+Milstein has strong order one for these globally Lipschitz
+linear coefficients on a fixed finite horizon and an event-
+aligned grid [39], [40]. This is a convergence statement under
+refinement, not a numerical error bound at an unspecified
+step size. The run-specific step sizes, random seeds, and
+observation grid are not present in the retained result tables.
+B. Exact moments of the discretized method
+LetF k =I+h kAf,b k =h kP, andR k =E[x kxTk ]. Write
+the random step matrix as
+Mk =F k +G∆W k + 12 G2((∆Wk)2 −h k),
+xk+1 =M kxk +b k. (B.3)
+For a grid fixed conditional on the initiating scenario, the new
+increment is independent ofx k. Its centered moments satisfy
+E[∆Wk] = 0,E[(∆W k)2] =h k,
+E[∆Wk((∆Wk)2 −h k)] = 0,
+E[((∆Wk)2 −h k)2] = 2h2k.(B.4)
+Expanding (B.3) therefore gives
+µk+1 =F kµk +b k,(B.5)
+Rk+1 =F kRkF Tk + (Fkµk)bTk +b k(Fkµk)T +b kbTk
++h kGRkGT + h2k2 G2Rk(G2)T.(B.6)
+Subtractingµ k+1µTk+1 yields
+Ck+1 =F kCkF Tk +h kG(Ck +µ kµTk )GT
++ h2k
+2 G2(Ck +µ kµTk )(G2)T.(B.7)
+These are exact expectations of the discrete Milstein chain,
+not an approximation obtained by freezing the continuous
+covariance forcing. They require no Monte Carlo sampling and
+retain the nonzeroG 2 correction. Each covariance contribution
+is positive semidefinite whenC k is positive semidefinite, in
+exact arithmetic.
+The discrete mean follows explicit Euler during the active
+interval; it is not the exact continuous deterministic trajectory
+at finiteh k. For a fixed incoming mean and constant coeffi-
+cients, the one-step difference is
+µexact(tk +h k)−(F kµk +b k) = h2k2 (A2f µk +A f P) +O(h 3k).(B.8)
+The zero-noise limit is consequently the Euler discretization
+during that interval, followed by the stated deterministic
+continuation, not an exact finite-step solution of the fault-
+on ODE. Under refinement, the discrete moments approach
+the continuous equations in Appendix A-D. A numerical
+comparison of those two systems isolates discretization bias;
+comparison of sampled moments with (B.5)–(B.7) checks the
+random implementation at a fixed grid.
+For a coupled refinement, a coarse increment is the sum
+of the fine increments covering the same interval. Drawing
+an independent coarse path measures path variability as well
+as numerical error. The analytical identities above supply
+verification references, but no sampled-moment or coupled-
+refinement results for the published IEEE 118-bus runs are
+available in the retained record. Such tests are not reported as
+completed here.
+C. Noise units and numerical normalization
+Angles are dimensionless and time is measured in seconds
+in the continuous equations. If power is measured in a common
+unit,[M] = [p] s 2,[D] = [p] s, and[β] = [p]. The phase
+diffusion requires
+[B] = s−1/2,[σ ij] = [M] s−1/2 = [p] s3/2.(B.9)
+Thus the reported numerical assignmentσ ij =β ij is not a
+dimensional equality.
+An explicit change of numerical bases makes the distinction
+precise. For power scaleS ⋆ and time scalet ⋆, define
+t′ =t/t ⋆, W ′t′ =W t⋆t′/√t⋆,
+ω′ =t ⋆ω, M ′ =M/(S ⋆t2⋆), D ′ =D/(S ⋆t⋆),
+L′ =L/S ⋆, p ′ =p/S ⋆, σ ′ij =σ ij/(S⋆t3/2⋆ ).
+(B.10)
+The primed SDE has the same block structure and standard
+Wiener driver. Choosing stored coefficientsσ ′ij =β ′ij pre-
+scribes a model in those bases; its dimensional counterpart is
+σij =t 3/2⋆ βij. The numerical power and inertia bases used
+in the historical realization are not specified in the retained
+experiment record, so no physical noise amplitude is inferred
+from the stored equality. The lower-right block itself remains
+unchanged.
+Unlike independent absolute-endpoint corrections, the line-
+difference matrix here annihilates a uniform phase shift:
+B1= 0. Changing the initial phase reference by a constant
+therefore leaves both the drift’s line differences and this
+diffusion unchanged. It does not makeωthe ordinary pathwise
+derivative of the noisy phase.
+APPENDIXC
+SAMPLING ANDEXPERIMENTALSPECIFICATION
+A. Catalogue, fixed budget, and timing
+The supplied CEM configuration isN CE = 200,K= 15,
+nelite = 20,ρ= 0.1,κ= 0.9,E= 177,ϕ (0)e = 1/177,
+andr (0) = 1.0 s. Equations (10)–(13) retain the line-indexed
+family and its shared-mean restriction. The scalarr (0) ini-
+tializes the duration mean but does not identify its tying rule
+after adaptation. The final proposal record is not available. The
+nominal mean is fixed at0.1 sin both CEM and direct MC.
+The catalogue contains the177candidate transmission lines,
+soπ e =ϕ (0)e = 1/177and Pe∈F πe = 177(1/177) = 1.
+The nominal law and likelihood ratio use the sameE= 177
+as the initialization. After adaptation, the likelihood-ratio de-
+nominator retains the learnedϕ ∗e rather than replacing it by
+1/177. The separately reported transformers can be monitored
+elements without being additional entries in the initiating-fault
+catalogue. The model’s differential matrices require the actual
+inertia and damping assignments on the retained coordinates.
+The power-flow case reference alone does not specify those
+dynamic coefficients.
+The adaptation and final-batch counts satisfy
+Nadapt = 200×15 = 3,000, N total =N+ 3,000.(C.1)
+For the final sizes in Tables II–III, this gives
+γ[s] N N adapt Ntotal
+0 2,000 3,000 5,000
+0.5 3,500 3,000 6,500
+5 10,000 3,000 13,000
+10 12,500 3,000 15,500
+These are derived evaluation counts for the supplied schedule
+and one final batch per threshold. They are not new timing
+results. The original timing values are preserved, including
+the differences between the stochastic and deterministic ta-
+bles. Their repetition counts, hardware, software versions, and
+inclusion of preprocessing or adaptation are not specified. A
+stage-by-stage runtime cannot be recovered from those means
+alone.
+The positive MC summaries9.85×10 −6 and1.89×10 −6
+atN= 50,000cannot be single-batch event frequencies: the
+smallest positive such frequency is2×10 −5. Neither value
+can be explained by rounding that minimum to the displayed
+precision. The available tables do not identify a repeated-batch
+or alternative estimator construction. Those entries remain
+reported summaries and are excluded from claims of verified
+MC tail resolution or estimator convergence.
+B. Conditioning and duration-resolved plots
+For an initiating categoryeand fixed durationu, define
+qb(e, u) =PW [Sb(xe,u,W )> T(∗)],
+qb(u) = 1E Xe∈F qb(e, u). (C.2)
+The first quantity averages only over the Wiener path; the
+second also averages over initiating categories. In the deter-
+ministic comparator,q b(e, u)is an indicator for fixed initial
+conditions. The nominal probability integrates over duration:
+Qb(T (∗)) =
+Z ∞
+0
+qb(u)λ−10 e−u/λ0 du.(C.3)
+NeitherP[S b > T(∗), τ≤u]norP[S b > T(∗) |τ≤u]
+equalsq b(u)in general. Their numerical denominators are also
+different. The graphical summaries in Figs. 5a and 5b do not
+identify which conditional or cumulative estimator was used,
+its duration bins, or the sample counts and weights at each
+displayed duration.
+A nominal batch of100,000exponential durations with
+mean0.1 shas expected counts of approximately33.55beyond
+0.8 s,4.540beyond1 s, and0.03059beyond1.5 s. These fol-
+low fromNexp(−u/λ 0)and are expectations, not recovered
+counts. The reported total budget therefore does not docu-
+ment dense long-duration conditional curves. Their original
+generation and plotting records are required before assigning
+a specific estimator to them. The exposure thresholds and the
+confirmed nominal law are not changed to accommodate the
+graphics.
+C. Trajectory grid, observation grid, and strict scoring
+Milstein advances the state on an integration grid. The
+overload observable is evaluated on an observation grid, which
+need not be the same grid. For illustration of the distinction,
+the explicitly defined left-endpoint score on0 =s 0 <· · ·<
+sJ =Tis
+Sleftb,h,∆ =
+J−1X
+j=0
+(sj+1 −s j)I{|βb(sj)vTb θh(sj)|>¯pb}.(C.4)
+The coupling here is the deterministic effective coupling on
+the appropriate side of reclosure, not a realization of pointwise
+white noise. Equality to the flow threshold does not contribute,
+and the final event also usesS b,h,∆ > T(∗) orS h,∆ > γ
+strictly. The formula defines a quadrature choice; the retained
+experiments do not identify their quadrature rule, internal
+step size, observation interval, or interpolation. No numerical
+values are assigned to those missing settings.
+Importance weighting preserves the probability of the im-
+plemented score, conditional on the fitted proposal, with the
+physical and numerical scoring specification fixed:
+Eq[wI{S h,∆ > γ} | Fadapt] =P pZ ,W [Sh,∆ > γ].(C.5)
+HereF adapt denotes the adaptation history. This identity does
+not establish accuracy relative to the continuous score. For
+trajectories evaluated on a common probability space,
+|Qh,∆(γ)−Q(γ)| ≤P[|S−γ| ≤ |S−Sh,∆|].(C.6)
+A difference between the strict event indicators requires the
+score error to span the threshold. Consequently, a state-
+convergence order does not automatically give the same con-
+vergence rate for the discontinuous overload event. Obser-
+vation refinement and trajectory refinement address different
+parts of that error.
+D. Scope of the stochastic–deterministic comparison
+The confirmed common specifications are the case desig-
+nation, initial operating-state description, two-thirds coupling
+during the modified interval, exponential duration mean, and
+strictT (∗) = 1 sexposure threshold. The stochastic calculation
+adds the stated phase diffusion and uses Milstein. No record
+establishes paired fault draws, identical integration errors, or
+a complete selection rule for every displayed monitored line.
+The reported45-versus-8count is therefore a comparison of
+the retained selections, not a false-positive rate, false-negative
+rate, or full population classification statistic.
+An exact reconstruction also requires the indexed case
+realization, retained state dimension, numericalM,D,p, cou-
+pling and flow-limit arrays, numerical bases, source revision,
+seeds, final frozen proposal, and run-to-figure association. The
+mathematical specification and the additional supplied settings
+do not provide those empirical records. The analytical moment
+identities in this paper are established from the stated SDE
+and discretization; historical numerical validation, physical
+calibration, and complete experimental reproducibility remain
+separate claims.
+REFERENCES
+[1] J. Machowski, Z. Lubosny, J. W. Bialek, and J. R. Bumby,Power System
+Dynamics: Stability and Control. John Wiley & Sons, 2020.
+[2] A. Xue, F. F. Wu, Q. Lu, and S. Mei, “Power system dynamic security
+region and its approximations,”IEEE Transactions on Circuits and
+Systems I: Regular Papers, 2006.
+[3] ENTSO-E Expert Panel, “Grid incident in spain and portugal on 28 april
+2025,” April 2025. Available online.
+[4] FERC, NERC, and Regional Entity Staff, “The february 2021 cold
+weather outages in texas and the south central united states,” November
+2021. Technical report.
+[5] A. Almadaet al., “Real-time stochastic assessment of dynamic n-1 grid
+contingencies,” 2025. arXiv preprint arXiv:2510.18007.
+[6] D. Chatterjee, J. Webb, Q. Gao, M. Y . Vaiman, M. M. Vaiman,
+and M. Povolotskiy, “N-1 ac contingency analysis as a part of nerc
+compliance studies at midwest iso,” inIEEE Conference Proceedings,
+2010.
+[7] F. Milano,Power System Modelling and Scripting. Springer, 2010.
+[8] ENTSO-E, “Operational handbook and system operation guidelines.”
+https://eepublicdownloads.entsoe.eu/clean-documents/pre2015/publicati
+ons/ce/report_2007_2.pdf, 2007. Accessed: 2026-04-27.
+[9] North American Electric Reliability Corporation (NERC), “Reliability
+standards for the bulk electric systems of north america.” https://www.
+nerc.com/pa/Stand/Pages/ReliabilityStandards.aspx, 2023. Accessed:
+2026-04-27.
+[10] A. J. Wood, B. F. Wollenberg, and G. B. Sheblé,Power generation,
+operation, and control. John wiley & sons, 2013.
+[11] V . Ajjarapu and B. Lee, “Bibliography on voltage stability,”IEEE
+Transactions on Power Systems, vol. 13, no. 1, pp. 115–125, 2002.
+[12] M. Pavella, D. Ernst, and D. Ruiz-Vega,Transient stability of power
+systems: a unified approach to assessment and control. Springer Science
+& Business Media, 2012.
+[13] T. Van Cutsem and C. V ournas,Voltage stability of electric power
+systems. Springer Science & Business Media, 2007.
+[14] S. Juneja and P. Shahabuddin, “Rare-event simulation techniques: An
+introduction and recent advances,” inHandbooks in Operations Research
+and Management Science, Elsevier, 2006.
+[15] S. Asmussen and P. W. Glynn,Stochastic Simulation: Algorithms and
+Analysis, vol. 57 ofStochastic Modelling and Applied Probability.
+Springer, 2007.
+[16] H. Touchette, “The large deviation approach to statistical mechanics,”
+Physics Reports, vol. 478, no. 1–3, pp. 1–69, 2009.
+[17] G. Rubino and B. Tuffin,Rare Event Simulation using Monte Carlo
+Methods. John Wiley & Sons, 2009.
+[18] M. I. Freidlin and A. D. Wentzell,Random Perturbations of Dynamical
+Systems, vol. 260 ofGrundlehren der mathematischen Wissenschaften.
+Springer, 3 ed., 2012.
+[19] C. Hartmann and C. Schütte, “Efficient rare event simulation by optimal
+nonequilibrium forcing,”Journal of Statistical Mechanics: Theory and
+Experiment, 2012.
+[20] T. Grafke and E. Vanden-Eijnden, “Numerical computation of rare events
+via large deviation theory,”Chaos, 2019.
+[21] I. Dobson, B. A. Carreras, V . E. Lynch, and D. E. Newman, “Complex
+systems analysis of series of blackouts: Cascading failure, critical points,
+and self-organization,”Chaos, vol. 17, no. 2, 2007.
+[22] M. Chertkov, F. Pan, and M. G. Stepanov, “Predicting failures in power
+grids: The case of static overloads,”IEEE Transactions on Smart Grid,
+2010.
+[23] M. Chertkov, F. Pan, M. G. Stepanov, and R. Baldick, “Exact and effi-
+cient algorithm to discover extreme stochastic events in wind generation
+over transmission power grids,” inIEEE Conference on Decision and
+Control, 2011.
+[24] R. Pfitzner, K. Turitsyn, and M. Chertkov, “Statistical classification of
+cascading failures in power grids,” inIEEE Power and Energy Society
+General Meeting, 2011.
+[25] A. B. Owen, Y . Maximov, and M. Chertkov, “Importance sampling the
+union of rare events with an application to power systems analysis,”
+Electronic Journal of Statistics, vol. 13, no. 1, pp. 231–254, 2019.
+[26] R. Y . Rubinstein, “Optimization of computer simulation models with rare
+events,”European Journal of Operational Research, vol. 99, pp. 89–112,
+1997.
+[27] P.-T. De Boer, D. P. Kroese, S. Mannor, and R. Y . Rubinstein, “A tutorial
+on the cross-entropy method,”Annals of Operations Research, 2005.
+[28] A. B. Owen, “Monte carlo theory, methods and examples,” 2013. Online
+book/notes.
+[29] A. R. Bergen,Power Systems Analysis. Pearson Education India, 2009.
+[30] P. Kundur,Power System Stability and Control. McGraw-Hill, 2007.
+[31] P. W. Sauer, M. A. Pai, and J. H. Chow,Power system dynamics and
+stability: with synchrophasor measurement and power system toolbox.
+John Wiley & Sons, 2017.
+[32] S. H. Horowitz, A. G. Phadke, and C. F. Henville,Power System
+Relaying. John Wiley & Sons, 2022.
+[33] G. Barrera, E. Bjarkason, and S. Hafstein, “The stability of the multivari-
+ate geometric brownian motion as a bilinear matrix inequality problem,”
+SIAM Journal on Applied Dynamical Systems, 2025.
+[34] F. Herzog, “Stochastic differential equations,” 2013. Lecture notes.
+[35] L. Pagnier and P. Jacquod, “Optimal placement of inertia and primary
+control: A matrix perturbation theory approach,”IEEE Access, vol. 7,
+pp. 145889–145900, 2019.
+[36] R. Christie, “Power systems test case archive: 118 bus power flow test
+case,” 1993. Online resource.
+[37] D. P. Kroese and R. Y . Rubinstein, “Monte carlo methods,”Wiley
+Interdisciplinary Reviews: Computational Statistics, vol. 4, no. 1, pp. 48–
+58, 2012.
+[38] I. Karatzas and S. E. Shreve,Brownian Motion and Stochastic Calculus.
+Springer, 2 ed., 1991.
+[39] P. E. Kloeden and E. Platen,Numerical Solution of Stochastic Differen-
+tial Equations. Springer, 1992.
+[40] D. J. Higham, “An algorithmic introduction to numerical simulation of
+stochastic differential equations,”SIAM Review, vol. 43, no. 3, pp. 525–
+546, 2001.
+[41] J. C. Jiménez, “Simplified formulas for the mean and variance of linear
+stochastic differential equations,”Applied Mathematics Letters, vol. 49,
+pp. 12–19, 2015.
+[42] J. C. Jiménez and T. Ozaki, “Linear estimation of continuous-discrete
+linear state space models with multiplicative noise,”Systems & Control
+Letters, vol. 47, no. 2, pp. 91–101, 2002.

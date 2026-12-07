@@ -1,0 +1,637 @@
+Droop-Aware Foundation Model Power Flow
+Khezr Sanjani and Peng Zhang
+Abstract—This paper develops a droop-aware extension of the
+GridFM power systems foundation model, embedding droop
+gains and frequency/voltage deadband parameters as per-bus
+node features to enable control-aware AC power-flow analysis.
+Existing power-flow datasets encode only static electrical features,
+conflating operating points from qualitatively different control
+regimes; this work resolves that gap by exposing droop and
+deadband parameters as structured node features, with deadband
+discontinuities handled through a smoothtanhapproximation
+that preserves solver differentiability. A transformer-based graph
+neural network is pre-trained on masked reconstruction and fine-
+tuned on the resulting control-aware datasets. The framework is
+validated against PSCAD electromagnetic-transient simulations
+on a two-bus system (0.11%maximum steady-state error) and
+cross-validated against an independent PyPower droop solver
+on the IEEE 24-bus RTS. On the 24-bus system the surrogate
+attainsR 2 = 0.9996for active generation and0.0015p.u. voltage-
+magnitude RMSE; scalability is confirmed on the IEEE 300-bus
+system (0.0036p.u. RMSE,R 2 = 0.9841for voltage magnitude
+across299,700predictions). A three-mode control study further
+shows that the deadband widens the control-error distribution
+while leaving total droop compensation unchanged, establishing
+deadband width as an actionable node-level design feature.
+Index Terms—Foundation model, droop control, deadband,
+graph neural network, power flow, GridFM.
+I. INTRODUCTION
+The transition toward inverter-dominated power systems
+has reshaped the steady-state behavior of transmission and
+distribution networks. Grid-forming (GFM) inverters, which
+impose local voltage and frequency references, have become
+a key enabler of high-penetration renewable integration [1],
+and among GFM strategies, droop control remains the most
+widely deployed owing to its decentralized structure and
+its emulation of the load-sharing behavior of synchronous
+machines [2]. Accurate representation of droop gains and
+deadband thresholds is therefore essential for realistic steady-
+state analysis of inverter-rich grids [3].
+In parallel, machine-learning surrogates have gained traction
+as computationally efficient alternatives to repeated numerical
+solves. Graph neural networks (GNNs) are particularly well
+suited to power systems because they respect the graph-
+structured topology of transmission networks and propagate
+information through message passing along physical edges [4].
+Prior work has demonstrated GNN surrogates for AC power-
+flow prediction [4], optimal power-flow approximation [5], and
+operational risk quantification [6] across systems of varying
+This work relates to the Department of Navy award N000142512374 issued
+by the Office of Naval Research.Corresponding Author: Peng Zhang.
+K. Sanjani and P. Zhang are with the Department of Electrical and Computer
+Engineering, Stony Brook University, Stony Brook, NY , 11794-2350, USA.
+(e-mail: khezr.sanjani, P.Zhang@stonybrook.edu).
+scale. Foundation models (FMs) extend this paradigm: trained
+on large-scale, diverse datasets, they learn the underlying
+physics, topology, and operating behavior of power networks
+across a wide range of configurations. GridFM pioneers and
+exemplifies this direction, encoding the transmission network
+as a graph and training aGraphTransformerConvthrough
+masked node reconstruction with a physics-informed loss
+that enforces nodal power balance [7]. Unlike task-specific
+surrogates that require retraining for every new operating
+condition, a pre-trained FM generalizes across configurations
+and can be fine-tuned efficiently for downstream tasks [8].
+However, existing FM-based and GNN-based frameworks
+encode only static electrical features—load demand, genera-
+tion dispatch, and network impedances—leaving droop con-
+trol parameters unrepresented. To the best of the authors’
+knowledge, no prior surrogate uses droop gains and deadband
+thresholds as per-bus node features for steady-state power-flow
+prediction: existing GNN surrogates parameterize operating
+points by load and topology alone [4], [5], while droop-
+aware power-flow formulations remain confined to numerical
+solvers [1], [9]. Under droop control, the steady-state operating
+point is determined not by load and topology alone but also
+by the droop gain and deadband of each generator bus [1]:
+two systems with identical loads but different droop settings
+converge to different voltage and power dispatches. A dataset
+that omits these parameters therefore conflates operating points
+from fundamentally different control configurations [2], de-
+grading model accuracy and preventing meaningful scenario
+analysis across control settings [8]. This limitation is com-
+pounded by the coupling introduced by droop control, where
+the shared frequency deviation creates long-range dependen-
+cies between buses that motivate an attention-based graph
+architecture [9].
+To address this gap, this paper extends the GridFM frame-
+work with practical droop control and associated deadband
+modeling as per-bus node features. Because the resulting
+model is pre-trained across diverse control configurations and
+fine-tuned as a control-aware surrogate—rather than retrained
+per operating condition—it retains the transferable, reusable
+character that motivates the foundation-model paradigm [8].
+The contributions are as follows:
+1) Active/reactive power droop gains and frequency/voltage
+deadband thresholds are implemented within the
+GridFM framework as structured bus-level node fea-
+tures, with deadband discontinuities resolved via a
+smoothtanhapproximation that preserves solver dif-
+ferentiability, enabling control-aware dataset generation.
+2) The modified framework is validated against
+arXiv:2609.23723v1  [cs.ET]  20 Sep 2026
+electromagnetic-transient (EMT) simulations on a
+two-bus PSCAD reference model and cross-validated
+against an independent PyPower droop solver on the
+IEEE 24-bus RTS, confirming the correctness of the
+droop/deadband implementation.
+3) A transformer-based GNN trained on the droop-
+augmented datasets attains high steady-state accuracy on
+the IEEE 24-bus RTS and scales to the IEEE 300-bus
+system, verifying accuracy and feasibility at scale.
+4) A three-mode control study (slack-bus, droop-only, and
+droop with deadband) quantifies the behavioral contri-
+bution of the deadband, establishing deadband width as
+an actionable node-level design feature.
+II. METHODOLOGY
+This section presents the control-aware framework in five
+parts. Section II-A describes the data-generation pipeline that
+extendsgridfm-datakitwith per-bus droop constraints. Sec-
+tion II-B formulates theP–fandQ–Vdroop relations and
+their coupling to the AC power-flow problem, and Section II-C
+introduces the smoothtanhdeadband approximation that
+preserves solver differentiability. Section II-D details the two-
+stage pre-training and fine-tuning workflow together with the
+masking and inference protocol, and Section II-E defines the
+augmented node feature vector that embeds droop gains and
+deadband thresholds alongside standard electrical quantities.
+Together, these components produce a surrogate whose inputs
+span both the electrical state and the control configuration of
+the network, enabling scenario analysis across droop settings
+without retraining.
+A. Dataset Generation
+The control-aware data-generation pipeline extends the
+gridfm-datakitperturbation workflow [7] by enforcing per-bus
+droop constraints, producing operating points across diverse
+control configurations. Load scenarios are generated using a
+hybrid perturbation strategy that combines a global temporal
+scaling factor derived from aggregated real-world load profiles
+with independent per-bus noise. At each time stept, the
+perturbed active and reactive demands are
+˜pi,t =p i ·ref t ·ϵ pi,t,˜q i,t =q i ·ref t ·ϵ qi,t,(1)
+whereϵ pi,t, ϵqi,t ∼ U(1−σ,1 +σ)introduce per-bus vari-
+ability around the global factorref t. This preserves the spatial
+correlation and temporal realism of the aggregate profile while
+retaining sufficient scenario diversity. Network topology and
+branch admittances are held fixed across scenarios, so that
+variation arises from load and control configuration alone.
+The global scaling factor is selected by a feasibility search:
+the base AC optimal power flow (ACOPF) is solved at increas-
+ing load levels until the largest factor admitting a converged
+solution is identified, and scenarios are then drawn from a
+band below this ceiling. Generator setpoints{P setg,i , Qsetg,i , V0,i}
+are initialized from this base ACOPF solution, after which
+the droop relations of Section II-B are imposed as additional
+equality constraints and the coupled system is solved to
+yield the final control-aware operating point. Because droop
+power flow holds generator setpoints fixed rather than re-
+dispatching, the admissible load band is narrower than for
+ACOPF: excessive deviation drives generators into their power
+limits and renders the problem infeasible.
+B. Droop Control F ormulation
+Without loss of generality, this subsection formulates the
+P−fandQ−Vdroop relations that govern generator
+bus injections, replacing the fixed-injection assumption of
+standard AC power flow with a control-parameterized model
+that directly couples network state to droop gain. LetD ⊆
+{1, . . . , N}denote the set of droop-participating generator
+buses. Their active/reactive injections are governed by
+Pg,i =P setg,i − 1mp,i ∆feff ,(2)
+Qg,i =Q setg,i − 1mq,i (Vi −V 0,i),(3)
+wherem p,i/mq,i are the per-unit droop gains,V 0,i is the
+voltage reference, and∆f eff is the deadband frequency de-
+viation defined in Section II-C. Droop/deadband parameters
+are randomized to produce a control-parameterized dataset.
+C. Deadband Implementation
+This subsection introduces a smooth tanh approximation
+of the hard frequency deadband [3], resolving the derivative
+discontinuity that impedes convergence of the interior-point
+NLP solver and enabling deadband width to be treated as
+a differentiable, trainable node feature. A hard frequency
+deadband, inactive for|∆f| ≤dband active otherwise,
+introduces a discontinuity in the constraint Jacobian, causing
+solver stagnation near∆f= 0. To preserve differentiability,
+the hard threshold is replaced by a smooth blending function:
+∆feff = ∆f
+h
+ϵ+ (1−ϵ)a(∆f)
+i
+,(4)
+whereϵ= 0.05retains a5%residual droop response in the
+deadband to prevent stagnation, and the activation function is:
+a(∆f) = 12 1 + tanhσ |∆f| −dbdb+δ  ,(5)
+For instance, deadband half-widthdb= 0.006p.u., steepness
+σ= 10, and regularizationδ= 10 −6 p.u. Asϵ→0with large
+σ, (4) recovers the ideal piecewise deadband characteristic.
+Althougha(∆f)contains|∆f|and is therefore not dif-
+ferentiable at∆f= 0, the effective deviation∆f eff is.
+Differentiating (4),
+∂∆feff
+∂∆f =
+
+ϵ+ (1−ϵ)a(∆f)
+
++ ∆f(1−ϵ)a ′(∆f),(6)
+the discontinuous terma ′(∆f)is multiplied by∆f, which
+vanishes precisely at∆f= 0; hence∂∆f eff /∂∆fremains
+continuous there. The residual non-smoothness is confined to
+the second derivative. The smooth deadband therefore removes
+the first-order derivative discontinuity responsible for solver
+stagnation near∆f= 0.
+D. F oundation Model Training
+Here, we describe the training workflow, in which the
+GridFM backbone is trained on masked node reconstruc-
+tion with a physics-informed loss over the droop-augmented
+dataset. In each epoch,50%of the maskable node features are
+randomly masked and the model minimizes a joint loss:
+L=L rec +λL phys,(7)
+whereL rec is the masked node reconstruction loss andL phys
+penalizes violations of nodal power balance, embedding net-
+work physics directly into the learned representations [7].
+Optimization uses Adam at a learning rate of10 −4, with the
+physics term weighted more heavily than the reconstruction
+term. Because the backbone is trained across diverse control
+configurations rather than a single operating condition, it
+retains the transferability that motivates the foundation-model
+paradigm, and can be fine-tuned for unseen grid configurations
+with minimal labeled data [8].
+At inference, the six nodal quantities
+{Pd, Qd, Pg, Qg, Vm, Va}serve as both inputs and
+reconstruction targets under a masked-prediction protocol: a
+subset is masked and recovered from the remaining observed
+features. The droop/deadband parameters{m p, mq, dbf , dbv},
+the bus-type indicators{t P Q, tP V, tREF }, and all edge
+features are always observed and are never masked. The
+held-out metrics reported in Section III are computed under
+the same50%random-masking protocol used in training: for
+each held-out scenario the model reconstructs the masked
+node features from the remaining observed features together
+with the fixed control and topology features. The GNN
+architecture and training hyperparameters are summarized in
+Table I.
+TABLE I
+GNN ARCHITECTURE ANDTRAININGHYPERPARAMETERS
+Hyperparameter Value
+GNN layersL4
+Hidden dimensiond128
+Attention heads 4
+Positional encoding dim. 20
+Node featuresd v 13
+Edge featuresd e 2
+Training epochs 100
+Batch size 128
+Optimiser Adam (β 1=0.9, β2=0.999)
+Learning rate1×10 −4
+LR scheduler ReduceLROnPlateau (γ=0.7, patience 5)
+Masking ratio 50%
+Loss weights[L rec,L phys] [0.1,0.9]
+Early stopping patience 15
+Random seed 42
+E. GNN for Droop-Aware Power Flow Surrogate
+This subsection defines the augmented node feature vector
+that embeds droop gains and deadband thresholds alongside
+standard electrical quantities, constituting the core architec-
+tural extension that makes the surrogate control-aware. The
+transmission network is represented as an undirected graph
+G= (V,E), where the node feature vector augments standard
+quantities with per-bus droop/deadband parameters:
+xi =
+
+Pd,i, Qd,i, Vm,i, θi, Pg,i, Qg,i, mp,i, mq,i,
+dbfi , dbvi , tPQi , tPVi , tREFi ⊤ ∈R 13,(8)
+with droop entries set to zero for non-participating buses.
+Edge features are the real and imaginary parts of the branch
+admittance,e ij = [Gij, Bij]⊤ ∈R 2.
+The overall algorithm is summarized in Algorithm 1.
+Algorithm 1Droop-Aware Foundation Model Power-Flow
+1:Input:GridG= (V,E), loads{p i, qi}, EIA profiles,
+droop ranges, deadbanddb, noiseσ, target sizeS
+2:Part I — Dataset Generation
+3:foreach scenarios= 1, . . . , Sdo
+4:Perturb loads; solve base ACOPF→setpointsP setg,i ,
+Qsetg,i,V 0,i; draw random droop gainsm p,i,m q,i
+5:Enforce P-f and Q-V droop (2)(3), compute deadband-
+filtered∆f eff (4), solve coupled AC power-flow;dis-
+card if infeasible
+6:Storex i ∈R 13,e ij ∈R 5, targetsy i
+7:end for
+8:Output:D={(x (s)i ,e (s)ij ,y (s)i )}Ss=1
+9:Part II — GNN Training and Inference
+10:SplitD: 90% train / 10% test
+11:Pre-train: minimiseL=L rec +λL phys with 30% node
+masking (7)
+12:Fine-tune: supervised MSE over
+{Pd, Qd, Pg, Qg, Vm, Va}; Adam, lr= 10 −5; forward-
+pass held-out scenarios throughf θ
+13:Output:{ ˆPd, ˆQd, ˆPg, ˆQg, ˆVm, ˆVa}; evaluateR 2, RMSE,
+MAE, Bias
+III. RESULTS ANDANALYSIS
+The proposed FM extension model is evaluated on three
+systems including a two-bus EMT validation case, the IEEE
+24-bus RTS, and the IEEE 300-bus system, implemented in
+Julia/PowerModels.jl.
+A. V alidation Against EMT Results
+The droop/deadband implementation is validated against a
+PSCAD reference model on a two-bus system. As shown
+in Fig. 1, three load scaling events are applied sequentially,
+with GridFM steady-state predictions tracking the PSCAD
+electromagnetic transient response at each operating point. The
+maximum bus-level discrepancy across all events is0.11%,
+with the residual difference attributable to the switching-level
+detail in PSCAD versus the phasor-domain formulation in
+GridFM.
+TABLE II
+FREQUENCYCROSS-VALIDATION: JULIA/GRIDFMVS. PYPOWER-DROOP
+Metric Julia/GridFM PyPower Diff.
+∆f(p.u.)−0.001673−0.001648 0.000025
+System frequency (Hz) 59.8996 59.9011 0.0015
+Relative error — — 1.51%
+Total generation (MW) 2904.47 2978.18 —
+Total load (MW) 2867.86 2930.96 —
+System losses (MW) 36.61 47.22+10.61
+0 5 10 15 20 25 30
+0.98
+1
+1.02
+1.04 er=0.01%
+er=0.10%
+er=0.11%
+Time (s)
+V oltage (p.u.)
+P SCAD
+GridF M
+Fig. 1. V oltage at Bus 2 across three load scenarios. GridFM (dashed)
+represents the steady-state power flow prediction; PSCAD (solid) captures
+the full EMT response. Annotations show steady-state error per scenario.
+B. GNN Surrogate Accuracy: IEEE 24-Bus RTS
+Notably, these results are achieved by a FM trained across
+diverse droop configurations rather than a task-specific surro-
+gate trained on a fixed control setting. Fig. 2 confirms tight
+clustering around the ideal diagonal for all six targets. Table III
+reports performance across 1,000 held-out scenarios, with key
+observations:
+•R 2 ≥0.999is achieved forP g andV a, with voltage
+magnitude recovered at RMSE= 0.0015p.u. and angle
+error below0.032 ◦.
+•Reactive quantities (Q d,Q g) show lower but still strong
+R2 values of0.940and0.974, consistent with the known
+sensitivity of reactive injections to the nonlinearQ–V
+characteristic under varying droop gains.
+•Despite the lowerR 2 for reactive quantities, the absolute
+RMSE of4.935MV Ar forQ d and7.743MV Ar for
+Qg remain within operationally acceptable bounds for
+transmission-level dispatch.
+TABLE III
+GNN PERFORMANCE ON THEIEEE 24-BUSRTS
+Target RMSE MAE BiasR 2
+Pd (MW) 3.567 1.448−0.262 0.9987
+Qd (MV Ar) 4.935 1.834−0.086 0.9403
+Pg (MW) 3.615 1.540−0.599 0.9996
+Qg (MV Ar) 7.743 3.122−0.286 0.9740
+Vm (p.u.) 0.0015 0.0008−0.00008 0.9951
+Va (deg) 0.0311 0.0162−0.0010 0.99999
+Fig. 3 shows per-bus true and predicted curves for all six
+targets across the 24 buses in a representative test scenario,
+confirming that the surrogate reproduces the spatial variation
+of each quantity rather than only matching aggregate statistics.
+0 150 300
+0
+150
+300
+True
+Pred
+Pd (MW)
+0 30 60
+0
+30
+60
+True
+Qd (MV Ar)
+0 300 600
+0
+300
+600
+True
+Pg (MW)
+−50 50 150
+−50
+50
+150
+True
+Pred
+Qg (MV Ar)
+1.07 1.11 1.15
+1.07
+1.11
+1.15
+True
+Vm (p.u.)
+0 10 20
+0
+10
+20
+True
+Va (deg)
+Fig. 2. True vs. predicted (P d,Q d,P g,Q g,V m,V a) for the IEEE 24-bus.
+Fig. 3. Per-bus true (blue) and predicted (orange) curves for all six target
+variables over the 24 buses.
+C. Solver Cross-V alidation: Julia/GridFM vs. PyPower
+To confirm the mathematical correctness of the Ju-
+lia/PowerModels.jl droop implementation independently of the
+PSCAD comparison in Section III-A, the Julia solver is cross-
+validated against a custom Python droop solver (PyPower-
+Droop) configured with identical network data and control
+parameters on the IEEE 24-bus RTS.
+1) V alidation Setup:Both solvers are initialized with
+identical loads, generator setpoints, and admittance
+data. The droop-controlled set comprises buses
+{1,2,7,13,14,15,16,18,21,22,23}(10 buses, 32
+generators), with frequency droop gainsm p ∈[0.03,0.05]p.u.
+(randomized in Julia; fixed at0.04p.u. in PyPower) and
+voltage droop gainsm q ∈[0.02,0.04]p.u. (fixed at0.03p.u.
+in PyPower). A frequency deadband of±0.006p.u. (±0.36Hz
+at 60 Hz) is applied in both. The system is initialized with
+a scheduled generation level that does not cover demand
+plus transmission losses, so as to elicit a measurable droop
+response. The Julia solver is evaluated across 10 scenarios
+with topology and admittance perturbations (156 total
+scenarios); PyPower is run on the primary reference scenario
+for direct comparison.
+2) Frequency Deviation Agreement:Table II compares
+key steady-state quantities. The two solvers agree to within
+0.000025p.u. in frequency deviation (∆f), a1.51%relative
+error. The negative∆f≈ −0.0016p.u. in both solvers is phys-
+ically consistent with scheduled generation being insufficient
+to cover demand plus losses: the droop-controlled generators
+raise their output in response to the frequency decline, and the
+system settles at a new equilibrium near59.90Hz.
+3) Source of Residual Discrepancy:The1.51%differ-
+ence is fully accounted for by AC transmission-loss model-
+ing. As shown in Table II, PyPower reports47.22MW of
+losses versus36.61MW in Julia, a10.61MW gap. This
+larger loss component demands a proportionally larger droop
+response, shifting the equilibrium frequency. Crucially, the
+droopresponseitself—the mapping from power imbalance
+to frequency deviation—is reproduced consistently across
+both solvers, confirming that the discrepancy stems from a
+platform-level loss-modeling choice rather than an error in the
+droop implementation.
+4) V alidation Summary:The study confirms three proper-
+ties of the Julia/GridFM droop implementation:mathematical
+correctness, both solvers reach near-identical frequency devi-
+ations from the same base network and control parameters,
+verifying the droop equality constraints within the AC power-
+flow problem;physical consistency, the system exhibits the
+expected frequency drop under generation deficit, converg-
+ing within the bound set by platform-level loss differences;
+androbustness, the solver converges to a stable operating
+point across all 156 scenarios. Together with the PSCAD
+validation of Section III-A, these results establish the Ju-
+lia/PowerModels.jl droop formulation as a numerically accu-
+rate data-generation engine for the GNN training datasets.
+D. Control Response Analysis
+To characterize the behavior of the three operational modes,
+two complementary scalar metrics are computed per scenario.
+These metrics quantify thephysicalcontrol response of the
+droop fleet; they characterize what the deadband does to the
+system, and are distinct from the surrogate-accuracy metrics
+of Section III-B.
+The control errora c quantifies the relative suppression of
+the droop response introduced by the deadband:
+ac = |∆feff −∆f||∆f|+ϵ 0 ,(9)
+where∆fis the raw frequency deviation,∆f eff is the
+deadband-processed deviation from (3), andϵ 0 = 10 −6 p.u.
+prevents division by zero. When the deadband is inactive
+(∆feff →∆f),a c →0; when it fully suppresses the response
+(∆feff ≈ϵ∆f),a c →1−ϵ≈0.95. Valuesa c >1arise when
+the smooth activation (4) produces a∆f eff that overshoots
+TABLE IV
+CONTROLRESPONSEMETRICSACROSSOPERATIONALMODES:
+CONTROLERROR(a c)ANDDROOPCOMPENSATION(d c)
+Droop Droop Traditional
+Metric w/ Deadband w/o Deadband (Slack)
+Meana c 0.2245 0.0828 0.0137
+Stda c 0.2361 0.0515 0.0067
+Meand c 0.00238 0.00219 0.00252
+Stdd c 0.00065 0.00070 0.00072
+∆fnear the deadband boundary, corresponding to the large
+outliers seen in the deadband mode.
+The droop compensationd c measures the total normalized
+corrective active power delivered by the droop fleet:
+dc = 1Sbase |D| Xi∈D |Pg,i −P setg,i |,(10)
+whereS base is the system MV A base and|D|is the number
+of droop-participating generators. Normalizing by both base
+and fleet size makesd c comparable across system scales.
+Table IV reports the mean and standard deviation of both
+metrics across all scenarios in each mode. Adding the fre-
+quency deadband raises meana c from0.083(droop only) to
+0.225, with the standard deviation widening from0.052to
+0.236: by suppressing the droop response for deviations below
+the deadband half-width (db= 0.006p.u.), the controller
+intentionally leaves small deviations uncorrected. This wider
+spread is not a performance degradation—it reflects the band
+within which deviations are deliberately tolerated to reduce
+unnecessary actuation and the associated generator cycling.
+By contrast, meand c is statistically consistent across all
+three modes (0.00238,0.00219,0.00252; within8%), with
+even closer standard deviations. The total corrective power
+delivered by the droop fleet is therefore invariant to the dead-
+band configuration: the deadband governswhengenerators
+respond, not the total energy correction. The deadband thus
+introduces a well-defined trade-off—control error increases
+and widens, while total compensation is unchanged—making
+the deadband width a practical design parameter for operators
+seeking to reduce generator cycling without compromising
+power balance. This behavioral distinctiveness is precisely
+what motivates exposing the deadband as a node feature in
+the dataset.
+E. Scalability: IEEE 300-Bus System
+A dataset of 9,994 converged operating scenarios is gen-
+erated for the IEEE 300-bus system following the protocol
+of Section II, assigning droop gains and frequency/voltage
+deadband parameters to the 68 droop-participating PV buses
+and the reference bus as node features. The dataset is split into
+7,996 training, 999 validation, and 999 test scenarios, and the
+surrogate is trained via masked reconstruction with a physics-
+informed loss using the same architecture and optimizer con-
+figuration as the 24-bus case. The data-generation solve con-
+verged for effectively all sampled scenarios (9,994retained),
+corresponding to a negligible discard rate; the distributed
+TABLE V
+GNN SURROGATETEST-SETPERFORMANCE ON THEIEEE 300-BUSSYSTEM, STRATIFIED BYBUSTYPE
+Bus Type MetricP d (MW)Q d (MV Ar)P g (MW)Q g (MV Ar)V m (p.u.)V a (deg)
+PQ (231)
+RMSE 7.50 5.58 – a –a 0.0039 0.1202
+MAE 3.89 2.64 – a –a 0.0020 0.0699
+Bias 0.11−0.77– a –a 0.0010 0.0609
+R2 0.9998 0.9994 – a –a 0.9802 0.9998
+PV (68)
+RMSE 11.36 7.89 11.30 8.45 0.0022 0.1237
+MAE 8.96 5.30 8.28 6.72 0.0014 0.1015
+Bias−4.342.68 6.40 6.27−0.00100.1008
+R2 0.9998 0.9992 1.0000 0.9998 0.9931 0.9999
+REF (1)
+RMSE 4.98 12.64 11.45 6.58 0.0022 – b
+MAE 4.19 11.90 8.32 5.39 0.0021 – b
+Bias−3.88−11.76−5.32−3.68−0.0020– b
+R2 –b –b 0.9946 – c 0.6694 – b
+System (PQ+PV)
+RMSE 8.54 6.18 7.04 5.43 0.0036 0.1210
+MAE 5.04 3.25 5.08 4.15 0.0019 0.0771
+Bias−0.900.01−0.973.58 0.0005 0.0700
+R2 0.9998 0.9994 1.0000 0.9997 0.9841 0.9998
+a PQ buses carry no generation (P g =Q g ≡0); error andR 2 are not meaningful for a constant-zero target.
+b The reference bus fixesV a = 0◦ and demand at constant values across scenarios;R 2 is degenerate for near-constant targets and is omitted.
+c REF-busQ g yieldsR 2 =−1.2×10 8 (near-constant target, large relative variance); reported as degenerate and omitted.
+droop mechanism prevents the voltage-collapse divergences
+that would otherwise remove stressed operating points, so the
+retained set is not biased toward well-conditioned cases.
+Table V reports test-set performance over 299,700 bus-
+level samples, stratified by bus type. The system-wide sur-
+rogate achievesR 2 = 1.0000for active generation,R 2 =
+0.9998/0.9994for active/reactive load, andR 2 = 0.9841for
+voltage magnitude (RMSE= 0.0036p.u.), comparable to the
+24-bus results (Table III) and confirming scalability across a
+network with substantially greater topological and impedance
+heterogeneity. Reactive quantities exhibit the largest absolute
+errors at PV buses (RMSE7.89–8.45MV Ar), consistent with
+the sensitivity of reactive injections to local voltage under the
+nonlinearQ–Vcharacteristic observed on the 24-bus system.
+Degenerate entries at the single reference bus (V a fixed, near-
+constant demand) yield unstableR 2 for near-constant targets
+and are omitted. All 299,700 predictions remain within the
+physical voltage range[0.9,1.1]p.u., confirming that the
+droop-augmented model preserves grid feasibility at scale.
+IV. CONCLUSION
+This paper presented a droop-aware extension of the
+GridFM framework, incorporatingP–fandQ–Vdroop con-
+trol with smooth deadband modeling as per-bus node features
+to enable control-aware AC power-flow analysis. The dead-
+band discontinuity was resolved via atanhapproximation
+that preserves solver differentiability, allowing deadband width
+to be treated as a differentiable node feature. The imple-
+mentation was validated against a PSCAD electromagnetic-
+transient reference (0.11%maximum steady-state error) and
+cross-validated against an independent PyPower droop solver
+(1.51%relative frequency deviation, principally attributable
+to loss-model differences). A transformer-based GNN trained
+on the droop-augmented dataset achievedR 2 = 0.9996for
+active power generation and0.0015p.u. voltage-magnitude
+RMSE on the IEEE 24-bus RTS, with scalability confirmed on
+the IEEE 300-bus system across299,700test predictions, all
+within physical voltage limits. A three-mode control study fur-
+ther showed that the frequency deadband widens the control-
+error distribution while leaving total droop compensation un-
+changed, establishing deadband width as an actionable design
+parameter for reducing generator cycling without compromis-
+ing power balance.
+Collectively, these results establish droop gain and dead-
+band width as actionable node-level features for GNN power-
+flow surrogates, enabling rapid scenario sweeps over con-
+trol configurations as an alternative to repeated numerical
+solves. Future work will quantify inference speedup against
+classical AC power-flow solvers, benchmark the pre-trained
+surrogate against task-specific and from-scratch baselines to
+isolate the contribution of foundation-model pre-training, and
+extend the framework toward cross-topology generalization
+and additional control-aware downstream tasks.
+REFERENCES
+[1] F. Feng, P. Zhang, Y . Zhou, and L. Wang, “Distributed networked
+microgrids power flow,”IEEE Transactions on Power Systems, vol. 38,
+no. 2, pp. 1405–1419, 2022.
+[2] L. Wang, Y . Qin, Z. Tang, and P. Zhang, “Software-defined microgrid
+control: The genesis of decoupled cyber-physical microgrids,”IEEE Open
+Access Journal of Power and Energy, vol. 7, pp. 173–182, 2020.
+[3] P. V orobev, D. M. Greenwood, J. H. Bell, J. W. Bialek, P. C. Taylor,
+and K. Turitsyn, “Deadbands, droop, and inertia impact on power system
+frequency distribution,”IEEE Transactions on Power Systems, vol. 34,
+no. 4, pp. 3098–3108, 2019.
+[4] L. B ¨ottcheret al., “Solving AC power flow with graph neural networks
+under realistic constraints,” inProceedings of the IEEE PowerTech
+Conference, Belgrade, Serbia, 2023, pp. 1–7.
+[5] D. Owerko, F. Gama, and A. Ribeiro, “Optimal power flow using graph
+neural networks,” inProc. IEEE Int. Conf. Acoustics, Speech and Signal
+Processing (ICASSP), 2020, pp. 5930–5934.
+[6] Y . Zhang, P. M. Karve, and S. Mahadevan, “Operational risk quan-
+tification of power grids using graph neural network surrogates of the
+DC optimal power flow,”Journal of Modern Power Systems and Clean
+Energy, 2025.
+[7] A. Puechet al., “gridfm-datakit-v1: A python library for scalable and
+realistic power flow and optimal power flow data generation,”arXiv
+preprint arXiv:2512.14658, 2025.
+[8] H. F. Hamannet al., “A perspective on foundation models for the electric
+power grid,”Joule, vol. 8, no. 11, pp. 3245–3258, 2024.
+[9] F. Mumtaz, M. H. Syed, M. Al Hosani, and H. H. Zeineldin, “A novel
+approach to solve power flow for islanded microgrids using modified
+Newton Raphson with droop control of DG,”IEEE Transactions on
+Sustainable Energy, 2016.

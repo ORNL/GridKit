@@ -1,0 +1,1920 @@
+Deep Probabilistic Accelerated Evaluation: A Robust Certiﬁable
+Rare-Event Simulation Methodology for Black-Box
+Safety-Critical Systems
+Mansur Arief Zhiyuan Huang Guru K.S. Kumar Yuanlu Bai
+Carnegie Mellon University Carnegie Mellon University Carnegie Mellon University Columbia University
+Shengyi He Wenhao Ding Henry Lam Ding Zhao
+Columbia University Carnegie Mellon University Columbia University Carnegie Mellon University
+Abstract
+Evaluating the reliability of intelligent physi-
+cal systems against rare safety-critical events
+poses a huge testing burden for real-world
+applications. Simulation provides a useful
+platform to evaluate the extremal risks of
+these systems before their deployments. Im-
+portance Sampling (IS), while proven to be
+powerful for rare-event simulation, faces chal-
+lenges in handling these learning-based sys-
+tems due to their black-box nature that funda-
+mentally undermines its eﬃciency guarantee,
+which can lead to under-estimation without
+diagnostically detected. We propose a frame-
+work called Deep Probabilistic Accelerated
+Evaluation (Deep-PrAE) to design statisti-
+cally guaranteed IS, by converting black-box
+samplers that are versatile but could lack guar-
+antees, into one with what we call a relaxed
+eﬃciency certiﬁcate that allows accurate esti-
+mation of bounds on the safety-critical event
+probability. We present the theory of Deep-
+PrAE that combines the dominating point
+concept with rare-event set learning via deep
+neural network classiﬁers, and demonstrate
+its eﬀectiveness in numerical examples includ-
+ing the safety-testing of an intelligent driving
+algorithm.
+Proceedings of the 24 th International Conference on Artiﬁ-
+cial Intelligence and Statistics (AISTATS) 2021, San Diego,
+California, USA. PMLR: Volume 130. Copyright 2021 by
+the author(s).
+1 Introduction
+The unprecedented deployment of intelligent physical
+systems on many real-world applications comes with the
+need for safety validation and certiﬁcation (Kalra and
+Paddock, 2016; Koopman and Wagner, 2017; Uesato
+et al., 2018). For systems that interact with humans
+and are potentially safety-critical - which can range
+from medical systems to self-driving cars and personal
+assistive robots - it is imperative to rigorously assess
+their risks before their full-scale deployments. The chal-
+lenge, however, is that these risks are often associated
+precisely to how AI reacts in rare and catastrophic sce-
+narios which, by their own nature, are not suﬃciently
+observed.
+The challenge of validating the safety of intelligent sys-
+tems described above is, unfortunately, insusceptible
+to traditional test methods. In the self-driving con-
+text, for instance, the goal of validation is to ensure
+the AI-enabled system reduces human-level accident
+rate (in the order of 1.5 per 10 8 miles of driving), thus
+delivering enhanced safety promise to the public (Evan,
+2016; Kalra and Paddock, 2016; NTSB, 2016). For-
+mal veriﬁcation, which mathematically analyzes and
+veriﬁes autonomous design, faces challenges when ap-
+plied to black-box or complex models due to the lack
+of analytic tractability to formulate failure cases or
+consider all execution trajectories (Clarke et al., 2018).
+Automated scenario selection approaches generate test
+cases based on domain knowledge (Wegener and B¨ uhler,
+2004) or adaptive searching algorithms (such as adap-
+tive stress testing; Koren et al. 2018), which is more
+implementable but falls short of rigor. Test matrix
+approaches, such as Euro NCAP (NHTSA, 2007), use
+prepopulated test cases extracted from crash databases,
+but they only contain historical human-driver informa-
+tion. The closest analog to the latter for self-driving ve-
+arXiv:2006.15722v4  [cs.LG]  8 Mar 2021
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+hicles is “naturalistic tests”, which means placing them
+in real-world environments and gathering observations.
+This method, however, is economically prohibitive be-
+cause of the rarity of the target conﬂict events (Zhao
+et al., 2017; Arief et al., 2018; Claybrook and Kildare,
+2018; O’Kelly et al., 2018).
+Because of all these limitations, simulation-based tests
+surface as a powerful approach to validate complex
+black-box designs (Corso et al., 2020). This approach
+operates by integrating the target intelligent algorithm
+into an interacting virtual simulation platform that
+models the surrounding environment. By running
+enough Monte Carlo sampling of this (stochastic) en-
+vironment, one hopes to observe catastrophic conﬂict
+events and subsequently conduct statistical analyses.
+This approach is ﬂexible and scalable, as it hinges
+on building a virtual environment instead of physical
+systems, and provides a probabilistic assessment on
+the occurrences and behaviors of safety-critical events
+(Koopman and Wagner, 2018).
+Nonetheless, similar to the challenge encountered by
+naturalistic tests, because of their rarity, safety-critical
+events are seldom observed in the simulation exper-
+iments. In other words, it could take an enormous
+amount of Monte Carlo simulation runs to observe one
+“hit”, and this in turn manifests statistically as a large
+estimation variance per simulation run relative to the
+target probability of interest (i.e., the so-called rela-
+tive error ; L’ecuyer et al. 2010). This problem, which
+is called rare-event simulation (Bucklew, 2013), is ad-
+dressed conventionally under the umbrella of variance
+reduction, which includes a range of techniques from
+importance sampling (IS) (Juneja and Shahabuddin,
+2006; Blanchet and Lam, 2012) to multi-level split-
+ting (Glasserman et al., 1999; Vill´ en-Altamirano and
+Vill´ en-Altamirano, 1994). Typically, to ensure the rela-
+tive error is dramatically reduced, one has to analyze
+the underlying model structures to gain understanding
+of the rare-event behaviors, and leverage this knowl-
+edge to design good Monte Carlo schemes (Juneja and
+Shahabuddin, 2006; Dean and Dupuis, 2009). For con-
+venience, we call such relative error reduction guarantee
+an eﬃciency certiﬁcate.
+Our main focus of this paper is on rare-event problems
+with the underlying model unknown or too compli-
+cated to support analytical tractability. In this case,
+traditional variance reduction approaches may fail to
+provide an eﬃciency certiﬁcate. Moreover, we will ex-
+plain how some existing “black-box” variance reduction
+techniques, while versatile and powerful, could lead to
+dangerous under-estimation of a rare-event probabil-
+ity without detected diagnostically due to a lack of
+eﬃciency certiﬁcate. This motivates us to study a
+framework to convert these black-box methods into
+one that has rigorous certiﬁcate. More precisely, our
+framework consists of three ingredients:
+Relaxed eﬃciency certiﬁcate: We shift the estima-
+tion of target rare-event probability to an upper (and
+lower) bound, in a way that supports the integration of
+learning errors into variance reduction without giving
+up estimation correctness.
+Set-learning with one-sided error: We design
+learning algorithms based on deep neural network clas-
+siﬁer to create outer (or inner) approximations of rare-
+event sets. This classiﬁer has a special property that,
+under a geometric property called orthogonal mono-
+tonicity, it exhibits zero false negative rates.
+Deep-learning-based IS: With the deep-learning
+based rare-event set approximation, we search the so-
+called dominating points in rare-event analysis to create
+IS that achieves the relaxed eﬃciency certiﬁcate.
+We call our framework consisting of the three ingredi-
+ents above Deep Probabilistic Accelerated Evaluation
+(Deep-PrAE), where “Accelerated Evaluation” follows
+terminologies in recent approaches for the safety-testing
+of autonomous vehicles (Zhao et al., 2016; Huang et al.,
+2018). In the set-learning step in Deep-PrAE, the sam-
+ples fed into our deep classiﬁer can be generated by any
+black-box algorithms including the cross-entropy (CE)
+method (De Boer et al., 2005; Rubinstein and Kroese,
+2013) and particle approaches such as adaptive multi-
+level splitting (AMS) (Au and Beck, 2001; C´ erou and
+Guyader, 2007; Webb et al., 2018). Deep-PrAE turns
+these samples into an IS with an eﬃciency certiﬁcate
+against undetected under-estimation. Our approach
+is robust in the sense that it provides a tight bound
+for the target rare-event probability if the underlying
+classiﬁer is expressive enough, while it still provides
+a correct, though conservative, bound if the classiﬁer
+is weak. To our best knowledge, such type of guaran-
+tees and robustness features is the ﬁrst of its kind in
+the rare-event simulation literature, and we envision
+our work to lay the foundation for further improve-
+ments to design certiﬁed methods for evaluating more
+sophisticated intelligent designs.
+2 Statistical Challenges in Black-Box
+Rare-Event Simulation
+Our evaluation goal is the probabilistic assessment of a
+complex physical system invoking rare but catastrophic
+events in a stochastic environment. For concreteness,
+we write this rare-event probability µ = P (X∈S γ).
+Here X is a random vector in Rd that denotes the
+environment, and is distributed according to p. Sγ
+denotes a safety-critical set on the interaction between
+the physical system and the environment. The “rarity”
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+parameter γ∈ R is considered a large number, with
+the property that as γ→∞ , µ→ 0 (Think of, e.g.,
+Sγ ={x : f(x)≥ γ} for some risk function f and
+exceedance threshold γ). We will work with Gaussian
+p for the ease of analysis, but our framework is more
+general (i.e., applies to Gaussian mixtures and other
+light-tailed distributions). Here, we explain intuitively
+the main concepts and challenges in black-box rare-
+event simulation, leaving the details to Appendix A.
+Monte Carlo Eﬃciency. Suppose we use a Monte
+Carlo estimator ˆµn to estimate µ, by running n sim-
+ulation runs in total. Since µ is tiny, the error of a
+meaningful estimation must be measured in relative
+term, i.e., we would like
+P (|ˆµn−µ|>ϵµ )≤δ (1)
+where δ is some conﬁdence level (e.g., δ = 5%) and
+0<ϵ< 1.
+Suppose that ˆµn is unbiased and is an average ofn i.i.d.
+simulation runs, i.e., ˆµn = (1/n)∑ni=1Zi for some
+random unbiased output Zi. We deﬁne the relative
+error RE =Var (Zi)/µ2 as the ratio of variance (per-
+run) and squared mean. Importantly, to attain (1), a
+suﬃcient condition is n≥RE/(δϵ2). So, when RE is
+large, the required Monte Carlo size is also large.
+Challenges in Naive Monte Carlo. Let Zi =
+I(Xi∈S γ) where I(·) denotes the indicator function,
+and Xi is an i.i.d. copy of X. Since Zi follows a
+Bernoulli distribution, RE = (1−µ)/µ. Thus, the
+requiredn scales linearly in 1/µ (whenµ is tiny). This
+demanding condition is a manifestation of the diﬃculty
+in hittingSγ. In the standard large deviations regime
+(Amir Dembo, 2010; Dupuis and Ellis, 2011) where µ
+is exponentially small in γ, the required Monte Carlo
+size n would grow exponentially in γ.
+Variance Reduction. The severe burden when using
+naive Monte Carlo motivates techniques to drive down
+RE. First we introduce the following notion:
+Deﬁnition 1. We say an estimator ˆµn satisﬁes an
+eﬃciency certiﬁcate to estimate µ if it achieves (1)
+with n = ˜O(log(1/µ)), for given 0<ϵ,δ < 1.
+In the above, ˜O(·) denotes a polynomial growth in
+·. If ˆµn is constructed from n i.i.d. samples, then
+the eﬃciency certiﬁcate can be attained with RE =
+˜O(log(1/µ)). Note that in the large deviations regime,
+the sample size n used in a certiﬁable estimator is
+reduced from exponential in γ in naive Monte Carlo to
+polynomial in γ.
+Importance sampling (IS) is a prominent technique
+to achieve eﬃciency certiﬁcate (Glynn and Igle-
+hart, 1989). IS generates X from another distribu-
+tion ˜p (called IS distribution), and outputs ˆµn =
+(1/n)∑ni=1L(Xi)I(Xi∈S γ) where L = dp/d˜p is the
+likelihood ratio, or the Radon-Nikodym derivative, be-
+tweenp and ˜p. Via a change of measure, it is easy to
+see that ˆµn is unbiased for µ. The key is to control its
+RE by selecting a good ˜p. This requires analyzing the
+behavior of the likelihood ratio L under the rare event,
+and in turn understanding the rare-event sample path
+dynamics (Juneja and Shahabuddin, 2006).
+Perils of Black-Box Variance Reduction Algo-
+rithms. Unfortunately, in black-box settings where
+complete model knowledge and analytical tractabil-
+ity are unavailable, the classical IS methodology faces
+severe challenges. To explain this, we ﬁrst need to
+understand how eﬃciency certiﬁcate can be obtained
+based on the concept of dominating points. From now
+on, we consider input X∈ Rd from a Gaussian distri-
+bution N(λ, Σ) where Σ is positive deﬁnite.
+Deﬁnition 2. A set Aγ ⊂ Rd is a dominating set
+for the set Sγ ⊂ Rd associated with the distribution
+N(λ, Σ) if for any x∈S γ, there exists at least one
+a∈Aγ such that (a−λ)T Σ−1(x−a)≥ 0. Moreover,
+this set is minimal in the sense that if any point in Aγ is
+removed, then the remaining set no longer satisﬁes the
+above condition. We call any point in Aγ a dominating
+point.
+The dominating set comprises the “corner” cases where
+the rare event occurs (Sadowsky and Bucklew, 1990).
+In other words, each dominating point a encodes, in a
+local region, the most likely scenario should the rare
+event happen, and this typically corresponds to the
+highest-density point in this region. Locality here refers
+to the portion of the rare-event set that is on one side
+of the hyperplane cutting through a (see Figure 1(a)).
+Intuitively, to increase the frequency of hitting the rare-
+event set (and subsequently to reduce variance), an IS
+would translate the distributional mean from λ to the
+global highest-density point in the rare-event set. The
+delicacy, however, is that this is insuﬃcient to control
+the variance, due to the “overshoots” arising from
+sampling randomness. In order to properly control the
+overall variance, one needs to divide the rare-event set
+into local regions governed by dominating points, and
+using a mixture IS distribution that accounts for all of
+them. This approach gives a certiﬁable IS, described
+as follows:
+Theorem 1 (Certiﬁable IS) . SupposeSγ = ⋃jSjγ,
+where each Sjγ is a “local” region corresponding to
+a dominating point aj ∈ Aγ associated with the dis-
+tribution N(λ, Σ), with conditions stated precisely in
+Theorem 5 in the Appendix. Then the IS estimator
+constructed byn i.i.d. outputs drawn from the IS distri-
+bution∑jαjN(aj, Σ) achieves an eﬃciency certiﬁcate
+in estimating µ =P (X∈S γ).
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+(a)
+ (b)
+(c)
+ (d)
+Figure 1: (a) An example of Sγ with two dominating
+points (b) Outer- and inner- approximations of Sγ (c)
+ˆκ tuning for Stage 1 Alg. 1 (d) IS proposals: too few
+dominating points for CE with too simple parametric
+class, too many for LL, and a balance for Deep-PrAE.
+On the contrary, if the Gaussian (mixture) IS distri-
+bution misses any of the dominating points, then the
+resulting estimate may be utterly unreliable for two
+reasons. First, not only that eﬃciency certiﬁcate may
+fail to hold, but its RE can be arbitrarily large. Second,
+even more dangerously, this poor performance can be
+empirically hidden and leads to a systematic under-
+estimation of the rare-event probability without being
+detected. In other words, in a given experiment, we
+may observe a reasonable empirical relative error (i.e.,
+sample variance over squared sample mean), yet the
+estimate is much lower than the correct value. These
+are revealed in the following example:
+Theorem 2 (Perils of under-estimation). Suppose we
+estimate µ =P (X≥γ or X≤−kγ) whereX∼p =
+N(0, 1) and 0<k < 3. We choose ˜p =N(γ, 1) as the
+IS distribution to obtain ˆµn. Then 1) The relative error
+of ˆµn grows exponentially in γ. 2) If n is polynomial
+in γ, we have P
+(⏐⏐ˆµn− ¯Φ(γ)⏐⏐>ε ¯Φ(γ)) =O( γnε2) for
+any ε > 0 where ¯Φ(γ) = P (X ≥ γ) < µ, and the
+empirical relative error =O(n2) with probability higher
+than 1− 1/2n.
+The second conclusion in Theorem 2 implies that the
+estimator ˆµn, built from an IS with a missed dominat-
+ing point, systematically under-estimates the target µ,
+yet with high probability its empirical relative error
+grows only polynomially in γ, thus wrongly fooling the
+user that the estimator is eﬃcient.
+With this, we now explain why using black-box vari-
+ance reduction algorithms can be dangerous - in the
+sense of not having an eﬃciency certiﬁcate and, more
+importantly, the risk of an unnoticed systematic under-
+estimation. In the literature, there are two lines of
+techniques that apply to black-box problems. The ﬁrst
+line is the CE method, which uses optimization to
+search for a good parametrization over a parametric
+class of IS. The objective criteria include the cross-
+entropy (with an oracle-best zero-variance IS distri-
+bution; Rubinstein and Kroese 2013; De Boer et al.
+2005) and estimation variance (Arouna, 2004). With-
+out closed-form expressions, and also to combat the
+rare-event issue, one typically solves a sequence of em-
+pirical optimization problems, starting from a “less
+rare” problem (i.e., smaller γ) and gradually increas-
+ing the rarity with updated empirical objectives using
+better IS samples. Achieving eﬃciency requires both a
+suﬃciently expressive parametric IS class and parame-
+ter convergence (so that at the end all the dominating
+points are accounted for). The second line of meth-
+ods is the multi-level splitting or subsimulation (Au
+and Beck, 2001; C´ erou and Guyader, 2007), a particle
+method in lieu of IS, which relies on enough mixing of
+descendant particles. Full analyses on these methods
+to reach eﬃciency certiﬁcate appear challenging, and
+without one the estimators could be under-estimated,
+and without detected, as illustrated in Theorem 2. We
+discuss more details of CE and AMS in Appendix E.
+Note that there are other variants of CE and AMS.
+The former include enhanced CE such as Markov chain
+IS (Botev et al., 2013, 2016; Grace et al., 2014), neural
+network IS (M¨ uller et al., 2019) and nonparametric CE
+(Rubinstein, 2005).
+The latter include RESTART which works similarly as
+subset simulation and splitting but performs a num-
+ber of simulation retrials after entering regions with a
+higher importance function value (Vill´ en-Altamirano,
+2010). Similar to standard CE and AMS, these methods
+also face challenges in satisfying an eﬃciency certiﬁcate.
+Lastly, we brieﬂy review several other methods with
+guarantees similar to our eﬃciency certiﬁcate, but re-
+lies heavily on structual knowledge. The ﬁrst one is
+large-deviations-based IS including sequential exponen-
+tial tilting (Bucklew, 2004; Asmussen and Glynn, 2007;
+Siegmund, 1976) and mixture-based proposals (Chen
+et al., 2019). Another method, which is especially pow-
+erful for heavy tailed problems, is conditional Monte
+Carlo which reduces the variance by sampling condi-
+tional on some auxiliary random variables (Asmussen
+and Kroese, 2006).
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+Compared to existing methods as reviewed above, our
+novelty is to tackle black-box problems while sustaining
+a correctness guarantee, via a new certiﬁcate and a
+careful integration of set-learning with the dominating
+point machinery.
+3 The Deep Probabilistic Accelerated
+Evaluation Framework
+We propose the Deep-PrAE framework to overcome
+the challenges faced by black-box variance reduction al-
+gorithms. This framework comprises two stages: First
+is to learn the rare-event set from a ﬁrst-stage sam-
+ple batch, by viewing set learning as a classiﬁcation
+task. These ﬁrst-stage samples can be drawn from any
+rare-event sampling methods including CE and AMS.
+Second is to apply an eﬃciency-certiﬁed IS on the rare-
+event probability over the learned set. Algorithm 1
+shows our main procedure. The key to achieving an
+ultimate eﬃciency certiﬁcate lies in how we learn the
+rare-event set in Stage 1, which requires two properties:
+Small one-sided generalization error: “One-
+sided” generalization error here means the learned set
+is either an outer or an inner approximation of the
+unknown true rare-event set, with probability 1. Con-
+verting this into a classiﬁcation, this means the false
+negative (or positive) rate is exactly 0. “Small” here
+then refers to the other type of error being controlled.
+Decomposability: The learned set is decomposable
+according to dominating points in the form of Theorem
+1, so that an eﬃcient mixture IS can apply.
+The ﬁrst property ensures that, even though the learned
+set can contain errors, the learned rare-event proba-
+bility is either an upper or lower bound of the truth.
+This requirement is important as it is diﬃcult to trans-
+late the impact of generalization errors into rare-event
+estimation errors. By Theorem 2, we know that any
+non-zero error implies the risk of missing out on impor-
+tant regions of the rare-event set, undetectably. The
+one-sided generalization error allows a shift of our target
+to valid upper and lower bounds that can be correctly
+estimated, which is the core novelty of Deep-PrAE.
+To this end, we introduce a new eﬃciency notion:
+Deﬁnition 3. We say an estimator ˆµn satisﬁes an
+upper-bound relaxed eﬃciency certiﬁcate to estimate
+µ if P (ˆµn−µ <−ϵµ)≤δ with n≥ ˜O(log(1/µ)), for
+given 0<ϵ,δ < 1.
+Compared with the eﬃciency certiﬁcate in (1), Deﬁ-
+nition 3 is relaxed to only requiring ˆµn to be an up-
+per bound of µ, up to an error of ϵµ. An analogous
+lower-bound relaxed eﬃciency certiﬁcate can be seen
+in Appendix D. From a risk quantiﬁcation viewpoint,
+Algorithm 1: Deep-PrAE to estimate
+µ =P (X∈S γ).
+Input: Black-box evaluatorI(·∈S γ), initial
+Stage 1 samples{( ˜Xi,Yi)}i=1,...,n1,
+Stage 2 sampling budget n2, input
+distribution N(λ, Σ).
+Output: IS estimate ˆµn.
+1 Stage 1 (Set Learning):
+2 Train classiﬁer with positive decision region
+S
+κ
+γ ={x : ˆg(x)≥κ} using{( ˜Xi,Yi)}i=1,...,n1;
+3 Replace κ by ˆκ = max{κ∈ R : (S
+κ
+γ)c⊂H (T0)};
+4 Stage 2 (Mixture IS based on Searched
+dominating points):
+5 Start with ˆAγ =∅;
+6 While {x : ˆg(x)≥ ˆκ, (x∗j−λ)T Σ−1(x−x∗j)<
+0, ∀x∗j∈ ˆAγ}⁄ =∅ do
+7 Find a dominating point x∗ by solving the
+optimization problem
+x∗ = arg min
+x
+(x−λ)T Σ−1(x−λ)
+s.t. ˆg(x)≥ ˆκ,
+(x∗j−λ)T Σ−1(x−x∗j)< 0, ∀x∗j∈ ˆAγ
+and update ˆAγ← ˆAγ∪{x∗};
+8 End
+9 Sample X1,...,X n2 from the mixture
+distribution∑a∈ ˆAγ(1/| ˆAγ|)N(a, Σ).
+10 Compute the IS estimator
+ˆµn = (1/n2)∑n2i=1L(Xi)I(Xi∈ ¯Sˆκγ ), where
+the likelihood ratio L(Xi) =
+φ(Xi;λ, Σ)/(∑a∈ ˆAγ(1/| ˆAγ|)φ(Xi;a, Σ)) and
+φ(·;α, Σ) denotes the density of N(α, Σ).
+the upper bound for µ is more crucial, and the lower
+bound serves to assess an estimation gap. The following
+provides a handy certiﬁcation:
+Proposition 1 (Achieving relaxed eﬃciency certiﬁ-
+cate). Suppose ˆµn is upward biased, i.e., µ :=E[ˆµn]≥
+µ. Moreover, suppose ˆµn takes the form of an av-
+erage of n i.i.d. simulation runs Zi, with RE =
+Var (Zi)/µ2 = ˜O(log(1/µ)). Then ˆµn possesses the
+upper-bound relaxed eﬃciency certiﬁcate.
+Proposition 1 stipulates that a relaxed eﬃciency cer-
+tiﬁcate can be attained by an upward biased estimator
+that has a logarithmic relative error with respect to
+the biased mean. Appendix C shows an extension of
+Proposition 1 to two-stage procedures, where the ﬁrst
+stage determines the upward biased mean. This up-
+ward biased mean, in turn, can be obtained by learning
+an outer approximation for the rare-event set, giving:
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Corollary 1 (Set-learning + IS) . Consider estimat-
+ing µ = P (X∈S γ). Suppose we can learn a set Sγ
+with any number n1 of i.i.d. samples Dn1 (drawn from
+some distribution) such that Sγ ⊃S γ with probabil-
+ity 1. Also suppose that there is an eﬃciency certiﬁ-
+cate for an IS estimator for µ(Dn1) := P (X ∈Sγ).
+Then a two-stage estimator where a constant n1 num-
+ber of samples Dn1 are ﬁrst used to construct Sγ, and
+n2 = ˜O(log(1/µ(Dn1)) samples are used for the IS
+in the second stage, achieves the upper-bound relaxed
+eﬃciency certiﬁcate.
+To execute the procedure in Corollary 1, we need to
+learn an outer approximation of the rare-event set. To
+this end, consider set learning as a classiﬁcation prob-
+lem. Suppose we have collected n1 Stage 1 samples
+{( ˜Xi,Yi)}i=1,...,n1, where Yi = 1 if ˜Xi is in the rare-
+event setSγ, and 0 otherwise. Here, it is beneﬁcial to
+use Stage 1 samples that have suﬃcient presence in Sγ,
+which can be achieved via any black-box variance reduc-
+tion methods. We then consider the pairs {( ˜Xi,Yi)}
+where ˜Xi is regarded as the feature andYi as the binary
+label, and construct a classiﬁer, say ˆg(x) : Rd→ [0, 1],
+from some hypothesis classG that (nominally) signiﬁes
+P (Y = 1|X = x). The learned rare-event set Sγ is
+taken to be{x : ˆg(x)≥κ} for some threshold κ∈ R.
+The outer approximation requirementSγ⊃S γ means
+that all true positive (i.e., 1) labels must be correctly
+classiﬁed, or in other words, the false negative (i.e., 0)
+rate is zero, i.e.,
+P (X∈S
+c
+γ,Y = 1) = 0 (2)
+Typically, achieving such a zero “Type I” misclassiﬁ-
+cation rate is impossible for any ﬁnite sample except
+in degenerate cases. However, this is achievable under
+a geometric premise on the rare-event set Sγ that we
+call orthogonal monotonicity. To facilitate discussion,
+suppose from now on that the rare-event set is known
+to lie entirely in the positive quadrant Rd+, so in learn-
+ing the set, we only consider sampling points in Rd+
+(analogous development can be extended to the entire
+space).
+Deﬁnition 4. We call a set S ⊂Rd+ orthogonally
+monotone if for any two points x,x′∈ Rd+, we have
+x≤x′ (where the inequality is deﬁned coordinate-wise)
+and x∈S implies x′∈S too.
+Deﬁnition 4 means that any point that is more “ex-
+treme” than a point in the rare-event set must also lie
+inside the same set. This is an intuitive assumption
+that appears to hold in some safety-critical rare-event
+settings (see Section 4). Note that, even with such a
+monotonicity property, the boundary of the rare-event
+set can still be very complex. The key is that, with
+orthogonal monotonicity, we can now produce a classiﬁ-
+cation procedure that satisﬁes (2). In fact, the simplest
+approach is to use what we call an orthogonally mono-
+tone hull:
+Deﬁnition 5. For a set of points D ={x1,...,x n}⊂
+Rd+, we deﬁne the orthogonally monotone hull of D
+(with respect to the origin) as H(D) =∪iR(xi), where
+R(xi) is the rectangle that contains both xi and the
+origin as two of its corners.
+In other words, the orthogonally monotone hull con-
+sists of the union of all the rectangles each wrap-
+ping each point xi and the origin 0. Now, denote
+T0 ={ ˜Xi : Yi = 0} as the non-rare-event sampled
+points. Evidently, ifSγ is orthogonally monotone, then
+H(T0)⊂S cγ (where complement is with respect to Rd+),
+or equivalently,H(T0)c⊃S γ, i.e.,H(T0)c is an outer
+approximation of the rare-event set Sγ. Figure 1(b)
+shows this outer approximation (and also the inner
+counterpart). Moreover,H(T0)c is the smallest region
+(in terms of set volume) such that (2) holds, because
+any smaller region could exclude a point that has label
+1 with positive probability.
+Lazy-Learner IS. We now consider an estimator for
+µ where, given the n1 samples in Stage 1, we build
+the mixture IS depicted in Theorem 1 to estimate
+P (X∈H (T0)c) in Stage 2. SinceH(T0)c takes the form
+(∪i:Yi=0R( ˜Xi))c, it has a ﬁnite number of dominating
+points, which can be found by a sequential algorithm
+(similar to the one that we will discuss momentarily).
+We call this the “lazy-learner” approach. Its problem,
+however, is that H(T0)c tends to have a very rough
+boundary. This generates a large number of dominating
+points, many of which are unnecessary in that they
+do not correspond to any “true” dominating points in
+the original rare-event setSγ (see the middle of Figure
+1(d)). This in turn leads to a large number of mixture
+components that degrades the IS eﬃciency, as the RE
+bound in Theorem 1 scales linearly with the number
+of mixture components.
+Deep-Learning-Based IS. Our main approach is a
+deep-learning alternative that resolves the statistical
+degradation of the lazy learner. We train a neural
+network classiﬁer, say ˆg, using all the Stage 1 samples
+{( ˜Xi,Yi)}, and obtain an approximate non-rare-event
+region (S
+κ
+γ)c ={x : ˆg(x) < κ}, where κ is say 1/2.
+Then we adjust κ minimally away from 1/2, say to ˆκ,
+so that (S
+ˆκ
+γ)c⊂H (T0), i.e., ˆκ = max{κ∈ R : (Sκγ)c⊂
+H(T0)}. Then S
+ˆκ
+γ⊃H (T0)c⊃S γ, so that Sˆκγ is an
+outer approximation for Sγ (see Figure 1(c), where
+ˆκ = 0.68). Stage 1 in Algorithm 1 shows this procedure.
+With this, we can run mixture IS to estimate P (X∈
+S
+ˆκ
+γ) in Stage 2.
+The execution of this algorithm requires the set S
+ˆκ
+γ =
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+{x : ˆg(x)≥ ˆκ} to be in a form susceptible to The-
+orem 1 and the search of all its dominating points.
+When ˆg is a ReLU-activated neural net, the boundary
+of ˆg(x)≥ ˆκ is piecewise linear and S
+ˆκ
+γ is a union of
+polytopes, and Theorem 1 applies. Finding all domi-
+nating points is done by a sequential “cutting-plane”
+method that iteratively locates the next dominating
+point by minimizing (x−µ)T Σ−1(x−µ) over the re-
+maining portion ofS
+ˆκ
+γ not covered by the local region
+of any previously found points x∗j. These optimization
+sequences can be solved via mixed integer program
+(MIP) formulations for ReLU networks (Tjeng et al.
+2017; Huang et al. 2018; see Appendix B). Note that
+a user can control the size of these MIPs via the neu-
+ral net architecture. Regardless of the expressiveness
+of these networks, Algorithm 1 enjoys the following
+guarantee:
+Theorem 3 (Relaxed eﬃciency certiﬁcate for deep-
+-learning-based mixture IS). SupposeSγ is orthogonally
+monotone, andS
+ˆκ
+γ satisﬁes the same conditions for Sγ
+in Theorem 1. Then Algorithm 1 attains the upper-
+bound relaxed eﬃciency certiﬁcate by using a constant
+number of Stage 1 samples.
+Figure 1(d) shows how our deep-learning-based IS
+achieves superior eﬃciency compared to other alterna-
+tives. The cross-entropy method can miss a dominating
+point (1) and result in systematic under-estimation.
+The lazy-learner IS, on the other hand, generates too
+many dominating points (64) and degrades eﬃciency.
+Algorithm 1 ﬁnds the right number (2) and approxi-
+mate locations of the dominating points.
+Moreover, whereas the upper-bound certiﬁcate is guar-
+anteed in our design, in practice, the deep-learning-
+based IS also appears to work well in controlling the
+conservativeness of the bound, as dictated by the false
+positive rate P (X∈S
+ˆκ
+γ,Y = 0) (see our experiments
+next). We close this section with a ﬁnite-sample bound
+on the false positive rate. Here, in deriving our bound,
+we assume the use of a sampling distribution q in
+generating independent Stage 1 samples, and we use
+empirical risk minimization (ERM) to train ˆg, i.e., ˆg :=
+argming∈G{Rn1(g) := 1n1∑n1i=1𝓁(g( ˜Xi),Yi)} where𝓁 isa loss function andG is the considered hypothesis class.
+Correspondingly, let R(g) :=EX∼q𝓁(g(X),I (X∈S γ))
+be the true risk function and g∗ := arg ming∈GR(g) its
+minimizer. Also let κ∗ := minx∈Sγg∗(x) be the true
+threshold associated with g∗ in obtaining the smallest
+outer rare-event set approximation.
+Theorem 4 (Conservativeness). ConsiderS
+ˆκ
+γ obtained
+in Algorithm 1 where ˆg is trained from an ERM. Sup-
+pose the density q has bounded support K⊂ [0,M ]d
+and 0 < ql≤ q(x)≤ qu for any x∈ K. Also sup-
+pose there exists a function h such that for any g∈G ,
+g(x)≥κ implies𝓁(g(x), 0)≥h(κ)> 0. (e.g., if 𝓁 is the
+squared loss, then h(κ) could be chosen as h(κ) =κ2).
+Then, with probability at least 1−δ,
+PX∼q
+(
+X∈ ¯Sˆκγ\Sγ)≤
+R(g∗) + 2 supg∈G|Rn1(g)−R(g)|
+h(κ∗−t(δ,n 1)√dLip(g∗)−‖ ˆg−g∗‖∞).
+Here, Lip(g∗) is the Lipschitz parameter of g∗, and
+t(δ,n 1) = 3
+( log(n1ql)+d logM+log 1δ
+n1ql
+) 1
+d
+.
+Theorem 4 reveals a tradeoﬀ between overﬁtting (mea-
+sured by supg∈G|Rn1(g)−R(g)| and‖ˆg−g∗‖∞) and
+underﬁtting (measured by R(g∗) = infg∈GR(g)). Ap-
+pendix C discusses related results on the sharp esti-
+mates of these quantities for deep neural networks, a
+more sophisticated version of Theorem 4 that applies
+to the cross-entropy loss, a corresponding bound for
+the lazy learner, as well as results to interpret Theorem
+4 under the original distribution p.
+Finally, we point out some works in the literature that
+approximate the Pareto frontier of a monotone function
+(Wu et al., 2018; Legriel et al., 2010). While the bound-
+ary of an orthogonally monotone set looks similar to
+the Pareto frontier, our recipe (outer/inner approxima-
+tion using piecewise-linear-activation NN) is designed
+to minimize the number of dominating points while
+simultaneously achieve the relaxed eﬃciency certiﬁcate
+for rare-event estimation. Such a guarantee is novelly
+beyond these previous works.
+4 Numerical Experiments
+We implement and compare the estimated probabilities
+and the REs of deep-learning-based IS for the upper
+bound (Deep-PrAE UB) and lazy-learner IS (LL UB).
+We also show the corresponding lower-bound estimator
+(Deep-PrAE LB and LL LB) and benchmark with the
+cross entropy method (CE), adaptive multilevel split-
+ting (AMS), and naive Monte Carlo (NMC). For CE,
+we run a few variations testing diﬀerent parametric
+classes and report two in the following ﬁgures: CE that
+uses a single Gaussian distribution (CE Naive), repre-
+senting an overly-simpliﬁed CE implementation, and
+CE with Gaussian Mixture Model with k components
+(CE GMM-k), representing a more sophisticated CE
+implementation. For Deep-PrAE, we use the samples
+from CE Naive as the Stage 1 samples. We also run
+a modiﬁcation of Deep-PrAE (Deep-PrAE Mod) that
+replacesS
+ˆκ
+γ bySγ in the last step of Algorithm 1 as
+an additional comparison. We use a 2-dimensional nu-
+merical example and a safety-testing of an intelligent
+driving algorithm for a car-following scenario. These
+two experiments are representative as the former is
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+low-dimensional (visualizable) yet with extremely rare
+events while the latter is moderately high-dimensional,
+challenging for most of the existing methods.
+2D Example. We estimate µ = P (X∈S γ) where
+X∼ N([5, 5]T, 0.25I2×2), and γ ranging from 1.0 to
+2.0. We use n = 30, 000 (10,000 for Stage 1 and 20,000
+for Stage 2), and use 10,000 of the CE samples as our
+Stage 1 samples. Figure 1 illustrates the shape of Sγ,
+which has two dominating points. This probability is
+microscopically small (e.g., γ = 1.8 gives µ = 4.1×
+10−24) and serves to investigate our performance in
+ultra-extreme situations.
+(a) Estimated rare-event probability
+(b) Estimator’s empirical relative error
+Figure 2: 2-dimensional example. Naive Monte Carlo
+failed in all cases and hence not shown.
+Figure 3: Percentage error of CE, AMS, and modiﬁed
+Deep-PrAE (minus % error means under-estimation)
+Figure 2 compares all approaches to the true value,
+which we compute via a proper mixture IS with 50,000
+samples assuming the full knowledge of Sγ. It shows
+several observations. First, Deep-PrAE and LL (both
+UB and LB) always provide valid bounds that contain
+the truth. Second, the UB for LL is more conservative
+than Deep-PrAE in up to two orders of magnitudes,
+which is attributed to the overly many (redundant)
+dominating points. Correspondingly, the RE of LL
+UB is tremendously high, reaching over 500% when
+γ = 2.0, compared to around 40% for Deep-PrAE UB,
+Deep-PrAE LB, and LL LB. Third, CE Naive, which
+ﬁnds only one dominating point, consistently under-
+estimates the truth by about 50%, yet it gives an
+over-conﬁdent RE, e.g., < 5% when γ <2. This shows
+a systematic undetected under-estimation issue when
+CE is implemented overly-naively. AMS also underes-
+timates the true value by 30%-40%, while CE GMM-2
+and Deep-PrAE Mod perform empirically well. Figure
+3 summarizes the zoomed-in performances of CE Naive,
+CE GMM-2, AMS, and Deep-PrAE Mod in terms of
+percentage error, which is the diﬀerence between the
+estimated and true probability as a percentage of the
+true value. It shows that while CE performs well when
+the IS parametric class is well-chosen (CE GMM-2), a
+poor CE parametric class (CE Naive) as well as AMS
+could under-estimate. Yet our Deep-PrAE, despite
+using samples from a poor CE class in Stage 1, can
+recover valid results: Deep-PrAE provides a valid UB,
+and Deep-PrAE Mod gives an estimate as good as the
+good CE class.
+Intelligent Driving Example. In this example, we
+evaluate the crash probability of car-following scenarios
+involving a human-driven lead vehicle (LV) followed by
+an autonomous vehicle (AV). The AV is controlled by
+the Intelligent Driver Model (IDM) to maintain safety
+distance while ensuring smooth ride and maximum
+eﬃciency. IDM model is widely used for autonomy
+evaluation and microscopic transportation simulations
+(Treiber et al., 2000; Wang et al., 2018; Orzechowski
+et al., 2019). The state at time t is given by 6 states
+consisting of the position, velocity, and acceleration of
+both LV and AV. The dynamic system has a stochastic
+input ut related to the acceleration of the LV and
+subject to uncertain human behavior. We consider an
+evaluation horizonT = 60 seconds and draw a sequence
+of 15 Gaussian random actions at a 4-second epoch,
+leading to a 15-dimensional LV action space. A (rare-
+event) crash occurs at time t≤T if the longitudinal
+distance rt between the two vehicles is negative, with
+γ parameterizing the AV maximum throttle and brake
+pedals. This rare-event set is analytically challenging
+(see Zhao et al. 2017 for a similar setting). More details
+are in Appendix F.
+Figure 4 shows the performances of competing ap-
+proaches, using n = 10, 000. For CE, we use a single
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+(a) Estimated rare-event probability
+(b) Estimator’s empirical relative error
+Figure 4: Intelligent driving example. Naive Monte
+Carlo failed in all cases and hence not shown.
+Gaussian (CE Naive) and a large number of mixtures
+(CE GMM-64). Deep-PrAE and LL (UB and LB) ap-
+pear consistent in giving upper and lower bounds for
+the target probability, and Deep-PrAE produces tighter
+bounds than LL (10−2 vs 10−6 in general). LL UB has
+5, 644 dominating points when γ = 1 vs 42 in Deep-
+PrAE, and needs 4 times more time to search for them
+than Deep-PrAE. Moreover, the RE of Deep-PrAE is
+3 times lower than LL across the range (in both UB
+and LB). Thus, Deep-PrAE outperforms LL in both
+tightness, computation speed, and RE. CE Naive and
+AMS seem to give a stable estimation, but evidence
+shows they are under-estimated: Deep-PrAE Mod and
+CE GMM-64 lack eﬃciency certiﬁcates and thus could
+under-estimate, and the fact that their estimates are
+higher than CE Naive and AMS suggests both CE
+Naive and AMS are under-estimated. Lastly, NMC
+fails to give a single hit in all cases (thus not shown on
+the graphs). Thus, among all approaches, Deep-PrAE
+stands out as giving reliable and tight bounds with low
+RE.
+Summary of Practical Beneﬁts. Our investiga-
+tion shows strong evidence of the practical beneﬁts of
+using Deep-PrAE for rare-event estimation. It gener-
+ates valid bounds for the target probability with low RE
+and improved eﬃciency. The use of classiﬁer prediction
+helps reduce the computational eﬀort from running
+more simulations. For example, to assess whether the
+AV crash rate is below 10 −8 for γ = 1.0, only 1000
+simulation runs would be needed by Deep-PrAE UB
+or LB to get around 1% RE, which takes about 400
+seconds in total. This is in contrast to 3.7 months for
+naive Monte Carlo.
+5 Discussion and Future Work
+In this paper, we proposed a robust certiﬁable approach
+to estimate rare-event probabilities in safety-critical ap-
+plications. The proposed approach designs eﬃcient IS
+distribution by combining the dominating point machin-
+ery with deep-learning-based rare-event set learning.
+We study the theoretical guarantees and present nu-
+merical examples. The key property that distinguishes
+our approach with existing black-box rare-event simula-
+tion methods is our correctness guarantee. Leveraging
+on a new notion of relaxed eﬃciency certiﬁcate and
+the orthogonal monotonicity assumption, our approach
+avoids the perils of undetected under-estimation as
+potentially encountered by other methods.
+We discuss some key assumptions in our approach and
+related prospective follow-up works. First, the orthog-
+onal monotonicity assumption appears an important
+ﬁrst step to give new theories on black-box rare-event
+estimation beyond the existing literature. Indeed, we
+show that even with this assumption, black-box ap-
+proaches such as CE and splitting can suﬀer from the
+dangerous pitfall of undiagnosed under-estimation, and
+our approach corrects for it. The real-world values
+of our approach are: (1) We rigorously show why our
+method has better performances in the orthogonally
+monotone cases; (2) For tasks close to being orthogo-
+nal monotonic (e.g., the IDM example), our method
+is empirically more robust; (3) For non-orthogonally-
+monotone tasks, though directly using our approach
+does not provide guarantees, we could potentially train
+mappings to latent spaces that are orthogonally mono-
+tone. We believe such type of geometric assumptions
+comprises a key ingredient towards a rigorous theory
+for black-box rare-event estimation that warrants much
+further developments.
+Second, the dominating point search algorithm in our
+approach assumes Gaussian randomness. To this end
+we can relax it in two directions: by ﬁtting a GMM
+with a suﬃciently large number of components, or using
+light-tailed distributions (i.e., with ﬁnite exponential
+moments), since the dominating point machinery ap-
+plies. These extensions will be left for future work.
+Finally, the tightness of the upper bound depends on
+the sample quality. An ideal method in Stage 1 would
+generate samples close to the rare-event boundary to
+produce good approximations. Cutting the Stage 1 ef-
+fort by, e.g., designing iterative schemes between Stages
+1 and 2, will also be a topic for future investigation.
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Acknowledgments
+We gratefully acknowledge support from the National
+Science Foundation under grants CAREER CMMI-
+1834710, IIS-1849280 and IIS-1849304. Mansur Arief
+and Wenhao Ding are supported in part by Bosch.
+References
+Amir Dembo, O. Z. (2010). Large Deviations Tech-
+niques and Applications . Springer-Verlag.
+Anil, C., Lucas, J., and Grosse, R. (2019). Sorting out
+Lipschitz function approximation. In Chaudhuri, K.
+and Salakhutdinov, R., editors, Proceedings of the
+36th International Conference on Machine Learning ,
+volume 97 of Proceedings of Machine Learning Re-
+search, pages 291–301, Long Beach, California, USA.
+PMLR.
+Arief, M., Glynn, P., and Zhao, D. (2018). An accel-
+erated approach to safely and eﬃciently test pre-
+production autonomous vehicles on public streets.
+In 2018 21st International Conference on Intelligent
+Transportation Systems (ITSC) , pages 2006–2011.
+IEEE.
+Arouna, B. (2004). Adaptative monte carlo method, a
+variance reduction technique. Monte Carlo Methods
+and Applications, 10(1):1–24.
+Asmussen, S. and Glynn, P. W. (2007). Rare-Event
+Simulation, pages 158–205. Springer New York, New
+York, NY.
+Asmussen, S. and Kroese, D. P. (2006). Improved
+algorithms for rare event simulation with heavy tails.
+Advances in Applied Probability, 38(2):545–558.
+Au, S.-K. and Beck, J. L. (2001). Estimation of small
+failure probabilities in high dimensions by subset
+simulation. Probabilistic Engineering Mechanics ,
+16(4):263–277.
+Blanchet, J. and Lam, H. (2012). State-dependent
+importance sampling for rare-event simulation: An
+overview and recent advances. Surveys in Operations
+Research and Management Science, 17(1):38–59.
+Botev, Z. I., L’Ecuyer, P., and Tuﬃn, B. (2013).
+Markov chain importance sampling with applica-
+tions to rare event probability estimation. Statistics
+and Computing, 23(2):271–285.
+Botev, Z. I., Ridder, A., and Rojas-Nandayapa, L.
+(2016). Semiparametric cross entropy for rare-event
+simulation. Journal of Applied Probability, 53(3):633–
+649.
+Bucklew, J. (2013). Introduction to Rare Event Simu-
+lation. Springer Science & Business Media.
+Bucklew, J. A. (2004). Rare Event Simulation for
+Level Crossing and Queueing Models , pages 195–206.
+Springer New York, New York, NY.
+Cao, Y. and Gu, Q. (2019). Tight sample complexity of
+learning one-hidden-layer convolutional neural net-
+works. In Advances in Neural Information Processing
+Systems 32, pages 10612–10622. Curran Associates,
+Inc.
+C´ erou, F. and Guyader, A. (2007). Adaptive multilevel
+splitting for rare event analysis. Stochastic Analysis
+and Applications, 25(2):417–443.
+C´ erou, F., Guyader, A., and Rousset, M. (2019). Adap-
+tive multilevel splitting: Historical perspective and
+recent results. Chaos: An Interdisciplinary Journal
+of Nonlinear Science, 29(4):043108.
+Chen, B., Blanchet, J., Rhee, C.-H., and Zwart, B.
+(2019). Eﬃcient rare-event simulation for multiple
+jump events in regularly varying random walks and
+compound poisson processes. Mathematics of Opera-
+tions Research, 44(3):919–942.
+Clarke, E. M., Henzinger, T. A., Veith, H., and Bloem,
+R. (2018). Handbook of Model Checking, volume 10.
+Springer.
+Claybrook, J. and Kildare, S. (2018). Autonomous
+vehicles: No driver. . . no regulation? Science,
+361(6397):36–37.
+Corso, A., Moss, R. J., Koren, M., Lee, R., and
+Kochenderfer, M. J. (2020). A survey of algo-
+rithms for black-box safety validation. arXiv preprint
+arXiv:2005.02979.
+C´ erou, F. and Guyader, A. (2016). Fluctuation anal-
+ysis of adaptive multilevel splitting. The Annals of
+Applied Probability, 26(6):3319 – 3380.
+De Boer, P.-T., Kroese, D. P., Mannor, S., and Rubin-
+stein, R. Y. (2005). A tutorial on the cross-entropy
+method. Annals of Operations Research, 134(1):19–
+67.
+Dean, T. and Dupuis, P. (2009). Splitting for rare
+event simulation: A large deviation approach to
+design and analysis. Stochastic Processes and Their
+Applications, 119(2):562–587.
+Dieker, A. B. and Mandjes, M. (2006). Fast simulation
+of overﬂow probabilities in a queue with gaussian in-
+put. ACM Transactions on Modeling and Computer
+Simulation (TOMACS), 16(2):119–151.
+Dupuis, P. and Ellis, R. S. (2011). A Weak Convergence
+Approach to the Theory of Large Deviations , volume
+902. John Wiley & Sons.
+Ellis, R. S. (1984). Large deviations for a general class
+of random vectors. Ann. Probab., 12(1):1–12.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+Evan, A. (2016). Fatal Tesla Self-Driving Car Crash
+Reminds Us That Robots Aren’t Perfect. IEEE
+Spectrum.
+Glasserman, P., Heidelberger, P., Shahabuddin, P.,
+and Zajic, T. (1999). Multilevel splitting for esti-
+mating rare event probabilities. Operations Research,
+47(4):585–600.
+Glynn, P. W. and Iglehart, D. L. (1989). Importance
+sampling for stochastic simulations. Management
+Science, 35(11):1367–1392.
+Grace, A. W., Kroese, D. P., and Sandmann, W. (2014).
+Automated state-dependent importance sampling for
+markov jump processes via sampling from the zero-
+variance distribution. Journal of Applied Probability ,
+51(3):741–755.
+Guyader, A., Hengartner, N., and Matzner-Løber, E.
+(2011). Simulation and estimation of extreme quan-
+tiles and extreme probabilities. Applied Mathematics
+& Optimization, 64(2):171–196.
+G¨ artner, J. (1977). On large deviations from the in-
+variant measure. Theory of Probability & Its Appli-
+cations, 22(1):24–39.
+Harvey, N., Liaw, C., and Mehrabian, A. (2017). Nearly-
+tight VC-dimension bounds for piecewise linear neu-
+ral networks. In Kale, S. and Shamir, O., editors,
+Proceedings of the 2017 Conference on Learning The-
+ory, volume 65 of Proceedings of Machine Learning
+Research, pages 1064–1068, Amsterdam, Netherlands.
+PMLR.
+Huang, Z., Lam, H., LeBlanc, D. J., and Zhao, D.
+(2018). Accelerated evaluation of automated vehicles
+using piecewise mixture models. IEEE Transactions
+on Intelligent Transportation Systems , 19(9):2845–
+2855.
+Huang, Z., Lam, H., and Zhao, D. (2018). Designing
+importance samplers to simulate machine learning
+predictors via optimization. In 2018 Winter Simula-
+tion Conference (WSC), pages 1730–1741. IEEE.
+Juneja, S. and Shahabuddin, P. (2006). Rare-event
+simulation techniques: An introduction and recent
+advances. Handbooks in Operations Research and
+Management Science, 13:291–350.
+Kalra, N. and Paddock, S. M. (2016). Driving to safety:
+How many miles of driving would it take to demon-
+strate autonomous vehicle reliability? Transporta-
+tion Research Part A: Policy and Practice , 94:182–
+193.
+Koopman, P. and Wagner, M. (2017). Autonomous
+vehicle safety: An interdisciplinary challenge. IEEE
+Intelligent Transportation Systems Magazine, 9(1):90–
+96.
+Koopman, P. and Wagner, M. (2018). Toward a frame-
+work for highly automated vehicle safety validation.
+Technical report, SAE Technical Paper.
+Koren, M., Alsaif, S., Lee, R., and Kochenderfer, M. J.
+(2018). Adaptive stress testing for autonomous vehi-
+cles. In 2018 IEEE Intelligent Vehicles Symposium
+(IV), pages 1–7. IEEE.
+L’ecuyer, P., Blanchet, J. H., Tuﬃn, B., and Glynn,
+P. W. (2010). Asymptotic robustness of estima-
+tors in rare-event simulation. ACM Transactions
+on Modeling and Computer Simulation (TOMACS) ,
+20(1):1–41.
+Legriel, J., Le Guernic, C., Cotton, S., and Maler, O.
+(2010). Approximating the pareto front of multi-
+criteria optimization problems. In Esparza, J. and
+Majumdar, R., editors, Tools and Algorithms for the
+Construction and Analysis of Systems , pages 69–83,
+Berlin, Heidelberg. Springer Berlin Heidelberg.
+Lu, Z., Pu, H., Wang, F., Hu, Z., and Wang, L. (2017).
+The expressive power of neural networks: A view
+from the width. In Guyon, I., Luxburg, U. V., Bengio,
+S., Wallach, H., Fergus, R., Vishwanathan, S., and
+Garnett, R., editors, Advances in Neural Information
+Processing Systems 30 , pages 6231–6239. Curran
+Associates, Inc.
+M¨ uller, T., Mcwilliams, B., Rousselle, F., Gross, M.,
+and Nov´ ak, J. (2019). Neural importance sampling.
+ACM Trans. Graph., 38(5).
+NHTSA (2007). The new car assessment program sug-
+gested approaches for future program enhancements.
+DOT HS, 810:698.
+NTSB (2016). Preliminary Report, Highway
+HWY16FH018.
+O’Kelly, M., Sinha, A., Namkoong, H., Tedrake, R., and
+Duchi, J. C. (2018). Scalable end-to-end autonomous
+vehicle testing via rare-event simulation. In Advances
+in Neural Information Processing Systems , pages
+9827–9838.
+Orzechowski, P. F., Li, K., and Lauer, M. (2019). To-
+wards responsibility-sensitive safety of automated
+vehicles with reachable set analysis. In 2019 IEEE
+International Conference on Connected Vehicles and
+Expo (ICCVE), pages 1–6.
+Rubinstein, R. Y. (2005). A stochastic minimum cross-
+entropy method for combinatorial optimization and
+rare-event estimation. Methodology and Computing
+in Applied Probability, 7(1):5–50.
+Rubinstein, R. Y. and Kroese, D. P. (2013). The Cross-
+entropy Method: A Uniﬁed Approach to Combina-
+torial Optimization, Monte-Carlo Simulation and
+Machine Learning. Springer Science & Business Me-
+dia.
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Sadowsky, J. S. and Bucklew, J. A. (1990). On large
+deviations theory and asymptotically eﬃcient monte
+carlo estimation. IEEE Transactions on Information
+Theory, 36(3):579–588.
+Siegmund, D. (1976). Importance Sampling in the
+Monte Carlo Study of Sequential Tests. The Annals
+of Statistics, 4(4):673 – 684.
+Tjeng, V., Xiao, K., and Tedrake, R. (2017). Evaluating
+robustness of neural networks with mixed integer
+programming. arXiv preprint arXiv:1711.07356 .
+Treiber, M., Hennecke, A., and Helbing, D. (2000).
+Congested traﬃc states in empirical observations
+and microscopic simulations. Physical Review E ,
+62(2):1805–1824.
+Tuﬃn, B. and Ridder, A. (2012). Probabilistic bounded
+relative error for rare event simulation learning tech-
+niques. In Proceedings of the 2012 Winter Simulation
+Conference (WSC), pages 1–12. IEEE.
+Uesato, J., Kumar, A., Szepesvari, C., Erez, T., Rud-
+erman, A., Anderson, K., Heess, N., and Kohli, P.
+(2018). Rigorous agent evaluation: An adversarial
+approach to uncover catastrophic failures. arXiv
+preprint arXiv:1812.01647.
+van der Vaart, A. W. and Wellner, J. A. (1996). Weak
+convergence and empirical processes. Springer Series
+in Statistics.
+Vill´ en-Altamirano, M. and Vill´ en-Altamirano, J. (1994).
+Restart: a straightforward method for fast simulation
+of rare events. In Proceedings of Winter Simulation
+Conference, pages 282–289. IEEE.
+Vill´ en-Altamirano, J. (2010). Importance functions for
+restart simulation of general jackson networks. Eu-
+ropean Journal of Operational Research, 203(1):156–
+165.
+Wang, X., Jiang, R., Li, L., Lin, Y., Zheng, X., and
+Wang, F. (2018). Capturing car-following behaviors
+by deep learning. IEEE Transactions on Intelligent
+Transportation Systems, 19(3):910–920.
+Webb, S., Rainforth, T., Teh, Y. W., and Kumar, M. P.
+(2018). A statistical approach to assessing neural net-
+work robustness. arXiv preprint arXiv:1811.07209 .
+Wegener, J. and B¨ uhler, O. (2004). Evaluation of
+diﬀerent ﬁtness functions for the evolutionary testing
+of an autonomous parking system. In Genetic and
+Evolutionary Computation Conference, pages 1400–
+1412. Springer.
+Wu, X., Gomes-Selman, J., Shi, Q., Xue, Y., Garc´ ıa-
+Villacorta, R., Anderson, E., Sethi, S., Steinschnei-
+der, S., Flecker, A., and Gomes, C. P. (2018). Ef-
+ﬁciently approximating the pareto frontier: Hy-
+dropower dam placement in the amazon basin. In
+AAAI.
+Zhao, D., Huang, X., Peng, H., Lam, H., and LeBlanc,
+D. J. (2017). Accelerated evaluation of automated ve-
+hicles in car-following maneuvers.IEEE Transactions
+on Intelligent Transportation Systems , 19(3):733–
+744.
+Zhao, D., Lam, H., Peng, H., Bao, S., LeBlanc, D. J.,
+Nobukawa, K., and Pan, C. S. (2016). Acceler-
+ated evaluation of automated vehicles safety in lane-
+change scenarios based on importance sampling tech-
+niques. IEEE Transactions on Intelligent Transporta-
+tion Systems, 18(3):595–607.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+Appendices
+We present supplemental results and discussions. Appendix A expands Section 2 regarding Monte Carlo
+eﬃciency and variance reduction. Appendix B provides further details on Algorithm 1, in particular the mixed
+integer formulation used to solve the underlying optimization problems. Appendix C expands the eﬃciency
+and conservativeness results in Section 3. Appendix D presents the lower-bound relaxed eﬃciency certiﬁcate
+and estimators in parallel to the upper-bound results in Section 3. Appendix E provides an overview of the
+cross-entropy method and multi-level splitting (or subset simulation) and discusses their perils for black-box
+problems. Appendix F illustrates further experimental results. Finally, Appendix G shows all technical proofs.
+A Further Details for Section 2
+This section expands the discussions in Section 2, by explaining in more detail the notion of relative error,
+challenges in naive Monte Carlo, the concept of dominating points, and the perils of black-box variance reduction
+algorithms.
+A.1 Explanation of the Role of Relative Error
+As described in Section 2, to estimate a tiny µ using ˆµn, we want to ensure a high accuracy in relative term,
+namely, (1). Suppose that ˆµn is unbiased and is an average of n i.i.d. simulation runs, i.e., ˆµn = (1/n)∑ni=1Zi
+for some random unbiased output Zi. The Markov inequality gives that
+P (|ˆµn−µ|>ϵµ )≤ Var (ˆµn)ϵ2µ2 = Var (Zi)nϵ2µ2
+so that
+Var (Zi)
+nϵ2µ2 ≤δ
+ensures (1). Equivalently,
+n≥ Var (Zi)δϵ2µ2 = REδϵ2
+is a suﬃcient condition to achieve (1), where RE = Var (Zi)/µ2 is the relative error deﬁned as the ratio of
+variance (per-run) and squared mean.
+Note that replacing the second µ with ˆµn in the left hand side of (1) does not change the condition fundamentally,
+as either is equivalent to saying the ratio ˆµn/µ should be close to 1. Also, note that we focus on the nontrivial
+case that the target probability µ is non-zero but tiny; if µ = 0, then no non-zero Monte Carlo estimator can
+achieve a good relative error.
+A.2 Further Explanation on the Challenges in Naive Monte Carlo
+We have seen in Section 2 that for the naive Monte Carlo estimator, where Zi =I(Xi∈S γ), the relative error
+is RE = µ(1−µ)/µ2 = (1−µ)/µ. Thus, when µ is tiny, the suﬃcient condition for n to attain (1) scales at
+least linearly in 1/µ. In fact, this result can be seen to be tight by analyzing nˆµn as a binomial variable. To be
+more speciﬁc, we know that P (|ˆµn−µ|>εµ ) =P (|nˆµn−nµ|>εnµ ) and that nˆµn takes values in{0, 1,...,n }.
+Therefore, if nµ→ 0, then P (|ˆµn−µ|>εµ )→ 1, and hence (1) does not hold.
+Moreover, the following provides a concrete general statement that an n that grows only polynomially in γ would
+fail to estimate µ that decays exponentially in γ with enough relative accuracy, of which (1) fails to hold is an
+implication.
+Proposition 2. Suppose that µ =P (X∈S γ) is exponentially decaying in γ and n is polynomially growing in γ.
+Deﬁne ˆµn = (1/n)∑ni=1I(Xi∈S γ). Then for any 0<ε< 1,
+lim
+γ→∞
+P (|ˆµn−µ|>εµ ) = 1.
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+We have used the term eﬃciency certiﬁcate to denote an estimator that achieves (1) with n = ˜O(log(1/µ)). In
+the rare-event literature, such an estimator is known as “logarithmically eﬃcient” or “weakly eﬃcient” (Juneja
+and Shahabuddin, 2006; Blanchet and Lam, 2012).
+A.3 Further Explanations of Dominating Points
+We have mentioned that a certiﬁable IS should account for all dominating points, deﬁned in Deﬁnition 2. We
+provide more detailed explanations here. Roughly speaking, for X∼N(λ, Σ) and a rare-event setSγ, the Laplace
+approximation gives P (X∈S γ)≈e− infa∈Sγ 12 (a−λ)T Σ−1(a−λ) (see the proof of Theorem 5). Thus, to obtain an
+eﬃciency certiﬁcate, IS estimator given by Z =L(X)I(X∈S γ), where X∼ ˜p and L =dp/d˜p, needs to have
+~Var (Z)≤ ˜E[Z2]≈e− infa∈Sγ (a−λ)T Σ−1(a−λ) (where ~Var (·) and ˜E[·] denote the variance and expectation under ˜p,
+and≈ is up to some factor polynomial in infa∈Sγ(a−λ)T Σ−1(a−λ); note that the last equality relation cannot
+be improved, as otherwise it would imply that ~Var (Z) = ˜E[Z2]− ( ˜E[Z])2 < 0).
+Now consider an IS that translates the mean of the distribution from µ to a∗ = argmina∈Sγ(a−λ)T Σ−1(a−λ),
+an intuitive choice since a∗ contributes the highest density among all points in Sγ (this mean translation also
+bears the natural interpretation as an exponential change of measure; (Bucklew, 2013)). The likelihood ratio is
+L(x) =e(µ−a∗)T Σ−1(x−λ)+ 12 (λ−a∗)T Σ−1(λ−a∗), giving
+˜E[Z2] = ˜E[L(X)2I(X∈S γ)] =e−(a∗−λ)T Σ−1(a∗−λ) ˜E[e−2(a∗−λ)T Σ−1(x−a∗)I(X∈S γ)] (3)
+If the “overshoot” (a∗−λ)T Σ−1(x−a∗), i.e., the remaining term in the exponent of L(x) after moving out
+−(a∗−λ)T Σ−1(a∗−λ), satisﬁes (a∗−λ)T Σ−1(x−a∗)≥ 0 for all x∈S γ, then the expectation in the right hand
+side of (3) is bounded by 1, and an eﬃciency certiﬁcate is achieved. This, however, is not true for all set Sγ,
+which motivates the following deﬁnition of the dominant set and points in Deﬁnition 2.
+For instance, ifSγ is convex, then, noting that (x−λ)T Σ−1 is precisely the gradient of the function (1 /2)(x−
+λ)T Σ−1(x−λ), we get that a∗ gives a singleton dominant set since ( a∗−λ)T Σ−1(x−a∗)≥ 0 for all x∈S γ
+is precisely the ﬁrst order optimality condition of the involved quadratic optimization. In general, if we can
+decomposeSγ =⋃jSjγ whereSjγ ={x : (aj−λ)T Σ−1(x−aj)≥ 0} for a dominating point aj∈Aγ, then each
+Sjγ can be viewed as a “local” region where the dominating point aj is the highest-density, or the most likely
+point such that the rare event occurs.
+The following is the detailed version of Theorem 1:
+Theorem 5 (Certiﬁable IS). Suppose that Aγ is the dominant set for Sγ associated with the distribution N(λ, Σ).
+Then we can decomposeSγ =⋃jSjγ whereSjγ’s are disjoint, aj∈S jγ andSjγ⊂{x : (aj−λ)T Σ−1(x−aj)≥ 0}
+for aj∈ Aγ. Denote a∗ = arg min{(aj−λ)T Σ−1(aj−λ) : aj∈ Aγ}. Assume that each component of a∗ is
+of polynomial growth in γ. Moreover, assume that there exist invertible matrix B and positive constant ε such
+that{x : B(x−a∗)≥ 0, (x−a∗)T Σ−1(x−a∗)≤ ε2}⊂S γ. Then the IS distribution ∑jαjN(aj, Σ) achieves
+an eﬃciency certiﬁcate in estimating µ = P (X ∈ Sγ), i.e., if we let Z = I(X ∈S γ)L(X) where L is the
+corresponding likelihood ratio, then ˜E[Z2]/ ˜E[Z]2 is at most polynomially growing in γ. This applies in particular
+toSγ ={x :f(x)≥γ} wheref(x) is a piecewise linear function.
+We contrast Theorem 5 with existing works on dominating points. The latter machinery has been studied in
+(Sadowsky and Bucklew, 1990; Dieker and Mandjes, 2006). These papers, however, consider regimes where the
+G¨ artner-Ellis Theorem (G¨ artner, 1977; Ellis, 1984) can be applied, which requires the considered rare-event set to
+scale proportionately with the rarity parameter. This is in contrast to the general conditions on the dominating
+points used in Theorem 5.
+A.4 Further Explanation of the Example in Theorem 2
+In the theorem, there are two dominating points γ and−kγ but the IS design only considers the ﬁrst one. As a
+result, there could exist “unlucky” scenario where the sample falls into the rare-event set, so that I(X∈S γ) = 1,
+while the likelihood ratio L(X) explodes, which leads to a tremendous estimation variance. Part 2 of the theorem
+further shows how this issue is undetected empirically, as the empirical RE appears small (polynomially in n and
+hence γ by our choice of n) while the estimation concentrates at a value that can be severely under the correct
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+one (especially when k< 1). This is because the samples all land on the neighborhood of the solely considered
+dominating point. If the missed dominating point is a signiﬁcant contributor to the rare-event probability, then
+the empirical performance would look as if the rare-event set is smaller, leading to a systematic under-estimation.
+Note that this phenomenon occurs even if the estimator is unbiased, which is guaranteed by IS by default.
+B Further Details on Implementing Algorithm 1
+We provide further details on implementing Algorithm 1. In particular, we present how to solve the optimization
+problem
+x∗ = arg min
+x
+(x−λ)T Σ−1(x−λ) s.t. ˆ g(x)≥ ˆκ, (x∗j−λ)T Σ−1(x−x∗j)< 0∀x∗j∈ ˆAγ (4)
+to obtain the next dominating point in the sequential cutting-plane approach in Stage 2. Moreover, we also
+present how to tune
+ˆκ = max{κ∈ R : (S
+κ
+γ)c⊂H (T0)} (5)
+in Stage 1.
+MIP formulations for ReLU-activated neural net classiﬁer. The problem (4) can be reformulated into
+a mixed integer program (MIP), in the case where ˆg(x) is trained via a ReLU-activated neural net classiﬁer,
+which is used in our deep-learning-based IS. Since the objective is convex quadratic and second set of constraints
+is linear in (4), we focus on the ﬁrst constraint ˆg(x)≥γ. The neural net structure ˆg(x) in our approach (say
+with ng layers) can be represented as ˆg(x) = (ˆgng◦...◦ ˆg1)(x), where each ˆgi(·) denotes a ReLU-activated layer
+with linear transformation, i.e. ˆgi(·) = max{LT (·), 0}, where LT (·) denotes a certain linear transformation in the
+input. In order to convert ˆg(·) into an MIP constraint, we introduce M as a practical upper bound for x1,...,x n
+such that|xi|<M . The key step is to reformulate the ReLU function y = max{x, 0} into
+y≤x +M(1−z)
+y≥x
+y≤Mz
+y≥ 0
+z∈{ 0, 1}.
+For simple ReLU networks, the size of the resulting MIP formulation depends linearly on the number of neurons
+in the neural network. In particular, the number of binary decision variables is linearly dependent on the number
+of ReLU neurons, and the number of constraints is linearly dependent the total number of all neurons (here we
+consider the linear transformations as independent neurons).
+The MIP reformulation we discussed can be generalized to many other popular piecewise linear structures in deep
+learning. For instance, linear operation layers, such as normalization and convolutional layers, can be directly
+used as constraints; some non-linear layers, such as ReLU and max-pooling layers, introduce non-linearity by the
+“max” functions. A general reformulation for the max functions can be used to convert these non-linear layers to
+mixed integer constraints.
+Consider the following equality deﬁned by a max operationy = max{x1,x 2,...,x n}. Then the equality is equivalent
+to
+y≤xi + 2M(1−zi),i = 1,...,n
+y≥xi,i = 1,...,n∑
+i=1,...,n
+zi = 1
+zi∈{ 0, 1}.
+Tuning ˆκ. We illustrate how to tune ˆκ to achieve (5). This requires checking, for a given κ, whether
+(S
+κ
+γ)c⊂H (T0). Then, by discretizing the range of κ or using a bisection algorithm, we can leverage this check to
+obtain (5).
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+We use an MIP to check (S
+κ
+γ)c⊂H (T0). Recall that H(T0) =⋃i:Yi=0{x∈ Rd+ :x≤ ˜Xi}. We want to check if
+{x∈ Rd+ : ˆg(x)≤κ} for a given κ lies completely inside the hull, where ˆg(x) is trained with a ReLU-activated
+neural net. This can be done by solving an optimization problem as follows. First, we rewrite H(T0) as
+{x∈ Rd+ : mini=1,...,n maxj=1,...,d{xj− ˜Xji}≤ 0}, where xj and xji refer to the j-th components of x and ˜Xi
+respectively. Then we solve
+maxx∈Rd mini=1,...,n maxj=1,...,d{xj− ˜Xji}
+subject to ˆ g(x)≤κ
+x≥ 0
+(6)
+If the optimal value is greater than 0, this means {x∈ Rd+ : ˆg(x)≤κ} is not completely insideH(T0), and vice
+versa. Now, we rewrite (6) as
+maxx∈Rd,β∈R β
+subject to max j=1,...,d{xj− ˜Xji}≥ β∀i = 1,...,n
+ˆg(x)≤κ
+x≥ 0
+(7)
+We then rewrite (7) as an MIP by introducing a large real numberM as a practical upper bound for all coordinates
+of x:
+maxx∈Rd,β∈R β
+subject to xj− ˜Xji + 4M(1−zij)≥β ∀i = 1,...,n,j = 1,...,d∑
+j=1,...,dzij≥ 1 ∀i = 1,...,n
+zij∈{ 0, 1} ∀i = 1,...,n,j = 1,...,d
+ˆg(x)≤κ
+x≥ 0
+(8)
+Note that the set of points T0 to be considered in constructing H(T0) can be reduced to its “extreme points”.
+More concretely, we call a point x∈T0 an extreme point if there does not exist any other point x′∈T0 such that
+x≤x′. We can eliminate all points x∈T0 such that x≤x′ for another x′∈T0, and the resulting orthogonal
+monotone hull would remain the same. If we carry out this elimination, then in (7) we need only consider ˜Xi
+that are extreme points in H(T0), which can reduce the number of integer variables needed to add. In practice,
+we can also randomly remove points in T0 to further reduce the number of integer variables. This would not
+aﬀect the correctness of our approach, but would increase the conservativeness of the ﬁnal estimate.
+C Further Results for Section 3
+Here we present and discuss several additional results for Section 3 regarding estimation eﬃciency and conserva-
+tiveness. The latter includes further theorems on the lazy-learner classiﬁer and classiﬁers constructed using the
+diﬀerence of two functions, translation of the false positive rate under the Stage 1 sampling distribution to under
+the original distribution, and interpretations and reﬁnements of the conservativeness results.
+C.1 Extending Upper-Bound Relaxed Eﬃciency Certiﬁcate to Two-Stage Procedures
+We present an extension of Proposition 1 to two-stage procedures, which is needed to set up Corollary 1.
+Proposition 3 (Extended relaxed eﬃciency certiﬁcate) . Suppose constructing ˆµn = ˆµn2(Dn1) consists of
+two stages, with n = n1 +n2: First we sample Dn1 ={ ˜X1,..., ˜Xn1}, where ˜Xi are i.i.d. (following some
+sampling distribution), and given Dn1, we construct ˆµn2(Dn1) = (1 /n2)∑n2i=1Zi where Zi are i.i.d. con-
+ditional on Dn1 (following some distribution). Suppose ˆµn is conditionally upward biased almost surely,
+i.e., µ(Dn1) := E[ˆµn|Dn1] ≥ µ, and the conditional relative error given Dn1 in the second stage satisﬁes
+RE(Dn1) :=Var (Zi|Dn1)/µ(Dn1)2 = ˜O(log(1/µ(Dn1))). If n1 = ˜O(log(1/µ)) (such as a constant number), then
+ˆµn possesses the upper-bound relaxed eﬃciency certiﬁcate.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+C.2 Conservativeness of Lazy Learner
+We provide a result to quantify the conservativeness of the lazy-learner IS in terms of the false positive rate.
+Recall that the lazy learner constructs the outer approximation of the rare-event set using H(T0)c, which is the
+complement of the orthogonal monotone hull of the set of all non-rare-event samples. The conservativeness is
+measured concretely by the set diﬀerence between H(T0)c andSγ, for which we have the following result:
+Theorem 6 (Conservativeness of lazy learner). Suppose that the density q has bounded support K⊂ [0,M ]d,
+and 0<q l≤q(x)≤qu for any x∈K. Then, with probability at least 1−δ,
+PX∼q(X∈H (T0)c\Sγ)≤Md−1qu
+(√
+d
+2
+)d−1
+wd−1t(δ,n 1)
+=
+√ e
+π(d− 1)
+(1
+2πe
+)d−1
+2
+qut(δ,n 1)(1 +O(d−1)).
+Heret(δ,n 1) = 3
+( log(n1ql)+d logM+log 1δ
+n1ql
+) 1
+d
+, wd is the volume of a d−dimensional Euclidean ball of radius 1, and
+the last O(·) is as d increases.
+C.3 Translating the False Positive Rate to under the Original distribution
+Theorems 4 and 6 are stated with respect to q, the sampling distribution used in the ﬁrst stage. We explain how
+to translate the false positive rate results to under the original distribution p. In the discussion below, we will
+consider Theorem 4 (and Theorem 6 can be handled similarly). In this case, our target is to give an upper bound
+to PX∼p(X∈S ˆκγ\Sγ) based on the result of Theorem 4.
+If the true input distribution p does not have a bounded support, we can ﬁrst choose M to be large to make sure
+that PX∼p(X /∈ [0,M ]d) is small compared to the probability of Sγ. We argue that we do not need M to be too
+large here. Indeed, if p is light tail (e.g., a distribution with tail probability exponential in M), then the required
+M grows at most polynomially in γ.
+Having selected M, and with the freedom in selecting q in Stage 1, we could make sure that in [0 ,M ]d, q(x) is
+bounded away from 0 (e.g., we can choose q to be the uniform distribution over [0,M ]d). Then, by Theorem 4 and
+a change of measure argument, we can give a bound for PX∼p(X∈ [0,M ]d,X ∈S ˆκγ\Sγ). Finally, we bound the
+false positive rate with respect to p byPX∼p(X∈H (T0)c\Sγ)≤PX∼p(X /∈ [0,M ]d) +PX∼p(X∈ [0,M ]d,X ∈
+H(T0)c\Sγ).
+C.4 Conservativeness Results for Classiﬁers Constructed Using Diﬀerences of Two Trained
+Functions
+Theorem 4 presents a conservativeness result when ˆg is trained with an empirical risk minimization (ERM). In
+this subsection, we will show a more sophisticated version of Theorem 4, which corresponds more closely to the ˆg
+that we implemented in our experiments. Suppose that the Stage 1 samples are generated in the same way as in
+Algorithm 1. We let F :={fθ} denote the function class induced by the model. Here a main diﬀerence with
+previously is that we allow functions in F to be 2-dimensional, and both the loss function and the classiﬁcation
+boundary will be constructed from these 2-dimensional functions.
+Suppose that fθ is the output a neural network with 2 neurons in the output layer, and denote them as fθ,0,fθ,1.
+Let the loss function evaluated at the i-th sample be 𝓁(fθ( ˜Xi),Yi). For example, the cross-entropy loss is given by
+−
+[
+I(Yi = 0) log efθ,0( ˜Xi)
+efθ,0( ˜Xi)+efθ,1( ˜Xi) +I(Yi = 1) log efθ,1( ˜Xi)efθ,0( ˜Xi)+efθ,1( ˜Xi)]. Like in the ERM approach in Theorem 4, we
+compute ˆf =fˆθ∈F which is the minimizer of the empirical risk, i.e., ˆf = arg minfθ∈FRn1(fθ). For each function
+fθ∈F , deﬁne function gθ asgθ :=fθ,1−fθ,0. In this modiﬁed approach, the learned rare-event set would be given
+by ˜Sκγ :={x :gˆθ(x)≥κ}, and to make sure that Sγ⊂ ˜Sκγ , we would replace κ by ˆκ = min{gˆθ(x) :x /∈H (T0)} as
+in Step 1 of Algorithm 1.
+We give a theorem similar to Theorem 4 for this more sophisticated procedure. To this end, we begin by giving
+some deﬁnitions similar to the set up of Theorem 4. Let R(fθ) :=EX∼q𝓁(fθ(X),I (X∈S γ)) denote the true risk
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+function. Let f∗ = arg minf∈FR(f) denote the true risk minimizer within function class F. Deﬁne g∗ =f∗1−f∗0
+accordingly and let κ∗ := minx/∈Sγg∗(x) denote the true threshold associated with f∗ in obtaining the smallest
+outer rare-event approximation.
+Theorem 7. Suppose that the density q has bounded support K⊂ [0,M ]d and 0<q l≤q(x)≤qu for any x∈K.
+Also suppose that there exists a function h such that for any fθ∈F , if gθ(x)≥κ, we have 𝓁(fθ(x), 0)≥h(κ)> 0
+(for the cross entropy loss, this happens if we know that fθ has a bounded range). Then, for the set ˜Sˆκγ , with
+probability at least 1−δ,
+PX∼q
+(
+X∈ ˜Sˆκγ,X ∈S cγ
+)
+≤
+(
+h(κ∗−t(δ,n 1)√dLip(g∗)−‖ ˆg−g∗‖∞))−1
+(
+R(f∗) + 2 sup
+fθ∈F
+|Rn1(fθ)−R(fθ)|
+)
+Here Lip(g∗) is the Lipschitz parameter of g∗, and t(δ,n 1) is deﬁned as in Theorem 4.
+C.5 Implications of Theorem 4 and Related Results in the Literature
+First, we explain the trade-oﬀ between overﬁtting and underﬁtting. If the function class G is not rich, then
+R(g∗) = infg∈GR(g) may be big because of the lack of expressive power. On the other hand, if the function
+class is too rich, then the generalization error will be huge. Here, the generalization error is represented by
+supgθ∈G|Rn1(gθ)−R(gθ)| as well as t(δ,n 1)
+√
+dlip(g∗) +‖ˆg−g∗‖∞, which characterize the diﬀerence between the
+right hand side of the bound in the theorem and its limit as n1→∞ .
+Another question is how to give a more reﬁned bound for the false positive rate based on Theorem 4 that depends
+on explicit constants of the classiﬁcation model or training process. This would involve theoretical results for
+deep neural networks that are under active research. Let us examine the terms appearing in Theorem 4 and give
+some related results. In machine learning theory, the term supgθ∈G|Rn1(gθ)−R(gθ)| is often bounded by the
+Rademacher complexity of the function class (some results about the Rademacher complexity for neural networks
+are in Harvey et al. 2017; Cao and Gu 2019). The convergence of ‖ˆg−g∗‖∞ to 0 as n1→∞ is implied by the
+convergence of the parameters, which is in turn justiﬁed by the empirical process theory (van der Vaart and
+Wellner, 1996). A bound for Lip(g∗) could be potentially derived by adding norm constraints to the parameters
+in the neural network (Anil et al., 2019). On the other hand, if we let the network size grow to inﬁnity, the class
+of neural networks can approximate any continuous function (Lu et al., 2017), and hence R(g∗) can be arbitrarily
+small when the neural network is complex enough. However, if we restrict the choices of networks, for instance by
+the Lipschitz constant, then no results regarding the suﬃciency of its expressive power for arbitrary functions are
+available in the literature to our knowledge, and thus it appears open how to simultaneously give bounds for
+Lip(g∗) and R(g∗). Future investigations on the expressive power of restricted classes of neural networks would
+help reﬁning our conservativeness results further.
+D Lower-Bound Eﬃciency Certiﬁcate and Estimators
+In Section 3, we described an approach that gives an estimator for the rare-event probability with an upper-bound
+relaxed eﬃciency certiﬁcate. Here we present analogous deﬁnitions and results on the lower-bound relaxed eﬃciency
+certiﬁcate. This lower-bound estimator gives an estimation gap for the upper-bound estimator. Moreover, by
+combining both of them, we can obtain an interval for the target rare-event probability.
+The lower-bound relaxed eﬃciency certiﬁcate is deﬁned as follows (compare with Deﬁnition 3):
+Deﬁnition 6. We say an estimator ˆµn satisﬁes an lower-bound relaxed eﬃciency certiﬁcate to estimate µ if
+P (ˆµn−µ>ϵµ )≤δ with n≥ ˜O(log(1/µ)), for given 0<ϵ,δ < 1.
+This deﬁnition requires that, with high probability, ˆµn is a lower bound of µ up to an error of ϵµ. We have the
+following analog to Proposition 1:
+Corollary 2. Suppose ˆµn is downward biased, i.e., µ :=E[ˆµn]≤µ. Moreover, suppose ˆµn takes the form of an
+average of n i.i.d. simulation runs Zi, with RE =Var (Zi)/µ2 = ˜O(log(1/µ)). Then ˆµn possesses the lower-bound
+relaxed eﬃciency certiﬁcate.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+This motivates us to learn an inner approximation of the rare-event set in Stage 1 and then in Stage 2, we use IS
+as in Theorem 1 to estimate the probability of this inner approximation set. For the inner set approximation, like
+the outer approximation case, we use our Stage 1 samples {( ˜Xi,Yi)}i=1,...,n1 to construct an approximation set
+Sγ that has zero false positive rate, i.e.,
+P (X∈Sγ,Y = 0) = 0. (9)
+To make sure of (9), we again exploit the knowledge that the rare event set Sγ is orthogonally monotone. Indeed,
+denote T1 :={ ˜Xi :Yi = 1} as the rare-event sampled points and for each point x∈ Rd+, letQ(x) :={x′ :x′≥x}.
+We constructJ (T1) :=∪x∈T1Q(x) which serves as the “upper orthogonal monotone hull” of T1. The orthogonal
+monotonicity property ofSγ implies thatJ (T1)⊂S γ. Moreover, J (T1) is the largest choice of Sγ such that
+(9) is guaranteed. Based on this observation, in parallel to Section 3, depending on how we construct the inner
+approximation to the rare-event set, we propose the following two approaches.
+Lazy-Learner IS (Lower Bound). We now consider an estimator forµ where in Stage 1, we sample a constant
+n1 i.i.d. random points from some density, say q. Then, we use the mixture IS depicted in Theorem 1 to estimate
+P (X∈J (T1)) in Stage 2. Since J (T1) takes the form∪x∈T1Q(x), it has a ﬁnite number of dominating points,
+which can be found by a sequential algorithm. But as explained in Section 3, this leads to a large number of
+mixture components that degrades the IS eﬃciency.
+Deep-Learning-Based IS (Lower Bound). We train a neural network classiﬁer, say ˆg, using all the Stage 1
+samples{( ˜Xi,Yi)}, and obtain an approximate rare-event region Sκγ ={x : ˆg(x)≥κ}, where κ is say 1/2. Then
+we adjustκ minimally away from 1/2, say to ˆκ, so thatS
+ˆκ
+γ⊂J (T1), i.e., ˆκ = min{κ∈ R :S
+ˆκ
+γ⊂J (T1)}. ThenS
+ˆκ
+γ
+is an inner approximation for Sγ (see Figure 1(c), where ˆκ = 0.83). Stage 1 in Algorithm 2 shows this procedure.
+With this, we can run mixture IS to estimate P (X∈S
+ˆκ
+γ) in Stage 2.
+Algorithm 2: Deep-PrAE to estimate µ =P (X∈S γ) (lower bound).
+Input: Black-box evaluatorI(·∈S γ), initial Stage 1 samples {( ˜Xi,Yi)}i=1,...,n1, Stage 2 sampling budget
+n2, input distribution N(λ, Σ).
+Output: IS estimate ˆµn.
+1 Stage 1 (Set Learning):
+2 Train classiﬁer with positive decision region S
+κ
+γ ={x : ˆg(x)≥κ} using{( ˜Xi,Yi)}i=1,...,n1;
+3 Replace κ by ˆκ = min{κ∈ R :S
+ˆκ
+γ⊂J (T1)};
+4 Stage 2 (Mixture IS based on Searched dominating points):
+5 The same as Stage 2 of Algorithm 1.
+As we can see, compared with Algorithm 1, the only diﬀerence is how we adjust κ in Stage 1. And similar to
+Theorem 3, we also have that Algorithm 2 attains the lower-bound relaxed eﬃciency certiﬁcate:
+Theorem 8 (Lower-bound relaxed eﬃciency certiﬁcate for deep-learning-based mixture IS) . SupposeSγ is
+orthogonally monotone, and S
+ˆκ
+γ satisﬁes the same conditions for Sγ in Theorem 1. Then Algorithm 2 attains the
+lower-bound relaxed eﬃciency certiﬁcate by using a constant number of Stage 1 samples.
+Finally, we investigate the conservativeness of this bound, which is measured by the false negative rate P (X /∈
+S
+ˆk
+γ,Y = 1). Like in Section 3, we use ERM to train ˆg, i.e., ˆg := argming∈G{Rn1(g) := 1n1∑n1i=1𝓁(g( ˜Xi),Yi)}where 𝓁 is a loss function and G is the considered hypothesis class. Let g∗ be the true risk minimizer as described
+in Section 3. For inner approximation, we let κ∗ := maxx∈Scγg∗(x) be the true threshold associated with g∗ in
+obtaining the largest inner rare-event set approximation. Then we have the following result analogous to Theorem
+4.
+Theorem 9 (Lower-bound estimation conservativeness). ConsiderS
+ˆκ
+γ obtained in Algorithm 2 where ˆg is trained
+from an ERM. Suppose the density q has bounded support K⊂ [0,M ]d and 0<q l≤q(x)≤qu for any x∈K.
+Also suppose there exists a function h such that for any g∈G , g(x)≤κ implies 𝓁(g(x), 1)≥h(κ)> 0. (e.g., if 𝓁
+is the squared loss, then h(κ) could be chosen as h(κ) = (1−κ)2). Then, with probability at least 1−δ,
+PX∼q
+(
+X∈S
+ˆκ
+γ\Sγ
+)
+≤ R(g∗) + 2 supg∈G|Rn1(g)−R(g)|
+h(κ∗ +t(δ,n 1)√dLip(g∗) +‖ˆg−g∗‖∞).
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Here, Lip(g∗) is the Lipschitz parameter of g∗, and t(δ,n 1) = 3( log(n1ql)+d logM+log 1δn1ql ) 1d .
+E Cross Entropy and Adaptive Multilevel Splitting
+We provide some details on the cross-entropy method and adaptive multilevel splitting (or subset simulation),
+and also discuss their challenges in black-box problems.
+Cross Entropy. The cross-entropy (CE) method (De Boer et al., 2005; Rubinstein and Kroese, 2013) uses
+a sequential optimization approach to iteratively solve for the optimal parameter in a parametric class of IS
+distributions. The objective in this optimization sequence is to minimize the Kullback–Leibler divergence between
+the IS distribution and the zero-variance IS distribution (the latter is theoretically known to be the conditional
+distribution given the occurrence of the rare event, but is unimplementable as it requires knowing the rare-event
+probability itself). Speciﬁcally, assume we are interested in estimating P (g(X)>γ ) and a parametric class pθ is
+considered. The cross-entropy method adaptively chooses γ1 <γ 2 <...<γ . At each intermediate level k, we
+use the updated IS distribution pθ∗k, designed for simulating P (g(X)>γ k), as the sampling distribution to draw
+samples of X that sets up an empirical optimization, from which the next θ∗k+1 is obtained.
+While ﬂexible and easy to use, the eﬃciency of CE depends crucially on the expressiveness of the parametric class
+pθ and the parameter convergence induced by the empirical optimization sequence. There are good approaches to
+determine the parametric classes (e.g., Botev et al. 2016), and also studies on the eﬃciency of IS distributions
+parametrized by empirical optimization (Tuﬃn and Ridder, 2012). However, it is challenging to obtain an
+eﬃciency certiﬁcate for CE that requires iterative empirical optimization in the common form depicted above.
+Insuﬃciency on either the choice of the parametric class or the parameter convergence may lead to the undetectable
+under-estimation issue (e.g., as in Theorem 2).
+Adaptive Multilevel Splitting. Adaptive multilevel splitting (AMS) (or subset simulation) (C´ erou and
+Guyader, 2007; Au and Beck, 2001) decomposes the rare-event estimation problem into estimating a sequence of
+conditional probabilities. We adaptively choose a threshold sequence γ1 <γ 2 <...<γ K =γ. Then P (g(x)>γ )
+can be rewritten as P (g(x)>γ ) =P (g(x)>γ 1)∏Kk=2P (g(x)>γ k|g(x)>γ k−1). AMS then aims to estimate
+P (g(x)>γ 1) and P (g(x)>γ k|g(x)>γ k−1) for each intermediate level k = 2,...,K . In standard implementation,
+these conditional probabilities are estimated using samples from p(g(x)>γ k|g(x)>γ k−1) through variants of
+the Metropolis-Hasting (MH) algorithms.
+Theoretical studies have shown some nice properties of AMS, including unbiasedness and asymptotic normality
+(e.g., see C´ erou et al. 2019). However, the variance of the estimator depends on the mixing property of the
+proposal distribution in the MH steps (C´ erou and Guyader, 2016). Under ideal settings when direct sampling
+from P (g(x)>γ k|g(x)>γ k−1) is possible, it is shown that AMS is “almost” asymptotically optimal (Guyader
+et al., 2011). However, to our best knowledge, there is yet any study on provable eﬃciency of rare-event estimators
+with consideration of both AMS and MH sampling. In practice, to achieve a good performance, AMS requires a
+proposal distribution in the MH algorithm that can eﬃciently generate samples with low correlations.
+F Further Details for Numerical Experiments
+This section provides more details on the two experimental examples in Section 4.
+F.1 2D Example
+In the 2D example, the rarity parameterγ governs the shape of the rare-event setSγ ={x :g(x)≥γ}. We consider
+a linear combination of sigmoid functionsg(x) =‖θ1ψ(x−c1−γ)+θ2ψ(x−c2−γ)+θ3ψ(x−c3−γ)+θ4ψ(x−c4−γ)‖
+where θ,c are some constant vectors and ψ(x) = exp(x)1+exp(x). A point x is a rare-event if g(x)>γ , where we take
+γ = 1.8 in Section 4. We use p =N([5, 5]T, 0.25I2×2). Figure 5 shows the rare-event set and its approximations
+for various γ’s. The Deep-PrAE boundaries seem tight in most cases, attributed to both the suﬃciently trained
+NN classiﬁer and the bisection algorithm implemented for tuning ˆκ after the NN training.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+(a)
+ (b)
+ (c)
+(d)
+ (e)
+ (f)
+Figure 5: The contour of p, rare-event setSγ (reddish region), outer- and inner- approximation boundaries (black
+lines) and Deep-PrAE UB and LB decision boundaries (white lines) for some γ values in the 2D example.
+F.2 Intelligent Driving Safety Testing Example
+We provide more details about the self-driving example, which simulates the interaction of an autonomous
+vehicle (AV) model that follows a human-driven lead vehicle (LV). The AV is controlled by the Intelligent
+Driver Model (IDM), widely used for autonomy evaluation and microscopic transportation simulation, that
+maintains a safety distance while ensuring smooth ride and maximum eﬃciency. The states of the AV are
+st = [xfollow,x lead,v follow,v lead,a follow,a lead]t which are the position, velocity and acceleration of the AV and LV
+respectively. The throttle input to the AV is deﬁned as ut which has an aﬃne relationship with the acceleration
+of the vehicle. Similarly, the randomized throttle of the LV is represented by wt. With a car length of L, the
+distance between the LV and AV at time t is given by rt =xlead,t−xfollow,t−L, which has to remain below the
+crash threshold for safety.We describe the dynamics in more detail below. Figure 6 gives a pictorial overview of
+the interaction.
+Figure 6: The states st and input ut of the self-driving safety-testing simulation. wt denotes the throttle input of
+the AV from the IDM.
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Table 1: Parameters of the Intelligent Drivers Model (IDM)
+Parameters Value
+Safety distance, s0 2 m
+Speed of AV in free traﬃc, v0 30 m/s
+Maximum acceleration of AV, a 2γ m/s2
+Comfortable deceleration of AV, b 1.67 m/s2
+Maximum deceleration of AV, d 2γ m/s2
+Safe time headway, ¯T 1.5 s
+Acceleration exponent parameter, δ 4
+Car length, L 4 m
+LV actions. The LV action contains human-driving uncertainty in decision-making modeled as Gaussian
+increments. For every ∆ t time-steps, a Gaussian random variable is generated with the mean centered at
+the previous action ut−∆t. We initialize u0 = 10 (unitless) and ∆t = 4 sec, which corresponds to zero initial
+acceleration and an acceleration change in the LV once every 4 seconds.
+Intelligent Driver Model (IDM) for AV. The IDM is governed by the following equations (the subscripts
+“follow” and “lead” deﬁned in Figure 6 is abbreviated to “f” and “l” for conciseness):
+˙xf =vf
+˙xl =vl
+˙vf = max
+(
+a(1−
+(vf
+v0
+)δ
+−
+(s∗(vf, ∆vf)
+sf
+)2
+),−d
+)
+s∗(vf, ∆vf) =s0 +vf ¯T + vf∆vf
+2
+√
+ab
+sf =xl−xf−L
+∆vf =vf−vl,
+The parameters are presented in Table 1, and vl∝ ut and vf ∝ wt, . The randomness of LV actions ut’s
+propagates into the system and aﬀects all the simulation states st. The IDM is governed by simple ﬁrst-order
+kinematic equations for the position and velocity of the vehicles. The acceleration of the AV is the decision
+variable where it is deﬁned by a sum of non-linear terms which dictate the “free-road” and “interaction” behaviors
+of the AV and LV. The acceleration of the AV is constructed in such a way that certain terms of the equations
+dominate when the LV is far away from the AV to inﬂuence its actions and other terms dominate when the LV is
+in close proximity to the AV.
+Rarity parameter γ. Parameterγ signiﬁes the range invoked by the AV acceleration and deceleration pedals.
+Increasing γ implies that the AV can have sudden high deceleration and hence avoid crash scenarios better and
+making crashes rarer. In contrast, decreasing γ reduces the braking capability of the AV and more easily leads to
+crashes. For instance, γ = 1.0 corresponds to AV actions in the range [5 , 15] or correspondingly afollow,t∈ [−2, 2],
+and γ = 2.0 corresponds to afollow,t∈ [−4, 4]. Figure 7 shows the approximate rare-event set by randomly
+sampling points and evaluating the inclusion in the set, for the two cases of γ = 1.0 and γ = 2.0. In particular,
+we slice the 15-dimensional space onto pairs from ﬁve of the dimensions. In all plots, we see that the crash set
+(red) are monotone, thus supporting the use of our Deep-PrAE framework. Although the crash set is not located
+in the “upper-right corner”, we can implement Deep-PrAE framework for such problems by simple re-orientation.
+Sample trajectories. Figure 8 shows two examples of sample trajectories, one successfully maintaining a safe
+distance, and the other leading to a crash. In Figure 8(e)-(h) where we show the crash case, the AV maintains a
+safe distance behind the LV until the latter starts rapidly decelerating (Figure 8(h)). Here the action corresponds
+to the throttle input that has an aﬃne relationship with the acceleration of the vehicle. The LV ultimately
+decelerates at a rate that the AV cannot attain and its deceleration saturates after a point which leads to the
+crash.
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+(a) Case γ = 1.0
+ (b) Case γ = 2.0
+Figure 7: Slice of pairs of the ﬁrst 5 dimensions of LV action space. For any ( ui,ui′) shown, uj,j ⁄∈{i,i′} is ﬁxed
+at a constant value. Blue dots = non-crash cases, red dots= crash cases.
+F.3 Code
+The code and environment settings for the experiments are available at https://github.com/safeai-lab/Deep-
+PrAE/.
+G Proofs
+G.1 Proofs for the Dominating Point Methodologies
+Proof of Proposition 2. Sinceµ is exponentially decaying in γ whilen is polynomially growing in γ, we know that
+limγ→∞nµ = 0. Since nˆµn takes values in{0, 1,...,n }, we get thatP (|ˆµn−µ|>εµ ) =P (|nˆµn−nµ|>εnµ )→ 1
+as γ→∞ .
+Proof of Theorem 5. Throughout this proof, we write f(γ)∼g(γ) if f(γ)/g(γ) changes at most polynomially in
+γ. We know that
+˜E[Z2] =∑
+j
+˜E[I(X∈S jγ)L2(X)]≤∑
+j
+e−(aj−λ)T Σ−1(aj−λ)/αj∼e−(a∗−λ)T Σ−1(a∗−λ).
+DenoteY =B(X−λ)∼N(0,B ΣBT ) and s =B(a∗−λ). Deﬁne ˜ε =ε minu:uT (BΣBT )−1u=1‖u‖∞. Then we also
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+(a)
+ (b)
+ (c)
+ (d)
+(e)
+ (f)
+ (g)
+ (h)
+Figure 8: Autonomous Car Following Experiment Trajectories. Figures (a) - (d) represent a simulation episode
+without a crash occurring where the AV follows the LV successfully at a safe distance. Figures (e) - (h) represents
+a simulation episode where crash occurs at t = 23 seconds due to the repeated deceleration of the LV.
+know that
+˜E[I(X∈S γ)L(X)]
+≥P (B(X−a∗)≥ 0, (X−a∗)T Σ−1(X−a∗)≤ε2)
+=P (Y ≥s, (Y−s)T (BΣBT )−1(Y−s)≤ε2)
+=
+∫
+y≥s,(y−s)T (BΣBT )−1(y−s)≤ε2
+(2π)−d/2|BΣBT|−1/2e−yT (BΣBT )−1y/2dy
+≥(2π)−d/2|BΣBT|−1/2e−ε2/2e−(a∗−λ)T Σ−1(a∗−λ)/2
+∫
+y≥s,(y−s)T (BΣBT )−1(y−s)≤ε2
+e−sT (BΣBT )−1(y−s)dy
+≥(2π)−d/2|BΣBT|−1/2e−ε2/2e−(a∗−λ)T Σ−1(a∗−λ)/2 d∏
+i=1
+∫ ˜ε
+0
+e−sT (BΣBT )−1eiuidui
+=(2π)−d/2|BΣBT|−1/2e−ε2/2e−(a∗−λ)T Σ−1(a∗−λ)/2 d∏
+i=1
+1−e−sT (BΣBT )−1ei˜ε
+sT (BΣBT )−1ei .
+Note that it is easy to verify that sT (BΣBT )−1ei≥ 0. If sT (BΣBT )−1ei = 0, then we naturally use ˜ε to
+substitute 1−e−sT (BΣBT )−1ei ˜εsT (BΣBT )−1ei . Since we have assumed that the components of a∗ are at most polynomially growing
+in γ, ﬁnally we get that
+˜E[I(X∈S γ)L(X)]∼e−(a∗−λ)T Σ−1(a∗−λ)/2
+and hence ˜E[Z2]/ ˜E[Z]2 is at most polynomially growing in γ.
+Proof of Theorem 2. We know that ˜E[Z] = ¯Φ(γ) + ¯Φ(kγ). Moreover,
+˜E[Z2] =eγ2(¯Φ(2γ) + ¯Φ((k− 1)γ)).
+If 0 < k≤ 1, then ˜E[Z] = O
+(
+e−k2γ2/2/γ) and ˜E[Z2] = O(eγ2) as γ→∞ . If 1 < k <3, then ˜E[Z] =
+O
+(
+e−γ2/2/γ) and ˜E[Z2] = O(e(1−(k−1)2/2)γ2/γ) as γ→∞ . In both cases, we get that ˜E[Z2]/ ˜E[Z]2 grows
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+exponentially in γ. On the other hand, we know that
+˜P
+(⏐⏐⏐⏐⏐ 1n∑i Zi− ¯Φ(γ)⏐⏐⏐⏐⏐>ε ¯Φ(γ))
+≤ ˜P (∃i :Xi≤−kγ) + ˜P
+(⏐⏐⏐⏐⏐ 1n∑i I(Xi≥γ)eγ2/2−γXi− ¯Φ(γ)⏐⏐⏐⏐⏐>ε ¯Φ(γ)).
+Clearly ˜P (∃i :Xi≤−kγ) = 1− (1− ¯Φ((k + 1)γ))n =O(n¯Φ((k + 1)γ)), which is exponentially decreasing in γ
+as n is polynomial in γ. Moreover, by Chebyshev’s inequality,
+˜P
+(⏐⏐⏐⏐⏐ 1n∑i I(Xi≥γ)eγ2/2−γXi− ¯Φ(γ)⏐⏐⏐⏐⏐>ε ¯Φ(γ))
+≤
+˜E[I(Xi≥γ)eγ2−2γXi]
+nε2 ¯Φ2(γ) = eγ2 ¯Φ(2γ)nε2 ¯Φ2(γ) =O( γnε2).
+ThusP (|ˆµn− ¯Φ(γ)|>ε ¯Φ(γ)) =O( γnε2). Moreover, we know that P (∃i :Zi > 0)≥ 1− 1/2n and if Zi > 0 for
+some i, then we have that ∑
+iZ2i/n
+(∑iZi/n)2≤n2.
+G.2 Proofs for the Relaxed Eﬃciency Certiﬁcate
+Proof of Proposition 1. We have
+P (ˆµn−µ< −ϵµ)≤P (ˆµn−µ< −ϵµ)
+since µ≥µ and 1−ϵ> 0. Note that the Markov inequality gives
+P (ˆµn−µ< −ϵµ)≤
+~Var (Zi)
+nϵ2µ2
+so that
+n≥
+~Var (Zi)
+δϵ2µ2 = REδϵ2 = ˜O(log 1µ) = ˜O(log 1µ)
+achieves the relaxed eﬃciency certiﬁcate.
+Proof of Proposition 3. The proof follows from that of Proposition 1 with a conditioning on Dn1. We have
+P (ˆµn−µ< −ϵµ|Dn1)≤P (ˆµn−µ(Dn1)<−ϵµ(Dn1)|Dn1)
+since µ(Dn1)≥µ almost surely and 1−ϵ> 0. Note that the Markov inequality gives
+P (ˆµn−µ(Dn1)<−ϵµ(Dn1)|Dn1)≤ Var (Zi|Dn1)n2ϵ2µ(Dn1)2
+so that
+n2≥ Var (Zi|Dn1)δϵ2µ(Dn1)2 = RE(Dn1)δϵ2 = ˜O(log( 1µ(Dn1))) = ˜O(log 1µ)
+almost surely. Thus,
+n =n1 +n2≥ ˜O
+(
+log 1µ)
+achieves the relaxed eﬃciency certiﬁcate.
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+Proof of Corollary 1. Follows directly from Proposition 3, since Sγ⊃S γ implies µ(Dn1)≥µ almost surely.
+Proof of Theorem 3. We have assumed thatS
+ˆκ
+γ satisﬁes the assumptions forSγ in Theorem 5. Then following
+the proof of Theorem 5, we obtain the eﬃciency certiﬁcate for the IS estimator in estimating its mean. Theorem
+3 is then proved by directly applying Corollary 1.
+G.3 Proofs for Conservativeness
+Recall that T0 ={ ˜Xi : Yi = 0} where the samples are generated as in Algorithm 1. By some combinitorial
+argument, we can prove the following lemma which says that with high probability, each point in Scγ that has
+suﬃcient distance to its boundary could be covered by H(T0).
+Lemma 1. Suppose that the density q has bounded support K⊂ [0,M ]d, and for any x∈ K, suppose that
+0<q l≤q(x)≤qu. Deﬁne Bt :={x∈S cγ :x +t1d×1∈S cγ}. Then with probability at least 1−δ, we have that
+Bt(δ,n1)⊂H (T0). Here t(δ,n 1) = 3
+( log(n1ql)+d logM+log 1δ
+n1ql
+) 1
+d
+.
+Proof. The basic idea is to construct a ﬁnite number of regions, such that when there is at least one sample point
+in each of these regions, we would have that Bt⊂H (T0). Then we could give a lower bound to the probability of
+Bt⊂H (T0) in terms of the number of regions and the volume of each of these regions.
+By dividing the ﬁrst d− 1 coordinates into Mδ equal parts, we partition the region [0,M ]d into rectangles, each
+with side length δ, except for the d−th dimension (the δ here is not exactly the δ in the statement of the lemma,
+since we will do a change of variable in the last step). To be more precise, the rectangles are given by
+Zj =
+(d−1∏
+i=1
+[(ji− 1)δ,jiδ]
+)
+× [0,M ].
+Here j∈J and J is deﬁned by
+J :={j = (j1,··· ,jd−1),ji = 1, 2,··· ,Mδ}.
+Denote by J0 the set which consists of j∈J such that there exist a point in B2δ whose ﬁrst d− 1 coordinates are
+j1δ,j 2δ,··· ,jd−1δ respectively, i.e.,J0 =
+{
+j∈J :B2δ∩
+((∏d−1
+i=1{jiδ}
+)
+× [0,M ]
+)
+⁄=∅
+}
+. For allj∈J0, let pj be
+the point such that
+i) pj∈Bδ
+ii) The ﬁrst d− 1 coordinates of pj are j1δ,j 2δ,··· ,jd−1δ respectively
+iii) pj has d−th coordinate larger than −δ + supp satisﬁes i),ii) (d-th coordinate of p).
+From the deﬁnition of J0 and the fact that Bδ⊃B2δ, pj is guaranteed to exist. We claim that B2δ∩Zj⊂R (pj),
+whereR(pj) is the rectangle that contains 0 and pj as two of its corners. Clearly, from the deﬁnition of Zj, for
+any point x∈B2δ∩Zj, its ﬁrst d− 1 coordinates are smaller than j1δ,j 2δ,··· ,jd−1δ respectively. For the d−th
+coordinate, suppose on the contrary that there exists x∈B2δ∩Zj with d−th coordinate greater than the d−th
+coordinate of pj. Since x∈Zj, the ﬁrst d− 1 coordinates of x are at least (j1− 1)δ, (j2− 1)δ,··· , (jd−1− 1)δ,
+so we have that x +δ1d×1≥pj +δed. Since x∈B2δ, we know that x + 2δ1d×1∈S cγ. Hence by the previous
+inequality and the orthogonal monotonicity of Sγ, pj +δed +δ1d×1∈S cγ. By deﬁnition of Bδ, this implies
+pj +δed∈Bδ. This contradicts iii) in the deﬁnition of pj. By contradiction, we have shown that each point in
+B2δ∩Zj has d−th coordinate smaller than the d−th coordinate of pj. So the claim that B2δ∩Zj⊂R (pj) for
+anyj∈J0 is proved.
+Then we consider thosej such thatj∈J−J0. For any point x∈Zj, the ﬁrst d−1 coordinates of x+δ1d×1 are at
+least j1δ,j 2δ,··· ,jd−1δ respectively. Since j /∈J0, we have that x +δ1d×1 /∈B2δ. This implies x + 3δ1d×1 /∈S cγ,
+or x /∈ B3δ. So we have shown that for any j /∈ J0, B3δ∩Zj =∅. This implies B3δ has a partition given by
+B3δ =∪j∈J (B3δ∩Zj) =∪j∈J0 (B3δ∩Zj). Notice that B3δ⊂B2δ, from the result in the preceding paragraph,
+we conclude that B3δ⊂∪ j∈J0R(pj).
+Arief, Huang, Kumar, Bai, He, Ding, Lam, Zhao
+For eachj∈J0 and the constructed pj, consider the region
+Gj :={x∈Scγ :x≥pj}.
+Observe that, if there exists a sample point in T0 that lies in Gj, then we have pj ⊂H (T0) which implies
+R(pj)⊂H (T0). Since pj∈Bδ andSγ is orthogonally monotone, we have that Gj contains the rectangle which
+containspj and pj +δ1d×1 as two of its corners, so Vol(Gj)≥δd. Hence the probability that R(pj)⊂H (T0) has
+a lower bound given by
+P (R(pj)⊂H (T0))≥P (T0∩Gj⁄=∅)≥ 1−
+(
+1−δdql)n1≥ 1−e−n1qlδd.
+Notice that|J0|≤
+(M
+δ
+)d−1
+, by union bound we have that
+P (∪j∈J0R(pj)⊂H (T0))≥ 1− Md−1δd−1 e−n1qlδd.
+Since we have shown that B3δ⊂∪ j∈J0R(pj), this implies
+P (B3δ⊂H (T0))≥ 1− Md−1δd−1 e−n1qlδd.
+Based on this inequality, it is not hard to check that for t(δ,n 1) = 3
+( log(n1ql)+d logM+log 1δ
+n1ql
+) 1
+d
+, we have that
+P (Bt(δ)⊂H (T0))≥ 1−δ.
+Proof of Theorem 6. First, we show the inequality in the theorem, i.e., PX∼q(X ∈ H(T0)c\Sγ) ≤
+Md−1qu
+(√
+d
+2
+)d−1
+wd−1t(δ,n 1). It suﬃces to show that with probability at least 1 −δ, Vol (H(T0)c\Sγ) ≤
+Md−1
+(√
+d
+2
+)d−1
+wd−1t(δ,n 1), or equivalently Vol(Scγ\H(T0))≤ Md−1
+(√
+d
+2
+)d−1
+wd−1t(δ,n 1). Since by lemma
+1 we have that Bt(δ,n1)⊂H (T0) with probability at least 1 −δ, it suﬃces to show that Vol(Scγ\Bt(δ,n1))≤
+Md−1
+(√
+d
+2
+)d−1
+wd−1t(δ,n 1). This latter inequality actually follows from the deﬁnition of Bt(δ,n1) and some
+geometric argument. Indeed, by deﬁnition of Bt(δ,n1), for each x∈S cγ\Bt(δ,n1), x belongs to the area which
+is obtained by moving the boundary of Sγ in direction− 1d×1√d for a distance of t(δ,n 1)√d. So the volume of
+Scγ\Bt(δ,n1) is bounded by
+t(δ,n 1)
+√
+d× Vold−1(projection of the boundary of S0 in direction 1d×1)
+≤t(δ,n 1)
+√
+d× Vold−1(projection of [0,M ]d in direction 1d×1)
+Here Vold−1 means computing volume in the d− 1 dimensional space. Notice that [0 ,M ]d is contained in a ball
+with radius M
+√
+d
+2 , we have that
+Vold−1(projection of [0,M ]d in direction 1d×1)≤Md−1
+(√
+d
+2
+)d−1
+wd−1.
+Combining the preceding two inequalities, we have proved the inequality in the theorem. Next we show the
+equality in the theorem. Indeed, when d is large, we have asymptotic formula wd = 1√dπ( 2πed )d2 (1 +O(d−1)).
+Plugging this into the RHS above, we will obtain the asymptotic bound as stated in the theorem.
+Proof of Theorem 4. By Markov inequality and the deﬁnition of h, ¯Sˆκγ , we know that
+PX∼q
+(
+X∈ ¯Sˆκγ,X ∈S cγ) =PX∼q(ˆg(X)≥ ˆκ,X ∈S cγ)≤ R(ˆg)h(ˆκ). (10)
+Deep Probabilistic Accelerated Evaluation (Deep-PrAE)
+We will compare the numerator and denominator of the RHS of (10) with their counterparts for the true minimizer
+g∗. For the numerator, since ˆg is the empirical risk minimizer, we have that
+R(ˆg)≤Rn1(g) + sup
+gθ∈G
+|Rn1(gθ)−R(gθ)|≤ Rn1(g∗) + sup
+gθ∈G
+|Rn1(gθ)−R(gθ)|
+≤R(g∗) + 2 sup
+gθ∈G
+|Rn1(gθ)−R(gθ)|.
+For the denominator, from the deﬁnition of ¯Sˆκγ , it is not hard to verify that, in Algorithm 1, our choice of ˆκ is
+given by ˆκ = min{ˆg(x) :x∈H (T0)c}. By lemma 1, we have that with probability at least 1 −δ,Bt(δ,n1)⊂H (T0),
+which implies that with probability at least 1 −δ,
+ˆκ≥ min{ˆg(x) :x∈Bct(δ,n1)}≥ min{g∗(x) :x∈Bct(δ,n1)}−‖ ˆg−g∗‖∞
+≥ min{g∗(x) :x∈S γ}− t(δ,n 1)√dLip(g∗)−‖ ˆg−g∗‖∞
+=κ∗−t(δ,n 1)√dLip(g∗)−‖ ˆg−g∗‖∞.
+Putting the preceding two inequalities into the Markov inequality (10), and notice that h is non decreasing by its
+deﬁnition, the theorem is proved.

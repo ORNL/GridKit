@@ -1,0 +1,656 @@
+A Sparse Polynomial Chaos Expansion-Based
+Method for Probabilistic Transient Stability
+Assessment and Enhancement
+Jingyu Liu, Student Member, IEEE, Xiaoting Wang, Student Member, IEEE, Xiaozhe Wang, Senior Member, IEEE
+Abstract—This paper proposes an adaptive sparse polynomial
+chaos expansion(PCE)-based method to quantify the impacts of
+uncertainties on critical clearing time (CCT) that is an important
+index in transient stability analysis. The proposed method can
+not only give fast and accurate estimations for the probabilistic
+characteristics (e.g., mean, variance, probability density function)
+of the probabilistic CCT (PCCT), but also provides crucial infor-
+mation about the sensitivity of random inputs with respect to the
+variance of PCCT. Utilizing the sensitivity information, mitigation
+measures can be developed for transient stability enhancement.
+Numerical studies on the WSCC 9-bus system demonstrate the
+high accuracy and efﬁciency of the proposed method compared
+to the Monte Carlo simulation method. The provided sensitivity
+information and the effectiveness of mitigation measures in
+transient stability enhancement are also veriﬁed.
+Index Terms—Critical clearing time (CCT), polynomial chaos
+expansion (PCE), probabilistic transient stability, sensitivity anal-
+ysis, uncertainty quantiﬁcation.
+I. I NTRODUCTION
+The increasing incorporation of renewable energy sources
+(RES) and new forms of load demand is introducing growing
+uncertainties into power girds, the inﬂuence of which on
+transient stability needs to be studied carefully. Particularly,
+the critical clearing time (CCT) that is typically used as a
+crucial index in transient stability assessment is no longer
+a deterministic value. Rather, it becomes a random variable
+when various uncertainty sources are considered. The transient
+stability needs to be assessed in a probability sense.
+To address the challenges of uncertainties, Monte Carlo
+simulations (MCS) based on time-domain simulation (TDS)
+have been adopted in [1] to assess the statistics of the
+probabilistic critical clearing time (PCCT). However, MCS
+is computationally expensive and may not be feasible for
+large-scale systems in practical applications. To improve the
+efﬁciency, sensitivity-based methods, transient energy function
+(TEF)-based methods and their combination are employed
+in [2]–[4]. However, assumptions and simpliﬁcations (e.g.,
+constant impedance assumption) are inevitable when deriving
+TEF, which may affect the computation accuracy. In addi-
+tion, emerging machine learning (ML) techniques have been
+adopted for CCT related online transient stability prediction
+[5], [6]. Despite their accurate pointwise estimations of CCT,
+This work was supported by Natural Sciences and Engineering Research
+Council (NSERC) Discovery Grant, NSERC RGPIN-2016-04570.
+the impacts of various uncertainty sources on CCT were not
+investigated while sensitivity information crucial for transient
+stability enhancement cannot be obtained.
+Recently, a metamodeling method called polynomial chaos
+expansion (PCE) has been applied in solving probabilistic
+transfer capability [7], [8], stochastic economic dispatch [9],
+and probabilistic transient stability problems [10]–[12]. Using
+only a small number of input samples, the PCE-based methods
+can generate surrogate models whose embedded coefﬁcients
+explicitly interpret accurate statistics and sensitivity informa-
+tion of the system response. However, generator rotor angle
+trajectories are the responses of interest in [10]–[12], which
+may not quantify the stability margin or probability of stability
+directly. Besides, control measures to mitigate the negative
+impacts of uncertainty on power system transient stability
+remain to be seen.
+In this paper, we propose an adaptive sparse PCE-based
+method for probabilistic transient stability assessment and
+enhancement. The proposed method can assess the probabilis-
+tic characteristics of PCCT (e.g., mean, variance, probabil-
+ity density function (PDF)) accurately and efﬁciently while
+pinpointing the most sensitive random inputs with respect to
+the variation of PCCT. Leveraging the provided sensitivity
+information, mitigation measures to reduce the variation of
+PCCT is developed for the enhancement of transient stability.
+II. P ROBABILISTIC CRITICAL CLEARING TIME
+The traditional electromechanical transient model of power
+system can be formulated as a set of differential algebraic
+equations (DAEs):
+˙x =f(x,y,λ,u)
+0 =h(x,y,λ,u) (1)
+where f are differential equations (e.g., swing equations); h
+are algebraic equations (e.g., power ﬂow);x are state variables
+(e.g., rotor speeds and rotor angles of generators); y are
+algebraic variables (e.g., bus voltage magnitudes and angles);
+λ are system parameters (e.g., load power); u are discrete
+variables modeling events (e.g., fault occurrence and switching
+operation of tap-changers).
+Fig. 1 presents an example of the maximum rotor angle
+difference trajectories after a fault occurred at 1.0s, which
+are obtained by numerical integrating (1). In Fig. 1, fault
+arXiv:2206.04244v1  [eess.SY]  9 Jun 2022
+0 1 2 3 4 5 6
+Time(s)
+50
+100
+150
+200Rotor Angle(deg)
+FCT = 5 cycles
+FCT = 15 cycles
+FCT = 25 cycles
+FCT = 35 cycles
+CCT = 26 cycles
+Fig. 1. Illustration of maximum rotor angle difference trajectories. A fault is
+applied at t = 1.0s, and is cleared after different fault clearing time (FCT).
+clearing time (FCT) T represents the time duration between
+fault occurrence and clearance. Increasing T typically causes
+system instability (e.g, the purple solid line indicating a
+diverged trajectory in Fig. 1). The maximum value of T that
+maintains system stability is the CCT ( Tcct). Tcct−T is a
+well-accepted stability margin measure in transient stability
+studies [6].
+In deterministic cases, Tcct is a constant determined by
+presetλ andu (e.g., fault locations). When RES are integrated
+in the system, parts of λ are modelled as random variables
+χ (e.g., Gaussian distribution for load variations) and the
+others λ′ remain preset constants. Therefore, system (1) can
+be reshaped as follows:
+˙x =f(x,y,λ′,χ,u)
+0 =h(x,y,λ′,χ,u) (2)
+and the resulting CCT becomes a random variable Tpcct,
+i.e., PCCT. The traditional way to estimate the probabilistic
+characteristics of the PCCT is to run the MCS using TDS.
+This method utilizes binary search strategy [6] to compute
+exact CCT for every realization ofχ. Then, important statistics
+of PCCT (e.g., mean, variance, PDF, and cumulative density
+function (CDF)) and probability of stability can be obtained.
+However, MCS requires expensive computation effort. To en-
+hance efﬁciency, a PCE-based method is implemented in this
+study to estimate the probabilistic characteristics of the PCCT
+through only a small number of scenarios. Important byproduct
+information of sensitivity analysis can also be generated after
+the PCE-based model is constructed, which is further used to
+design control measures for transient stability enhancement.
+III. A DAPTIVE SPARSE POLYNOMIAL CHAOS EXPANSION
+A. Polynomial Chaos Expansion
+Letχ = [χ1,χ 2,...,χ M] be anM-dimensional independent
+random inputs (e.g., load variations). According to the polyno-
+mial chaos theory introduced by [13], Tpcct that can be solved
+from the transient stability model in (2) can be expressed by
+a weighted sum of orthogonal polynomials:
+Tpcct =g(χ)≈
+L∑
+i=1
+aiΨi(χ) (3)
+where
+‖‖Tpcct−∑Li=1aiΨi(χ)‖‖2L2 → 0 as the number ofexpansion terms L → ∞. ai is the i-th expansion coefﬁ-
+cient to be determined and Ψi(χ) denotes the corresponding
+multidimensional orthogonal polynomial basis with respect to
+the joint PDF fχ(χ). Generally, the polynomial basis Ψi(χ)
+can be constructed as the tensor product of their univariate
+counterparts:
+Ψi(χ) =
+M∏
+j=1
+ψ(j)kij (χj) (4)
+whereψ(j)kij(χj) refers to thekij-th order univariate polynomialbasis of χj at i-th expansion term. For χj with given typical
+continuous distributions, the polynomials ψ(j) can be selected
+from Table I. For other non-typical distributions with ﬁnite
+moments,ψ(j) can be numerically built based on the Stieltjes
+procedure [14].
+TABLE I
+CORRESPONDENCE BETWEEN STANDARD CONTINUOUS DISTRIBUTIONS
+AND FAMILIES OF ORTHOGONAL POLYNOMIALS [15]
+Distribution Polynomial Support
+Gaussian Hermite R
+Uniform Legendre [−1, 1]
+Gamma Laguerre (0, +∞)
+Beta Jacobi (−1, 1)
+B. The Adaptive Sparse Procedure
+q-Norm Truncation Scheme: Ψi(χ) is typically truncated by
+setting a total-degree limit p, i.e., ∑Mj=1kij≤p, leading to a
+total number of expansion terms L = (M +p)!/(M!p!) that
+increases exponentially with both p and M. To reduce L, we
+adopt theq-norm adaptive sparse truncation scheme [15] based
+on the fact that most models are governed by the main effects
+and lower-order interactions [15]. As such, the degree indices
+ki ={ki1,...,k iM} of the retained Ψi(χ) must satisfy:
+‖ki‖q≤p, q∈ (0, 1) (5)
+where p and q in (5) can be chosen adaptively based on the
+modiﬁed leave-one-out (MLOO) cross-validation error ((1.22)
+in [14]).
+Hybrid-Least Angle Regression (LAR) : A combination of
+LAR and Ordinary Least Square (OLS), is employed to
+calculate the coefﬁcients ai. Specially, LAR is used to select
+the optimal basis polynomials Ψi(χ) that are most relevant
+to the model response Tpcct, from the retained basis set
+determined by (5), whereas OLS is used for coefﬁcients
+calculation and quick MLOO error evaluation by solving the
+following minimization problem:
+min
+N∑
+l=1
+[
+T (l)pcct−
+L∑
+i=1
+aiΨi(χ(l))
+]2
+(6)
+where (χ(l),T (l)pcct),l = 1,...,N are sample pairs computed by
+the TDS method. Detailed formulation of Hybrid-LAR can be
+found in [14]. The Hybrid-LAR algorithm overcomes the lim-
+itations of LAR and OLS, which can solve underdetermined
+problems efﬁciently and enhance the sparsity of PCE-based
+models, while maintaining good estimation accuracy.
+C. Estimating the Probabilistic Characteristics of PCCT
+Response Estimation : Since the basis polynomial Ψi(χ)
+and expansion coefﬁcients ai have been determined, the well
+constructed PCE-based model (3) can be directly utilized as a
+surrogate model. The model responses and their PDF can be
+estimated with good accuracy and cheap computation cost by
+substituting a large number of scenarios of random inputs to
+the surrogate model.
+Moments of PCE : The orthonormality of basis polynomials
+induces PCE coefﬁcients encoded important information of the
+response moments, i.e., mean and variance. If Ψ1(χ) = 1:
+µ(Tpcct)≈ E
+[ L∑
+i=1
+aiΨi(χ)
+]
+=a1 (7)
+σ2(Tpcct)≈ Var
+[ L∑
+i=1
+aiΨi(χ)
+]
+=
+L∑
+i=2
+a2i (8)
+D. PCE-Based Sensitivity Analysis
+The orthonormality of basis polynomials also builds a con-
+nection between the coefﬁcients ai and Sobol’ indices (a.k.a
+Analysis Of Variance, ANOV A) that can be used to pinpoint
+the most critical random inputs to the variation of the system
+response. Such information is critical to alleviate the negative
+impacts of uncertainty on the system performance. Sobol’
+indices are deﬁned based on so-called Sobol’ decomposition
+[16]. For integrable function g(χ) with independent random
+inputsχ, there exists a unique expansion:
+g(χ) =g0 +
+∑
+s⊆{1,...,M}
+s⁄=∅
+gs(χs) (9)
+where g0 denotes the mean value of g(χ); χs represents a
+subset of χ depending on the index s (e.g., for s ={1, 2},
+χs ={χ1,χ 2});gs(χs) is a function that only depends on χs,
+which satisﬁes
+∫
+Ωjgs(χs)fχj(χj)dχj = 0,∀j∈s. Introduc-
+ing an index set Is ={i∈{ 1,...,L} :kij⁄= 0⇔j∈s}, the
+Sobol’ terms in (9) can be approximated by the PCE-based
+model:
+gs(χs)≈
+∑
+i∈Is
+aiΨi(χ) (10)
+By (8), the two important Sobol’ indices, the ﬁrst-order indices
+S(1)ζ and the total indices S(T)ζ with ζ = 1,...,M can be
+approximated by the coefﬁcients of PCE-based model (3):
+S(1)ζ = Var[gζ(χζ)]Var[g(χ)] ≈
+∑
+i∈Iζa2i
+∑L
+i=2a2i (11)
+S(T)ζ =
+Var
+[
+∑
+s∈sζ
+gs(χs)
+]
+Var[g(χ)] ≈
+∑
+s∈sζ
+∑
+i∈Is
+a2i
+∑L
+i=2a2i (12)
+where Iζ = {i ∈ {1,...,L} : kij ⁄= 0 ⇔ j = ζ} and
+sζ = {s ⊆ {1,...,M} : ζ ∈ s}. The Sobol’ indices
+can quantify the variance contribution of certain inputs χζ
+to the variance of system output Tpcct. S(1)ζ describes the
+main contribution of χζ to the variance of Tpcct, while S(T)ζ
+describes the contribution of χζ including its interactions with
+other inputs to the variance of Tpcct [16]. Obviously, S(1)ζ
+or S(T)ζ with the highest values indicate the largest Tpcct
+variation share from the input χζ, based on which the critical
+inputs χζ are found. With this information, the variation of
+the system response Tpcct can be effectively alleviated by
+1
+()
+L
+ii
+i
+a
+
+ χ
+PCE-based model
+TDS
+ Electromechanical 
+DAE model
+( , , , , )
+( , , , , )
+
+0
+x f x y λ χ u
+h x y λ χ u PCE method
+input samplesN
+input samplesMN
+pcct samples of NT
+ Step 1. 
+Sample Evaluation
+Step 3, 4. 
+Post Processing
+Step 2. 
+Build
+PCE-based
+Model
+pcctPDF of T
+Model 
+evaluation
+Direct 
+results
+2
+(1) ( )
+,
+,
+,
+TSS
+
+surrogate
+model
+Identify and smooth 
+the critical input 
+j
+Step 5. 
+Fig. 2. PCCT assessment and sensitivity analysis by PCE method.
+smoothing out the dominant inputs χζ. The PCE-based Sobol’
+indices estimation can achieve good accuracy with far less
+computational cost by using (11)-(12) directly, compared with
+the traditional Monte Carlo-based Sobol’ indices estimation
+[17].
+IV. T HE PCE- BASED ALGORITHM FOR PCCT
+ASSESSMENT AND VARIATION CONTROL
+Fig. 2 provides an overview of the computation procedure,
+which can be divided into ﬁve steps.
+Step 1. Generate N realizations of random inputs χ ( e.g.,
+renewable generator outputs, load power) by Latin hypercube
+sampling (LHS) method. Evaluate the corresponding Tpcct
+through the TDS of (2).
+Step 2. Build univariate basis polynomials ψ(j) according to
+Table I or by Stieltjes procedure [14]. Form the multivari-
+ate basis polynomials Ψi(χ) by (4) and apply the q-norm
+truncation scheme (5). Calculate coefﬁcients by solving (6)
+using the Hybrid-LAR algorithm based on the N sample pairs
+(χ(l),T (l)pcct), l = 1,...,N obtained in Step 1.
+Step 3. Compute mean, variance and Sobol’ indices of PCCT
+using (7)-(8) and (11)-(12).
+Step 4. Generate a large number of NM input samples
+(NM ≫ N) and evaluate their Tpcct using the established
+PCE-based model. From the estimated PDF and CDF of the
+Tpcct, determine the PCCT with a desired conﬁdential level
+Pcl% or calculate the probability of transient stability for a
+given FCT.
+Step 5. Identify the critical random input dominating the
+variation of Tpcct from the the obtained ﬁrst-order and total
+Sobol’ indices. Given the available resources (e.g., the number
+and location of energy storage systems), smoothing out the top
+critical random inputs to reduce the variation of the PCCT and
+enhance the transient stability.
+V. C ASE STUDIES
+In this section, the proposed method is tested in the WSCC
+3-generator 9-bus system shown in Fig. 3.
+The fourth order generator model, type II turbine governor
+(TG) model and the IEEET1 automatic voltage regulator
+(A VR) model in [18] are implemented in PSAT [18] for
+calculating the CCT through the TDS. It is assumed that all
+the three constant PQ loads have active power consumption
+following Gaussian distributions with mean values equal to
+the original deterministic values and standard deviations equal
+to 10% of their means. This assumption is for illustration
+purpose. The proposed PCE method is not restricted by the
+distribution types of random inputs. A constant power factor
+remains when load power varies. A three-phase ground fault
+is applied at bus 7 at 1.0s and is cleared after 5 cycles, i.e.,
+0.083s, by opening line 5-7. The duration of TDS after fault
+clearance is set as 10s. The computations are performed in
+MATLAB R2019b on an Intel Core i5-8500 CPU 3.00GHz
+CPU. The UQLab [19] toolbox is used to construct the PCE-
+based model.
+A. Probabilistic Characteristics of PCCT
+First, N = 30 samples of load power χ are generated by
+LHS method and the corresponding Tpcct are evaluated via
+TDS of (2) in PSAT. Based on the evaluated N sample pairs
+of (χ,T pcct), the PCE method in Step 2 generates a PCE-
+based model (3) with 16 polynomial terms. Then the mean
+and variance of the PCCT can be quickly evaluated as in
+Step 3 . MCS results based on 104 input samples are used as
+benchmark to demonstrate the performance of proposed PCE-
+based method. Table II lists the mean and variance of PCCT
+estimated by MCS and PCE, from which we can see that PCE
+can estimate the mean and variance of PCCT accurately.
+TABLE II
+COMPARISON OF ESTIMATED STATISTICS AND PROBABILITY OF STABILITY
+Method µ ∆µµmcs σ2(10−4) ∆σ2σ2mcs P (S) ∆P (S)P (S)mcs
+MCS 0.1013 0 2.055 0 89.25% 0
+PCE 0.1011 0.16% 2.004 2.49% 88.99% 0.29%
+*P (S) denotes the probability of stability under preset FCT = 5 cycles.
+To assess the PDF and CDF of the PCCT, NM = 10 4
+samples are generated and their PCCT values are calculated
+using the PCE-based model in Step 4 . The results and the
+corresponding comparisons with MCS are shown in Fig. 4,
+showing good estimations of the PDF and CDF of PCCT. The
+CDF of PCCT is further used to determine the desired value of
+PCCT with a certain probability. For example, if the FCT is
+5 cycles, i.e., 0.083s, the probability of system to maintain
+stability after the fault is 89.25% (i.e., 100%− 10.75%).
+To ensure transient stability with 95% conﬁdence level, FCT
+needs to be 0.076s (obtained from the 5th percentile P5% of
+Tpcct).
+22
+2 2 2
+P
+Q pf
+
+
+=
+=
+11
+1 1 1
+P
+Q pf
+
+
+=
+=
+33
+3 3 3
+P
+Q pf
+
+
+=
+=
+1
+6
+5 8
+4
+3
+9
+Three-phase fault
+7
+2
+Three-phase fault
+7
+2
+Gen 2Gen 3
+Gen 1
+22
+2 2 2
+P
+Q pf
+
+
+=
+=
+11
+1 1 1
+P
+Q pf
+
+
+=
+=
+33
+3 3 3
+P
+Q pf
+
+
+=
+=
+1
+6
+5 8
+4
+3
+9
+Three-phase fault
+7
+2
+Gen 2Gen 3
+Gen 1
+Fig. 3. WSCC 3-generator 9-bus test system. Random loads are marked as
+blue and pfj are the power factors from original deterministic system.
+Fig. 4. A comparison of the PDF and CDF of PCCT obtained from MCS and
+those obtained by the proposed PCE-based model. The purple part shows that
+they are almost overlapped. If FCT is preset to be 5 cycles, the probability
+of the system to maintain transient stability is 89.25%.
+Regarding the efﬁciency, Table III compares the computa-
+tional time needed for the MCS and the PCE, where ted is
+the time for calculating N = 30 sample pairs (χ(l),T (l)pcct)
+using TDS; tpc is the time to construct the PCE-based model;
+tes is the time for evaluating NM = 104 samples; and ttotal
+is the total time required. It can be seen that once the small
+sample evaluation is done in Step 1 , constructing the PCE-
+based model in Step 2 and sample evaluation in Step 4 takes
+negligible time. In this case, the proposed PCE-based method
+is 320 times more efﬁcient than MCS. The reason for large
+tes needed by the MCS is that each PCCT evaluation requires
+in average 14.8 runs of complete TDS or 229.4 seconds.
+TABLE III
+COMPARISON OF COMPUTATIONAL TIME BETWEEN THE MCS AND THE
+PROPOSED PCE- BASED METHOD
+Method ted(s) tpc(s) tes(s) ttotal(s)
+MCS – – 2293591.51 2293591.51
+PCE 7161.23 4.76 0.05 7166.04
+B. The PCCT Variation Control
+In Step 5, the ﬁrst-order and the total Sobol’ indices are cal-
+culated directly from the coefﬁcients of the PCE-based model
+as shown in Table IV, where χ1, χ2 and χ3 represent the
+random load power at bus 6, 8, and 5, respectively. Evidently,
+it can be seen that χ2 is the dominating random input that
+affects the the variance of PCCT. The small difference between
+S(1)ζ andS(T)ζ tells that the variance of PCCT is dominated by
+the variance of ﬁrst-order terms (i.e. gs(χs),s ={ζ}) in (9).
+It should be noted that such information may not be intuitive
+without detailed analysis. Indeed, both χ2 and χ3 are close
+to the fault as seen from Fig. 3, yet χ2 is the most sensitive
+random variable to the variation of PCCT according to the
+estimated Sobol’ indices.
+To verify the impacts of χi on the variance of PCCT, the
+variance of each random input χi is smoothed to zero one
+by one, then the proposed PCE-based method is employed to
+predict probabilistic characteristics of PCCT (e.g., one of the
+three PCE-based models is built for χ2 with zero variance
+and χ1,χ 3 with initial conﬁgurations in Section V-A). The
+results are presented in Table V. Clearly, smoothing χ2 is the
+most effective way to reduce the variance of PCCT ( ≈ 70%
+Fig. 5. PDF and CDF comparison of PCCT before and after smoothing χ2.
+All the results are based on 104 samples MCS. The “after smoothing” results
+are obtained by smoothingχ2 to its mean value. The red and blue dashed lines
+indicate the 5th percentiles P5% before and after smoothing, respectively.
+reduction) and increase the probability of stability ( ≈ 10%
+increase) for the same FCT. Speciﬁcally, when the FCT is
+equal to 5 cycles, i.e., 0.083s, the probability of stability is
+88.99% before smoothing any random variables, while it is
+99.19% after smoothing χ2.
+TABLE IV
+FIRST-ORDER AND TOTAL SOBOL’ I NDICES FOR ALL INPUTS
+Sobol’ Indices χ1 χ2 χ3
+S(1)ζ 0.0893 0.7080 0.1947
+S(T)ζ 0.0960 0.7148 0.1990
+TABLE V
+STATISTICS AND PROBABILITY OF STABILITY PREDICTED BY PCE- BASED
+METHOD AFTER SMOOTHING
+Index χ1 χ2 χ3 Before Smoothing
+µ 0.1014 0.1019 0.1013 0.1011
+σ2(10−4) 1.9301 0.6227 1.7460 2.004
+P (S) 90.05% 99.19% 92.23% 88.99%
+*P (S) denotes the probability of stability under preset FCT = 5 cycles.
+Given the obtained sensitivity information, assume χ2 is
+smoothed out by, for example, an energy storage system. To
+verify the effectiveness of the mitigation measure, another
+set of 104 samples TDS-based MCS with χ2 smoothed is
+executed. The computation time comparison for this case is
+similar to Table III. Fig. 5 provides PDF and CDF comparisons
+before and after the smoothing, showing that smoothing χ2
+reduces the variation of PCCT signiﬁcantly. To maintain
+transient stability with 95% conﬁdence level, the FCT should
+be 0.076s before the smoothing, while FCT can be extended
+to 0.089s after smoothing out χ2. If FCT is preset to be
+0.083s, the probability that the system is stable after the fault
+is increased from 89.25% to 99.23%.
+VI. C ONCLUSIONS
+In this paper, an adaptive sparse PCE-based method has
+been proposed for probabilistic transient stability assessment
+and enhancement. Simulation results show that the proposed
+method can provide accurate probabilistic and sensitivity infor-
+mation of PTTC efﬁciently. Moreover, smoothing the variance
+of the identiﬁed critical random input can signiﬁcantly reduce
+the variance of PCCT and thus enhance the transient stability
+in the probability sense. Future work includes the application
+of the proposed method in large scale systems considering the
+dynamics and uncertainties of renewable energy sources.
+REFERENCES
+[1] S. Faried, R. Billinton, and S. Aboreshaid, “Probabilistic evaluation of
+transient stability of a power system incorporating wind farms,” IET
+Renewable Power Generation, vol. 4, no. 4, pp. 299–307, 2010.
+[2] R. L. V . Fortulan and L. F. C. Alberto, “Transient stability analysis
+of a single machine inﬁnite bus system with uncertainties in generated
+power,” in2019 IEEE Power Energy Society General Meeting (PESGM),
+2019, pp. 1–5.
+[3] L. G. W. Roberts, A. R. Champneys, K. R. W. Bell, and M. di Bernardo,
+“Analytical approximations of critical clearing time for parametric
+analysis of power system transient stability,” IEEE Journal on Emerging
+and Selected Topics in Circuits and Systems , vol. 5, no. 3, pp. 465–476,
+2015.
+[4] M. Tajdinian, A. R. Seiﬁ, and M. Allahbakhshi, “Calculating probability
+density function of critical clearing time: novel formulation, implemen-
+tation and application in probabilistic transient stability assessment,”
+International Journal of Electrical Power & Energy Systems , vol. 103,
+pp. 622–633, 2018.
+[5] S. Liu, L. Liu, Y . Fan, L. Zhang, Y . Huang, T. Zhang, J. Cheng,
+L. Wang, M. Zhang, R. Shi, and D. Mao, “An integrated scheme for
+online dynamic security assessment based on partial mutual information
+and iterated random forest,” IEEE Transactions on Smart Grid , vol. 11,
+no. 4, pp. 3606–3619, 2020.
+[6] L. Zhu, D. J. Hill, and C. Lu, “Hierarchical deep learning machine for
+power system online transient stability prediction,” IEEE Transactions
+on Power Systems, vol. 35, no. 3, pp. 2399–2411, 2019.
+[7] H. Sheng and X. Wang, “Applying polynomial chaos expansion to assess
+probabilistic available delivery capability for distribution networks with
+renewables,” IEEE Transactions on Power Systems , vol. 33, no. 6, pp.
+6726–6735, 2018.
+[8] X. Wang, X. Wang, H. Sheng, and X. Lin, “A data-driven sparse
+polynomial chaos expansion method to assess probabilistic total transfer
+capability for power systems with renewables,” IEEE Transactions on
+Power Systems, vol. 36, no. 3, pp. 2573–2583, 2021.
+[9] X. Wang, R. Liu, X. Wang, Y . Hou, and F. Bouffard, “A data-driven
+uncertainty quantiﬁcation method for stochastic economic dispatch,”
+IEEE Transactions on Power Systems , pp. 1–1, 2021.
+[10] B. Xia, H. Wu, Y . Qiu, B. Lou, and Y . Song, “A galerkin method-based
+polynomial approximation for parametric problems in power system
+transient analysis,” IEEE Transactions on Power Systems, vol. 34, no. 2,
+pp. 1620–1629, 2019.
+[11] Y . Xu, L. Mili, A. Sandu, M. R. v. Spakovsky, and J. Zhao, “Propagating
+uncertainty in power system dynamic simulations using polynomial
+chaos,” IEEE Transactions on Power Systems , vol. 34, no. 1, pp. 338–
+348, 2019.
+[12] M. Fan, Z. Li, T. Ding, L. Huang, F. Dong, Z. Ren, and C. Liu,
+“Uncertainty evaluation algorithm in power system dynamic analysis
+with correlated renewable energy sources,” IEEE Transactions on Power
+Systems, vol. 36, no. 6, pp. 5602–5611, 2021.
+[13] N. Wiener, “The homogeneous chaos,” American Journal of Mathemat-
+ics, vol. 60, no. 4, pp. 897–936, 1938.
+[14] S. Marelli, N. L ¨uthen, and B. Sudret, “UQLab user manual – Polynomial
+chaos expansions,” Chair of Risk, Safety and Uncertainty Quantiﬁcation,
+ETH Zurich, Switzerland, Tech. Rep., 2021, report # UQLab-V1.4-104.
+[15] G. Blatman, “Adaptive sparse polynomial chaos expansions for uncer-
+tainty propagation and sensitivity analysis,” Ph.D. dissertation, Univer-
+site Blaise Pascal, Clermont-Ferrand, France, 2009.
+[16] S. IM, “Sensitivity estimates for nonlinear mathematical models,” Math.
+Model. Comput. Exp , vol. 1, no. 4, pp. 407–414, 1993.
+[17] S. Marelli, C. Lamas, K. Konakli, C. Mylonas, P. Wiederkehr, and
+B. Sudret, “UQLab user manual – Sensitivity analysis,” Chair of Risk,
+Safety and Uncertainty Quantiﬁcation, ETH Zurich, Switzerland, Tech.
+Rep., 2021, report # UQLab-V1.4-106.
+[18] F. Milano, “An open source power system analysis toolbox,” IEEE
+Transactions on Power Systems , vol. 20, no. 3, pp. 1199–1206, 2005.
+[19] S. Marelli and B. Sudret, “Uqlab: A framework for uncertainty quantiﬁ-
+cation in matlab,” in Vulnerability, uncertainty, and risk: quantiﬁcation,
+mitigation, and management , 2014, pp. 2554–2563.

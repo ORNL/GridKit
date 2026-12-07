@@ -1,0 +1,2110 @@
+Counterfactual Screening of Rare Secondary Overloads in Power Grids
+with a Stochastic Surrogate for Electromagnetic Transient Simulations
+Ayrton Almada,1 Laurent Pagnier,1 Igal Goldshtein,2 and Michael (Misha) Chertkov1
+1Program in Applied Mathematics and Department of Mathematics, University of Arizona, Tucson, AZ 85721, USA
+2NOGA, Power System Operator of Israel, Haifa, Israel
+Power-system operators continually ask what would happen if a component failed now. Single-
+phase-to-groundfaultsclearedbysingle-poletrippingandautomaticreclosureusuallyhavenolasting
+consequences. In rare cases, however, the transient excited during the open-phase interval drives
+distant lines or transformers into overload that persists after the faulted line is restored. We develop
+a counterfactual screening framework for these secondary overloads, combining a linear stochastic
+swing surrogate with cross-entropy importance sampling. The surrogate represents the open-phase
+corridor through an effective coupling factor and localized multiplicative noise, with both parameters
+learned from electromagnetic-transient (EMT) simulations rather than prescribed. Closed-form
+propagation of the mean and covariance permits deterministic calibration without Monte Carlo
+sampling. OnthereducedWECC240-bussystem, agloballycalibratedmodelsubstantiallyimproves
+finite-time agreement with the EMT electromechanical state. The global models are calibrated at
+reclosure and tested on disjoint faulted lines under alonger open-phase interval. Line- and operating-
+state-specific models use additional reclosure data from the assessment lines and provide smaller
+further gains at the cost of more separate fits. The fitted coupling is lower than the phase-counting
+baseline, consistent with the direction anticipated by sequence-network analysis. Cross-entropy
+importance sampling directs computational effort toward contingencies associated with persistent
+overload and yields rare-event probability estimates together with a map linking initiating faults
+to the elements they endanger. By separating offline EMT calibration from repeated surrogate
+evaluation, the method supports probabilistic contingency screening and identifies where detailed
+high-fidelity assessment is most valuable.
+I. INTRODUCTION
+Most of the time, a transmission-system operator is
+watching a grid in which nothing alarming is happen-
+ing. The job is nevertheless anticipatory: to know, be-
+fore anything happens, which plausible events would put
+the system in danger. Steady-stateN−1security assess-
+ment answers this question for post-contingency equilib-
+ria and runs continuously in control rooms [2, 3]. It does
+not answer it for the transient that connects the pre-
+fault and post-fault states, even though that transient
+can drive other lines and transformers above their limits
+for seconds. This paper develops a tool for that missing,
+dynamic part of the question. The analysis iscounter-
+factual. It is not a response to an ongoing emergency but
+an estimate, made in advance and refreshed as conditions
+change, of whatwouldhappen if a given fault occurred
+now.
+Guided by the operating experience of the Israeli
+transmission system operator (NOGA), we focus on the
+most common and least threatening transmission fault:
+a single-phase-to-ground fault on an extra-high-voltage
+line, cleared by single-pole tripping and automatic reclo-
+sure [4, 5]. Opening only the faulted pole keeps the two
+healthy phases in service. After a dead time of a fraction
+of a second the pole recloses and, in the overwhelming
+majority of cases, the event passes without consequence.
+Occasionally, however, the electromechanical swing ex-
+cited during the open-phase interval travels through the
+network and pushes a remote critical element, typically
+a transformer, into an overload that persists after the
+faulted line has been restored. We call such a conse-
+quence asecondary contingency. It has three features
+that shape everything that follows. It is triggered by a
+frequent, benign primary event. It is rare. And when it
+happens it is costly, since a sustained transformer over-
+load can lead to damage, protective tripping, or the first
+step of a cascade.
+Screening for secondary contingencies is therefore a
+rare-event problem posed under real-time constraints,
+and three requirements pull against each other. The
+first isfidelity. The open-phase interval is an un-
+balanced three-phase transient, and electromagnetic-
+transient (EMT) simulation is the industry-accepted de-
+scription of it [6, 7]. Even a parallel EMT code needs
+about half a minute of computation per simulated sec-
+ond on the reduced 240-bus model of the Western Elec-
+tricity Coordinating Council (WECC) system [8]. The
+second israrity: resolving a probability of order10 −3
+to within ten percent by direct Monte Carlo requires of
+order10 5 trajectories. The third isextent and latency:
+every line is a possible initiating fault, and the whole
+assessment must be repeated as load, dispatch, and re-
+newable output drift. Direct EMT Monte Carlo meets
+the first requirement and misses the other two by orders
+of magnitude.
+In previous work [1] we addressed rarity and ex-
+tent. Following the swing-equation tradition of transient-
+stability analysis [9–11], we represented the post-fault
+dynamics by a linear stochastic swing model in which
+the faulted corridor has a reduced coupling during the
+open-phase interval and carries multiplicative noise local-
+arXiv:2611.20212v1  [math.OC]  15 Nov 2026
+2
+FIG. 1: Logic of the paper. (a) The counterfactual question. A frequent and usually benign single-phase fault on line
+eis cleared by single-pole tripping and reclosed after the open-phase interval[0, Top]. The electromechanical swing
+it excites can drive a remote critical element into persistent overload within the screening horizonTh. (b) The fast
+physics model. The open-phase couplingαand the noise amplitudeσof a stochastic swing surrogate are learned
+offline from EMT (ParaEMT) trajectories by closed-form moment matching. The learned coupling is compared with
+phase-counting and sequence-network estimates. (c) Online, cross-entropy importance sampling over all initiating
+faults turns surrogate trajectories into the contingency-to-vulnerable-element mapQij(e;γ). The intended tool runs
+in the background and alerts the operator only when an entry exceeds a threshold. Blue labels mark elements carried
+over from Ref. [1], orange marks what is new here, and red marks secondary overload and the operator alert. The
+network and map are schematic; quantitative results are in Sec. IV.
+ized at its endpoints. Combined with cross-entropy (CE)
+importance sampling [12–14], this model screens many
+initiating single-phase faults in parallel and concentrates
+computational effort on the rare scenarios that produce
+long overloads. The weak point of that construction was
+its physics. The reduced coupling and the noise ampli-
+tude were postulated, not derived from or tested against
+amodelthatoperatorstrust. Whethersuchalightmodel
+can stand in for the EMT description of the open-phase
+transient was left open.
+This paper identifies the surrogate’s effective parame-
+ters from ParaEMT reference trajectories on the reduced
+WECC 240-bus system [7]. Calibration matches the elec-
+tromechanical state at reclosure; subsequent assessment
+teststhegloballyfittedmodelondisjointfaultedlinesun-
+der a longer open-phase interval. A hierarchy of global,
+line-specific, and line–operating-state-specific fits exam-
+ines the value of additional calibration information. The
+comparison uses the phase-angle and frequency variables
+retained by the swing model, with parameter identifica-
+tion based on its deterministic moment equations.
+The calibrated surrogate is then used to estimate
+overload probabilities and construct acontingency-to-
+vulnerable-element map: for each initiating fault, the
+probability that a monitored line or transformer accu-
+mulates more than a prescribed time in overload. This is
+the operator-facing output of the proposed background
+screening workflow in Fig. 1.
+Section II develops the model, calibration, and proba-
+bility estimation; Sec. III specifies the experiments. Sec-
+tions IV and V present the findings and their interpreta-
+tion, with scope and limitations collected in Sec. VA.
+II. METHODS
+Table I collects the notation and time conventions used
+in the main text and appendices. The method separates
+representation from estimation: EMT simulations cali-
+bratethereduceddynamics, andimportancesamplinges-
+timates overload probabilities under those fixed dynam-
+ics. Calibration, state assessment, and screening use dis-
+tinct time settings. The state variables, switching rule,
+and observation convention remain the same; the fitted
+physical parameters are held fixed when the screening
+sampler varies fault location and open-phase duration.
+3
+TABLE I: Principal notation and time conventions. Physical calibration parameters, scenario-law parameters, and
+sampling diagnostics have distinct roles. The same time symbol may take different values in different experiments.
+Symbol Meaning
+G= (V,E);n E =|E|Network graph, bus and line sets, and number of initiating lines;n E = 329in screening.
+e= (i, j);a∈ N0(e)Faulted line and a noise-bearing endpoint;N 0(e) ={i, j}.
+z;χPre-fault operating state and its dimensionless uniform injection multiplier.
+Xt = (ωt, θt)T Reduced state: frequency deviations and phase angles in the fixed reference.
+M;e a Inertia matrix and the canonical vector for endpointa.
+A,A e(α);A e,I Nominal drift, open-phase drift, and equivalent Itô drift.
+Ge,a(σ);W at Endpoint-local diffusion matrix and its independent Wiener driver.
+αOpen-phase coupling factor:β e 7→αβ e during[0, Top]only.
+σCommon amplitude of endpoint-localized multiplicative noise;[σ] = s −1/2.
+ΘFitted parameter collection.
+M0, . . . ,M4 Calibration-hierarchy model names, not inertia matrices.
+t= 0Instant the faulted pole opens; fault clearing is treated as instantaneous.
+Top Open-phase duration (auto-reclosing dead time).
+Tev State-evaluation time:0.8 sat reclosure for every fitted hierarchy level;2.5 safter a1.5-s
+open-phase interval for their common assessment.
+Th Upper limit of the overload integrals, fixed at10 sin screening; distinct from the cali-
+bration target time.
+H;y EMTe,z ;T EMTe,z Observation convention, projected EMT state, and finite-time reference state-transfer
+map.
+µΘ,Σ Θ Surrogate mean and state covariance.
+W (q)e,H;ι (q)e,a Observation-space neighborhood mask and its binary bus-selection entries.
+bΣEMTe Covariance target formed across calibration operating states at fixed line.
+Σ(0)Θ,e,z, eΣ(0)Θ,e,z Endpoint-masked predicted covariance and its diagonally regularized version.
+J (q)map;R;ζ cov, ζreg Calibration objective, scalar regularizer, and objective weights.
+C;λ∈spec(K e,Θ)Matrix argument of the second-moment operator and an eigenvalue of its matrix repre-
+sentation.
+ρ=X 0/X1 Zero- to positive-sequence reactance ratio in Appendix B.
+Sij;S;γ≥0Accumulated line exposure, summed network exposure, and the prescribed strict-
+exceedance threshold.
+Q(γ),Q ij(γ)Global and line-specific probabilities under the nominal scenario law.
+Q(e;γ),Q ij(e;γ)Corresponding probabilities conditional on initiating faulte.
+τ;τ 0;rSampled open-phase duration, nominal exponential mean, and shared proposal mean,
+all in seconds.
+πe;ϕ e;νNominal line probability, proposal line probability, and proposal-parameter vector.
+NCE,K,NSamples per adaptation iteration, number of iterations, and fresh final-batch size.
+ρCE;κ;n elite CE elite fraction, previous-parameter retention factor, and elite count.
+ℓ;k;I ℓ Adaptation iteration, sample index, and selected elite index set.
+b(ℓ)k ;s eliteℓ Binary elite-membership indicator and smallest selected elite score.
+wk;ewk;Y k Raw likelihood ratio, normalized diagnostic weight, and weighted event contribution.
+bQ;bse;RelSEProbability estimate, estimated standard error, and relative sampling standard error.
+RSEmap Relative finite-time state error; distinct from sampling uncertainty.
+P,E,expProbability, expectation, and the exponential function.
+A. Contingency and Reduced Dynamics
+The modeled contingency is a single-phase-to-ground
+fault cleared by single-pole tripping and followed by suc-
+cessful automatic reclosure. The reduced description
+starts at pole opening and retains the open-phase and
+post-reclosure electromechanical response.
+Fault inception and clearing.Protection opens the
+faulted pole of linee= (i, j). Fault inception and
+breaker operation occur over tens of milliseconds, be-
+low the electromechanical time scale retained by the sur-
+rogate. Clearing is therefore treated as instantaneous,
+andt= 0denotes the instant of pole opening. The re-
+duction begins from the corresponding electromechanical
+state and does not resolve the preceding fault or breaker
+transient.
+4
+Open-phase interval[0, T op].One phase is de-
+energized, but the other two remain in service, so the
+line continues to transmit power. The interval permits
+de-ionization of the secondary arc sustained by capaci-
+tive and inductive coupling from the energized phases;
+premature reclosure can restrike the fault. In protection
+terminology,T op is the auto-reclosingdead time[15]. We
+useopen-phase durationto distinguish it from the eval-
+uation and screening times. During this interval, the
+effective positive-sequence coupling changes fromβ e to
+αβe, withα <1.
+Reclosureandpost-reclosureinterval(T op, Th].At
+t=T op, the open pole is reclosed and the nominal cou-
+plingβ e is restored [4]. The machines do not instanta-
+neously return to equilibrium: their ensuing swing can
+cause transient overloads on other elements. The trans-
+ferred electromechanical state therefore matters even af-
+ter the network configuration is restored.
+Evaluation timeT ev and screening horizonT h.
+The surrogate state is compared with its EMT reference
+at the experiment-specific timeTev; overload duration is
+accumulated up toT h. State assessment at or after re-
+closure has0< T op ≤T ev. Calibration uses the bound-
+ary caseT op =T ev = 0.8 s, so the target is the state
+attained at reclosure. The main hierarchy comparison
+instead usesT op = 1.5 sandT ev = 2.5 s, one second
+after reclosure. Screening integrates exposure through
+Th = 10 sand does not fix every sampled duration at
+a calibration or test value. A full-trajectory illustration
+may also end at10 swithout making that endpoint the
+calibration time. VaryingT ev changes the observation
+time; varyingT op changes the switching event. Table I
+records these roles. Throughout, fault clearing initiates
+the open-phase interval att= 0;t=T op denotes reclo-
+sure, not a second fault-clearing event.
+Why a stochastic reduced model?The swing vari-
+ablesretainthephaseandfrequencyresponseusedbythe
+screening calculation, but not the three-phase electrical
+and device states resolved by ParaEMT. Their influence
+on the retained variables is represented by an effective
+coupling and a linear stochastic correction, whose pa-
+rameters are identified from the EMT response.
+The two fitted terms address different features of the
+reduction. The coupling factor represents the change in
+transfer through the open-phase corridor. The diffusion
+matrices act only at its endpoints, so the model intro-
+duces the correction at the location of the disturbance
+and retains the network dynamics that transmit its ef-
+fects elsewhere. Linearity in the state gives the closed
+moment equations used for calibration.
+The stochastic correction represents unresolved vari-
+ability within the prescribed operating-state family. Its
+empirical assessment combines the open-phase compari-
+son in Fig. 3 with the deterministic–stochastic compari-
+son in the calibration hierarchy. Section IIB specifies the
+across-operating-state covariance target used to identify
+its amplitude.
+For a faulted linee= (i, j)and a pre-fault operating
+statez, the surrogate evolves the electromechanical state
+through the open-phase and post-reclosure intervals of
+Sec. IIA.
+The reduced electromechanical state is
+Xt =
+
+ωt
+θt
+
+,(1)
+whereω t andθ t are the frequency-deviation and phase
+vectors over the bus setV. The formulation preserves
+the reduced WECC network graph and transmission-line
+connectivity rather than Kron-reducing the system to
+generator internal nodes. Thus, the graphGused for the
+neighborhoods in (C1)–(C2) is the graph used to con-
+struct the swing dynamics. Phases are absolute coor-
+dinates relative to a fixed reference bus, not deviations
+from the pre-fault phase vector;X0(z)denotes the equi-
+librium state for operating conditionzin that reference
+convention.
+The symbolsαandσdenote the coupling and common
+endpoint-noise amplitude used for a specified scenario.
+Their sharing across scenarios is determined by the cal-
+ibration hierarchy in Sec. IIIA, underComparison hier-
+archy, and Fig. 2. They are global constants inM1/M2,
+line-specific values(α e, σe)inM 3, and line–operating-
+state-specific values(α e,z, σe,z)inM 4. The baselineM 0
+fixes(α, σ) = (2/3,0), andM 1 hasσ= 0. In every
+case, one amplitude is shared by the two endpoints of
+a given faulted line. We suppress these calibration in-
+dices in the dynamical equations; the scenario indices on
+Ae andG e,a still identify the modified corridor and the
+endpoint where noise acts.
+Across the open-phase and post-reclosure intervals, the
+dynamics are
+
+
+
+dXt = (Ae(α)Xt +P(z))dt+ Pa∈N0(e) Ge,a(σ)Xt ◦dW at :
+0≤t≤T op,
+˙Xt =AX t +P(z) :T op ≤t≤T ev,
+(2)
+where
+N0(e) ={i, j}(3)
+is the endpoint set of the faulted line, equivalently its
+zero-radius graph neighborhood. During[0, T op], the
+multiplicative forcing represents variability localized to
+the affected corridor. The equation is interpreted in the
+Stratonovich sense, as indicated by◦dWat , and theW at
+are independent Wiener processes. The vectorP(z)de-
+notes the power-injection forcing for the pre-fault oper-
+ating state. At reclosure, the stochastic forcing is re-
+moved and the nominal driftAis restored; the attained
+electromechanical state supplies the initial condition for
+the post-reclosure interval. The linear description there-
+fore yields a finite-time map composed across the switch-
+ing event, rather than one time-invariant faulted-network
+propagator.
+The contingency-dependent matrixA e(α)is con-
+structed from the swing dynamics by modifying the cou-
+pling of the affected line,
+βope =αβ e,(4)
+5
+whereβ e is its nominal coupling. The modification ap-
+plies only during the open-phase interval. Reclosure re-
+storesβ e andA=A e(1), so the calibrated parameters
+refer to the same piecewise network configuration used in
+trajectory evaluation.
+The parameterαis the effective positive-sequence cou-
+pling factor of the open-phase corridor. Counting the
+two intact phases gives the physically transparent base-
+lineα= 23, but not an exact sequence-network result.
+Negative- and zero-sequence contributions modify the
+positive-sequence transfer under a one-conductor-open
+condition, providing a physical basis for a coupling be-
+low the phase-counting value. The value used by the sur-
+rogate is identified from the electromechanical response
+rather than imposed by phase counting; its compari-
+son with the sequence-network estimate is reported in
+Sec. IVB.
+The noise acts on the phase coordinates of the two
+endpoints. Lete a be theath canonical vector inR |V|.
+Fora∈ N0(e),
+Ge,a(σ) =
+0 0
+0σM −1eaeTa
+
+.(5)
+HereMis the inertia matrix of the retained swing model.
+Each diffusion matrix has a single endpoint contribution
+in the phase block. SincedW t has unitss 1/2, the am-
+plitude has units[σ] = s −1/2; this is not a dimensionless
+perturbation. Because the multiplicative term uses phase
+coordinates, its specification is tied to the fixed phase
+reference introduced above. The same reference must
+be retained in the EMT projection, initial states, and
+surrogate evaluation; common-mode cancellation in the
+overload observable does not make the stochastic state
+equation reference-invariant.
+The two parameters are identified jointly. The cou-
+plingαcontrols the deterministic open-phase interaction,
+whileσcontrols localized variability and contributes to
+the equivalent Itô drift through 12 Pa∈N0(e) G2e,a. The
+baselineα= 23 provides a warm start, not a constraint
+on the fit. The stochastic correction can consequently
+influence both the transferred mean state and its covari-
+ance, as made explicit in Sec. IIB.
+The sequence-network construction in Appendix B
+provides a physical motivation for the coupling correc-
+tion. The hierarchy and the status of the sequence-
+informed control are specified in Sec. IIIA.
+B. EMT Reference and Moment-Based Calibration
+Shared observation space.ParaEMT provides the
+reference trajectories from which the reduced finite-time
+map is identified [7]. Its three-phase network and device
+model supplies the high-fidelity response, which is pro-
+jected onto the observation space shared with the swing
+surrogate. AppendixAidentifiesthereferenceimplemen-
+tation and case inputs.
+Lete= (i, j)denote the faulted line andzthe pre-fault
+operating state. ParaEMT generates a high-dimensional
+trajectory
+xEMTe,z (t),0≤t≤T ev,(6)
+whereT ev is the evaluation time defined in Sec. IIA. Its
+electromechanical observation is
+yEMTe,z (t) =Hx EMTe,z (t),0≤t≤T ev,(7)
+whereHextracts the phase and frequency variables rep-
+resented by the surrogate. The same observation con-
+vention is used when evaluating the reduced state, so the
+mismatch concerns corresponding physical variables.
+The projection retains the electromechanical response
+through which the reference model’s fast electromagnetic
+and device dynamics influence the calibration target.
+The selected observations determine the dimension of the
+comparison.
+The finite-time reference map is
+T EMTe,z :X 0(z)7− →yEMTe,z (Tev),(8)
+whereX 0(z)is the reduced electromechanical state asso-
+ciated with the pre-fault equilibrium. Fixing the initial
+state, switching convention, and observation time makes
+the map a direct comparison of the reference and reduced
+responses to the same scenario. Its approximation is the
+calibration objective. In the reported fit this target is
+evaluated atT ev =T op = 0.8 s; the subsequent assess-
+ment propagates the fitted model to its separately spec-
+ified observation time.
+Deterministic moment propagation.Linearity
+with multiplicative noise gives a closed deterministic sys-
+tem for the first two moments after conversion to the
+equivalent Itô form. For parametersΘ, define the mean
+µΘ(t) =E[X t],(9)
+and covariance
+ΣΘ(t) =E
+
+(Xt −µ Θ(t))(Xt −µ Θ(t))T .(10)
+The equivalent Itô drift during the open-phase interval is
+Ae,I(α, σ) =Ae(α) + 12 Xa∈N0(e) G2e,a(σ).(11)
+The second term is the noise-induced drift associated
+with the Stratonovich convention [16–18]. Consequently,
+changingσaffects the mean as well as the covariance;
+its role is not restricted to adding fluctuation around an
+unchanged deterministic trajectory. The mean satisfies
+˙µΘ(t) =
+
+
+
+
+Ae(α) + 12 X
+a∈N0(e)
+G2e,a(σ)
+
+ µΘ(t) +P(z) :
+0≤t≤T op,
+AµΘ(t) +P(z) :T op ≤t≤T ev.
+(12)
+6
+and the covariance satisfies
+˙ΣΘ(t) =
+
+
+
+Ae,IΣΘ + ΣΘATe,I + X
+a∈N0(e)
+Ge,a
+
+ΣΘ +µ ΘµTΘ
+
+GTe,a :
+0≤t≤T op,
+AΣΘ + ΣΘAT :T op ≤t≤T ev,
+(13)
+The moments at reclosure initialize their deterministic
+continuation underA. In calibration, evaluation stops
+at reclosure; in the post-reclosure tests, the moments are
+continued to the specifiedTev. This retains the switching
+event explicitly and avoids Monte Carlo sampling when
+evaluating candidate parameters [16, 17].
+The effective coupling and noise-induced drift jointly
+determine the mean-based metric in (15). This supplies
+the mechanism by whichM2 can improve the finite-time
+map beyond the deterministic fitM1:αadjusts the cor-
+ridor interaction, while the Stratonovich correction per-
+mitsσto modify the transferred mean. Their joint in-
+terpretation allows part of the effective correction to be
+representedbynoise-induceddriftratherthanbyαalone.
+Appendix C2 records the second-moment operator and
+the spectral diagnostic for the reduced stochastic dynam-
+ics.
+Endpoint-local objective.The primary global fit
+uses only the two endpoints of the faulted line. The mask
+W (0)e,H selects their observed phase and frequency compo-
+nents, and bΣEMTe denotes the scatter of the projectedEMT state across the training operating-state family at
+fixed faulte, evaluated atTev =T op = 0.8 sfor the train-
+ing runs. The joint objective is
+J (q)map(Θ) .= X
+(e,z)∈Dtrain
+W (q)e,H Hµ Θ(Tev;e, z)−y EMTe,z (Tev)22
++ζ cov
+X
+(e,z)∈Dtrain
+W (q)e,H HΣ Θ(Tev;e, z)HT − bΣEMTe  W (q)e,H 2F
++ζ regR(Θ).
+(14)
+The first term matches the mean transferred state, the
+second matches its covariance target, andR(Θ)regular-
+izes the predicted covariance. The weights areζcov = 1.0
+andζ reg = 0.5; the absolute log-determinant regularizer
+uses the diagonal shiftϵ= 0.01. Their explicit definitions
+and mask construction are given in Appendix C1.
+ParaEMT supplies one deterministic trajectory for
+each(e, z), and bΣEMTe is computed across the train-
+ing operating states. The fittedσtherefore represents
+operating-point variability unresolved by the global re-
+duced description. Only training states from the global
+calibration-line set enter this target; observations from
+the global testing lines are not used to identify the shared
+parameters ofM 1 orM 2. ModelsM 3 andM 4 instead
+receive additional calibration observations from those
+lines at the same0.8-s reclosure target, as specified in
+Sec. IIIA. The later observations used to score Fig. 4 are
+not fitting targets for any model. The restrictionq= 0
+applies to parameter identification, not to the propaga-
+tion of the disturbance: network-wide responses remain
+available for validation and screening.
+Validation metric.The principal validation metric
+compares the surrogate mean and the projected EMT
+state at the same evaluation time,
+RSEmap(e, z) =
+Hµ Θ(Tev;e, z)−y EMTe,z (Tev)2yEMTe,z (Tev)2 .(15)
+The numerator measures discrepancy in the observed
+electromechanical state; the denominator expresses that
+discrepancy relative to the reference state’s norm. Both
+the phase-angle and frequency components selected byH
+enter this metric; it is not a phase-only error unlessH
+selects only phases. Within a given comparison, all hier-
+archy levels use the same variables, reference convention,
+switching duration, and observation time. This common
+scoring protocol does not imply identical fitting data: the
+global and scenario-specific models use the allocations
+in Sec. IIIA. All fitted coefficients are held fixed when
+the0.8-s calibration setting is replaced by the longer-
+duration assessment setting.
+In Fig. 4, the finite-time state metric is evaluated at
+Tev = 2.5 safter reclosure atT op = 1.5 s, with the
+coefficients fitted at the0.8-s calibration target held
+fixed. Noise affectsHµ Θ through the mean dynamics in
+Sec. IIB. Covariance information enters parameter iden-
+tification through (14); validation then scores the pro-
+jected mean state.
+C. Overload Observables and Conditional Risks
+Letθ(t)be the phase-angle vector of a sampled surro-
+gate trajectory from (2). For a monitored line{i, j} ∈
+Em, the linearized transferβij[θi(t)−θ j(t)]is compared
+with its allowable power-flow threshold¯pij. The line-
+specific overload indicator is
+Sij(θ0→Th ) =
+Z Th
+0
+I{|β ij [θi(t)−θ j(t)]|>¯pij}dt,(16)
+whereI{·}equals one when the stated limit is exceeded
+and zero otherwise. Thus,S ij is a cumulative duration:
+separated periods of overload contribute to the same in-
+tegral. The monitored element need not be the faulted
+line. This distinction allows a local initiating contingency
+to be assessed through the persistent stress it produces
+elsewhere in the network.
+The system-level indicator sums exposure over the
+monitored set,
+S(θ0→Th ) =
+X
+{i,j}∈Em
+Sij(θ0→Th),(17)
+whereE m ⊆ E. Simultaneous violations on different ele-
+ments contribute separately, soSmeasures accumulated
+line-overload time rather than the duration for which at
+least one line is overloaded. It can consequently exceed
+Th. Neither indicator weights a violation by the amount
+7
+of its excess above the threshold; their purpose is to dis-
+tinguish persistent excursions from brief crossings that
+may have comparable peak phase separations.
+Equation (16) uses a linearized-flow screening approxi-
+mation. Common angular displacements cancel from the
+phase differences. Figure 11 and Appendix D4 examine
+the corridor separations that determine its small-angle
+interpretation; the scope of the indicator is set out in
+Sec. VA.
+For a prescribed overload-duration thresholdγ≥0,
+define
+Qij(γ) =P[S ij(θ0→Th )> γ].(18)
+This is the probability that monitored line{i, j}accu-
+mulates more thanγseconds above its flow limit. The
+corresponding global probability is
+Q(γ) =P[S(θ 0→Th)> γ].(19)
+Here, the event concerns accumulated exposure over the
+monitored network, not the union of line-specific events
+atthesamethreshold. Inparticular,Q(γ)isnotobtained
+by adding theQij(γ). The strict comparison also defines
+Q(0)as the probability of any positive overload, rather
+than the certain event associated with a nonnegative in-
+dicator.
+The probability law specifies both the initiating sce-
+nario and the surrogate uncertainty conditional on it. A
+scenario comprises a faulted lineeand its open-phase
+durationT op; the stochastic drivers then determine a re-
+alization of the electromechanical response. The nominal
+scenario law remains fixed when the sampling algorithm
+changes. The conditional risks defined below answer a
+different question from averaging over possible fault lo-
+cations.
+Conditional risk scores.For an initiating faulteand
+thresholdγ, define
+Q(e;γ) =P
+h
+S
+
+θ(e)0→Th
+
+> γ
+i
+,(20)
+The probability averages over the nominal open-phase
+duration and surrogate drivers conditional one. Its strict
+comparison follows (19). SortingQ(e;γ)gives a rank-
+ing by the probability of exceeding a specified total line-
+overload time. BecauseSincludes the monitored set, the
+score can include exposure on the faulted element as well
+as secondary exposure elsewhere.
+For an individual monitored line, define
+Qij(e;γ) =P
+h
+Sij
+
+θ(e)0→Th
+
+> γ
+i
+,{i, j} ∈ E m,(21)
+The strict comparison is the convention in (18) and
+(E18). The collection
+{Qij(e;γ)} {i,j}∈Em (22)
+forms one row of the contingency-to-vulnerable-element
+map. Entries for{i, j} ̸=eidentify secondary exposure.
+Conversely, examining a monitored element across initi-
+ating faults identifies whether it is repeatedly vulnerable
+or associated mainly with a particular contingency. The
+global score is evaluated fromS, not from a sum of these
+line-specific event probabilities.
+Appendix E1 gives the conditional estimator and its
+normalization by the nominal fault probability. This nor-
+malization separates a risk conditional onefrom the con-
+tribution ofeto an ensemble that samples many possible
+fault locations. The learned CE masses control sampling
+effort and are not themselves conditional overload prob-
+abilities.
+D. Cross-Entropy Importance Sampling
+As the overload threshold increases, most nominal
+samples may contribute zero to the event indicator.
+Importance sampling reallocates the trajectory budget
+without changing either the event or the calibrated phys-
+ical model. The stochastic driving law is the same under
+the nominal and proposal simulations; only fault location
+and duration are resampled.
+Direct Monte Carlo draws the faulted line and open-
+phase duration from the nominal joint lawpZ. CE adap-
+tation instead fits a proposal to high-score contingen-
+cies and then freezes the proposal for a separate esti-
+mation batch. The WECC implementation retains both
+the learned categorical line probabilities and a shared du-
+ration parameter. Withτ k denoting the sampled open-
+phase duration, the estimator is
+bQ(γ) = 1N
+NX
+k=1
+I
+n
+S
+
+θ(k)0→Th
+
+> γ
+o pZ(ek, τk)
+qν∗ (ek, τk) .(23)
+The ratiop Z/qν∗ corrects both line selection and dura-
+tion sampling. Positive proposal support on the nominal
+support, anunchangedstochasticdriving law, anda fresh
+estimation batch preserve the nominal target. The joint
+law and likelihood ratio are specified in Appendix E [12–
+14]. The elite updates and Algorithm 1 are given in the
+same appendix. The duration parameterris an expo-
+nential mean, measured in seconds; the nominal mean
+τ0 = 0.1 sremains fixed during proposal adaptation.
+Duringprobabilityestimation, thephysicalparameters
+remain fixed while CE adaptation changes the scenario
+proposal. Appendix E2 records the calibrated parame-
+ters and their use in the estimator. Each sampled sce-
+nario is evaluated with the specified dynamics and over-
+load criterion before likelihood weighting is applied.
+III. WECC STUDY
+The experiments use the reduced WECC 240-bus sys-
+tem to assess state transfer across fault locations and op-
+erating conditions, then evaluate probabilistic screening
+with the calibrated global model.
+8
+A. Reference Case and Calibration Comparisons
+The reduced WECC 240-bus transmission system in-
+cludes conventional and renewable generation, loads,
+transmission corridors, and dynamic devices. The
+ParaEMT implementation supplies the network and
+dynamic-model inputs [8, 19]; the case description and
+one-line diagram appear in Appendix A1. The topol-
+ogy and dynamic parameters are fixed throughout the
+calibration and testing experiments. Only the specified
+fault, open-phase duration, observation time, and pre-
+fault operating condition change.
+Global calibration data and target.The cali-
+bration set forM 1 andM 2 contains 25 faulted lines,
+each evaluated at 46 pre-fault operating states, giving
+25×46 = 1,150training scenarios. The operating states
+are generated by uniformly scaling the nominal active-
+power injection vector,
+P(z χ) =χP (0), χ∈[0.75,1.20],(24)
+with the steady-state equilibrium recomputed for each
+scale. The nominal case isχ= 1; the family spans in-
+jection changes from−25%to+20%while retaining the
+electrical and dynamic-model parameters [20, 21].
+Every calibration run, including the additional runs
+used forM 3 andM 4, usesT op =T ev = 0.8 s. The ob-
+jective in (14) therefore matches the projected ParaEMT
+state at the end of the open-phase interval. This state
+supplies the initial condition for subsequent restored-
+networkevolution. Theendpoint-localmaskq= 0selects
+the observations used for fitting; the covariance target is
+constructed from the 46 training operating states at the
+same0.8-s snapshot. No later testing time enters the
+global calibration objective.
+Line-disjoint testing of the global models.Let
+Etrain andE test denote the calibration and testing fault-
+line sets forM 1 andM 2. Each contains 25 distinct
+lines, andE train ∩ Etest =∅. The exact line identifiers
+and their training/test assignments are specified in the
+project repository [22]. The split is by faulted-line iden-
+tity, notarandomdivisionofthe1,150trainingscenarios.
+Testing uses a separate25×46family on the same pre-
+scribed operating scales. The global-model records are
+therefore partitioned as
+D=D train ∪ Dtest,D train ∩ Dtest =∅.(25)
+For the global fitsM1 andM 2, onlyD train enters param-
+eter identification. The fitted coefficients are then fixed
+when assessing the 25 previously unused faulted lines.
+The shared operating scales make this a test of transfer
+to different fault locations within the stated operating-
+state family, not a test on unseen networks or on an in-
+dependently held-out range of injection scales.
+Scenario-specific calibration.The reference collec-
+tion is enlarged forM 3 andM 4 by including reclosure
+observations for the 25 lines inEtest at all 46 operating
+states, again withT op =T ev = 0.8 s. These are addi-
+tional calibration runs, not theTop = 1.5 s,T ev = 2.5 s
+observations used for assessment. Thus, a line reserved
+for testingM 1 andM 2 can supply separate fitting obser-
+vations for the scenario-specific models without entering
+the global fit.
+ModelM 3 identifies 25 parameter pairs(α e, σe), one
+for each assessment line, using its 46 calibration operat-
+ing states jointly. Each pair is then shared across those
+operating states. ModelM 4 identifies25×46 = 1,150
+pairs(α e,z, σe,z), one for each line and operating state.
+The two specialized models use the same additional ref-
+erence family but differ in parameter sharing. Their coef-
+ficients are fitted at the0.8-s target and held fixed during
+the subsequent assessment.
+Post-reclosure assessment.Figure 4 usesT op = 1.5 s
+andT ev = 2.5 sfor the 25 testing lines across the 46
+scaled operating states. This is a deliberately demand-
+ing transfer test: the open-phase interval is longer than
+in calibration, and the observation is made one second
+after reclosure, while the response can still exhibit sub-
+stantial oscillations. It measures how well the calibrated
+description reproduces the subsequent electromechanical
+state, rather than how closely it fits the training snap-
+shot. These settings are not asserted to be a worst case
+over all faults or operating conditions. The full transient
+in Fig. 11(a) illustrates oscillatory post-reclosure behav-
+ior under its own, shorter0.5-s open-phase interval; it is
+not the trajectory used to define the timing of Fig. 4.
+Within every reference–surrogate pair, the initial oper-
+ating state, faulted line, switching times, phase reference,
+and observation operator are matched. All five models
+are scored on the same network-wide observations, with
+no refitting to the assessment response. ForM1 andM 2,
+the assessment combines transfer to unseen lines with
+transfer in duration and observation time; forM 3 and
+M4, it measures the latter transfer after case-specific cal-
+ibration. Subsequent probability estimates use onlyM2,
+with its global pair held fixed.
+Separate temporal checks.Appendices D2 and D3
+varyT ev andT op, respectively, with unscaled injec-
+tions and the global parameter pair held fixed. These
+experiments separate observation-time sensitivity from
+switching-duration sensitivity.
+Comparison hierarchy.Figure 2(A) defines the five
+model levels. The baselineM0 fixesα= 2/3andσ= 0;
+M1 fits a shared deterministic coupling, andM2 jointly
+fits the shared coupling and stochastic amplitude. Mod-
+elsM 3 andM 4 add line and operating-state dependence.
+The comparison tests increasing parameter specificity
+within this model family.
+Panel (B) also shows the sequence-informed determin-
+istic referenceα seq ≃0.560,σ= 0. This reference
+motivates the coupling correction; it is neither imple-
+mented nor tested as part of the calibration hierarchy.
+The common protocol means matching all model com-
+parisons within each stage; it does not mean using the
+same fault catalogue or time settings for training and
+testing.
+9
+𝑥(𝑡; 𝛼𝑒, 𝜎𝑒)
+𝑥(𝑡; 𝛼𝑒,𝑧 , 𝜎𝑒,𝑧 )
+EMT reference and assessment protocol
+WECC 240; model-specific calibration sets, common H
+25 faulted lines × 46 operating states per family
+Sequence-informed deterministic control:
+not implemented or tested in the calibration hierarchy;
+used only to motivate the coupling correction.
+FIG. 2:Calibration hierarchy and common comparison protocol. (A)M 0 fixes(α, σ) = (2/3,0);M 1 fits
+one global deterministic coupling andM2 one global stochastic pair.M 3 fits 25 line-specific pairs andM4 fits 1,150
+line–operating-state-specific pairs. All fits useT op =T ev = 0.8 s. The specialized models additionally use reference
+data from the 25 assessment lines, which are excluded from the global fits. The arrows describe fitting specificity and
+effort, not measured runtime ratios.(B)The common protocol fixes the WECC model, observations, and assessment
+conditions. Figure 4 scores every model on 25 lines and 46 operating states at(Top, Tev) = (1.5,2.5) s. Those line
+identities are unseen byM1/M2, but have separate0.8-s calibration records forM3/M4. The25×46count identifies a
+reference family, not one pool split among all models. The sequence-informed deterministic reference only motivates
+the coupling correction; it is not implemented or tested in the hierarchy. The line and operating-state indices aree
+andz, respectively.
+B. Probabilistic Screening Setup
+CEM and MC use the same calibrated surrogate, nom-
+inal contingency law, screening horizonT h = 10 s, and
+trajectory-evaluation interval∆t= 0.01 son the reduced
+WECC system [23]. The tested global thresholds are
+γ∈ {0,0.5,5,10}sin (19). The global parameters re-
+main fixed during sampling as specified in (E19).
+The nominal law selects amongn E = 329modeled
+faulted lines uniformly and uses an exponential open-
+phase duration with meanτ 0 = 0.1 s; see (E2). The
+probabilities are conditional on a fault occurring within
+this line set. This 329-line screening catalogue is broader
+than either of the 25-line calibration and testing sets.
+Applying the global pair throughout that catalogue ex-
+trapolates it beyond the EMT-assessed line sets. The
+nominal mean0.1 sspecifies the probability law; it is dis-
+tinct from the fixed0.8-s calibration duration and1.5-s
+hierarchy-test duration. CE adaptation uses250trajec-
+tories per iteration for20iterations, with the25largest
+scores forming the elite set. These5,000adaptation eval-
+uations are separate from the final estimation batch and
+are included in the reported total CEM runtimes.
+The duration-resolved assessment in Figs. 12a and 12b
+usesN= 150,000surrogate simulations. It varies the
+open-phase duration rather than marginalizing it under
+the nominal duration law. Its line-specific probabili-
+ties must therefore be distinguished from the duration-
+10
+marginalized map in Fig. 5. The event definitions them-
+selves are those of Sec. IIC; they are not redefined for
+the WECC results.
+IV. RESULTS
+The results address three questions: what the surro-
+gate retains during the open-phase interval, how much
+parameter flexibility is needed for state transfer, and
+what is learned by resolving overload risk across initiat-
+ing faults and monitored elements. Sampling diagnostics
+are reported separately from model accuracy.
+A. Open-Phase Trajectory Comparison
+Figure 3 compares ParaEMT and one realization of
+the calibrated stochastic surrogate for the illustrative
+large-excursion9#4contingency during[0, T op], with
+Top = 0.5 s. Both calculations show an uneven phase re-
+sponse: many traces remain in a relatively narrow range,
+while others develop larger excursions before reclosure.
+The surrogate follows this overall separation of responses,
+with differences in fluctuation amplitudes. The compar-
+ison makes the retained response and the remaining tra-
+jectory discrepancies visible during the interval in which
+the modified coupling and stochastic forcing act.
+The full trajectory and corridor-separation diagnostic
+in Fig. 11 continue this example through reclosure. The
+hierarchy below provides the quantitative comparison of
+projected mean states.
+B. Calibration Accuracy and Parameter
+Dependence
+Joint optimization of the global stochastic modelM2
+under the protocol in Sec. IIIA gives
+(α∗, σ∗) = (0.516,1.5).(26)
+AtT op = 1.5 sandT ev = 2.5 s, the fixed global pair
+givesM 2 errors of approximately0.0968–0.15across the
+25 testing lines and 46 uniformly scaled operating states,
+with mean0.098. The one-sided distribution places the
+mean near its lower end.
+Figure4comparesthehierarchyunderthiscommonas-
+sessment. The fixed deterministic baselineM0 has errors
+of approximately0.24–0.4, while fitting the determinis-
+tic coupling inM 1 brings most cases into the0.17–0.29
+range. The dominant reduction occurs fromM1 toM 2.
+BecauseRSE map scores the projected mean, this com-
+parison shows the contribution of the noise-induced drift
+to state transfer within the tested hierarchy.
+ModelsM 3 andM 4 produce narrower error distribu-
+tions and smaller further reductions using the additional
+case-specific calibration records specified in Sec. IIIA.
+TABLE II: Probability estimates and total runtimes for
+CEM and Monte Carlo (MC) [24]. Here,N final is the
+final estimation-batch size. CEM total runtimes include
+both the5,000adaptation evaluations and final proba-
+bility estimation.
+γ[s] MethodN final bQTotal [s]
+0CEM2.500×10 4 5.600×10 −2 4.462×10 3
+MC1.250×10 5 5.606×10 −2 2.210×10 4
+0.5CEM4.000×10 4 2.628×10 −2 7.177×10 3
+MC1.750×10 5 2.636×10 −2 3.185×10 4
+5.0CEM1.050×10 5 7.743×10 −3 1.970×10 4
+MC2.500×10 5 7.872×10 −3 4.536×10 4
+10.0CEM1.550×10 5 2.723×10 −3 2.828×10 4
+MC3.000×10 5 2.900×10 −3 5.547×10 4
+Substantial variation in their fitted parameters, reported
+in (D2) and Fig. 8, therefore accompanies relatively mod-
+est accuracy gains. This is the main calibration trade-off:
+the global pair captures most of the improvement, while
+the specialized fits require additional reference observa-
+tions and more independent parameter fits. The subse-
+quent screening calculations retainM2 on this basis.
+Coupling and temporal transfer.The fitted cou-
+pling lies below the phase-counting baseline, in the same
+direction as the representative sequence-network esti-
+mateα seq ≃0.560. The residual difference distinguishes
+the line-level sequence calculation from the joint fit to
+the finite-time network response.
+The unscaled-injection studies in Appendices D2
+and D3 separate two temporal effects. After a fixed re-
+closure, discrepancies continue to increase even though
+the stochastic forcing has ceased: restoring the nominal
+operator does not erase the mismatch in the attained
+state. Varying the open-phase duration instead changes
+how long the modified dynamics act before that state
+is transferred. These trends complement the hierarchy
+comparison by showing how error depends on time as
+well as on the fitted parameterization.
+C. Overload Probabilities and Sampling Efficiency
+We evaluate the probabilities defined in (19) using the
+WECC setup in Sec. IIIB.
+Table II reports the probability estimates, final
+estimation-batch sizes, and total runtimes. Including
+the adaptation budget specified in Sec. IIIB, CEM uses
+30,000–160,000surrogate evaluations, compared with
+125,000–300,000for MC. Tables III and IV in Ap-
+pendix E3 provide the sampling diagnostics and stage-
+by-stage costs.
+Both estimators resolve the decrease in exceedance
+probability from approximately0.056atγ= 0to0.0077–
+0.0079atγ= 5 sand0.0027–0.0029atγ= 10 s. The
+absolute differences between their point estimates range
+11
+FIG. 3:ParaEMT–surrogate comparison during the open-phase interval.Phase-angle trajectories for the
+illustrative large-excursion9#4contingency over0≤t≤T op = 0.5 s. Solid curves show ParaEMT; dashed curves
+show one realization of (2) with(α ∗, σ∗) = (0.516,1.5), not an ensemble mean or confidence band. The vertical
+markers identify pole opening and reclosure. Figure 11 continues this same example to10 sand displays the corridor
+separation|θ 9 −θ 4|. The full-trajectory endpoint is not the0.8-s calibration target or the2.5-s hierarchy-test time.
+from6.0×10 −5 to1.77×10 −4. The estimates distinguish
+any positive overload from larger accumulated network
+exposure and reach the10−3 probability range.
+At every reported threshold, CEM uses a smaller final
+batch and less total runtime than MC. The MC-to-CEM
+runtime ratios are4.952,4.438,2.303, and1.961for in-
+creasingγ. The advantage at these budgets is therefore
+largest for the lowest threshold and narrows as the tar-
+get event becomes rarer. Atγ= 10 s, CEM reaches an
+estimate of0.002723in28,281.6 sincluding adaptation,
+compared with0.002900in55,468.7 sfor MC.
+The contribution-variance analysis in Appendix E3 fa-
+vors CEM atγ= 0.5and5 s, and MC at0and10 s.
+Adaptation selects the largest global scores, so its per-
+sample benefit varies with the final exceedance threshold.
+D. Contingency-to-Vulnerable-Element Map
+The conditional probabilities defined in Sec. IIC re-
+solve the location of the consequences associated with
+each initiating fault. They are conditional on that fault
+and the specified operating state, rather than estimates
+of the fault’s occurrence frequency.
+Figure 5 presents the conditional map atγ= 1 sfor
+ten initiating faults and the monitored elements shown.
+Rows are initiating faults, columns are monitored ele-
+ments, and each cell isQij(e; 1 s). The row order is not a
+descending ranking of the scalar scoresQ(e;γ). The fig-
+ure instead resolves the fault–element pairs underlying
+the screening output.
+The colorbar has labeled ticks at0,0.005,0.010, and
+0.015. Larger entries occur in different columns for differ-
+ent faults. TheX2#227contingency, for example, has
+a prominent secondary-risk entry on{61,65}. A promi-
+nent entry forX112#155instead lies on the faulted
+line{112,155}itself. These contrasting cases show why
+a global score alone is insufficient: it does not identify
+the monitored element or distinguish self-exposure from
+secondary consequences.
+Interpretation of the screening thresholds.The
+duration-resolved assessment in Fig. 12b usesγ= 1 s
+and probability boundaries0.025and0.04:safede-
+notes probabilities below0.025,warningvalues from
+0.025through0.04, andemergencyvalues above0.04.
+The heatmap marginalizes open-phase duration under
+the nominal law, whereas the curves in Appendix F con-
+dition on duration. Its continuous color scale is indepen-
+dent of those classes. Section VA states the interpreta-
+tion of these screening thresholds.
+The duration-resolved curves supply complementary
+information: an element can have substantial expo-
+sure under a long open-phase interval while retaining a
+small duration-marginalized probability under the nomi-
+nal law.
+12
+FIG. 4: Distribution ofRSE map across the WECC 240-bus model hierarchy atTop = 1.5 sandT ev = 2.5 s. All
+models are scored on the same 25 lines and 46 uniformly scaled operating states. Marker shapes identify lines; colors
+identify injection changes.M 1/M2 were fitted on 25 disjoint calibration lines.M3 instead uses 25 line-specific pairs
+fitted across the 46 operating states, andM4 uses 1,150 line–state-specific pairs, obtained from additional reference
+runs on the assessment lines. Every fit usesT op =T ev = 0.8 sand is held fixed here. Thus, theM 3/M4 results
+measure duration and observation-time transfer after case-specific calibration, not transfer to unseen lines. Their
+smaller additional gains beyondM2 require more separate fits. Unlike Figs. 9–10, this comparison includes injection
+scaling.
+E. Computational Cost and Reuse of Calibration
+Replacing repeated EMT simulations with reduced
+trajectories addresses the largest per-realization compu-
+tational burden. A direct EMT ensemble requires a
+high-fidelity trajectory for each sampled contingency and
+open-phase duration. The reported mean surrogate eval-
+uationtimeisapproximately0.19 s; thepublishedWECC
+benchmarkreports29 sononecoreand28 soneightcores
+for a1-s ParaEMT simulation [8]. The benchmark set-
+tings are given in Table V. Section VA states the scope
+of this computational comparison.
+Reference generation and parameter identification are
+offline costs. The screening ensemble reuses the cali-
+bratedM 2 model for every adaptation and estimation
+trajectory. This reuse is shared by CEM and MC; their
+sampling costs and precision are compared in Sec. IVC.
+The additional calibration records used byM 3/M4 be-
+long to the hierarchy assessment, not to the repeated
+screening calculation.
+V. DISCUSSION
+The advance over the earlier screening construction is
+the identification of its effective parameters from EMT
+and the assessment of their transferred response. The
+WECC hierarchy supports a compact global parameter-
+ization, while the specialized fits show the value of ad-
+ditional case-specific information. The temporal studies
+further identify how switching duration and subsequent
+propagation affect the state mismatch.
+Deterministic moment propagation separates param-
+eter identification from trajectory sampling. The cali-
+brated model can then be reused across counterfactual
+scenarios, with CE adaptation directing evaluations to-
+ward large accumulated exposure. The resulting fault–
+elementmapidentifieswheredetailedhigh-fidelityfollow-
+up is most valuable, connecting EMT reference informa-
+tion to probabilistic screening.
+13
+FIG. 5: Contingency-to-vulnerable-element map for the WECC 240-bus assessment atγ= 1 soverT h = 10 s. The
+x-axis shows critical transformer-connected monitored lines; the y-axis identifies the ten displayed initiating faults.
+The comma-separated axis labelXn, mdenotes the same fault identifier asXn#min the experiment records. The
+row order is not a scalar-risk ranking. Each cell representsQij(e;γ) =P[S ij(θe)> γ], the probability of more than
+one second of accumulated overload on element{i, j}conditional on faulte, with open-phase duration and surrogate
+uncertainty marginalized under the specified nominal law. Entries with{i, j} ̸=eidentify secondary exposure. The
+continuous colorbar includes labeled values through0.015; its colors are not the duration-resolved warning classes.
+A. Scope and limitations
+The assessment covers the reduced WECC network,
+the prescribed uniform injection-scale family, and the
+timing protocols in Sec. IIIA. The fitted coefficients are
+effective parameters for those conditions. The stochastic
+correction is an empirical representation of unresolved
+variability, rather than a white-noise model derived from
+the EMT equations. The hierarchy establishes its value
+within the tested family; distinguishing this mechanism
+from other reduced descriptions with comparable fitting
+flexibility requires additional comparisons. Applying the
+global pair to the broader 329-line screening catalogue
+extends beyond the EMT-assessed line sets. Changes in
+topology, device models, or operating conditions require
+further assessment of the calibration domain.
+The metricRSEmap evaluates the projected mean state
+at a specified time. It does not establish agreement of
+the complete waveform, the path-dependent overload du-
+ration, or the associated tail probability. Errors that
+change whetherS > γcan affect a rare-event probabil-
+ity substantially, whereas state discrepancies away from
+the threshold may have little effect on that event. CEM
+and MC evaluate the same surrogate: their agreement
+assesses probability estimation under that model, not in-
+dependentagreementwithEMT.Increasingthesampling
+budget reduces statistical uncertainty without correcting
+model mismatch. EMT-informed overload, probability,
+and ranking comparisons under the same scenario law
+remain the corresponding physical-validation tasks. The
+state-error ordering of the hierarchy is therefore not an
+established ordering of probability accuracy. The second-
+momentspectraldiagnosticlikewiseconcernsthereduced
+stochastic dynamics.
+The overload indicator uses a linearized power–angle
+relation and measures accumulated threshold exposure.
+The large corridor separations in Fig. 11 limit its small-
+angle interpretation during that transient. Outside this
+regime, the indicator serves as a reduced-model severity
+measure for high-fidelity follow-up, rather than an exact
+AC power-flow or thermal-damage calculation. The du-
+ration threshold, probability-class boundaries, and angle-
+diagnostic band are illustrative; they are not NERC or
+WECC criteria or relay settings. In particular,safede-
+notes the low-probability screening class, not a guaran-
+tee of security. The resulting map prioritizes assessment
+rather than prescribing protection actions.
+The reported probabilities also depend on the speci-
+fied exponential open-phase-duration law with mean0.1 s
+and on successful reclosure. This law is a duration model
+for the study, not an empirical distribution of protection
+outcomes. A failed reclosure requires a different switch-
+ing sequence. Protection-specific branches and broader
+operating-state families are extensions of the present for-
+mulation.
+Theruntimecomparisonusesthereportedsamplebud-
+gets and their associated statistical uncertainties, rather
+than a matched-precision benchmark. Its contribution-
+variance advantage is event-dependent. Calibration fit
+counts describe fitting requirements, not measured wall-
+clock multipliers. The published ParaEMT timings pro-
+vide external computational context: the model fidelity,
+numerical settings, and potential hardware differences
+preclude a controlled speedup claim or an EMT-ensemble
+runtime extrapolation from those values. The present
+screening implementation takes hours per threshold and
+remains a proof of concept. Complete update latency
+must include adaptation and final estimation at the re-
+quired precision. Parallel trajectory evaluation and reuse
+of a CE proposal across nearby operating states remain
+options to test before operational deployment.
+14
+DATA AVAILABILITY
+The project code and WECC calibration materials
+are available through the PowerGridREserach reposi-
+tory [22] and its calibration-data directory [25]. The
+model-specific calibration and assessment allocations are
+specified in Sec. IIIA. Historical Israel-case materials are
+stored separately. ParaEMT is available from its up-
+stream repository [26].
+[1] A. Almada, L. Pagnier, I. Goldshtein, S. R. Kazi,et al.,
+“Real-time dynamic n-1 screening: Identifying high-
+risk lines and transformers after common faults,”arXiv
+preprint arXiv:2602.12293, 2026.
+[2] ENTSO-E, “Operational handbook and system operation
+guidelines.”https://eepublicdownloads.entsoe
+.eu/clean-documents/pre2015/publications/
+ce/report_2007_2.pdf, 2007. Accessed: 2026-04-27.
+[3] North American Electric Reliability Corporation
+(NERC), “Reliability standards for the bulk electric
+systems of north america.”https://www.nerc.com
+/pa/Stand/Pages/ReliabilityStandards.aspx,
+2023. Accessed: 2026-04-27.
+[4] A. Montanari, M. Tavares, and C. Portela, “Adaptative
+single-phaseautoreclosingbasedonsecondaryarcvoltage
+harmonic signature,”parameters, vol. 6, p. 7, 2009.
+[5] E. Godoy, A. Celaya, H. J. Altuve, N. Fischer, and
+A. Guzmán, “Tutorial on single-pole tripping and reclos-
+ing,” in39th Annual Western Protective Relay Confer-
+ence, (Spokane, WA, USA), Oct. 2012.
+[6] T. Van Cutsem and C. Vournas,Voltage stability of elec-
+tric power systems. Springer Science & Business Media,
+2007.
+[7] M. Xiong, B. Wang, D. Vaidhynathan, J. Maack, M. J.
+Reynolds, A. Hoke, K. Sun, D. Ramasubramanian,
+V. Verma, and J. Tan, “An open-source parallel emt sim-
+ulation framework,”Electric Power Systems Research,
+vol. 235, p. 110734, 2024.
+[8] M. Xiong, B. Wang, D. Vaidhynathan, J. Maack, M. J.
+Reynolds, A. Hoke, K. Sun, and J. Tan, “Paraemt: An
+open source, parallelizable, and hpc-compatible emt sim-
+ulator for large-scale ibr-rich power grids,”IEEE Trans-
+actions on Power Delivery, vol. 39, no. 2, pp. 911–921,
+2023.
+[9] A. J. Wood, B. F. Wollenberg, and G. B. Sheblé,Power
+generation, operation, and control. John wiley & sons,
+2013.
+[10] P. W. Sauer, M. A. Pai, and J. H. Chow,Power system
+dynamics and stability: with synchrophasor measurement
+and power system toolbox. John Wiley & Sons, 2017.
+[11] M. Pavella, D. Ernst, and D. Ruiz-Vega,Transient sta-
+bility of power systems: a unified approach to assessment
+and control. Springer Science & Business Media, 2012.
+[12] R. Y. Rubinstein, “Optimization of computer simulation
+models with rare events,”European Journal of Opera-
+tional Research, vol. 99, pp. 89–112, 1997.
+[13] P.-T. De Boer, D. P. Kroese, S. Mannor, and R. Y. Ru-
+binstein, “A tutorial on the cross-entropy method,”An-
+nals of Operations Research, 2005.
+[14] A. B. Owen, Y. Maximov, and M. Chertkov, “Importance
+sampling the union of rare events with an application to
+power systems analysis,”Electronic Journal of Statistics,
+vol. 13, no. 1, pp. 231–254, 2019.
+[15] International Electrotechnical Commission, “Iec 60050-
+441-17-44: dead time (during auto-reclosing).” IEC Elec-
+tropedia, 1984.
+[16] C. Gardiner,Stochastic Methods: A Handbook for
+the Natural and Social Sciences. Berlin, Heidelberg:
+Springer, 4 ed., 2009.
+[17] B.Øksendal,Stochastic Differential Equations: An Intro-
+duction with Applications. Berlin, Heidelberg: Springer,
+6 ed., 2003.
+[18] R. Mannella and P. V. E. McClintock, “Itô versus
+stratonovich: 30 years later,”Fluctuation and Noise Let-
+ters, vol. 11, no. 1, p. 1240010, 2012.
+[19] National Laboratory of the Rockies, “ParaEMT Pub-
+lic: 240-Bus WECC PSS/E Model.” GitHub repository,
+models/240bus_psse.
+[20] P. Kundur and O. P. Malik,Power system stability and
+control, vol. 7. McGraw-hill New York, 1994.
+[21] H.-D. Chiang,Direct methods for stability analysis of
+electric power systems: theoretical foundation, BCU
+methodologies, and applications. John Wiley & Sons,
+2011.
+[22] A. Almada, “PowerGridREserach: Power-grid dynamic
+screening code.” GitHub repository,https://github
+.com/AyrtonAlmada/PowerGridREserach.
+[23] J. E. Price and J. Goodin, “Reduced network modeling
+of wecc as a market design prototype,” in2011 IEEE
+Power and Energy Society General Meeting, pp. 1–6,
+IEEE, 2011.
+[24] D. P. Kroese and R. Y. Rubinstein, “Monte carlo meth-
+ods,”Wiley Interdisciplinary Reviews: Computational
+Statistics, vol. 4, no. 1, pp. 48–58, 2012.
+[25] A. Almada, “WECC240 calibration reference trajectories
+and provenance.” GitHub repository,https://github
+.com/AyrtonAlmada/PowerGridREserach/tree/m
+ain/data/wecc240/calibration, 2026.
+[26] ParaEMT developers, “ParaEMT: Public source-code
+repository.” GitHub repository,https://github.c
+om/NatLabRockies/ParaEMT_public.
+[27] X. Ma and X.-P. Zhang, “Basics of electromagnetic tran-
+sients: Underlying mathematics,”IEEE Electrification
+Magazine, vol. 11, no. 4, pp. 8–19, 2023.
+[28] S. Talpur, “Testing and model validation of round ro-
+torsynchronousgenerator(genrou),”Renewable and Sus-
+tainable Energy Reviews, vol. 80, pp. 880–887, 2017.
+[29] Z. Wang, S. Bu, Q. Zhong, C. K. Hung, and C. Y. Chung,
+“Comprehensive uncertainty quantification for renewable
+penetrated power system dynamics considering differ-
+ent timescale characterizations of uncertainties,”Energy,
+vol. 323, p. 135813, 2025.
+[30] G. A. Pavliotis, “Stochastic processes and applications,”
+Texts in applied mathematics, vol. 60, pp. 41–43, 2014.
+[31] L. Arnold,Stochastic Differential Equations: Theory and
+Applications. New York: John Wiley & Sons, 1974.
+15
+[32] R. Khasminskii,Stochastic Stability of Differential Equa-
+tions. Berlin, Heidelberg: Springer, 2 ed., 2012.
+[33] M. Chertkov, F. Pan, and M. G. Stepanov, “Predicting
+failures in power grids: The case of static overloads,”
+IEEE Transactions on Smart Grid, 2010.
+[34] V. Elvira, L. Martino, and C. P. Robert, “Rethinking the
+effective sample size,”International Statistical Review,
+vol. 90, no. 3, pp. 525–550, 2022.
+Appendix A: EMT Reference, WECC Case, and
+Event Notation
+This appendix identifies the reference implementation
+and case inputs used in Sec. III and summarizes the
+switching and observation settings using the time con-
+ventions in Table I.
+1. Reference Model and WECC Case
+ParaEMT couples three-phase nodal network equa-
+tions with synchronous-machine, excitation, governing,
+stabilizer, andconverter models. Itsdifferential-algebraic
+formulation is evaluated using trapezoidal integration
+and sparse linear algebra [7, 27, 28]. The observation op-
+erator in (7) selects the electromechanical variables com-
+pared with the surrogate; fast electrical and device states
+remain in the reference model.
+The experiments use the public reduced WECC 240-
+bus case, with conventional and renewable generation,
+loads, transmission corridors, and approximately 20%
+inverter-based-resource penetration [8]. The case is
+distributed in themodels/240bus _pssedirectory of
+ParaEMT, with theWECC240.rawnetwork description
+and240bus.xlsmodel data [19]. All calibration levels
+use this same topology and set of dynamic-model pa-
+rameters; only the specified contingency and operating
+condition change. Figure 6 shows the network.
+2. Timeline Reference
+The switching sequence is defined in Sec. IIA and il-
+lustrated in Fig. 1. Table I collects the time conventions;
+the experiment-specific settings and calibration alloca-
+tions are given in Sec. IIIA. The9#4illustration uses
+Top = 0.5 sand ends at10 s. These settings remain dis-
+tinct from the nominal screening-duration distribution.
+Appendix B: Sequence-Network Interpretation of
+the Coupling
+A quantitative sequence-network calculation provides
+a first physical check of the fitted coupling. Among
+the WECC testing contingencies, lineX110#154has
+positive-sequence reactanceX 1 = 0.02886p.u., equal
+FIG. 6: One-line representation of the reduced WECC
+240-bus calibration case, adapted from [29].
+to the median reactance of the tested line set, and
+is therefore selected as a representative case. For a
+one-conductor-open condition, the negative- and zero-
+sequence networks contribute through
+Z20 =Z 2 ∥Z 0 = Z2Z0Z2 +Z 0 ,
+so that the effective positive-sequence transfer impedance
+is
+Zop =Z 1 + (Z2 ∥Z 0).
+Using the standard transmission-line approximation
+Z2 ≃Z 1 together with representative overhead-line se-
+quence ratiosR 0/R1 = 13.03andX 0/X1 = 3.49gives
+Z1 ≃0.00202 +j0.02886, Z 0 ≃0.02628 +j0.10072,
+and
+Z2 ∥Z 0 ≃0.00249 +j0.02257.
+Becauseαscales the line coupling in (4), the correspond-
+ing comparison is made at the susceptance level,
+αseq = |Im{1/[Z 1 + (Z2 ∥Z 0)]}||Im(1/Z1)| ≃0.560.
+The sequence-network prediction is therefore substan-
+tially below the naive phase-counting value 23 ≃0.667
+16
+FIG. 7: Sequence-network coupling versusρ=X 0/X1,
+withZ 2 ≃Z 1. Shading marks the representative
+overhead-line range2.0–4.6. The representative 230-kV
+ratioρ= 3.49givesα seq ≈0.563(complex-impedance
+estimate:0.560); reproducing the fittedα ∗ = 0.516by
+this correction alone requiresρ≈15.1.
+and moves in the direction of the EMT-calibrated value
+α∗ = 0.516. Relative to the23 baseline, this sequence cor-
+rection accounts for approximately71%of the observed
+reduction toward the fitted value. The residual differ-
+ence,α seq−α∗ ≃0.044, showsthattheline-levelsequence
+equivalent alone does not determine the calibrated cou-
+pling.
+Figure 7 examines the sensitivity of this result to the
+unavailable line-specific WECC zero-sequence parame-
+ters. Writingρ=X 0/X1, neglecting resistance for this
+sensitivity calculation, and usingZ2 ≃Z 1 gives
+αseq(ρ) = 1 +ρ1 + 2ρ.
+Representative overhead-line valuesρ≃2.0–4.6give
+αseq ≃0.600–0.549. The representative valueρ=
+3.49givesα seq ≃0.563, consistent with the complex-
+impedance estimate0.560above. In contrast, reproduc-
+ingα ∗ = 0.516through the line-level sequence correction
+alone would requireρ≃15.1, well outside the represen-
+tative range considered here.
+Appendix C: Local Calibration and Moment
+Diagnostics
+1. Graph-Local Calibration
+Calibration uses the electromechanical response at the
+endpoints of the faulted line, where the stochastic forc-
+ing in (2) acts [30]. The endpoint restriction applies to
+parameter identification, not to propagation through the
+network.
+LetG= (V,E)denote the structure-preserving net-
+work graph introduced in Sec. IIA. For a busa∈ Vand
+a faulted linee= (i, j), define the graph distance from
+the bus to the line by
+d(a, e) = min{d(a, i), d(a, j)},(C1)
+whered(·,·)denotes the shortest-path distance onG. For
+a locality radiusq, define
+Nq(e) ={a∈ V:d(a, e)≤q}.(C2)
+Thepresentanalysisusestheendpoint-localcaseq= 0.
+The general neighborhood in (C2) then reduces to the
+endpoint set introduced in (3):
+N0(e) ={i, j}.(C3)
+Only these two buses enter the calibration objective.
+Broader neighborhoods, includingq= 1, are not used
+in the reported fits.
+LetW (q)e denote the corresponding diagonal bus mask,
+W (q)e = diag ι(q)e,aa∈V , ι (q)e,a = (1, a∈ Nq(e),0,otherwise.
+(C4)
+When both phase and frequency variables are included in
+the observation operator, the same bus mask is applied to
+both components; the resulting observation-space mask
+is denoted byW (q)e,H. In all results reported here, this
+mask is evaluated atq= 0.
+ParaEMT produces one deterministic trajectory for
+each faulted line and pre-fault operating state(e, z).
+Consequently, the covariance target used in the calibra-
+tion is not an ensemble covariance obtained from re-
+peated EMT realizations. Instead, it measures the scat-
+ter of the projected finite-time EMT state across the
+training operating-state family at fixed faulted line. For
+the global fit,e∈ Etrain and all observations in this target
+useT op =T ev = 0.8 s. LetZ train denote the 46 scaled
+training operating states specified in Sec. IIIA, and de-
+fine
+yEMTe = 1|Ztrain| Xz∈Ztrain yEMTe,z (Tev).(C5)
+The corresponding sample covariance is
+bΣEMTe = 1|Ztrain| −1 Xz∈Ztrain  yEMTe,z (Tev)− yEMTe  ×
+ 
+yEMTe,z (Tev)− yEMTe T .
+(C6)
+The target bΣEMTe measures variation across training op-
+erating states, not numerical randomness in ParaEMT. It
+constrains the variability represented byσin the global
+surrogate. The fitted parameter distributions are re-
+ported in Appendix D1.
+17
+The objective is given in (14) in the main text. The
+calibration weights are fixed throughout the analysis as
+ζcov = 1.0, ζ reg = 0.5.(C7)
+The mean term in (14) constrains the transferred
+endpoint response, while the covariance term uses the
+operating-state scatter in (C6). The parameters are fit-
+ted jointly becauseσalso enters the mean dynamics.
+The regularization acts on the endpoint-masked pre-
+dicted covariance
+Σ(0)Θ,e,z =W (0)e,H HΣ Θ(Tev;e, z)HT W (0)e,H .(C8)
+Because theq= 0mask introduces zero directions out-
+side the endpoint subspace, the determinant is evaluated
+after adding the fixed diagonal regularization
+eΣ(0)Θ,e,z = Σ(0)Θ,e,z +ϵI, ϵ= 0.01.(C9)
+The regularization term is then
+R(Θ) =
+X
+(e,z)∈Dtrain
+log deteΣ(0)Θ,e,z .(C10)
+The diagonal shift makes the covariance entering the de-
+terminantnonsingular. Theabsolutelog-determinantpe-
+nalizes departures from the reference determinant scale
+in either direction; it does not bound the condition num-
+berorcontroleachcovarianceeigenvalueseparately. This
+penaltysupplements, ratherthanreplaces, theoperating-
+state covariance target in (C6).
+The global fit uses only training-line endpoint obser-
+vations at the0.8-s reclosure snapshot. ModelsM 3 and
+M4 additionally use0.8-s observations from the assess-
+ment lines, with one pair per line or per line–operating-
+state combination, respectively. Those additional obser-
+vations do not enter the globally shared fit. The coupled
+swing dynamics propagate the disturbance throughout
+G. Network-wide comparison at(T op, Tev) = (1.5,2.5) s
+then assesses all models at a duration and observation
+time not used for identification. The faulted lines them-
+selves are held out only for the global models.
+2. Mean-Square Stability Analysis
+The second-moment diagnostic characterizes the re-
+duced stochastic dynamics. Multiplicative noise can
+destabilize that moment even when the deterministic
+drift is stable [31]. During0≤t≤T op, the homoge-
+neous operator, acting on a covariance-matrix argument
+C, is
+Ke,Θ(C) .=A e,IC+CA Te,I + X
+a∈N0(e)
+Ge,aCG Te,a.(C11)
+The term
+X
+a∈N0(e)
+Ge,aµΘµTΘGTe,a in (13) is a nonhomo-
+geneous forcing term and therefore does not enter the
+spectral stability criterion. Vectorization of (C11) gives
+vec(Ke,Θ(C)) =K e,Θ vec(C),
+Ke,Θ =I⊗A e,I +A e,I ⊗I+
+X
+a∈N0(e)
+Ge,a ⊗G e,a,
+(C12)
+where⊗denotes the Kronecker product. The corre-
+sponding mean-square stability margin is defined by
+ηms(e, z; Θ).=−maxλ∈spec(Ke,Θ) Re(λ).(C13)
+Thus,η ms >0implies exponential mean-square stabil-
+ity of the homogeneous open-phase stochastic dynam-
+ics, whereasη ms <0indicates a noise-induced second-
+moment instability. For a scalar SDEdX=aX dt+
+σX dW, this criterion reduces to2a+σ 2 <0, illustrat-
+ing why deterministic stability alone is insufficient in the
+presence of multiplicative noise [32].
+We evaluate (C13) at the globally calibrated WECC
+parameters(α ∗, σ∗) = (0.516,1.5)using the same iner-
+tia, damping, network-Laplacian, and fault-local noise
+structure employed by the surrogate. The calculation
+removes the global-phase mode before evaluating the re-
+ported physical spectrum. For the limiting tested contin-
+gencyX15#228, the rightmost physical second-moment
+eigenvalue is
+max
+λ∈spec(Ke,Θ)
+Re(λ)≃ −0.2843 s−1,
+which gives
+ηms ≃0.2843 s −1 >0.
+The reported operator therefore has a positive margin at
+σ∗2 = 2.25 s−1 for the homogeneous second moment.
+Because the stochastic forcing is removed att=T op,
+the subsequent intervalTop ≤t≤T ev is governed by the
+deterministic covariance operator
+K0(C) =AC+CA T,(C14)
+The post-reclosure covariance therefore evolves under the
+nominal deterministic operator.
+Appendix D: Supporting Calibration and Transient
+Diagnostics
+This appendix reports the parameter distributions, the
+two temporal sensitivity studies, and the full illustrative
+large-excursion trajectory. Their interpretation is given
+with the main calibration results in Sec. IVB.
+1. Parameter Variation Across Scenarios
+The scenario-specificM 4 fits use the additional reclo-
+sure observations and parameter-sharing allocation de-
+scribed in Sec. IIIA. They yield 1,150 parameter pairs,
+Θe,z = (αe,z, σe,z).(D1)
+18
+FIG. 8: Scenario-specificM 4 parameters fitted atT op =
+Tev = 0.8 sfor 25 assessment lines and 46 operating
+states, relative to the global pair(α∗, σ∗) = (0.516,1.5).
+Each of the 1,150 pairs is held fixed in the later hi-
+erarchy assessment. Maximum reported deviations are
+∆α= 0.294and∆σ= 1.07. Ellipses summarize line-
+wise parameter distributions, not confidence regions.
+Across the 25 assessment lines and 46 operating states,
+these0.8-s calibrated parameters span approximately
+0.342≤α ∗e,z ≤0.810,1.070≤σ ∗e,z ≤2.643,(D2)
+with mean values of approximately
+α∗ ≈0.558, σ∗ ≈1.620.(D3)
+Figure 8 displays the variation with fault identity and
+operating condition in the respective parameter units.
+The corresponding state-transfer errors and calibration-
+effort trade-off are analyzed in Sec. IVB.
+2. Horizon Dependence of the Map Error
+This experiment variesTev at fixedT op = 1.5 sfor the
+25 testing lines. The injection vector is not rescaled:
+χ= 1in (24). The initial operating condition and global
+pairΘ ∗ = (α ∗, σ∗) = (0.516,1.5)remain fixed; the pair
+is not refitted as the observation time changes. In the
+notation below, the fixed operating state is suppressed.
+FortheprojectedEMTstatey EMTe (Tev), therelativemap
+error is
+RSEmap(Tev, e) =
+Hµ Θ∗ (Tev;e)−y EMTe (Tev)2
+∥yEMTe (Tev)∥2 ,
+(D4)
+Figure 9 shows that line-dependent discrepancies con-
+tinue to grow after reclosure, reaching approximately
+0.11–0.15atT ev = 2.5 s. These are nominal-injection re-
+sults, whereas Fig. 4 aggregates the 46 scaled operating
+states. The increasing spread indicates that the subse-
+quentpropagationretainsadependenceonfaultlocation.
+FIG. 9: Horizon-dependentRSE map for the 25 WECC
+testing contingencies at fixedT op = 1.5 sand unscaled
+injections (χ= 1), with(α ∗, σ∗) = (0.516,1.5)held
+fixed. The observation time varies from reclosure to2.5 s.
+Dashed red curves are empirical guides, not universal
+bounds.
+3. Sensitivity to Open-Phase Duration
+The complementary experiment fixesT ev = 1.5 sand
+variesT op from0to1.5 sfor the same 25 testing lines.
+The injections remain unscaled (χ= 1), and the global
+pairΘ ∗ = (α ∗, σ∗) = (0.516,1.5)is not refitted. This
+study changes the switching duration, not the operating-
+state scale. For faulted linee, the error is
+RSEmap(Top, e) =
+Hµ Θ∗ (Tev;e, Top)−y EMTe (Tev;T op)2
+∥yEMTe (Tev;T op)∥2 ,
+Tev = 1.5 s.
+(D5)
+Unlike (D4), this comparison changes the switching time
+rather than the observation horizon.
+Figure 10 shows error approaching zero asT op →0
+and increasing with the open-phase duration. A longer
+interval extends the action ofAe(α∗)and the localized
+multiplicative forcing in (2), changing the state supplied
+to post-reclosure evolution. The widening spread shows
+that this sensitivity depends on fault location.
+The two temporal sweeps use the same random-seed
+configuration and agree atTop =T ev = 1.5 s, where both
+reportRSE map ∈[0.068,0.086]. The upper endpoint is
+also the largest displayed error over the tested duration
+range. The seed identifies the numerical run; the exact
+conditional mean in (12) remains seed-independent for
+fixed inputs.
+4. Illustrative Transient and Large-Angle
+Diagnostic
+The corresponding linearized no-overload region is
+written as
+Πθ =
+n
+θ∈[−π, π] |V| :|β ij(θi −θ j)| ≤¯pij,∀{i, j} ∈ Em
+o
+.
+(D6)
+Because (16) depends on phase differences, uniform
+common-mode phase motion does not contribute directly
+19
+FIG. 10: Open-phase-duration dependence ofRSE map
+for the 25 WECC testing contingencies at fixedTev =
+1.5 sand unscaled injections (χ= 1). The global pair
+(α∗, σ∗) = (0.516,1.5)is held fixed whileT op varies from
+0to1.5 s. Dashed red curves are empirical guides, not
+universal bounds.
+to the screening metric. Nevertheless, the linearized re-
+lationβ ij(θi −θ j)assumes sufficiently small phase sep-
+aration. We examine this assumption for the illustra-
+tive large-excursion9#4contingency in Fig. 11. Its0.5-s
+open-phase interval and10-s diagnostic window are in-
+dependent of the calibration and hierarchy-test timings.
+Panel (a) shows the absolute phase trajectories obtained
+from ParaEMT and the calibrated surrogate, while panel
+(b) reports the corresponding separation|θ9(t)−θ 4(t)|.
+The phase difference repeatedly exceeds the0.5-rad di-
+agnostic threshold, particularly during the large initial
+transient, and remains intermittently above this level
+duringthesubsequentresponse. Forthisillustrativecase,
+the maximum separation is approximately3.77 radin
+ParaEMT and4.24 radin the surrogate. Thus, the large
+phase excursions in Fig. 11 cannot be attributed solely to
+common-mode drift, and the small-angle approximation
+is not uniformly valid throughout this severe transient.
+These corridor-separation results give the diagnostic
+evidence for the indicator’s interpretation in Sec. VA.
+Appendix E: Sampling Laws, Estimators, and
+Statistical Records
+We estimate the probabilities in (18)–(19) by com-
+bining Cross-Entropy Method (CEM) proposal adap-
+tation with a separate importance-sampling estimation
+stage [12–14]. Both the learned line probabilities and
+the learned mean duration are retained for final estima-
+tion. Adaptation favors contingencies with large overload
+scores without changing the nominal probability law or
+refitting the physical surrogate parameters. Throughout
+this appendix,rdenotes the mean of the exponential
+proposal, in seconds, whileτ0 = 0.1 sis the mean of the
+nominal duration law.
+Sampling space and distributions.Letn E =|E|.
+The contingency sampling space is
+Z= (e, τ)∈ Z .= ({∅} ∪ E)×R+,(E1)
+whereeidentifies the faulted line andτis a realization of
+the open-phase durationT op. The screening horizonT h
+is held fixed. The WECC implementation samples only
+faulted lines, assigning zero probability toe=∅under
+both the nominal and proposal laws. Thus, the estimates
+are conditional on a fault occurring within the modeled
+line set.
+The nominal law uses uniform line selection and an
+exponential duration,
+pZ(e, τ) = 1nE 1τ0 exp− ττ0  , τ 0 = 0.1 s, e∈ E.
+(E2)
+The adaptive proposal has categorical line probabilities
+and a single shared exponential mean,
+qν(e, τ) =ϕe
+1
+r exp
+
+− τr  , r >0, e∈ E,(E3)
+withq ν(∅, τ) = 0. The meanris shared by all faulted
+lines; no line-specific duration mean is fitted. Bothr
+andτ 0 have unitss. The nominal expected open-phase
+duration is therefore0.1 s, whereas the proposal mean
+changes during adaptation. The operating-state scaling
+factor in (24) is a different quantity.
+The categorical probabilities satisfy
+ϕe ≥0,
+X
+e∈{∅}∪E
+ϕe = 1, ϕ ∅ = 0,(E4)
+and the adjustable parameters are
+ν= ((ϕ e)e∈E , r).(E5)
+The required support condition is
+pZ(e, τ)>0 =⇒q ν(e, τ)>0andq ν∗ (e, τ)>0,
+(E6)
+whereq ν∗ denotes the final estimation proposal defined
+below. Uniform initialization, positive duration parame-
+ters, and positive categorical smoothing preserve support
+during a finite adaptation stage.
+Elite selection and parameter updates.The
+WECC adaptation uses
+NCE = 250, K= 20, ρ CE = 0.1,
+nE = 329, n elite = 25, κ= 0.9,
+ϕ(0)e = 1nE , r (0) = 1.0 s.
+(E7)
+Here,N CE is the number of samples per adaptation iter-
+ation,Kis the fixed iteration count, andκis the fraction
+of the previous parameter value retained in each update.
+The symbolκdistinguishes this numerical smoothing pa-
+rameter from the physical couplingα. The initial pro-
+posal meanr (0) = 1.0 sdiffers from the nominal mean
+20
+FIG. 11:Full illustrative transient and corridor-separation diagnostic.The large-excursion9#4example
+usesT op = 0.5 sand is observed through10 s. The in-figure labelT ev = 10 sdenotes the endpoint of this diagnostic,
+not the calibration or hierarchy-test time. Panel (a) shows phase-angle trajectories through reclosure; panel (b) shows
+|θ9 −θ 4|. Solid curves show ParaEMT; dashed curves show one surrogate realization with(α∗, σ∗) = (0.516,1.5).
+Figure 3 displays the open-phase portion of the same run. This example illustrates oscillatory post-reclosure behavior
+but does not use the1.5-s switching duration of Fig. 4. Excursions beyond the shaded0.5-rad diagnostic band limit
+the small-angle interpretation of (16); the band is not a protection setting.
+τ0 = 0.1 s. Updating the proposal does not change the
+expected duration under the nominal law.
+At iterationℓ, drawN CE contingencies fromq ν(ℓ−1),
+evaluate the corresponding trajectories through (2), and
+computeS (ℓ)k =S(θ (k)0→Th). The elite set contains theindices of the 25 largest scores,
+Iℓ = Top25
+
+S(ℓ)1 , . . . , S(ℓ)250
+
+, s eliteℓ = mink∈Iℓ S(ℓ)k .
+(E8)
+The operatorTop 25 selects exactly 25 observations; ties
+do not enlarge the elite set. The empirical thresholdseliteℓ
+is distinct from the event thresholdγused for final esti-
+mation.
+Elite membership is represented by the binary indica-
+tor
+b(ℓ)k =I{k∈ Iℓ}.(E9)
+Maximizing Pk b(ℓ)k logq ν(ek, τk)gives
+bϕ(ℓ)e = 125 Xk∈Iℓ I{ek =e},
+br(ℓ) =
+ 
+1
+25
+X
+k∈Iℓ
+τk
+!
+.
+(E10)
+The mean-duration update uses the pooled elite dura-
+tions, consistent with the shared mean in (E3). The
+smoothed updates are
+ϕ(ℓ)e = 0.9ϕ(ℓ−1)e + 0.1bϕ(ℓ)e ,
+r(ℓ) = 0.9r(ℓ−1) + 0.1br(ℓ). (E11)
+The categorical probabilities are renormalized after each
+update to remove roundoff. Even when a line has no elite
+observations,ϕ (ℓ)e ≥0.9 ℓ/nE >0in exact arithmetic.
+This is an unweighted elite-based CE proposal-learning
+rule. Unlike the nominal-density-weighted CE formula-
+tion for rare-event estimation, it does not includepZ/qν
+in the adaptation objective. Importance weights are ap-
+plied in the final probability estimate. Adaptation is
+also independent of the chosen final thresholdγ; it fa-
+vors large global scores rather than stopping when a pre-
+scribed event level is reached.
+The stopping rule is a fixed computational budget,
+K= 20, ν (K) = (ϕ(20)e )e∈E , r(20) .(E12)
+No parameter-convergence tolerance or early-stopping
+test is used. The largest score, elite threshold, shared
+mean duration, and maximum categorical probability are
+recorded at every iteration.
+21
+Fresh-batch probability estimation.After the
+twentieth iteration, the complete learned proposal is
+frozen:
+ϕ∗e =ϕ (20)e ,
+r∗ =r (20),
+qν∗ (e, τ) =ϕ(20)e 1r(20) exp− τr(20)  =ϕ ∗e 1r∗ exp− τr∗  .
+(E13)
+Thus,q ν∗ =q ν(20): the final batch retains both learned
+components. The probabilities1/nE belong to the nomi-
+nal law and the initialization, not to the final categorical
+proposal. In general,ϕ ∗e ̸= 1/nE. The superscript∗de-
+notesthefrozenproposal, notaclaimofglobaloptimality
+or verified convergence.
+Letξ∈Ω W denote the stochastic driving realiza-
+tion. Matching the strict threshold comparison in the
+probability-estimation code, define
+Aγ ={(e, τ, ξ)∈ Z ×ΩW :S(θ 0→Th (e, τ, ξ))> γ},
+(E14)
+forγ≥0. The additional coordinate makes explicit that
+overload is not determined by(e, τ)alone. The stochastic
+drivers retain the same conditional law under the nomi-
+nal and proposal simulations, so their likelihood factors
+cancel. Atγ= 0, strict exceedance selects any positive
+overload; the eventS≥0would instead have probability
+one.
+After adaptation, a fresh batch is drawn,
+(ek, τk)
+iid
+∼q ν∗ , k= 1, . . . , N,(E15)
+with fresh stochastic driving realizations. Conditional on
+the adaptation history, this estimation batch consists of
+independent draws from the frozen proposal; no adapta-
+tion observations are reused in the estimator.
+Equation (23) in the main text gives the estimate. The
+likelihood ratio corrects both changes of distribution:
+pZ(ek, τk)
+qν∗ (ek, τk) = 1/nEϕ(20)ek
+| {z }
+line selection
+r(20) exp− τkτ0 
+τ0 exp
+ 
+− τkr(20) | {z }
+open-phase duration
+= r(20)
+nEϕ(20)ek τ0 exp
+ 1
+r(20) − 1τ0
+
+τk
+
+.
+(E16)
+The categorical factor cannot be omitted merely because
+the nominal fault law is uniform. The denominator must
+use the probabilities that actually generated the final line
+samples.
+Provided that samples are generated from the density
+used in this ratio, (E6) and the fresh-batch construction
+implyE[ bQ(γ)| Fadapt] =Q(γ), whereF adapt denotes
+the adaptation history. The estimator is therefore unbi-
+ased for the specified surrogate probability without self-
+normalizing the weights [14]. This property does not re-
+move model error relative to ParaEMT.
+Algorithm 1N1Plus with elite-based
+categorical–exponential adaptation
+Require:Surrogate score; nominal law (E2); screening hori-
+zonT h; thresholdγ≥0; final sample sizeN.
+1:SetN CE = 250,K= 20,ρ CE = 0.1, andκ= 0.9.
+2:Initializeϕ (0)e = 1/nE andr (0) = 1.0 s.
+3:forℓ= 1, . . . ,20do
+4:Draw250contingencies fromq ν(ℓ−1) and fresh stochas-
+tic drivers.
+5:Evaluate (2) withT op =τ k and compute the global
+overload scores toTh.
+6:Select the25largest scores using (E8).
+7:Apply (E10)–(E11).
+8:Renormalizeϕand record the adaptation diagnostics.
+9:end for
+10:Freezer ∗ =r (20) andϕ ∗e =ϕ (20)e for everye∈ E.
+11:DrawNfresh line indices fromϕ (20) and durations from
+the exponential law with meanr(20), with fresh stochastic
+drivers.
+12:Compute the global and monitored-line overload indica-
+tors.
+13:Evaluate (23) using (E16).
+14:Report the estimate, sampling uncertainty where applica-
+ble, final proposal, and separate adaptation and estima-
+tion costs.
+For weighted indicatorsYk in (23), the estimated stan-
+dard error is
+bse(bQ) =
+"
+1
+N(N−1)
+NX
+k=1
+(Yk − bQ)2
+#1/2
+,(E17)
+whereY k includes the full joint likelihood ratio in (E16).
+This standard-error interpretation requiresN >1and
+finite variance. For finitely many line categories with
+ϕ∗e >0, the conditionr ∗ > τ0/2ensures finite second
+moments of the weights under the mean-parameterized
+exponential proposal. This follows because the duration
+factor inp2Z/qν∗ decays only when2/τ0 −1/r ∗ >0. Small
+categorical probabilities can still produce large weights;
+a finite empirical standard error alone does not establish
+reliable tail sampling.
+Algorithm 1 summarizes proposal adaptation and the
+fresh-batch estimation stage using the complete learned
+joint distribution.
+The adaptation budget is250×20 = 5,000surro-
+gate evaluations. Consequently, a run withNfresh
+estimation samples requiresN+ 5,000evaluations; the
+suppliedN= 35,000example therefore requires40,000
+evaluations in total. End-to-end computational compar-
+isons must include both stages. The supplied scorer uses
+Th = 10 s. When a sampled duration exceedsT h, re-
+closure lies beyond the screening window; the original
+duration must still be retained in the likelihood ratio.
+Both stages use the learned fault-location and dura-
+tion components. The categorical probabilities empha-
+size particular corridors, while the shared mean duration
+changes the frequency of long open-phase intervals. Be-
+cause (E3) factorizes, it does not introduce line–duration
+22
+dependence. Concentrationofϕ (20)e isaninterpretablein-
+dicator of which corridors dominate the adapted elite set,
+not a change in their physical failure frequencies. Quanti-
+tative contributions to the nominal overload probability,
+and conditional criticality rankings, must be computed
+with the full joint likelihood ratio rather than identified
+withϕ (20)e itself.
+The same estimator applies to a line-specific event by
+replacing the global score withS ij(θ(k)0→Th ). A global-score proposal can be reused when the support condi-
+tion holds, although its efficiency need not be uniform
+across monitored lines. Further justification and defini-
+tions for rare-event/instanton sampling are given in Sec-
+tions VI.A–B of [1]; the connection to static contingency
+screening is discussed in [33].
+1. Conditional Contingency-to-Element Estimates
+Under the uniform nominal fault lawπ e = 1/n E, a
+fresh CEM batch gives
+bQij(e;γ) = 1N πe
+NX
+k=1
+wk I{ek =e}I{S (k)ij > γ},(E18)
+wheren E =|E|andw k is the full joint likelihood ratio
+in (E16). Replacing the final indicator byI{S (k) > γ}
+gives the global conditional estimate. The normalization
+byπ e distinguishes conditional risk from a fault’s contri-
+bution to the unconditional mixture over fault locations.
+The learned proposal massesϕ(20)e are not substitutes for
+these weighted conditional probabilities.
+2. Integration of EMT-Informed Calibration
+For each sampled scenario(e, τ), the dynamics in (2)
+are evaluated withTop =τand the globalM 2 parameters
+Θ∗ = (α∗, σ∗) = (0.516,1.5).(E19)
+These physical parameters remain fixed during CE adap-
+tation and final estimation; they are not proposal param-
+eters. The stochastic driving law, pre-fault operating-
+state prescription, screening horizon, and overload defini-
+tions are unchanged from the nominal assessment. Each
+trajectory is scored using (16) and (17), and its contri-
+bution is weighted with the complete likelihood ratio in
+(E16). The conditional normalization is given in (E18).
+3. WECC Probability Diagnostics and Runtime
+Records
+Assessment protocol.This appendix supplies the
+statistical diagnostics and timing breakdown behind the
+main-text comparison in Table II. The nominal law, fixed
+physical parameters, horizonTh = 10 s, evaluation inter-
+val∆t= 0.01 s, and thresholds are those of Sec. IVC.
+MC samples directly from the nominal law. CEM uses
+the complete frozen proposalϕ∗e =ϕ (20)e ,r ∗ =r (20) and
+the likelihood ratio in (E16); its final batch is indepen-
+dent of the adaptation draws conditional on the fitted
+proposal.
+The reported probability estimates use the global over-
+load event at the four thresholds specified in the WECC
+study,
+Q(γ) =P[S(θ 0→Th)> γ], γ∈ {0,0.5,5,10}s.
+(E20)
+Probability estimates and sampling diagnostics.
+Table III reports the probability estimates and final-
+batch uncertainty and weight-concentration diagnostics.
+Table IV separately records the evaluation budgets and
+adaptation and estimation times. The main-text table
+combines onlyγ, method,N final, bQ, and total runtime;
+the additional columns are retained here for reproducibil-
+ity and the variance comparison below.
+For the reported estimator, define
+wk = r(20)
+nEϕ(20)ek τ0 exp
+ 1
+r(20) − 1τ0
+
+τk
+
+,
+Yk =w kI{Sk > γ},
+ewk = wkPN
+j=1 wj
+, bQ= 1N
+NX
+k=1
+Yk,
+(E21)
+whereN=N final,S k =S(θ (k)0→Th ), andn E =|E|= 329.
+The categorical factor1/(n Eϕ(20)ek )is retained in every
+importance weight.
+For independent final samples with finite-variance
+weighted indicators, the estimated standard error and
+weight diagnostics are
+bse(bQ) =
+" PN
+k=1(Yk − bQ)2
+N(N−1)
+#1/2
+,
+RelSE( bQ) = bse(bQ)bQ ,
+ESSw =
+PN
+k=1 wk
+2
+PN
+k=1 w2k ,ew max = maxk ewk.
+(E22)
+The relative standard errorRelSEmeasures sampling un-
+certainty in the probability estimate and is distinct from
+RSEmap. The raw likelihood weight iswk; its normalized
+diagnostic counterpart isewk, with Pk ewk = 1. Normal-
+ized weights are used only for diagnostics; the probabil-
+ity estimate remains the ordinary importance-sampling
+estimate in (23). Weight-based ESS and maximum nor-
+malized weight describe weight concentration, not event-
+specific precision by themselves [34].
+For independent, unweighted MC samples,
+RelSEMC =
+"
+1− bQ
+(N−1) bQ
+#1/2
+,ESS w =N,ew max = 1N .
+(E23)
+23
+These relative standard errors requirebQ >0andN >1.
+Normalized nonnegative weights also satisfy
+1≤ESS w ≤N,
+1
+ESSw
+≤ewmax ≤ 1 +
+p
+(N−1)(N/ESS w −1)
+N .
+(E24)
+The entries in Table III satisfy these identities.
+Contribution-variance comparison.Comparing
+different sample budgets requires separating sampling
+precision from the number of evaluations. SinceNbse 2
+is the sample variance of an individual estimator contri-
+bution, define
+bVratio = NMC bse2MC
+NCEM bse2CEM .(E25)
+Here, both sample sizes refer exclusively to the final esti-
+mation batches. For independent samples, this compares
+the estimated per-draw variances: values above one favor
+CEM, whereas values below one favor MC. It is there-
+fore the relevant sample-based comparison of fixed-Nef-
+ficiency, rather than the ratio of the selected batch sizes.
+It does not account for proposal-adaptation cost.
+For the results shown in Table III, the ratios are
+bVratio ≈
+
+
+
+0.7517, γ= 0,
+2.1761, γ= 0.5 s,
+1.4184, γ= 5 s,
+0.4957, γ= 10 s.
+(E26)
+The contribution variance is lower for CEM atγ= 0.5
+and5 s, and lower for MC atγ= 0and10 s. The CEM
+final batches are smaller, so their standard errors also
+reflect the different sample counts. Equation (E25) sep-
+arates that sample-size effect from the variability of in-
+dividual contributions.
+Computational cost.The specified CE adaptation
+uses
+Nadapt = 250×20 = 5,000, N CEM,total =N final + 5,000.
+(E27)
+Each displayed CEM run includes one adaptation.
+Reusing a proposal across thresholds incurs that adap-
+tation cost only once. Complete CEM runtime is
+CCEM,total =C adapt +C estimate.(E28)
+This includes the pilot trajectories, sampling, elite se-
+lection, parameter updates, final trajectory evaluations,
+and weighting.
+Table IV separates adaptation time from final estima-
+tion and records both final-batch and total evaluation
+counts. Adding its two time columns gives the totals
+summarized in Table II; no per-realization extrapolation
+is used. The comparison includes one adaptation per
+CEM run and pertains to the reported sampling budgets.
+Surrogate runtime and published ParaEMT
+benchmark.The separately reported mean compu-
+tation time for one surrogate trajectory is approximately
+0.19 s. The complete stage timings are recorded sepa-
+rately in Table IV.
+The published ParaEMT benchmark in [8] reports
+cpubEMT,1 core = 29 s, c pubEMT,8 cores = 28 s.(E29)
+These measurements correspond to a1-s simulated hori-
+zon and a50µsinternal integration step on Windows,
+using a machine equipped with two Intel Xeon Platinum
+8280 2.7-GHz processors and 512-GB RAM.
+The0.01-s trajectory-evaluation interval in the screen-
+ing procedure and the published internal EMT integra-
+tion step describe different numerical operations. Ta-
+ble IV supplies the measured stage costs for the surrogate
+ensemble; Sec. VA states the limits of comparisons with
+the external EMT benchmark.
+Appendix F: Duration-Resolved Screening
+Line-specific screening.Fig. 12 displays line-specific
+screening quantities as the open-phase durationT op
+varies over a fixed10-s observation window. The over-
+load integrals use the screening horizonTh, as defined in
+Sec. IIA. The top panel shows accumulated overload du-
+ration; the bottom panel shows the probability ofSij > γ
+withγ= 1 s. This line-specific event is distinct from the
+global eventS > γ. The faulted element and the moni-
+tored element need not coincide.
+These curves condition on duration. Their screening
+classes are defined in Sec. IVD, with the scope of their
+interpretation stated in Sec. VA.
+Relation to the main-text screening thresholds.
+The duration-resolved assessment in Fig. 12a identifies
+ten monitored transmission lines withSij >1 sfor the
+reported open-phase durationsT op ≥1.0 s; these lines
+are distinct from the ten initiating faults displayed as
+heatmap rows. The associated duration-resolved prob-
+abilities in Fig. 12b enter the illustrative emergency
+class for the reported longer-duration cases. These are
+duration-conditioned results for severe cases within the
+tested set. The fault-conditioned, duration-marginalized
+probabilities in Fig. 5 instead lie below the first classifica-
+tion boundary and use an independent continuous color
+scale.
+24
+TABLE III:Final-batch statistical reporting.Probability estimates, standard errors, relative standard errors,
+weight-based ESS, and maximum normalized weights are obtained using the WECC simulations
+γ[s] MethodN final bQbse RelSE ESS w ewmax
+0CEM2.500×10 4 5.600×10 −2 1.678×10 −3 2.997×10 −2 2.009×10 4 5.976×10 −5
+MC1.250×10 5 5.606×10 −2 6.506×10 −4 1.161×10 −2 1.250×10 5 8.000×10 −6
+0.5CEM4.000×10 4 2.628×10 −2 5.430×10 −4 2.067×10 −2 3.214×10 4 3.817×10 −5
+MC1.750×10 5 2.636×10 −2 3.830×10 −4 1.453×10 −2 1.750×10 5 5.714×10 −6
+5.0CEM1.050×10 5 7.743×10 −3 2.290×10 −4 2.958×10 −2 8.437×10 4 1.429×10 −5
+MC2.500×10 5 7.872×10 −3 1.767×10 −4 2.245×10 −2 2.500×10 5 4.000×10 −6
+10.0CEM1.550×10 5 2.723×10 −3 1.940×10 −4 7.125×10 −2 1.245×10 5 1.573×10 −5
+MC3.000×10 5 2.900×10 −3 9.818×10 −5 3.385×10 −2 3.000×10 5 3.333×10 −6
+TABLE IV: Separately reported CEM and MC [24] evaluation budgets and stage runtimes. CEM totals include5,000
+adaptation evaluations, and total time is the sum of the supplied stage records.
+γ[s] MethodN final Ntotal Adaptation [s] Estimation [s]Total [s]
+0CEM2.500×10 4 3.000×10 4 9.241×10 2 3.538×10 3 4.462×10 3
+MC1.250×10 5 1.250×10 5 0.000 2.210×10 4 2.210×10 4
+0.5CEM4.000×10 4 4.500×10 4 9.415×10 2 6.235×10 3 7.177×10 3
+MC1.750×10 5 1.750×10 5 0.000 3.185×10 4 3.185×10 4
+5.0CEM1.050×10 5 1.100×10 5 9.387×10 2 1.876×10 4 1.970×10 4
+MC2.500×10 5 2.500×10 5 0.000 4.536×10 4 4.536×10 4
+10.0CEM1.550×10 5 1.600×10 5 9.502×10 2 2.733×10 4 2.828×10 4
+MC3.000×10 5 3.000×10 5 0.000 5.547×10 4 5.547×10 4
+TABLE V: Published ParaEMT runtime on the reduced WECC 240-bus system [8]. These external benchmark
+settings differ from the present surrogate screening configuration.
+Cores Horizon [s] EMT step [µs] Runtime [s]
+1 1 50 29
+8 1 50 28
+25
+(a) Accumulated overloadSij versusT op.Greenidentifies faulted lines(X n,m);redidentifies critical transformer-connected
+monitored lines(i, j). The indicator measures overload duration, not peak flow.
+(b) Exceedance probabilityP[Sij > γ]forγ= 1 s. Illustrative classes:safe(<0.025),warning(0.025–0.04), andemergency
+(>0.04).
+FIG. 12: Duration-resolved WECC screening: (a) accumulated line overload; (b) line-specific exceedance probability.
+Both panels varyTop while accumulating exposure throughTh = 10 s. TheT ev = 10 snotation inside these original
+graphics denotes that total trajectory window, not a calibration target. The labelT (∗) in panel (b) denotes the
+exposure thresholdγ= 1 sused throughout the text. These duration-resolved quantities are distinct from the global,
+duration-marginalized estimates in Table II.
