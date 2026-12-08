@@ -113,6 +113,7 @@ namespace GridKit
               {SexsPtiInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
               {SexsPtiInitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
           }},
+          .default_bus    = 0,
       };
 
       static_assert(SEXSPTI_MANIFEST.complete());

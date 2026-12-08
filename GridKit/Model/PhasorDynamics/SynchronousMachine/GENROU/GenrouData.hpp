@@ -147,6 +147,7 @@ namespace GridKit
             {GenrouInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
             {GenrouInitialValues::in_service, "binary", "Initial service status, defaults to true"},
         }},
+        .default_bus    = 0,
     };
 
     static_assert(GENROU_MANIFEST.complete());

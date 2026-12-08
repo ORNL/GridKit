@@ -5,15 +5,11 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusFactory.hpp>
-#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
-#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
-
-// Include all components
-#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 
 namespace GridKit
 {
@@ -57,12 +53,6 @@ namespace GridKit
                                                       const std::vector<BusT*>&           external_buses)
       : SystemModel()
     {
-      using namespace Governor;
-      using namespace Exciter;
-      using namespace Stabilizer;
-      using namespace Controller;
-      using namespace Converter;
-
       owns_components_ = true;
       id_              = data.id;
       monitor_         = std::make_unique<MonitorT>(time_);
@@ -79,8 +69,13 @@ namespace GridKit
       // Add electrical buses
       for (const auto& busdata : data.bus)
       {
-        BusBase<ScalarT, IdxT>* bus = BusFactory<ScalarT, IdxT>::create(busdata, signal_nodes_);
-        addBus(bus);
+        std::unique_ptr<BusT> bus(BusFactory<ScalarT, IdxT>::create(busdata, signal_nodes_));
+        if (!bus)
+        {
+          throw std::runtime_error("Unrecognized bus type");
+        }
+        addBus(bus.get());
+        bus.release();
       }
 
       // A repeated ID keeps the first bus. verify() reports the duplicate.
@@ -92,171 +87,36 @@ namespace GridKit
         }
       }
 
-      // TODO: find a way to replace the use of this in bus port connection that
-      //       does not involve externalizing the loop into the system model
-      const auto lookup_bus = [this](IdxT bus_id)
-      { return getBus(bus_id); };
-
-      // Add REGCA converters
-      for (const auto& regcadata : data.regca)
-      {
-        auto* regca = new Regca<ScalarT, IdxT>(regcadata);
-        addComponent(regca, regcadata.label());
-        regca->getBusPorts().connect(regcadata, lookup_bus);
-
-        regca->getPorts().connect(regcadata, signal_nodes_);
-      }
-
-      // Add branches
-      for (const auto& branchdata : data.branch)
-      {
-        auto* branch = new BranchT(branchdata);
-        addComponent(branch, branchdata.label());
-        branch->getBusPorts().connect(branchdata, lookup_bus);
-      }
-
-      // Add loads
-      /// @todo Add loads to JSON parser
-      for (const auto& loaddata : data.loadz)
-      {
-        auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
-        addComponent(load, loaddata.label());
-        load->getBusPorts().connect(loaddata, lookup_bus);
-      }
-
-      // Add zip loads
-      /// @todo Add zip loads to JSON parser
-      for (const auto& loadzipdata : data.loadzip)
-      {
-        auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
-        addComponent(loadzip, loadzipdata.label());
-        loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
-      }
-
-      // Add GENROU generators
-      for (const auto& gendata : data.genrou)
-      {
-        auto* gen = new Genrou<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
-      }
-
-      // Add GENSAL generators
-      for (const auto& gendata : data.gensal)
-      {
-        auto* gen = new Gensal<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
-      }
-
-      // Add classical generators
-      for (const auto& gendata : data.genclassical)
-      {
-        auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
-        addComponent(gen, gendata.label());
-        gen->getBusPorts().connect(gendata, lookup_bus);
-        gen->getPorts().connect(gendata, signal_nodes_);
-      }
-
-      // Add REECB electrical controllers
-      for (const auto& reecbdata : data.reecb)
-      {
-        auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
-        addComponent(reecb, reecbdata.label());
-        reecb->getBusPorts().connect(reecbdata, lookup_bus);
-
-        reecb->getPorts().connect(reecbdata, signal_nodes_);
-      }
-
-      // Add Tgov1 governors
-      for (const auto& govdata : data.gov)
-      {
-        auto* gov = new Tgov1<ScalarT, IdxT>(govdata);
-        addComponent(gov, govdata.label());
-
-        gov->getPorts().connect(govdata, signal_nodes_);
-      }
-
-      // Add GASTPTI governors
-      for (const auto& gastptidata : data.gastpti)
-      {
-        auto* gastpti = new GastPti<ScalarT, IdxT>(gastptidata);
-        addComponent(gastpti, gastptidata.label());
-
-        gastpti->getPorts().connect(gastptidata, signal_nodes_);
-      }
-
-      // Add HYGOV governors
-      for (const auto& hygovdata : data.hygov)
-      {
-        auto* hygov = new Hygov<ScalarT, IdxT>(hygovdata);
-        addComponent(hygov, hygovdata.label());
-
-        hygov->getPorts().connect(hygovdata, signal_nodes_);
-      }
-
-      // Add IEEEST stabilizers
-      for (const auto& stabdata : data.stabilizer)
-      {
-        auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
-        addComponent(stabilizer, stabdata.label());
-        stabilizer->getPorts().connect(stabdata, signal_nodes_);
-      }
-
-      for (const auto& excitedata : data.exciter)
-      {
-        auto* exciter = new Ieeet1<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_nodes_);
-      }
-
-      for (const auto& excitedata : data.esdc1a)
-      {
-        auto* exciter = new Esdc1a<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_nodes_);
-      }
-
-      for (const auto& excitedata : data.sexspti)
-      {
-        auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);
-        addComponent(exciter, excitedata.label());
-        exciter->getBusPorts().connect(excitedata, lookup_bus);
-
-        exciter->getPorts().connect(excitedata, signal_nodes_);
-      }
-
-      // Add REPCA plant controllers
-      for (const auto& repcadata : data.repca)
-      {
-        auto* repca = new Repca<ScalarT, IdxT>(repcadata);
-        addComponent(repca, repcadata.label());
-        repca->getBusPorts().connect(repcadata, lookup_bus);
-
-        repca->getPorts().connect(repcadata, signal_nodes_);
-      }
-
-      // Add constant signal sources
-      for (const auto& srcdata : data.constant_source)
-      {
-        auto* source = new ConstantSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_nodes_);
-      }
-
-      // Add constant signal sources
-      for (const auto& srcdata : data.function_source)
-      {
-        auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
-        addComponent(source, srcdata.label());
-        source->getPorts().connect(srcdata, signal_nodes_);
-      }
+      ComponentLibrary<ScalarT, IdxT>::forEach(
+          [&]<typename Device, typename Data>(std::type_identity<Device>, std::type_identity<Data>, const auto& manifest)
+          {
+            for (const auto& device : deviceData(data, manifest))
+            {
+              auto component = std::make_unique<Device>(device);
+              if constexpr (Utilities::enum_size<typename Data::Buses>() != 0)
+              {
+                for (const auto& terminal : manifest.buses)
+                {
+                  auto& port = component->getBusPorts()[terminal.key];
+                  if (auto it = device.buses.find(terminal.key); it != device.buses.end())
+                  {
+                    port.connect(getBus(it->second));
+                  }
+                  else if (manifest.default_bus)
+                  {
+                    port.connect(getBus(static_cast<IdxT>(*manifest.default_bus)));
+                  }
+                }
+              }
+              if constexpr (Utilities::enum_size<typename Data::SignalInputs>() != 0
+                            || Utilities::enum_size<typename Data::SignalOutputs>() != 0)
+              {
+                component->getPorts().connect(device, signal_nodes_);
+              }
+              addComponent(component.get(), device.label());
+              component.release();
+            }
+          });
 
       // Add subsystems; they may use this system's buses and its external
       // buses. Added after devices, so devices above cannot use subsystem buses.
@@ -889,12 +749,12 @@ namespace GridKit
       component->setGridKitComponentID(gridkit_component_id);
       component->setSystemBase(this->freq_system_base_,
                                this->va_system_base_);
-      components_.push_back(component);
       component_labels_.push_back(label);
       if (!label.empty())
       {
         gridkit_component_indices_[label] = gridkit_component_id;
       }
+      components_.push_back(component);
       allocated_ = false;
     }
 
