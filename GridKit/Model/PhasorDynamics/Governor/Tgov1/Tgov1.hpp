@@ -9,6 +9,9 @@
 
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -20,6 +23,9 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyState;
+    void addSteadyState(SteadyState& flow, const Governor::Tgov1Data<double, size_t>& data, const std::array<std::optional<size_t>, 0>&);
+
     namespace Governor
     {
       /// Internal variables of a `Tgov1`
@@ -75,14 +81,18 @@ namespace GridKit
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
-        int  setGridKitComponentID(IdxT) override final;
-        int  allocate() override final;
-        int  initialize() override final;
-        void setInitialValues(const ModelDataT& data);
-        int  tagDifferentiable() override final;
-        int  setAbsoluteTolerance(RealT) override final;
-        int  evaluateResidual() override final;
+        int   setGridKitComponentID(IdxT) override final;
+        int   allocate() override final;
+        int   initialize() override final;
+        RealT valvePosition(RealT pmech, RealT speed) const;
+        RealT referencePower(RealT valve, RealT speed) const;
+        bool  validValvePosition(RealT valve) const;
+        void  setInitialValues(const ModelDataT& data);
+        int   tagDifferentiable() override final;
+        int   setAbsoluteTolerance(RealT) override final;
+        int   evaluateResidual() override final;
 
+        Model::ConfigurationChecks verifyParameters() const;
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
 

@@ -1,3 +1,17 @@
+if(TARGET GridKit::phasor_dynamics_steady_state)
+  add_executable(SteadyState SteadyState.cpp)
+  target_link_libraries(SteadyState PRIVATE GridKit::phasor_dynamics_steady_state)
+  target_include_directories(SteadyState PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+  install(
+    TARGETS SteadyState
+    EXPORT gridkit-targets
+    RUNTIME)
+endif()
+
+if(NOT TARGET SUNDIALS::idas)
+  return()
+endif()
+
 add_executable(DynamicSimulation DynamicSimulation.cpp)
 target_link_libraries(
   DynamicSimulation

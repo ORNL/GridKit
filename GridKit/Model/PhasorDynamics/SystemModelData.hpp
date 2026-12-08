@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <istream>
 #include <optional>
@@ -148,6 +149,36 @@ namespace GridKit
       using Ref    = std::conditional_t<std::is_const_v<System>, const Vector&, Vector&>;
 
       return std::get<Ref>(std::tie(system.branch, system.regca, system.reecb, system.repca, system.genrou, system.gensal, system.genclassical, system.loadz, system.loadzip, system.gov, system.esdc1a, system.gastpti, system.hygov, system.exciter, system.sexspti, system.stabilizer, system.constant_source, system.function_source));
+    }
+
+    /// Resolve electrical terminals in manifest order for each device in this system.
+    template <typename ScalarT, typename System, typename Lookup, typename Visit>
+    void visitConnectedDevices(System& system, Lookup&& lookup, Visit&& visit)
+    {
+      using IdxT = typename System::IdxT;
+      using BusT = std::invoke_result_t<Lookup, IdxT>;
+
+      ComponentLibrary<ScalarT, IdxT>::forEach(
+          [&]<typename Data>(auto model, std::type_identity<Data>, const auto& manifest)
+          {
+            for (auto& device : deviceData(system, manifest))
+            {
+              std::array<BusT, Utilities::enum_size<typename Data::Buses>()> buses{};
+              for (const auto& terminal : manifest.buses)
+              {
+                auto& bus = buses[static_cast<std::size_t>(terminal.key)];
+                if (auto it = device.buses.find(terminal.key); it != device.buses.end())
+                {
+                  bus = lookup(it->second);
+                }
+                else if (manifest.default_bus)
+                {
+                  bus = lookup(static_cast<IdxT>(*manifest.default_bus));
+                }
+              }
+              visit(model, device, buses);
+            }
+          });
     }
 
     /// Visit corresponding device vectors in the same order in each system.

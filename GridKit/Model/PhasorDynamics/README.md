@@ -86,6 +86,11 @@ We recommend developers follow these steps when adding new component models:
     3. Recommended: If applicable, add a smoke test to
        `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
        basic construction of `MyModel` through `SystemModel`.
+    4. For steady-state support, declare an `addSteadyState` overload beside the
+       component and compile its definition into `phasor_dynamics_steady_state`.
+       Use the declared signal ports, register each injecting terminal with
+       `terminal()`, and add the component equations with `equation()`. Fields
+       matching the model's initial-value enum are written to the solved state.
 6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.
 
 ## Input file parser

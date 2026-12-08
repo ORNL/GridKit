@@ -10,8 +10,10 @@
 
 #include "Kinsol.hpp"
 
+#include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <stdexcept>
 
 #include <kinsol/kinsol.h>             // access to KINSOL func., consts.
 #include <nvector/nvector_serial.h>    // access to serial N_Vector
@@ -38,6 +40,11 @@ namespace AnalysisManager
       checkOutput(retval, "SUNContext");
 
       solver_ = KINCreate(context_);
+      if (!solver_)
+      {
+        SUNContext_Free(&context_);
+        throw SundialsException();
+      }
     }
 
     template <class ScalarT, typename IdxT>
@@ -51,10 +58,16 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Kinsol<ScalarT, IdxT>::configureSimulation()
     {
+      return configureSimulation(static_cast<sunindextype>(model_->size()), Residual, model_);
+    }
+
+    template <class ScalarT, typename IdxT>
+    int Kinsol<ScalarT, IdxT>::configureSimulation(sunindextype size, KINSysFn residual, void* data)
+    {
       int retval = 0;
 
       // Allocate solution vectors
-      yy_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
+      yy_ = N_VNew_Serial(size, context_);
       checkAllocation((void*) yy_, "N_VNew_Serial");
 
       // Allocate scaling vector
@@ -66,11 +79,11 @@ namespace AnalysisManager
       checkAllocation((void*) yy0_, "N_VClone");
 
       // Allocate and initialize KIN workspace
-      retval = KINInit(solver_, this->Residual, yy_);
+      retval = KINInit(solver_, residual, yy_);
       checkOutput(retval, "KINInit");
 
       // Set pointer to model data
-      retval = KINSetUserData(solver_, model_);
+      retval = KINSetUserData(solver_, data);
       checkOutput(retval, "KINSetUserData");
 
       // Set up linear solver
@@ -83,9 +96,7 @@ namespace AnalysisManager
       int retval = 0;
 
       // Set up linear solver
-      JacobianMat_ = SUNDenseMatrix(static_cast<sunindextype>(model_->size()),
-                                    static_cast<sunindextype>(model_->size()),
-                                    context_);
+      JacobianMat_ = SUNDenseMatrix(N_VGetLength(yy_), N_VGetLength(yy_), context_);
       checkAllocation((void*) JacobianMat_, "SUNDenseMatrix");
 
       linearSolver_ = SUNLinSol_Dense(yy_, JacobianMat_, context_);
@@ -118,6 +129,67 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
+    void Kinsol<ScalarT, IdxT>::solve(std::span<RealT> x, const ResidualFunction& residual, RealT tolerance)
+    {
+      if (!std::isfinite(tolerance) || tolerance <= 0)
+      {
+        throw std::invalid_argument("KINSOL tolerance must be finite and positive");
+      }
+      if (x.empty())
+      {
+        return;
+      }
+
+      struct Call
+      {
+        const ResidualFunction& residual;
+        std::size_t             size;
+        std::exception_ptr      error;
+      } call{residual, x.size(), {}};
+
+      const auto evaluate = [](N_Vector y, N_Vector f, void* user_data) -> int
+      {
+        auto& fn = *static_cast<Call*>(user_data);
+        try
+        {
+          return fn.residual({N_VGetArrayPointer(y), fn.size}, {N_VGetArrayPointer(f), fn.size});
+        }
+        catch (...)
+        {
+          fn.error = std::current_exception();
+          return -1;
+        }
+      };
+
+      Kinsol solver(nullptr);
+      solver.configureSimulation(static_cast<sunindextype>(x.size()), evaluate, &call);
+      solver.setTolerance(tolerance);
+      auto* y = N_VGetArrayPointer(solver.yy_);
+      std::copy(x.begin(), x.end(), y);
+      N_VConst(1.0, solver.scale_);
+      const int status = KINSol(solver.solver_, solver.yy_, KIN_LINESEARCH, solver.scale_, solver.scale_);
+      if (call.error)
+      {
+        std::rethrow_exception(call.error);
+      }
+      if (status < 0)
+      {
+        long int linear_status = 0;
+        KINGetLastLinFlag(solver.solver_, &linear_status);
+        throw std::runtime_error("KINSOL failed with status " + std::to_string(status)
+                                 + " (linear solver flag " + std::to_string(linear_status) + ")");
+      }
+      std::vector<RealT> f(x.size());
+      if (residual({y, x.size()}, f) != 0
+          || std::any_of(f.begin(), f.end(), [=](RealT r)
+                         { return !std::isfinite(r) || std::abs(r) > tolerance; }))
+      {
+        throw std::runtime_error("KINSOL stopped before satisfying the residual tolerance");
+      }
+      std::copy_n(y, x.size(), x.begin());
+    }
+
+    template <class ScalarT, typename IdxT>
     int Kinsol<ScalarT, IdxT>::deleteSimulation()
     {
       KINFree(&solver_);
@@ -137,7 +209,11 @@ namespace AnalysisManager
 
       copyVec(yy, model->y());
 
-      model->evaluateResidual();
+      const int status = model->evaluateResidual();
+      if (status != 0)
+      {
+        return status;
+      }
       copyVec(model->getResidual(), rr);
 
       return 0;

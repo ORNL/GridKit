@@ -8,6 +8,9 @@
 
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -20,6 +23,9 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyState;
+    void addSteadyState(SteadyState& flow, const GenrouData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+
     /// Internal variables of a `Genrou`
     enum class GenrouInternalVariables : size_t
     {
@@ -101,6 +107,16 @@ namespace GridKit
       }
 
       ~Genrou();
+
+      struct Equilibrium
+      {
+        std::array<ScalarT, Utilities::enum_size<GenrouInternalVariables>()> y;
+        ScalarT                                                              efd;
+        ScalarT                                                              pmech;
+      };
+
+      /// Synchronous equilibrium at the supplied voltage and injected system-base current.
+      Equilibrium equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const;
 
       int setGridKitComponentID(IdxT) override final;
       int allocate() override final;
