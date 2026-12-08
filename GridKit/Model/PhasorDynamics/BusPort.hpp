@@ -12,11 +12,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class BusPort
     {
-    public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
       using BusT    = BusBase<ScalarT, IdxT>;
 
+    public:
       void connect(BusT* bus) noexcept
       {
         assert(bus != nullptr);

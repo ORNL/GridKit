@@ -51,7 +51,6 @@ namespace GridKit
       /**
        * @brief Construct REECB from model data
        *
-       * @param[in] bus Terminal bus measured by the controller.
        * @param[in] data Model parameters and monitor selections.
        */
       template <typename scalar_type, typename index_type>
