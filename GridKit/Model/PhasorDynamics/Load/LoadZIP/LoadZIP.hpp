@@ -1,8 +1,5 @@
 #pragma once
 
-#include <array>
-#include <optional>
-
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -13,8 +10,13 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const LoadZIPData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+    class SteadyStateLayout;
+
+    enum class LoadZIPSteadyStateEquations : size_t
+    {
+      IR,
+      II
+    };
 
     /*!
      * @brief Implementation of a ZIP load.
@@ -51,6 +53,10 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+      bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
       explicit LoadZIP(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -141,6 +147,8 @@ namespace GridKit
 
       std::unique_ptr<MonitorT> monitor_;
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, LoadZIP<double, size_t>& model, const LoadZIPData<double, size_t>& data);
 
   } // namespace PhasorDynamics
 } // namespace GridKit

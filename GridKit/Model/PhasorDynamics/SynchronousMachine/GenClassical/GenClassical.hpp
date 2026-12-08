@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -19,6 +21,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     /// Internal variables of a `GenClassical`
     enum class GenClassicalInternalVariables : size_t
     {
@@ -36,6 +40,13 @@ namespace GridKit
       VI,  ///< \f$V_i\f$ network imaginary voltage
       PM,  ///< \f$P_m\f$ mechanical power
       EFD, ///< \f$E_{fd}\f$ field voltage
+    };
+
+    enum class GenClassicalSteadyStateEquations : size_t
+    {
+      FIELD,
+      MECHANICAL,
+      SPEED,
     };
 
     template <typename scalar_type, typename index_type>
@@ -73,6 +84,9 @@ namespace GridKit
       using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       explicit GenClassical(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -86,6 +100,14 @@ namespace GridKit
       }
 
       ~GenClassical();
+
+      struct Equilibrium
+      {
+        std::array<ScalarT, 5> y;
+        ScalarT                efd, pmech;
+      };
+
+      Equilibrium equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const;
 
       int setGridKitComponentID(IdxT) override final;
       int allocate() override final;
@@ -168,6 +190,8 @@ namespace GridKit
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, GenClassical<double, size_t>& model, const GenClassicalData<double, size_t>& data);
 
   } // namespace PhasorDynamics
 } // namespace GridKit

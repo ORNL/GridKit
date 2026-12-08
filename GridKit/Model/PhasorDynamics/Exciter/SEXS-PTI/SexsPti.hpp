@@ -6,9 +6,6 @@
 
 #pragma once
 
-#include <array>
-#include <optional>
-
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -20,8 +17,7 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const Exciter::SexsPtiData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+    class SteadyStateLayout;
 
     namespace Exciter
     {
@@ -40,6 +36,11 @@ namespace GridKit
         VS,   ///< Stabilizer output signal
         VUEL, ///< Under-excitation limiter signal
         VOEL, ///< Over-excitation limiter signal
+      };
+
+      enum class SexsPtiSteadyStateEquations : size_t
+      {
+        REFERENCE,
       };
 
       template <typename scalar_type, typename index_type>
@@ -76,6 +77,10 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<SexsPti, SexsPtiData>;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         explicit SexsPti(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -153,5 +158,8 @@ namespace GridKit
       };
 
     } // namespace Exciter
+
+    void bindSteadyState(SteadyStateLayout& layout, Exciter::SexsPti<double, size_t>& model, const Exciter::SexsPtiData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

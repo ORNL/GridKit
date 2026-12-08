@@ -9,7 +9,6 @@
 #pragma once
 
 #include <array>
-#include <optional>
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
@@ -23,8 +22,7 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const GenrouData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+    class SteadyStateLayout;
 
     /// Internal variables of a `Genrou`
     enum class GenrouInternalVariables : size_t
@@ -55,6 +53,13 @@ namespace GridKit
       VI,  ///< \f$V_i\f$
       PM,  ///< \f$P_m\f$
       EFD, ///< \f$E_{fd}\f$
+    };
+
+    enum class GenrouSteadyStateEquations : size_t
+    {
+      FIELD,
+      MECHANICAL,
+      SPEED,
     };
 
     template <typename scalar_type, typename index_type>
@@ -94,6 +99,9 @@ namespace GridKit
       using MonitorT       = Model::VariableMonitor<Genrou, GenrouData>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       explicit Genrou(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -224,6 +232,8 @@ namespace GridKit
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, Genrou<double, size_t>& model, const GenrouData<double, size_t>& data);
 
   } // namespace PhasorDynamics
 } // namespace GridKit

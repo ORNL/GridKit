@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <optional>
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
@@ -13,8 +12,13 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const LoadZData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+    class SteadyStateLayout;
+
+    enum class LoadZSteadyStateEquations : size_t
+    {
+      IR,
+      II,
+    };
 
     /*!
      * @brief Implementation of a constant load.
@@ -51,6 +55,9 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZ, LoadZData>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       explicit LoadZ(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -141,6 +148,8 @@ namespace GridKit
 
       std::unique_ptr<MonitorT> monitor_;
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, LoadZ<double, size_t>& model, const LoadZData<double, size_t>& data);
 
   } // namespace PhasorDynamics
 } // namespace GridKit

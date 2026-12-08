@@ -21,6 +21,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     template <typename scalar_type, typename index_type>
     class BusBase;
 
@@ -63,6 +65,14 @@ namespace GridKit
        * @tparam scalar_type Plain real or differentiable scalar type.
        * @tparam index_type Integer index type.
        */
+      enum class RegcaSteadyStateEquations : size_t
+      {
+        ACTIVE,
+        REACTIVE,
+        IPCMD,
+        IQCMD,
+      };
+
       template <typename scalar_type, typename index_type>
       class Regca : public Component<scalar_type, index_type>
       {
@@ -100,6 +110,10 @@ namespace GridKit
         using ExternalVariablesT = RegcaExternalVariables;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         explicit Regca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -252,5 +266,8 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
       };
     } // namespace Converter
+
+    void bindSteadyState(SteadyStateLayout& layout, Converter::Regca<double, size_t>& model, const Converter::RegcaData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

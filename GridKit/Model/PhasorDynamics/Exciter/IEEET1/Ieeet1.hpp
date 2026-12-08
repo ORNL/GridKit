@@ -21,6 +21,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     namespace Exciter
     {
       /// Internal variables of a `Ieeet1`
@@ -47,6 +49,11 @@ namespace GridKit
         VS,    ///< Stabilizer output signal
         VUEL,  ///< Under-excitation limiter signal
         VOEL,  ///< Over-excitation limiter signal
+      };
+
+      enum class Ieeet1SteadyStateEquations : size_t
+      {
+        REFERENCE,
       };
 
       template <typename scalar_type, typename index_type>
@@ -83,6 +90,10 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         explicit Ieeet1(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -175,5 +186,8 @@ namespace GridKit
       };
 
     } // namespace Exciter
+
+    void bindSteadyState(SteadyStateLayout& layout, Exciter::Ieeet1<double, size_t>& model, const Exciter::Ieeet1Data<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

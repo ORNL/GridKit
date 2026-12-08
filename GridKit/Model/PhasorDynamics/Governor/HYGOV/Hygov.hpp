@@ -20,6 +20,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     template <typename scalar_type, typename index_type>
     class SignalNode;
 
@@ -57,6 +59,11 @@ namespace GridKit
        * @tparam scalar_type Plain real or differentiable scalar type.
        * @tparam index_type Integer index type.
        */
+      enum class HygovSteadyStateEquations : size_t
+      {
+        GATE,
+      };
+
       template <typename scalar_type, typename index_type>
       class Hygov : public Component<scalar_type, index_type>
       {
@@ -94,6 +101,10 @@ namespace GridKit
         using ExternalVariablesT = HygovExternalVariables;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         Hygov(const ModelDataT& data);
         ~Hygov();
 
@@ -188,5 +199,8 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
       };
     } // namespace Governor
+
+    void bindSteadyState(SteadyStateLayout& layout, Governor::Hygov<double, size_t>& model, const Governor::HygovData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

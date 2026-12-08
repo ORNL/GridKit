@@ -114,6 +114,58 @@ namespace
     return success.report(__func__);
   }
 
+  GridKit::Testing::TestOutcome governorBoundary()
+  {
+    using Inputs              = Governor::Tgov1SignalInputs;
+    using Outputs             = Governor::Tgov1SignalOutputs;
+    using Parameters          = Governor::Tgov1Parameters;
+    auto               source = readCase("TwoBusTgov1.case.json");
+    SteadyState::DataT data;
+    data.signal    = source.signal;
+    auto& governor = data.gov.emplace_back(source.gov.front());
+    governor.signal_inputs.clear();
+    governor.parameters[Parameters::Trate]                       = 80.0;
+    governor.parameters[Parameters::R]                           = 0.05;
+    governor.parameters[Parameters::Dt]                          = 0.2;
+    governor.initial_values[Governor::Tgov1InitialValues::speed] = 0.01;
+
+    TestStatus  success = true;
+    const auto& id      = governor.disambiguation_string;
+    SteadyState flow(data);
+    flow.fix(flow.field(id, Outputs::pmech), 0.6);
+    success *= near(flow.solve().values[flow.field(id, Inputs::pref)], 0.03808);
+
+    SteadyState inverse(data);
+    inverse.fix(inverse.field(id, Inputs::pref), 0.03808);
+    success *= near(inverse.solve().values[inverse.field(id, Outputs::pmech)], 0.6);
+    return success.report(__func__);
+  }
+
+  GridKit::Testing::TestOutcome gasGovernor()
+  {
+    auto        data                                          = readCase("TwoBusTgov1.case.json");
+    const auto& turbine                                       = data.gov.front();
+    auto&       gas                                           = data.gastpti.emplace_back();
+    gas.disambiguation_string                                 = turbine.disambiguation_string;
+    gas.parameters[Governor::GastPtiParameters::Trate]        = 80.0;
+    gas.signal_inputs[Governor::GastPtiSignalInputs::speed]   = turbine.signal_inputs.at(Governor::Tgov1SignalInputs::speed);
+    gas.signal_outputs[Governor::GastPtiSignalOutputs::pmech] = turbine.signal_outputs.at(Governor::Tgov1SignalOutputs::pmech);
+    data.gov.clear();
+
+    auto& source                                          = data.function_source.emplace_back();
+    source.disambiguation_string                          = "reference";
+    source.parameters[FunctionSignalSourceParameters::Fr] = std::string("cos");
+    source.parameters[FunctionSignalSourceParameters::Fi] = std::string("sin");
+    SteadyState flow(data);
+    flow.activePower("DV1", 0.6);
+    flow.voltageMagnitude(0, 1.0);
+    auto       solution  = flow.solve();
+    TestStatus success   = equilibrium(solution);
+    success             *= near(solution.values[flow.field("reference", FunctionSignalSourceSignalOutputs::sr)], 1.0);
+    success             *= near(solution.values[flow.field("reference", FunctionSignalSourceSignalOutputs::si)], 0.0);
+    return success.report(__func__);
+  }
+
   GridKit::Testing::TestOutcome hierarchical()
   {
     TestStatus         success = true;
@@ -144,7 +196,10 @@ namespace
     }
     catch (const std::exception& error)
     {
-      return std::string_view(error.what()).find(expected) != std::string_view::npos;
+      if (std::string_view(error.what()).find(expected) != std::string_view::npos)
+        return true;
+      std::cerr << "Expected '" << expected << "', got '" << error.what() << "'\n";
+      return false;
     }
     return false;
   }
@@ -263,6 +318,8 @@ int main()
   result += twoBus();
   result += sharedBus();
   result += governor();
+  result += governorBoundary();
+  result += gasGovernor();
   result += hierarchical();
   result += specifications();
   result += loadsAndExciter();

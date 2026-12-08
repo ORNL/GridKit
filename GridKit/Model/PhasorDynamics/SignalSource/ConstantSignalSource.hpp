@@ -1,8 +1,5 @@
 #pragma once
 
-#include <array>
-#include <optional>
-
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
@@ -11,8 +8,7 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const ConstantSignalSourceData<double, size_t>& data, const std::array<std::optional<size_t>, 0>&);
+    class SteadyStateLayout;
 
     /// Internal variables for ConstantSignalSource
     enum class ConstantSignalSourceInternalVariables : size_t
@@ -22,6 +18,12 @@ namespace GridKit
     /// No external variables for ConstantSignalSource
     enum class ConstantSignalSourceExternalVariables : size_t
     {
+    };
+
+    enum class ConstantSignalSourceSteadyStateEquations : size_t
+    {
+      REAL,
+      IMAGINARY,
     };
 
     /**
@@ -46,6 +48,9 @@ namespace GridKit
       using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       ConstantSignalSource(const ModelDataT& data);
       ~ConstantSignalSource();
 
@@ -90,5 +95,8 @@ namespace GridKit
       // Parameter initialization function
       void initializeParameters(const ModelDataT& data);
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, ConstantSignalSource<double, size_t>& model, const ConstantSignalSourceData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

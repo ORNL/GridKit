@@ -4,84 +4,13 @@
 #include <limits>
 #include <stdexcept>
 
-#include <sundials/sundials_dense.h>
-
+#include <GridKit/Model/PhasorDynamics/AssembleJacobian.hpp>
 #include <GridKit/Solver/SteadyState/Kinsol.hpp>
 
-#include "SteadyState.hpp"
+#include "SteadyStateLayout.hpp"
 
 namespace GridKit::PhasorDynamics
 {
-  namespace
-  {
-    // KINSOL may accept an exact starting guess before forming a Jacobian.
-    // Check independence of the specifications even on a warm start.
-    void checkJacobian(std::span<const size_t> unknowns, const std::vector<std::string>& names, std::vector<double>& values, const auto& rows)
-    {
-      const size_t n = unknowns.size();
-      if (n == 0)
-      {
-        return;
-      }
-
-      const double                     step = std::cbrt(std::numeric_limits<double>::epsilon());
-      std::vector<std::vector<double>> jac(n, std::vector<double>(n));
-      std::vector<double*>             columns(n);
-      std::vector<size_t>              position(values.size(), n);
-      for (size_t j = 0; j < n; ++j)
-      {
-        position[unknowns[j]] = j;
-        columns[j]            = jac[j].data();
-      }
-      for (size_t i = 0; i < n; ++i)
-      {
-        const auto& row   = *rows[i];
-        double      scale = 0;
-        for (size_t index : row.variables)
-        {
-          const size_t j = position[index];
-          if (j == n)
-          {
-            continue;
-          }
-          const double value = values[index];
-          const double h     = step * std::max(1.0, std::abs(value));
-          values[index]      = value + h;
-          const double plus  = row.evaluate(values);
-          values[index]      = value - h;
-          const double minus = row.evaluate(values);
-          values[index]      = value;
-          jac[j][i]          = (plus - minus) / (2 * h);
-          if (!std::isfinite(jac[j][i]))
-          {
-            throw std::runtime_error("Nonfinite steady-state Jacobian in " + row.name);
-          }
-          scale = std::max(scale, std::abs(jac[j][i]));
-        }
-        if (scale == 0.0)
-        {
-          throw std::runtime_error("Singular steady-state Jacobian in " + row.name);
-        }
-        for (auto& column : jac)
-        {
-          column[i] /= scale;
-        }
-      }
-
-      const auto                size = static_cast<sunindextype>(n);
-      std::vector<sunindextype> pivots(n);
-      const auto                singular = SUNDlsMat_denseGETRF(columns.data(), size, size, pivots.data());
-      for (size_t j = 0; j < n; ++j)
-      {
-        // Central differences have relative error of order step squared.
-        if (singular == static_cast<sunindextype>(j + 1) || std::abs(jac[j][j]) <= step * step)
-        {
-          throw std::runtime_error("Singular steady-state Jacobian near " + names[unknowns[j]]);
-        }
-      }
-    }
-  } // namespace
-
   void SteadyState::checkReferences(const std::vector<std::optional<RealT>>& fixed) const
   {
     std::set<IdxT> visited;
@@ -135,98 +64,174 @@ namespace GridKit::PhasorDynamics
     }
     checkReferences(fixed);
 
-    auto               values = guesses_;
-    std::vector<IdxT>  unknowns;
+    const auto         invalid = INVALID_INDEX<IdxT>;
+    auto               values  = guesses_;
+    std::vector<IdxT>  unknowns, columns(values.size(), invalid);
     std::vector<RealT> x;
-    for (IdxT i = 0; i < fixed.size(); ++i)
+    for (IdxT i = 0; i < values.size(); ++i)
     {
       if (fixed[i])
-      {
         values[i] = *fixed[i];
-      }
       else
       {
+        columns[i] = x.size();
         unknowns.push_back(i);
         x.push_back(values[i]);
       }
     }
-    std::vector<const Equation*> rows;
-    for (const auto& eq : equations_)
-    {
-      if (std::any_of(eq.variables.begin(), eq.variables.end(), [&](IdxT i)
-                      { return !fixed[i]; }))
-      {
-        rows.push_back(&eq);
-      }
-      else if (!(std::abs(eq.evaluate(values)) <= tolerance))
-      {
-        throw std::invalid_argument("Specified values violate " + eq.name);
-      }
-    }
 
-    // Match each equation to a distinct unknown using the declared row dependencies.
-    std::vector<std::optional<IdxT>> matched(values.size());
-    auto                             match = [&](auto& self, IdxT row, std::vector<bool>& seen) -> bool
+    struct Local
     {
-      for (IdxT i : rows[row]->variables)
+      SteadyStateBlock&  block;
+      std::vector<IdxT>  variables, equations, derivative_columns;
+      std::vector<RealT> point, residual;
+
+      explicit Local(SteadyStateBlock& block)
+        : block(block), variables(block.y)
       {
-        if (!fixed[i] && !seen[i])
-        {
-          seen[i] = true;
-          if (!matched[i] || self(self, *matched[i], seen))
-          {
-            matched[i] = row;
-            return true;
-          }
-        }
+        variables.insert(variables.end(), block.wb.begin(), block.wb.end());
+        variables.insert(variables.end(), block.ws.begin(), block.ws.end());
+        point.resize(variables.size());
+        residual.resize(block.rows.size());
       }
-      return false;
+
+      void gather(const std::vector<RealT>& values)
+      {
+        for (size_t j = 0; j < variables.size(); ++j)
+          point[j] = values[variables[j]];
+      }
+
+      const RealT* wb() const
+      {
+        return block.wb.empty() ? nullptr : point.data() + block.y.size();
+      }
+
+      const RealT* ws() const
+      {
+        return block.ws.empty() ? nullptr : point.data() + block.y.size() + block.wb.size();
+      }
     };
-    for (IdxT row = 0; row < rows.size(); ++row)
-    {
-      std::vector<bool> seen(values.size());
-      if (!match(match, row, seen))
-      {
-        throw std::invalid_argument("No independent unknown for " + rows[row]->name);
-      }
-    }
-    for (IdxT i : unknowns)
-    {
-      if (!matched[i])
-      {
-        throw std::invalid_argument("Missing steady-state specification for " + names_[i]);
-      }
-    }
 
-    auto residual = [&](Values trial, std::span<RealT> f)
+    std::vector<Local> components;
+    IdxT               equation_count{};
+    IdxT               capacity{};
+    for (const auto& block : blocks_)
+    {
+      auto& local = components.emplace_back(*block);
+      local.gather(values);
+      block->residual(local.point.data(), local.wb(), local.ws(), local.residual.data());
+      for (IdxT j = 0; j < local.variables.size(); ++j)
+        local.derivative_columns.push_back(columns[local.variables[j]]);
+      for (IdxT i = 0; i < block->rows.size(); ++i)
+      {
+        const auto& row    = block->rows[i];
+        IdxT        number = invalid;
+        if (row.enabled)
+        {
+          if (std::any_of(row.variables.begin(), row.variables.end(), [&](IdxT j)
+                          { return !fixed[j]; }))
+          {
+            number = equation_count++;
+          }
+          else if (!(std::abs(local.residual[i]) <= tolerance))
+            throw std::invalid_argument("Specified values violate " + row.name);
+        }
+        local.equations.push_back(number);
+      }
+      capacity = std::max(capacity, local.variables.size() * block->rows.size());
+    }
+    if (equation_count < unknowns.size())
+      throw std::invalid_argument("Missing steady-state specification");
+    if (equation_count > unknowns.size())
+      throw std::invalid_argument("Too many steady-state specifications");
+    auto scatter = [&](Values trial)
     {
       for (IdxT j = 0; j < trial.size(); ++j)
-      {
         values[unknowns[j]] = trial[j];
-      }
-      for (IdxT j = 0; j < rows.size(); ++j)
+    };
+    auto residual = [&](Values trial, std::span<RealT> f)
+    {
+      scatter(trial);
+      for (auto& local : components)
       {
-        f[j] = rows[j]->evaluate(values);
-        if (!std::isfinite(f[j]))
+        local.gather(values);
+        local.block.residual(local.point.data(), local.wb(), local.ws(), local.residual.data());
+        for (IdxT i = 0; i < local.equations.size(); ++i)
         {
-          return 1;
+          if (local.equations[i] == invalid)
+            continue;
+          if (!std::isfinite(local.residual[i]))
+            return 1;
+          f[local.equations[i]] = local.residual[i];
         }
       }
       return 0;
     };
-    AnalysisManager::Sundials::Kinsol<RealT, IdxT>::solve(x, residual, tolerance);
-    for (IdxT j = 0; j < x.size(); ++j)
+
+    if (!x.empty())
     {
-      values[unknowns[j]] = x[j];
-    }
-    for (const auto& [message, valid] : checks_)
-    {
-      if (!valid(values))
+      using Solver = AnalysisManager::Sundials::Kinsol<RealT, IdxT>;
+      using Matrix = LinearAlgebra::CsrMatrix<RealT, IdxT>;
+      // Declared row dependencies also reserve derivatives that vanish at
+      // the initial guess and become nonzero at later Newton iterates.
+      auto pattern = [&](auto add)
       {
-        throw std::runtime_error(message);
-      }
+        const RealT zero{};
+        for (const auto& local : components)
+        {
+          for (size_t i = 0; i < local.equations.size(); ++i)
+          {
+            const auto row = local.equations[i];
+            if (row == invalid)
+              continue;
+            for (auto id : local.block.rows[i].variables)
+            {
+              const auto col = columns[id];
+              if (col != invalid)
+                add(IdxT{1}, &row, &col, &zero);
+            }
+          }
+        }
+      };
+      Matrix* csr{};
+      assembleJacobian(x.size(), pattern, csr);
+      std::unique_ptr<Matrix> matrix(csr);
+      std::vector<IdxT>       rows(capacity), cols(capacity);
+      std::vector<RealT>      entries(capacity);
+      auto                    jacobian = [&](Values trial)
+      {
+        scatter(trial);
+        int  status{};
+        auto evaluate = [&](auto add)
+        {
+          for (auto& local : components)
+          {
+            local.gather(values);
+            auto&       block   = local.block;
+            const auto* indices = local.derivative_columns.data();
+            IdxT        nnz{};
+            block.jacobian(local.equations.data(), indices, block.wb.empty() ? nullptr : indices + block.y.size(), block.ws.empty() ? nullptr : indices + block.y.size() + block.wb.size(), local.point.data(), local.wb(), local.ws(), rows.data(), cols.data(), entries.data(), nnz);
+            if (!std::all_of(entries.begin(), entries.begin() + static_cast<std::ptrdiff_t>(nnz), [](RealT v)
+                             { return std::isfinite(v); }))
+            {
+              status = 1;
+              return;
+            }
+            add(nnz, rows.data(), cols.data(), entries.data());
+          }
+        };
+        assembleJacobian(x.size(), evaluate, csr);
+        return status;
+      };
+      Solver::solve(x, residual, *csr, jacobian, tolerance);
+      scatter(x);
     }
-    checkJacobian(unknowns, names_, values, rows);
+    for (auto& local : components)
+    {
+      local.gather(values);
+      if (!local.block.valid(local.point.data(), local.wb(), local.ws()))
+        throw std::runtime_error(local.block.check);
+    }
     auto data = data_;
     writeValues(data, values);
     return {std::move(data), std::move(values)};

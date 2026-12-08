@@ -164,6 +164,12 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      auto Ieeest<scalar_type, index_type>::equilibriumOutput(ScalarT input) const -> ScalarT
+      {
+        return Math::clamp(bypass_T6_block_ * Ks_ * input, Lsmin_, Lsmax_);
+      }
+
+      template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::initialize()
       {
         if (!this->verifyAndLog())
@@ -195,7 +201,7 @@ namespace GridKit
 
         // Preserve the current T6 = 0 bypass behavior.
         y[10] = bypass_T6_block_ * Ks_ * u;
-        y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
+        y[11] = equilibriumOutput(u);
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)

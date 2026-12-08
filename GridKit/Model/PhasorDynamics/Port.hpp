@@ -43,6 +43,11 @@ namespace GridKit
         return signal_node_ != nullptr;
       }
 
+      const SignalNodeT* node() const noexcept
+      {
+        return signal_node_;
+      }
+
       /// Whether or not the connected signal node has been linked to an output
       /// port.
       bool linked() const noexcept

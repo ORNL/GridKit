@@ -16,10 +16,10 @@
 
 #include <kinsol/kinsol.h>
 #include <nvector/nvector_serial.h>
+#include <sunlinsol/sunlinsol_dense.h>  /* access to dense linear solver        */
 #include <sunmatrix/sunmatrix_sparse.h> /* access to sparse SUNMatrix           */
-// #include <sunlinsol/sunlinsol_klu.h>       /* access to KLU linear solver          */
-#include <sunlinsol/sunlinsol_dense.h> /* access to dense linear solver        */
 
+#include <GridKit/Definitions.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Solver/SteadyState/SteadyStateSolver.hpp>
 
@@ -41,10 +41,16 @@ namespace AnalysisManager
       Kinsol(GridKit::Model::Evaluator<ScalarT, IdxT>* model);
       ~Kinsol();
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       using ResidualFunction = std::function<int(std::span<const RealT>, std::span<RealT>)>;
 
-      /// Solve a square residual system and return the accepted iterate in x.
-      static void solve(std::span<RealT> x, const ResidualFunction& residual, RealT tolerance);
+      using CsrMatrixT       = typename GridKit::Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
+      using JacobianFunction = std::function<int(std::span<const RealT>)>;
+
+      /// Solve with the assembled CSR Jacobian. evaluateJacobian refreshes
+      /// its values at the supplied iterate.
+      static void solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance);
+#endif
 
       int configureSimulation();
       int configureLinearSolver();

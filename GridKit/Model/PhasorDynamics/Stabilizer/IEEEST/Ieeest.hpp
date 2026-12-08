@@ -16,6 +16,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     namespace Stabilizer
     {
       /// Internal variables of `Ieeest`
@@ -39,6 +41,11 @@ namespace GridKit
       enum class IeeestExternalVariables : size_t
       {
         U, ///< \f$u\f$ Stabilizer input signal
+      };
+
+      enum class IeeestSteadyStateEquations : size_t
+      {
+        OUTPUT,
       };
 
       template <typename scalar_type, typename index_type>
@@ -75,8 +82,13 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<Ieeest, IeeestData>;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
         Ieeest(const ModelDataT& data);
         ~Ieeest();
+
+        ScalarT equilibriumOutput(ScalarT input) const;
 
         int  setGridKitComponentID(IdxT) override final;
         int  allocate() override final;
@@ -156,5 +168,8 @@ namespace GridKit
       };
 
     } // namespace Stabilizer
+
+    void bindSteadyState(SteadyStateLayout& layout, Stabilizer::Ieeest<double, size_t>& model, const Stabilizer::IeeestData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit
