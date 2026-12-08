@@ -22,13 +22,16 @@ This example uses the [Hawaii case](../../../../cases/EMT/Hawaii/README.md)
 and compares it with a PSCAD 5.1 simulation of the same system, whose
 [project](reference/HawaiiEMT.pscx) is included. Switch `fault_switch` closes
 at 1 s to apply a three-phase reactor fault at bus 1, and opens from 1.15 s.
-The test compares the generator speeds with their
-[reference](reference/Hawaii.omega.ref.csv) at a relative tolerance of 1e-7.
+The test compares the generator speeds with the PSCAD
+[reference](reference/Hawaii.omega.ref.csv) using a relative error limit of
+3e-4. IDA uses a relative tolerance of 1e-7.
 
 Each file in [reference](reference) has PSCAD outputs under the names of the
 GridKit monitors. Generator speed, measured voltage, mechanical power, field
 voltage and plant commands are sampled at 240 Hz. Torque, bus voltages and
-converter currents are sampled at 3600 Hz from 0.95 s to 1.35 s.
+converter currents are sampled at 3600 Hz from 0.95 s to 1.35 s. The torque
+reference scales each PSCAD machine-base value by its rating divided by the
+100 MVA system base.
 
 ![Fault waveforms](figures/Hawaii.waveforms.png)
 ![Fault clearing](figures/Hawaii.clearing.png)
