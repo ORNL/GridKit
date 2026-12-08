@@ -11,7 +11,7 @@
 #include <sunmatrix/sunmatrix_sparse.h>
 
 #include <GridKit/Definitions.hpp>
-#include <GridKit/Solver/Dynamic/ManyVectorKlu.hpp>
+#include <GridKit/Solver/Dynamic/Partitioned/ManyVectorKlu.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 #include <arkode/arkode.h>
