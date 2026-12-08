@@ -162,10 +162,10 @@ namespace GridKit
       }
 
       /**
-       * @brief verify method checks that attached signals are also linked
+       * @brief Check governor parameters and power bases
        */
       template <typename scalar_type, typename index_type>
-      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verify() const
+      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verifyParameters() const
       {
         Model::ConfigurationChecks checks("Tgov1");
 
@@ -173,6 +173,13 @@ namespace GridKit
         checks.check(va_system_base_ > ZERO<RealT>, "system power base must be positive");
         checks.check(R_ != ZERO<RealT>, "R must be nonzero");
         checks.check(Pvmin_ <= Pvmax_, "Pvmin must be less than or equal to Pvmax");
+        return checks;
+      }
+
+      template <typename scalar_type, typename index_type>
+      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verify() const
+      {
+        auto checks = verifyParameters();
         checks.check(ports_.out.template port<Tgov1SignalOutputs::pmech>().connected(),
                      "pmech output signal must be assigned");
 
@@ -187,8 +194,26 @@ namespace GridKit
         {
           checks.fail("pref signal attached with no linked source");
         }
-
         return checks;
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Tgov1<scalar_type, index_type>::valvePosition(RealT pmech, RealT speed) const -> RealT
+      {
+        return this->toComponentBase(pmech) + Dt_ * speed;
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Tgov1<scalar_type, index_type>::referencePower(RealT valve, RealT speed) const -> RealT
+      {
+        return this->toSystemBase(speed + R_ * valve);
+      }
+
+      template <typename scalar_type, typename index_type>
+      bool Tgov1<scalar_type, index_type>::validValvePosition(RealT valve) const
+      {
+        const RealT tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
+        return valve >= Pvmin_ - tolerance && valve <= Pvmax_ + tolerance;
       }
 
       /**
@@ -210,9 +235,8 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT valve           = this->toComponentBase(pmech_) + Dt_ * speed_;
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (valve < Pvmin_ - limit_tolerance || valve > Pvmax_ + limit_tolerance)
+        const RealT valve = valvePosition(pmech_, speed_);
+        if (!validValvePosition(valve))
         {
           Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
                           "Check initial dispatch and valve limits\n";
@@ -223,7 +247,7 @@ namespace GridKit
         y[XTURB] = valve;
         y[PV]    = valve;
 
-        pref_set_ = this->toSystemBase(speed_ + R_ * valve);
+        pref_set_ = referencePower(valve, speed_);
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));

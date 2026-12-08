@@ -38,3 +38,32 @@ Each event group describes a system event that occurs at a given time point
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
+
+## Steady-state initialization
+
+`SteadyState study.json > solved.state.json` solves a power flow with KINSOL.
+Use the output as the `state_file` for DynamicSimulation. Paths in the study
+are relative to the study file. For example, with the study in the
+`cases/PhasorDynamics/Toy` directory:
+
+```json
+{
+  "system_model_file": "TwoBusBasic.case.json",
+  "target": [
+    {"device": "DV1", "field": "p", "value": 1.0},
+    {"bus": 0, "field": "Vm", "value": 1.0}
+  ]
+}
+```
+
+An optional `state_file` supplies the starting guess. Each infinite bus fixes
+its saved phasor (default `1 + j0`) and supplies the balancing exchange.
+Use `fix` with the same entry syntax for bus `Vr` or `Vi`, a terminal current,
+or a signal such as `efd`, `pmech`, or `pref`. Device keys are case IDs.
+Targets are terminal `p` or `q`, bus `Vm`, or bus `angle` in radians.
+For machines on one bus, `"reactive_sharing": [{"first":"G1","second":"G2","fraction":0.4}]`
+assigns 40% of their combined reactive generation to G1.
+
+The dense solve supports Bus, BusInfinite, Branch, in-service GENROU, and TGOV1.
+Each island needs a voltage angle reference. TGOV1 dispatch must satisfy its
+valve limits at equilibrium.

@@ -102,12 +102,9 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    Model::ConfigurationChecks Branch<scalar_type, index_type>::verify() const
+    Model::ConfigurationChecks Branch<scalar_type, index_type>::verifyParameters() const
     {
       Model::ConfigurationChecks checks("Branch");
-
-      checks.check(bus1_ != nullptr, "bus1 pointer is null");
-      checks.check(bus2_ != nullptr, "bus2 pointer is null");
 
       checks.check(std::isfinite(R_), "R must be finite");
       checks.check(std::isfinite(X_), "X must be finite");
@@ -119,7 +116,15 @@ namespace GridKit
       checks.check(std::isfinite(phase_), "phase must be finite");
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
+      return checks;
+    }
 
+    template <typename scalar_type, typename index_type>
+    Model::ConfigurationChecks Branch<scalar_type, index_type>::verify() const
+    {
+      auto checks = verifyParameters();
+      checks.check(bus1_ != nullptr, "bus1 pointer is null");
+      checks.check(bus2_ != nullptr, "bus2 pointer is null");
       return checks;
     }
 
@@ -255,13 +260,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
-
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
+      const auto [ir1, ii1, ir2, ii2] = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
 
       Ir1() += ir1;
       Ii1() += ii1;
@@ -281,23 +280,31 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
+    auto Branch<scalar_type, index_type>::terminalCurrents(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2) const
+        -> std::array<ScalarT, 4>
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
-
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
+      std::array<ScalarT, 4> current{};
+      terminalCurrent1(vr1, vi1, vr2, vi2, current[0], current[1]);
+      terminalCurrent2(vr1, vi1, vr2, vi2, current[2], current[3]);
+      return current;
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
+    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      ir = ScalarT{0.0};
+      ii = ScalarT{0.0};
+      addAdmittanceContribution(g11_, b11_, vr1, vi1, ir, ii);
+      addAdmittanceContribution(g12_, b12_, vr2, vi2, ir, ii);
+    }
 
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
+    template <typename scalar_type, typename index_type>
+    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const
+    {
+      ir = ScalarT{0.0};
+      ii = ScalarT{0.0};
+      addAdmittanceContribution(g21_, b21_, vr1, vi1, ir, ii);
+      addAdmittanceContribution(g22_, b22_, vr2, vi2, ir, ii);
     }
 
     template <typename scalar_type, typename index_type>
@@ -310,14 +317,15 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Branch");
       const Model::InitialValueReader initial_values(data, "Branch");
 
-      R_     = parameters.readReal(Parameter::R).value_or(R_);
-      X_     = parameters.readReal(Parameter::X).value_or(X_);
-      G_     = parameters.readReal(Parameter::G).value_or(G_);
-      B_     = parameters.readReal(Parameter::B).value_or(B_);
-      Gmag_  = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
-      Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
-      tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
-      phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+      R_          = parameters.readReal(Parameter::R).value_or(R_);
+      X_          = parameters.readReal(Parameter::X).value_or(X_);
+      G_          = parameters.readReal(Parameter::G).value_or(G_);
+      B_          = parameters.readReal(Parameter::B).value_or(B_);
+      Gmag_       = parameters.readReal(Parameter::Gmag).value_or(Gmag_);
+      Bmag_       = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true) ? ONE<RealT> : ZERO<RealT>;
+      tap_        = initial_values.readReal(InitialValue::tap).value_or(tap_);
+      phase_      = initial_values.readReal(InitialValue::phase).value_or(phase_);
 
       if (data.buses.contains(Buses::bus1))
       {
@@ -344,61 +352,61 @@ namespace GridKit
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Ir; });
       monitor_->set(Variable::ii1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Ii; });
       monitor_->set(Variable::im1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return std::sqrt(Ir * Ir + Ii * Ii); });
       monitor_->set(Variable::p1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Vr1() * Ir + Vi1() * Ii; });
       monitor_->set(Variable::q1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Vi1() * Ir - Vr1() * Ii; });
       monitor_->set(Variable::ir2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Ir; });
       monitor_->set(Variable::ii2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Ii; });
       monitor_->set(Variable::im2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return std::sqrt(Ir * Ir + Ii * Ii); });
       monitor_->set(Variable::p2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Vr2() * Ir + Vi2() * Ii; });
       monitor_->set(Variable::q2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
                       return Vi2() * Ir - Vr2() * Ii; });
     }
 

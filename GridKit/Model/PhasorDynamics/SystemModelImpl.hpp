@@ -89,36 +89,21 @@ namespace GridKit
         }
       }
 
-      ComponentLibrary<ScalarT, IdxT>::forEach(
-          [&]<typename Device, typename Data>(std::type_identity<Device>, std::type_identity<Data>, const auto& manifest)
+      visitConnectedDevices<ScalarT>(
+          data, [this](IdxT id)
+          { return getBus(id); },
+          [&]<typename Device, typename Data>(std::type_identity<Device>, const Data& device, const auto& buses)
           {
-            for (const auto& device : deviceData(data, manifest))
+            auto component = std::apply([&](auto*... bus)
+                                        { return std::make_unique<Device>(bus..., device); },
+                                        buses);
+            if constexpr (Utilities::enum_size<typename Data::SignalInputs>() != 0
+                          || Utilities::enum_size<typename Data::SignalOutputs>() != 0)
             {
-              std::array<BusT*, Utilities::enum_size<typename Data::Buses>()> buses{};
-              for (const auto& terminal : manifest.buses)
-              {
-                auto& bus = buses[static_cast<std::size_t>(terminal.key)];
-                if (auto it = device.buses.find(terminal.key); it != device.buses.end())
-                {
-                  bus = getBus(it->second);
-                }
-                else if (manifest.default_bus)
-                {
-                  bus = getBus(static_cast<IdxT>(*manifest.default_bus));
-                }
-              }
-
-              auto component = std::apply([&](auto*... bus)
-                                          { return std::make_unique<Device>(bus..., device); },
-                                          buses);
-              if constexpr (Utilities::enum_size<typename Data::SignalInputs>() != 0
-                            || Utilities::enum_size<typename Data::SignalOutputs>() != 0)
-              {
-                component->getPorts().connect(device, signal_nodes_);
-              }
-              addComponent(component.get(), device.label());
-              component.release();
+              component->getPorts().connect(device, signal_nodes_);
             }
+            addComponent(component.get(), device.label());
+            component.release();
           });
 
       // Add subsystems; they may use this system's buses and its external

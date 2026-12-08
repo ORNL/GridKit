@@ -8,6 +8,9 @@
  */
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -17,6 +20,9 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyState;
+    void addSteadyState(SteadyState& flow, const BranchData<double, size_t>& data, const std::array<std::optional<size_t>, 2>& buses);
+
     /**
      * @brief Implementation of a line or off-nominal transformer branch between two buses.
      *
@@ -65,9 +71,13 @@ namespace GridKit
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
 
-      virtual Model::ConfigurationChecks verify() const override final;
+      virtual Model::ConfigurationChecks verifyParameters() const;
+      Model::ConfigurationChecks         verify() const override final;
 
       int setInService(bool in_service);
+
+      /// Current into each bus for the given terminal voltages, on system base.
+      std::array<ScalarT, 4> terminalCurrents(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2) const;
 
       void setR(RealT R)
       {
@@ -111,8 +121,8 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
       void setDerivedParams();
-      void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
-      void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
+      void terminalCurrent1(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const;
+      void terminalCurrent2(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const;
 
       static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
                                                                                   const RealT   B,

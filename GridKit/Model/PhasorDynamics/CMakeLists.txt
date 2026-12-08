@@ -85,3 +85,7 @@ add_subdirectory(Partition)
 
 install(TARGETS phasor_dynamics_components phasor_dynamics_components_dependency_tracking
         EXPORT gridkit-targets)
+
+if(TARGET SUNDIALS::kinsol)
+  add_subdirectory(SteadyState)
+endif()

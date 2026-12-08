@@ -10,8 +10,11 @@
 #pragma once
 
 #include <exception>
+#include <functional>
 #include <iostream>
+#include <span>
 
+#include <kinsol/kinsol.h>
 #include <nvector/nvector_serial.h>
 #include <sunmatrix/sunmatrix_sparse.h> /* access to sparse SUNMatrix           */
 // #include <sunlinsol/sunlinsol_klu.h>       /* access to KLU linear solver          */
@@ -37,6 +40,11 @@ namespace AnalysisManager
     public:
       Kinsol(GridKit::Model::Evaluator<ScalarT, IdxT>* model);
       ~Kinsol();
+
+      using ResidualFunction = std::function<int(std::span<const RealT>, std::span<RealT>)>;
+
+      /// Solve a square residual system and return the accepted iterate in x.
+      static void solve(std::span<RealT> x, const ResidualFunction& residual, RealT tolerance);
 
       int configureSimulation();
       int configureLinearSolver();
@@ -111,6 +119,7 @@ namespace AnalysisManager
       void printFinalStats() const;
 
     private:
+      int        configureSimulation(sunindextype size, KINSysFn residual, void* data);
       static int Residual(N_Vector yy, N_Vector rr, void* user_data);
 
       // static int Integrand(sunrealtype t,

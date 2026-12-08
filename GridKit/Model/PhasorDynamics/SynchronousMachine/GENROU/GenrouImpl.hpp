@@ -176,18 +176,11 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the branch model
-     *
-     */
     template <typename scalar_type, typename index_type>
-    int Genrou<scalar_type, index_type>::initialize()
+    auto Genrou<scalar_type, index_type>::equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const -> Equilibrium
     {
-      // Network Frame Terminal Values
-      ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
-      ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      ir = this->toComponentBase(ir);
+      ii = this->toComponentBase(ii);
 
       // The subtransient-flux magnitude is invariant under the rotor-frame
       // rotation, so saturation is available directly from network quantities.
@@ -209,9 +202,9 @@ namespace GridKit
       ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
       ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
 
-      ScalarT omega(0.0);
-      auto*   y  = y_.getData();
-      auto*   yp = yp_.getData();
+      const ScalarT omega(0.0);
+      Equilibrium   point;
+      auto&         y = point.y;
 
       y[0]           = delta;
       y[1]           = omega;
@@ -236,10 +229,19 @@ namespace GridKit
       y[16]       = ii;
 
       // Convert Te to system base for governor PM signal.
-      ScalarT Te = y[12];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
+      point.pmech = this->toSystemBase(y[12]);
+      point.efd   = Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat;
+      return point;
+    }
 
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
+    template <typename scalar_type, typename index_type>
+    int Genrou<scalar_type, index_type>::initialize()
+    {
+      const auto point = equilibrium(ScalarT{this->terminal_voltage_.real()}, ScalarT{this->terminal_voltage_.imag()}, ScalarT{ir_}, ScalarT{ii_});
+      std::copy(point.y.begin(), point.y.end(), y_.getData());
+      pmech_set_ = static_cast<RealT>(point.pmech);
+      efd_set_   = static_cast<RealT>(point.efd);
+      auto* yp   = yp_.getData();
 
       for (IdxT i = 0; i < size_; ++i)
       {

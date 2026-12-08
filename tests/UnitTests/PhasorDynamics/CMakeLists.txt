@@ -302,3 +302,14 @@ install(
           test_phasor_component_connection
           test_phasor_component_manifest
   RUNTIME DESTINATION bin)
+
+if(TARGET GridKit::phasor_dynamics_steady_state)
+  add_executable(test_phasor_steady_state runSteadyStateTests.cpp)
+  target_link_libraries(test_phasor_steady_state PRIVATE GridKit::phasor_dynamics_steady_state
+                                                         GridKit::testing)
+  foreach(case IN ITEMS TwoBusBasic TwoBusTgov1)
+    configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/${case}.case.json ${case}.case.json
+                   COPYONLY)
+  endforeach()
+  add_test(NAME PhasorDynamicsSteadyStateTest COMMAND test_phasor_steady_state)
+endif()
