@@ -37,6 +37,8 @@
 - Removed the bus `init` section from the PhasorDynamics case format in favor of the state `Vr`/`Vi`.
 - Removed the Branch `tap`/`phase` parameters in favor of the state `tap`/`phase`.
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
+- Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
+- Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 
 ## v0.2
 

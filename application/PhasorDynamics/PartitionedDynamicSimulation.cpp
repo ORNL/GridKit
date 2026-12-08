@@ -81,11 +81,15 @@ int runApplication(int argc, const char* argv[])
     const index_type  system_size = sys.size();
     Mask              coupling_mask(system_size, true);
     std::vector<Mask> component_masks(sys.numSubsystems(), Mask(system_size, false));
+
+    // Each partition evaluates its own equations through its subsystem
+    std::vector<GridKit::Model::Evaluator<scalar_type, index_type>*> partition_models;
     for (index_type subsystem_index = 0; subsystem_index < sys.numSubsystems(); subsystem_index++)
     {
       auto*            subsystem = sys.getSubsystem(subsystem_index);
       const index_type first     = subsystem->offset();
       const index_type last      = first + subsystem->size();
+      partition_models.push_back(subsystem);
       for (index_type variable = first; variable < last; variable++)
       {
         component_masks[subsystem_index][variable] = true;
@@ -94,14 +98,9 @@ int runApplication(int argc, const char* argv[])
     }
 
     Log::warning() << "The partitioned integrator ignores max_order and consistent_ic_type\n";
-    if (!study.events.empty())
-    {
-      Log::warning() << "The partitioned integrator restarts at events"
-                     << " without recomputing consistent algebraic variables\n";
-    }
 
     // Set up simulation
-    Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask);
+    Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask, partition_models);
     solver.setTolerance(study.rel_tol, study.abs_tol);
     solver.setFixedStep(study.dt_fixed);
     solver.setMaxSteps(study.max_steps);
