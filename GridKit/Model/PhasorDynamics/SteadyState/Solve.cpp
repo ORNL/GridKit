@@ -112,9 +112,9 @@ namespace GridKit::PhasorDynamics
       }
     };
 
-    std::vector<Local> components;
-    IdxT               equation_count{};
-    IdxT               capacity{};
+    std::vector<Local>            components;
+    std::vector<std::string_view> equation_names;
+    IdxT                          capacity{};
     for (const auto& block : blocks_)
     {
       auto& local = components.emplace_back(*block);
@@ -131,7 +131,8 @@ namespace GridKit::PhasorDynamics
           if (std::any_of(row.variables.begin(), row.variables.end(), [&](IdxT j)
                           { return !fixed[j]; }))
           {
-            number = equation_count++;
+            number = equation_names.size();
+            equation_names.push_back(row.name);
           }
           else if (!(std::abs(local.residual[i]) <= tolerance))
             throw std::invalid_argument("Specified values violate " + row.name);
@@ -140,9 +141,9 @@ namespace GridKit::PhasorDynamics
       }
       capacity = std::max(capacity, local.variables.size() * block->rows.size());
     }
-    if (equation_count < unknowns.size())
+    if (equation_names.size() < unknowns.size())
       throw std::invalid_argument("Missing steady-state specification");
-    if (equation_count > unknowns.size())
+    if (equation_names.size() > unknowns.size())
       throw std::invalid_argument("Too many steady-state specifications");
     auto scatter = [&](Values trial)
     {
@@ -223,7 +224,7 @@ namespace GridKit::PhasorDynamics
         assembleJacobian(x.size(), evaluate, csr);
         return status;
       };
-      Solver::solve(x, residual, *csr, jacobian, tolerance);
+      Solver::solve(x, residual, *csr, jacobian, tolerance, equation_names);
       scatter(x);
     }
     for (auto& local : components)

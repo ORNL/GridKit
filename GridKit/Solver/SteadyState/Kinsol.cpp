@@ -14,7 +14,9 @@
 #include <sunlinsol/sunlinsol_klu.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
+#include <format>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -134,7 +136,7 @@ namespace AnalysisManager
 
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
     template <class ScalarT, typename IdxT>
-    void Kinsol<ScalarT, IdxT>::solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance)
+    void Kinsol<ScalarT, IdxT>::solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance, std::span<const std::string_view> equation_names)
     {
       if (!std::isfinite(tolerance) || tolerance <= 0)
       {
@@ -144,6 +146,8 @@ namespace AnalysisManager
       {
         return;
       }
+      if (!equation_names.empty() && equation_names.size() != x.size())
+        throw std::invalid_argument("KINSOL equation names must match the residual size");
 
       struct Call
       {
@@ -200,7 +204,7 @@ namespace AnalysisManager
         }
       };
       checkOutput(KINSetJacFn(solver.solver_, fill), "KINSetJacFn");
-      solver.setTolerance(tolerance);
+      checkOutput(KINSetFuncNormTol(solver.solver_, tolerance), "KINSetFuncNormTol");
       auto* y = N_VGetArrayPointer(solver.yy_);
       std::copy(x.begin(), x.end(), y);
       N_VConst(1.0, solver.scale_);
@@ -209,21 +213,33 @@ namespace AnalysisManager
       {
         std::rethrow_exception(call.error);
       }
+      std::vector<RealT> f(x.size(), std::numeric_limits<RealT>::quiet_NaN());
+      const int          residual_status  = residual({y, x.size()}, f);
+      auto               describeResidual = [&]()
+      {
+        const auto nonfinite = std::find_if(f.begin(), f.end(), [](RealT r)
+                                            { return !std::isfinite(r); });
+        if (residual_status != 0 || nonfinite != f.end())
+          return std::string("residual evaluation failed at the returned iterate");
+        const auto largest = std::max_element(f.begin(), f.end(), [](RealT a, RealT b)
+                                              { return std::abs(a) < std::abs(b); });
+        const auto row     = static_cast<size_t>(largest - f.begin());
+        return std::format("largest |residual| = {:.8g} at {}", std::abs(*largest), equation_names.empty() ? std::to_string(row) : equation_names[row]);
+      };
       if (status < 0)
       {
         long int linear_status = 0;
         KINGetLastLinFlag(solver.solver_, &linear_status);
         if (status == KIN_LSETUP_FAIL && SUNLinSol_KLUGetCommon(solver.linearSolver_)->status == KLU_SINGULAR)
-          throw std::runtime_error("Singular steady-state Jacobian during factorization");
+          throw std::runtime_error("Singular steady-state Jacobian during factorization; " + describeResidual());
         throw std::runtime_error("KINSOL failed with status " + std::to_string(status)
-                                 + " (linear solver flag " + std::to_string(linear_status) + ")");
+                                 + " (linear solver flag " + std::to_string(linear_status) + "); " + describeResidual());
       }
-      std::vector<RealT> f(x.size());
-      if (residual({y, x.size()}, f) != 0
+      if (residual_status != 0
           || std::any_of(f.begin(), f.end(), [=](RealT r)
                          { return !std::isfinite(r) || std::abs(r) > tolerance; }))
       {
-        throw std::runtime_error("KINSOL stopped before satisfying the residual tolerance");
+        throw std::runtime_error("KINSOL stopped before satisfying the residual tolerance; " + describeResidual());
       }
       {
         // KINSOL can accept a warm start without forming a Jacobian.
@@ -233,15 +249,15 @@ namespace AnalysisManager
         {
           if (call.error)
             std::rethrow_exception(call.error);
-          throw std::runtime_error("Invalid steady-state Jacobian at the solution");
+          throw std::runtime_error("Invalid steady-state Jacobian at the solution; " + describeResidual());
         }
         checkOutput(SUNLinSol_KLUReInit(L, J, nnz, SUNKLU_REINIT_PARTIAL), "SUNLinSol_KLUReInit");
         if (SUNLinSolSetup(L, J) != 0)
-          throw std::runtime_error("Singular steady-state Jacobian at the solution");
+          throw std::runtime_error("Singular steady-state Jacobian at the solution; " + describeResidual());
         auto* common = SUNLinSol_KLUGetCommon(L);
         if (!sun_klu_rcond(SUNLinSol_KLUGetSymbolic(L), SUNLinSol_KLUGetNumeric(L), common)
             || common->rcond <= std::numeric_limits<RealT>::epsilon())
-          throw std::runtime_error("Singular steady-state Jacobian at the solution");
+          throw std::runtime_error("Singular steady-state Jacobian at the solution; " + describeResidual());
       }
       std::copy_n(y, x.size(), x.begin());
     }

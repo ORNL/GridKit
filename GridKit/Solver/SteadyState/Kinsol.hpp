@@ -13,6 +13,7 @@
 #include <functional>
 #include <iostream>
 #include <span>
+#include <string_view>
 
 #include <kinsol/kinsol.h>
 #include <nvector/nvector_serial.h>
@@ -49,7 +50,7 @@ namespace AnalysisManager
 
       /// Solve with the assembled CSR Jacobian. evaluateJacobian refreshes
       /// its values at the supplied iterate.
-      static void solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance);
+      static void solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance, std::span<const std::string_view> equation_names = {});
 #endif
 
       int configureSimulation();
