@@ -205,7 +205,7 @@ namespace GridKit
        * @param[in,out] vals - buffer where val will be stored
        * @param[in,out] nnz - number of nonzeros
        */
-      template <typename ScalarT, typename IdxT>
+      template <typename ScalarT, typename IdxT, bool skip_zeros = true>
       __attribute__((always_inline)) static void sparse_store(
           ScalarT     val,
           IdxT        row,
@@ -218,8 +218,10 @@ namespace GridKit
           ScalarT*    vals,
           IdxT*       nnz)
       {
-        if (val == 0.0)
-          return;
+        // Dynamic assembly reuses its first COO map as derivatives change.
+        if constexpr (skip_zeros)
+          if (val == 0.0)
+            return;
 
         row /= sizeof(ScalarT);
 

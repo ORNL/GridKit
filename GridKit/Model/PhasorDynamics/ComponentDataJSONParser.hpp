@@ -79,7 +79,9 @@ namespace GridKit
           {
             c.parameters[key.value()] = raw_parameter.value().template get<bool>();
           }
-          else if (raw_parameter.value().is_number_float())
+          // Negative integral coefficients (e.g. Dir = -1) cannot be stored in an unsigned index.
+          else if (raw_parameter.value().is_number_float()
+                   || (std::is_unsigned_v<IdxT> && raw_parameter.value().is_number_integer() && raw_parameter.value() < 0))
           {
             c.parameters[key.value()] = raw_parameter.value().template get<RealT>();
           }

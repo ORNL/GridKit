@@ -242,6 +242,75 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome controlledJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus         success = true;
+        Bus<ScalarT, IdxT> bus1(1.02, -0.03), bus2(0.98, 0.05);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+        for (IdxT i = 0; i < 2; ++i)
+        {
+          bus1.setVariableIndex(i, i);
+          bus1.setResidualIndex(i, i);
+          bus2.setVariableIndex(i, i + 2);
+          bus2.setResidualIndex(i, i + 2);
+        }
+
+        auto                      data = branchData(0.01, 0.12, 0.02, 0.03);
+        Branch<ScalarT, IdxT>     branch(&bus1, &bus2, data), fixed(&bus1, &bus2, data);
+        SignalNode<ScalarT, IdxT> tap_node, phase_node;
+        ScalarT                   tap{1.0}, phase{0.0};
+        IdxT                      tap_col{4}, phase_col{5};
+        tap_node.link(&tap, &tap_col);
+        phase_node.link(&phase, &phase_col);
+        branch.getPorts().in[BranchSignalInputs::tap].connect(&tap_node);
+        branch.getPorts().in[BranchSignalInputs::phase].connect(&phase_node);
+        branch.allocate();
+        branch.setSignalIndices();
+        branch.evaluateJacobian();
+        const auto nnz = branch.nnz();
+
+        tap   = 1.08;
+        phase = -0.13;
+        fixed.setTap(tap);
+        fixed.setPhase(phase);
+        auto currents = [&](const auto& model)
+        { return model.terminalCurrents(bus1.Vr(), bus1.Vi(), bus2.Vr(), bus2.Vi()); };
+        success *= currents(branch) == currents(fixed);
+        branch.evaluateJacobian();
+        success *= branch.nnz() == nnz;
+        auto* J  = branch.getCooJacobian();
+        for (auto col : {tap_col, phase_col})
+        {
+          auto&       setting = col == tap_col ? tap : phase;
+          const auto  saved   = setting;
+          const RealT step{1e-6};
+          setting          = saved + step;
+          const auto plus  = currents(branch);
+          setting          = saved - step;
+          const auto minus = currents(branch);
+          setting          = saved;
+          for (IdxT row = 0; row < 4; ++row)
+          {
+            RealT derivative{};
+            for (IdxT i = 0; i < nnz; ++i)
+              if (J->getRowData()[i] == row && J->getColData()[i] == col)
+                derivative += J->getValues()[i];
+            success *= std::abs(derivative - (plus[row] - minus[row]) / (2 * step)) < 1e-7;
+          }
+        }
+        branch.setInService(false);
+        success *= currents(branch) == std::array<ScalarT, 4>{};
+        branch.evaluateJacobian();
+        success *= branch.nnz() == nnz;
+        for (IdxT i = 0; i < branch.nnz(); ++i)
+          success *= J->getValues()[i] == 0.0;
+        return success.report(__func__);
+      }
+
       TestOutcome outOfServiceJacobian()
       {
         // Verify zero currents, fixed sparsity, and restoration after switching.

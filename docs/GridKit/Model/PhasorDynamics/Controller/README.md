@@ -8,6 +8,7 @@
 REECA <REECA/README>
 REECB <REECB/README>
 REPCA <REPCA/README>
+TapController <TapController/README>
 ```
 
 ```{include} ../../../../../GridKit/Model/PhasorDynamics/Controller/README.md

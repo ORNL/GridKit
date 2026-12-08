@@ -57,7 +57,7 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 
 ## Devices
 
-Device entries give initial outputs and settings such as `in_service`, `tap`, and `phase`.
+Device entries give initial outputs and settings such as `in_service`, `tap`, and `phase`. A TapController saves its tap position in `tap`. A connected Branch saves the same position in its own `tap` field.
 
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device

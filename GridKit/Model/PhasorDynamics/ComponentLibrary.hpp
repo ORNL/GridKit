@@ -10,6 +10,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/Reecb.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/Repca.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/TapController/TapController.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
@@ -92,6 +93,9 @@ namespace GridKit
         visit(std::type_identity<Controller::Repca<ScalarT, IdxT>>{},
               std::type_identity<Controller::RepcaData<RealT, IdxT>>{},
               Controller::REPCA_MANIFEST);
+        visit(std::type_identity<Controller::TapController<ScalarT, IdxT>>{},
+              std::type_identity<Controller::TapControllerData<RealT, IdxT>>{},
+              Controller::TAPCONTROLLER_MANIFEST);
         visit(std::type_identity<ConstantSignalSource<ScalarT, IdxT>>{},
               std::type_identity<ConstantSignalSourceData<RealT, IdxT>>{},
               CONSTANT_SIGNAL_SOURCE_MANIFEST);

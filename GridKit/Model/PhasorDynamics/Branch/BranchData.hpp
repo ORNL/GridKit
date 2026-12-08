@@ -33,6 +33,8 @@ namespace GridKit
     /// Signal inputs supported for a branch
     enum class BranchSignalInputs : size_t
     {
+      tap,   ///< Optional off-nominal tap magnitude on the bus-1 side [p.u.]
+      phase, ///< Optional phase shift on the bus-1 side [rad]
     };
 
     /// Signal outputs supported for a branch
@@ -110,7 +112,10 @@ namespace GridKit
             {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {BranchSignalInputs::tap, "Optional off-nominal tap magnitude on the bus-1 side"},
+            {BranchSignalInputs::phase, "Optional phase-shift angle on the bus-1 side"},
+        }},
         .outputs        = {},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},

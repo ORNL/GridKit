@@ -75,8 +75,7 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      wb_.resize(2);
-      h_.resize(2);
+      this->ws_indices_.assign(Utilities::enum_size<BranchSignalInputs>(), INVALID_INDEX<IdxT>);
 
       allocated_ = true;
       return 0;
@@ -125,6 +124,9 @@ namespace GridKit
       auto checks = verifyParameters();
       checks.check(bus1_ != nullptr, "bus1 pointer is null");
       checks.check(bus2_ != nullptr, "bus2 pointer is null");
+      for (auto key : Utilities::enum_values<BranchSignalInputs>())
+        if (ports_.in[key].connected() && !ports_.in[key].linked())
+          checks.fail(std::string(Utilities::enum_name(key)) + " signal attached with no linked source");
       return checks;
     }
 
@@ -139,19 +141,6 @@ namespace GridKit
       }
       setDerivedParams();
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
     }
 
     template <typename scalar_type, typename index_type>
@@ -197,7 +186,7 @@ namespace GridKit
         const ScalarT*                  wb,
         ScalarT*                        h)
     {
-      evaluateAdmittanceBlock(g11_, b11_, wb, h);
+      evaluateAdmittanceBlock(fixed_.g11, fixed_.b11, wb, h);
 
       return 0;
     }
@@ -213,7 +202,7 @@ namespace GridKit
         const ScalarT*                  wb,
         ScalarT*                        h)
     {
-      evaluateAdmittanceBlock(g12_, b12_, wb, h);
+      evaluateAdmittanceBlock(fixed_.g12, fixed_.b12, wb, h);
 
       return 0;
     }
@@ -229,7 +218,7 @@ namespace GridKit
         const ScalarT*                  wb,
         ScalarT*                        h)
     {
-      evaluateAdmittanceBlock(g21_, b21_, wb, h);
+      evaluateAdmittanceBlock(fixed_.g21, fixed_.b21, wb, h);
 
       return 0;
     }
@@ -245,7 +234,7 @@ namespace GridKit
         const ScalarT*                  wb,
         ScalarT*                        h)
     {
-      evaluateAdmittanceBlock(g22_, b22_, wb, h);
+      evaluateAdmittanceBlock(fixed_.g22, fixed_.b22, wb, h);
 
       return 0;
     }
@@ -283,28 +272,62 @@ namespace GridKit
     auto Branch<scalar_type, index_type>::terminalCurrents(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2) const
         -> std::array<ScalarT, 4>
     {
-      std::array<ScalarT, 4> current{};
-      terminalCurrent1(vr1, vi1, vr2, vi2, current[0], current[1]);
-      terminalCurrent2(vr1, vi1, vr2, vi2, current[2], current[3]);
-      return current;
+      if (controlled())
+      {
+        const auto ws = signalValues();
+        return terminalCurrents(vr1, vi1, vr2, vi2, admittance(ws[0], ws[1]));
+      }
+      return terminalCurrents(vr1, vi1, vr2, vi2, fixed_);
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const
+    template <class ValueT>
+    [[gnu::always_inline]] inline auto Branch<scalar_type, index_type>::terminalCurrents(
+        ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, const Admittance<ValueT>& Y) -> std::array<ScalarT, 4>
     {
-      ir = ScalarT{0.0};
-      ii = ScalarT{0.0};
-      addAdmittanceContribution(g11_, b11_, vr1, vi1, ir, ii);
-      addAdmittanceContribution(g12_, b12_, vr2, vi2, ir, ii);
+      return {Y.g11 * vr1 - Y.b11 * vi1 + Y.g12 * vr2 - Y.b12 * vi2,
+              Y.b11 * vr1 + Y.g11 * vi1 + Y.b12 * vr2 + Y.g12 * vi2,
+              Y.g21 * vr1 - Y.b21 * vi1 + Y.g22 * vr2 - Y.b22 * vi2,
+              Y.b21 * vr1 + Y.g21 * vi1 + Y.b22 * vr2 + Y.g22 * vi2};
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const
+    bool Branch<scalar_type, index_type>::controlled() const
     {
-      ir = ScalarT{0.0};
-      ii = ScalarT{0.0};
-      addAdmittanceContribution(g21_, b21_, vr1, vi1, ir, ii);
-      addAdmittanceContribution(g22_, b22_, vr2, vi2, ir, ii);
+      return ports_.in[BranchSignalInputs::tap].connected() || ports_.in[BranchSignalInputs::phase].connected();
+    }
+
+    template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::signalValues() const -> std::array<ScalarT, 2>
+    {
+      const auto& tap   = ports_.in[BranchSignalInputs::tap];
+      const auto& phase = ports_.in[BranchSignalInputs::phase];
+      return {tap.connected() ? tap.readSignal() : ScalarT{tap_},
+              phase.connected() ? phase.readSignal() : ScalarT{phase_}};
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Branch<scalar_type, index_type>::setSignalIndices()
+    {
+      for (auto key : Utilities::enum_values<BranchSignalInputs>())
+      {
+        const auto& port                            = ports_.in[key];
+        this->ws_indices_[static_cast<size_t>(key)] = port.connected() ? port.signalVariableIndex() : INVALID_INDEX<IdxT>;
+      }
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    [[gnu::always_inline]] inline int Branch<scalar_type, index_type>::evaluateBusResidual(
+        const ScalarT*, const ScalarT*, const ScalarT* wb, const ScalarT* ws, ScalarT* h)
+    {
+      const auto Y = admittance(ws[static_cast<size_t>(BranchSignalInputs::tap)], ws[static_cast<size_t>(BranchSignalInputs::phase)]);
+      const auto I = terminalCurrents(wb[0], wb[1], wb[2], wb[3], Y);
+      h[0]         = I[0];
+      h[1]         = I[1];
+      h[2]         = I[2];
+      h[3]         = I[3];
+      return 0;
     }
 
     template <typename scalar_type, typename index_type>
@@ -350,64 +373,44 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::ir1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Ir; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return I[0]; });
       monitor_->set(Variable::ii1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return I[1]; });
       monitor_->set(Variable::im1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return std::sqrt(I[0] * I[0] + I[1] * I[1]); });
       monitor_->set(Variable::p1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Vr1() * Ir + Vi1() * Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return Vr1() * I[0] + Vi1() * I[1]; });
       monitor_->set(Variable::q1, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Vi1() * Ir - Vr1() * Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return Vi1() * I[0] - Vr1() * I[1]; });
       monitor_->set(Variable::ir2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Ir; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return I[2]; });
       monitor_->set(Variable::ii2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return I[3]; });
       monitor_->set(Variable::im2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return std::sqrt(Ir * Ir + Ii * Ii); });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return std::sqrt(I[2] * I[2] + I[3] * I[3]); });
       monitor_->set(Variable::p2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Vr2() * Ir + Vi2() * Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return Vr2() * I[2] + Vi2() * I[3]; });
       monitor_->set(Variable::q2, [this]
                     {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Vr1(), Vi1(), Vr2(), Vi2(), Ir, Ii);
-                      return Vi2() * Ir - Vr2() * Ii; });
+                      const auto I = terminalCurrents(Vr1(), Vi1(), Vr2(), Vi2());
+                      return Vi2() * I[2] - Vr2() * I[3]; });
     }
 
     /**
@@ -417,52 +420,34 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
-      g11_ = RealT{0.0};
-      b11_ = RealT{0.0};
-      g12_ = RealT{0.0};
-      b12_ = RealT{0.0};
-      g21_ = RealT{0.0};
-      b21_ = RealT{0.0};
-      g22_ = RealT{0.0};
-      b22_ = RealT{0.0};
-
       const RealT denom = R_ * R_ + X_ * X_;
-      if (denom == RealT{0.0} || tap_ == RealT{0.0})
+      if (denom == ZERO<RealT> || tap_ <= ZERO<RealT>)
       {
+        fixed_ = {};
         return;
       }
-
-      const RealT g_br    = R_ / denom;
-      const RealT b_br    = -X_ / denom;
-      const RealT inv_tap = RealT{1.0} / tap_;
-      const RealT cos_ph  = std::cos(phase_);
-      const RealT sin_ph  = std::sin(phase_);
-
-      const RealT g_diag = -g_br;
-      const RealT b_diag = -b_br;
-
-      g11_ = g_diag * inv_tap * inv_tap - RealT{0.5} * G_ - Gmag_;
-      b11_ = b_diag * inv_tap * inv_tap - RealT{0.5} * B_ - Bmag_;
-
-      g12_ = (g_br * cos_ph - b_br * sin_ph) * inv_tap;
-      b12_ = (b_br * cos_ph + g_br * sin_ph) * inv_tap;
-
-      g21_ = (g_br * cos_ph + b_br * sin_ph) * inv_tap;
-      b21_ = (b_br * cos_ph - g_br * sin_ph) * inv_tap;
-
-      g22_ = g_diag - RealT{0.5} * G_;
-      b22_ = b_diag - RealT{0.5} * B_;
-
-      // An out-of-service branch has zero admittance
-      g11_ *= in_service_;
-      b11_ *= in_service_;
-      g12_ *= in_service_;
-      b12_ *= in_service_;
-      g21_ *= in_service_;
-      b21_ *= in_service_;
-      g22_ *= in_service_;
-      b22_ *= in_service_;
+      g_br_  = R_ / denom;
+      b_br_  = -X_ / denom;
+      fixed_ = admittance(tap_, phase_);
     }
 
+    template <typename scalar_type, typename index_type>
+    template <class ValueT>
+    [[gnu::always_inline]] inline auto Branch<scalar_type, index_type>::admittance(ValueT tap, ValueT phase) const -> Admittance<ValueT>
+    {
+      if (in_service_ == ZERO<RealT>)
+        return {};
+      const auto inv_tap = tap > ZERO<RealT> ? ONE<RealT> / tap : ValueT{std::numeric_limits<RealT>::quiet_NaN()};
+      const auto cos_ph  = std::cos(phase);
+      const auto sin_ph  = std::sin(phase);
+      return {-g_br_ * inv_tap * inv_tap - HALF<RealT> * G_ - Gmag_,
+              -b_br_ * inv_tap * inv_tap - HALF<RealT> * B_ - Bmag_,
+              (g_br_ * cos_ph - b_br_ * sin_ph) * inv_tap,
+              (b_br_ * cos_ph + g_br_ * sin_ph) * inv_tap,
+              (g_br_ * cos_ph + b_br_ * sin_ph) * inv_tap,
+              (b_br_ * cos_ph - g_br_ * sin_ph) * inv_tap,
+              ValueT{-g_br_ - HALF<RealT> * G_},
+              ValueT{-b_br_ - HALF<RealT> * B_}};
+    }
   } // namespace PhasorDynamics
 } // namespace GridKit

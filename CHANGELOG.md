@@ -2,6 +2,8 @@
 
 ## v0.3
 
+- Added optional Branch tap and phase inputs and a continuous voltage-regulating TapController for dynamics and steady state.
+
 - Added sparse Enzyme Jacobians and a KINSOL steady-state solver for PhasorDynamics, with ACTIVSg200 and ACTIVSg2000 flat-start examples.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.

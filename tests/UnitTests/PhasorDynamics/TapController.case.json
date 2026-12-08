@@ -1,0 +1,27 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "TapController",
+    "case_description": "Unloaded transformer regulating the voltage at terminal 2",
+    "case_comments": ""
+  },
+  "params": { "freq_base": 60.0, "va_base": 100000000.0 },
+  "buses": [
+    { "number": 0, "class": "Bus", "name": "Regulated", "params": { "kv": 115.0 } },
+    { "number": 1, "class": "BusInfinite", "name": "Source", "params": { "kv": 115.0 } }
+  ],
+  "signals": [{ "signal_id": 40, "name": "Transformer tap" }],
+  "devices": [
+    {
+      "class": "Branch", "id": "TX",
+      "ports": { "bus1": 1, "bus2": 0, "tap": 40 },
+      "params": { "X": 0.1 }
+    },
+    {
+      "class": "TapController", "id": "LTC",
+      "ports": { "bus": 0, "tap": 40 },
+      "params": { "Vref": 1.02, "Tapmin": 0.9, "Tapmax": 1.1, "Dir": -1, "K": 1.0, "T": 60.0 }
+    }
+  ]
+}

@@ -13,6 +13,7 @@
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -83,7 +84,17 @@ namespace GridKit
       virtual Model::ConfigurationChecks verifyParameters() const;
       Model::ConfigurationChecks         verify() const override final;
 
-      int setInService(bool in_service);
+      SignalPorts<ScalarT, ModelDataT>& getPorts()
+      {
+        return ports_;
+      }
+
+      int  setSignalIndices() override final;
+      bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT* ws) const;
+      int  setInService(bool in_service);
+
+      [[gnu::always_inline]] inline int evaluateBusResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       /// Current into each bus for the given terminal voltages, on system base.
       std::array<ScalarT, 4> terminalCurrents(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2) const;
@@ -130,15 +141,22 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
       void setDerivedParams();
-      void terminalCurrent1(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const;
-      void terminalCurrent2(ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, ScalarT& ir, ScalarT& ii) const;
 
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
+      template <class ValueT>
+      struct Admittance
+      {
+        ValueT g11, b11, g12, b12, g21, b21, g22, b22;
+      };
+
+      bool                   controlled() const;
+      std::array<ScalarT, 2> signalValues() const;
+
+      template <class ValueT>
+      [[gnu::always_inline]] inline Admittance<ValueT> admittance(ValueT tap, ValueT phase) const;
+
+      template <class ValueT>
+      [[gnu::always_inline]] static inline std::array<ScalarT, 4> terminalCurrents(
+          ScalarT vr1, ScalarT vi1, ScalarT vr2, ScalarT vi2, const Admittance<ValueT>& Y);
 
       static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
                                                                                 const RealT    B,
@@ -210,14 +228,9 @@ namespace GridKit
       IdxT  bus1_id_{0};
       IdxT  bus2_id_{0};
 
-      RealT g11_{0.0};
-      RealT b11_{0.0};
-      RealT g12_{0.0};
-      RealT b12_{0.0};
-      RealT g21_{0.0};
-      RealT b21_{0.0};
-      RealT g22_{0.0};
-      RealT b22_{0.0};
+      RealT                            g_br_{}, b_br_{};
+      Admittance<RealT>                fixed_{};
+      SignalPorts<ScalarT, ModelDataT> ports_;
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
