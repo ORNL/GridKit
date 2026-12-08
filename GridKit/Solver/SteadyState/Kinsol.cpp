@@ -10,6 +10,10 @@
 
 #include "Kinsol.hpp"
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+#include <sunlinsol/sunlinsol_klu.h>
+#endif
+
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -58,7 +62,8 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Kinsol<ScalarT, IdxT>::configureSimulation()
     {
-      return configureSimulation(static_cast<sunindextype>(model_->size()), Residual, model_);
+      configureSimulation(static_cast<sunindextype>(model_->size()), Residual, model_);
+      return configureLinearSolver();
     }
 
     template <class ScalarT, typename IdxT>
@@ -86,8 +91,7 @@ namespace AnalysisManager
       retval = KINSetUserData(solver_, data);
       checkOutput(retval, "KINSetUserData");
 
-      // Set up linear solver
-      return this->configureLinearSolver();
+      return 0;
     }
 
     template <class ScalarT, typename IdxT>
@@ -128,8 +132,9 @@ namespace AnalysisManager
       return retval;
     }
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
     template <class ScalarT, typename IdxT>
-    void Kinsol<ScalarT, IdxT>::solve(std::span<RealT> x, const ResidualFunction& residual, RealT tolerance)
+    void Kinsol<ScalarT, IdxT>::solve(std::span<RealT> x, const ResidualFunction& residual, CsrMatrixT& jacobian, const JacobianFunction& evaluateJacobian, RealT tolerance)
     {
       if (!std::isfinite(tolerance) || tolerance <= 0)
       {
@@ -143,9 +148,11 @@ namespace AnalysisManager
       struct Call
       {
         const ResidualFunction& residual;
+        CsrMatrixT&             jacobian;
+        const JacobianFunction& evaluateJacobian;
         std::size_t             size;
         std::exception_ptr      error;
-      } call{residual, x.size(), {}};
+      } call{residual, jacobian, evaluateJacobian, x.size(), {}};
 
       const auto evaluate = [](N_Vector y, N_Vector f, void* user_data) -> int
       {
@@ -161,8 +168,38 @@ namespace AnalysisManager
         }
       };
 
+      const auto size = static_cast<sunindextype>(x.size());
+      const auto nnz  = static_cast<sunindextype>(jacobian.getNnz());
+      if (nnz == 0)
+        throw std::runtime_error("Singular steady-state Jacobian");
       Kinsol solver(nullptr);
-      solver.configureSimulation(static_cast<sunindextype>(x.size()), evaluate, &call);
+      solver.configureSimulation(size, evaluate, &call);
+      solver.JacobianMat_ = SUNSparseMatrix(size, size, nnz, CSR_MAT, solver.context_);
+      checkAllocation(solver.JacobianMat_, "SUNSparseMatrix");
+      solver.linearSolver_ = SUNLinSol_KLU(solver.yy_, solver.JacobianMat_, solver.context_);
+      checkAllocation(solver.linearSolver_, "SUNLinSol_KLU");
+      checkOutput(KINSetLinearSolver(solver.solver_, solver.linearSolver_, solver.JacobianMat_), "KINSetLinearSolver");
+      auto fill = [](N_Vector y, N_Vector, SUNMatrix J, void* user_data, N_Vector, N_Vector) -> int
+      {
+        auto& fn  = *static_cast<Call*>(user_data);
+        auto& jac = fn.jacobian;
+        try
+        {
+          const int status = fn.evaluateJacobian({N_VGetArrayPointer(y), fn.size});
+          if (status != 0)
+            return status;
+          std::copy_n(jac.getRowData(), fn.size + 1, SUNSparseMatrix_IndexPointers(J));
+          std::copy_n(jac.getColData(), jac.getNnz(), SUNSparseMatrix_IndexValues(J));
+          std::copy_n(jac.getValues(), jac.getNnz(), SUNSparseMatrix_Data(J));
+          return 0;
+        }
+        catch (...)
+        {
+          fn.error = std::current_exception();
+          return -1;
+        }
+      };
+      checkOutput(KINSetJacFn(solver.solver_, fill), "KINSetJacFn");
       solver.setTolerance(tolerance);
       auto* y = N_VGetArrayPointer(solver.yy_);
       std::copy(x.begin(), x.end(), y);
@@ -176,6 +213,8 @@ namespace AnalysisManager
       {
         long int linear_status = 0;
         KINGetLastLinFlag(solver.solver_, &linear_status);
+        if (status == KIN_LSETUP_FAIL && SUNLinSol_KLUGetCommon(solver.linearSolver_)->status == KLU_SINGULAR)
+          throw std::runtime_error("Singular steady-state Jacobian during factorization");
         throw std::runtime_error("KINSOL failed with status " + std::to_string(status)
                                  + " (linear solver flag " + std::to_string(linear_status) + ")");
       }
@@ -186,8 +225,28 @@ namespace AnalysisManager
       {
         throw std::runtime_error("KINSOL stopped before satisfying the residual tolerance");
       }
+      {
+        // KINSOL can accept a warm start without forming a Jacobian.
+        auto J = solver.JacobianMat_;
+        auto L = solver.linearSolver_;
+        if (fill(solver.yy_, nullptr, J, &call, nullptr, nullptr) != 0)
+        {
+          if (call.error)
+            std::rethrow_exception(call.error);
+          throw std::runtime_error("Invalid steady-state Jacobian at the solution");
+        }
+        checkOutput(SUNLinSol_KLUReInit(L, J, nnz, SUNKLU_REINIT_PARTIAL), "SUNLinSol_KLUReInit");
+        if (SUNLinSolSetup(L, J) != 0)
+          throw std::runtime_error("Singular steady-state Jacobian at the solution");
+        auto* common = SUNLinSol_KLUGetCommon(L);
+        if (!sun_klu_rcond(SUNLinSol_KLUGetSymbolic(L), SUNLinSol_KLUGetNumeric(L), common)
+            || common->rcond <= std::numeric_limits<RealT>::epsilon())
+          throw std::runtime_error("Singular steady-state Jacobian at the solution");
+      }
       std::copy_n(y, x.size(), x.begin());
     }
+
+#endif
 
     template <class ScalarT, typename IdxT>
     int Kinsol<ScalarT, IdxT>::deleteSimulation()
@@ -197,7 +256,7 @@ namespace AnalysisManager
       N_VDestroy(this->yy0_);
       N_VDestroy(this->scale_);
       SUNMatDestroy(this->JacobianMat_);
-      SUNLinSolFree_Dense(this->linearSolver_);
+      SUNLinSolFree(this->linearSolver_);
       return 0;
     }
 

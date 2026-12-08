@@ -1139,29 +1139,24 @@ namespace GridKit
        *          during initialization, but not during residual evaluation.
        */
       template <typename scalar_type, typename index_type>
+      auto Reecb<scalar_type, index_type>::initialCurrentLimit(RealT lower, RealT high, RealT low) -> RealT
+      {
+        if (sqrtramp(circleSquare(lower, high)) >= low)
+          return lower;
+        const RealT square = isqrtramp(low);
+        if (!std::isfinite(square))
+          return std::numeric_limits<RealT>::quiet_NaN();
+        return std::max(lower, std::hypot(high, std::sqrt(square)));
+      }
+
+      template <typename scalar_type, typename index_type>
       auto Reecb<scalar_type, index_type>::solveInitialLimit(
           RealT lower, RealT high, RealT low) -> std::optional<InitialCurrentLimit>
       {
-        RealT imax = lower;
+        RealT imax = initialCurrentLimit(lower, high, low);
         RealT cap  = sqrtramp(circleSquare(imax, high));
-        if (!std::isfinite(cap))
-        {
+        if (!std::isfinite(imax) || !std::isfinite(cap))
           return std::nullopt;
-        }
-        if (cap >= low)
-        {
-          return InitialCurrentLimit{imax, cap};
-        }
-
-        const RealT square = isqrtramp(low);
-        if (!std::isfinite(square))
-        {
-          return std::nullopt;
-        }
-
-        imax = std::max(lower, std::hypot(high, std::sqrt(square)));
-        cap  = sqrtramp(circleSquare(imax, high));
-
         for (int step = 0;
              step < std::numeric_limits<RealT>::digits && cap < low;
              ++step)

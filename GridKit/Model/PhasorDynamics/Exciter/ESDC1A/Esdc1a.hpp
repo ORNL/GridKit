@@ -19,6 +19,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     template <typename scalar_type, typename index_type>
     class BusBase;
 
@@ -58,6 +60,11 @@ namespace GridKit
        * @tparam scalar_type Plain real or differentiable scalar type.
        * @tparam index_type Integer index type.
        */
+      enum class Esdc1aSteadyStateEquations : size_t
+      {
+        REFERENCE,
+      };
+
       template <typename scalar_type, typename index_type>
       class Esdc1a : public Component<scalar_type, index_type>
       {
@@ -94,6 +101,10 @@ namespace GridKit
         using ExternalVariablesT = Esdc1aExternalVariables;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         Esdc1a(BusT* bus, const ModelDataT& data);
         ~Esdc1a();
 
@@ -180,5 +191,8 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
       };
     } // namespace Exciter
+
+    void bindSteadyState(SteadyStateLayout& layout, Exciter::Esdc1a<double, size_t>& model, const Exciter::Esdc1aData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

@@ -55,7 +55,7 @@ add_subdirectory(PowerElectronics)
 add_subdirectory(Experimental)
 add_subdirectory(OptimalPowerFlow)
 
-if(TARGET SUNDIALS::kinsol)
+if(TARGET GridKit::phasor_dynamics_steady_state)
   add_subdirectory(PhasorDynamics/SteadyState)
 endif()
 

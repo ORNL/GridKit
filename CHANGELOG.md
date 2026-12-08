@@ -2,8 +2,7 @@
 
 ## v0.3
 
-- Added a KINSOL steady-state solver for PhasorDynamics, with an ACTIVSg200 flat-start example.
-
+- Added sparse Enzyme Jacobians and a KINSOL steady-state solver for PhasorDynamics, with ACTIVSg200 and ACTIVSg2000 flat-start examples.
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.
 - Removed unused `VariableMonitorController::addVariable`.

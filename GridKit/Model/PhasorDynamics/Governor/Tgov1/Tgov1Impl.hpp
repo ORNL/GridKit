@@ -198,18 +198,6 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      auto Tgov1<scalar_type, index_type>::valvePosition(RealT pmech, RealT speed) const -> RealT
-      {
-        return this->toComponentBase(pmech) + Dt_ * speed;
-      }
-
-      template <typename scalar_type, typename index_type>
-      auto Tgov1<scalar_type, index_type>::referencePower(RealT valve, RealT speed) const -> RealT
-      {
-        return this->toSystemBase(speed + R_ * valve);
-      }
-
-      template <typename scalar_type, typename index_type>
       bool Tgov1<scalar_type, index_type>::validValvePosition(RealT valve) const
       {
         const RealT tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();

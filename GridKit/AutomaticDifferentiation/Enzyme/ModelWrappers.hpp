@@ -26,6 +26,7 @@ namespace GridKit
       {
         InternalResidual,
         InternalResidualWithSignal,
+        SteadyStateResidual,
         BusResidual,
         BusResidual11, //< Special case for branches that are connected to two buses
         BusResidual12, //< Special case for branches that are connected to two buses
@@ -98,6 +99,30 @@ namespace GridKit
                          ScalarT*       f)
         {
           model->evaluateInternalResidual(y, yp, wb, ws, f);
+        }
+      };
+
+      template <typename ModelT>
+      struct ModelWrapper<ModelT, MemberFunctions::SteadyStateResidual>
+      {
+        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
+
+        /**
+         * @param[in] model - Pointer to the model to be differentiated
+         * @param[in] y - Internal variables
+         * @param[in] yp - Internal variable derivatives
+         * @param[in] wb - Bus variables
+         * @param[in] ws - Signal variables
+         * @param[out] f - Internal residual
+         */
+        [[gnu::always_inline]] static void eval(ModelT*        model,
+                                                const ScalarT* y,
+                                                const ScalarT* yp,
+                                                const ScalarT* wb,
+                                                const ScalarT* ws,
+                                                ScalarT*       f)
+        {
+          model->evaluateSteadyStateResidual(y, yp, wb, ws, f);
         }
       };
 

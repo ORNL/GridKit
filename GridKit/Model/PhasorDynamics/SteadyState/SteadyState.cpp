@@ -1,12 +1,169 @@
-#include "SteadyState.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <stdexcept>
 
+#include <GridKit/Model/PhasorDynamics/SystemModelConstruction.hpp>
+
+#include "SteadyStateLayout.hpp"
+
 namespace GridKit::PhasorDynamics
 {
+  struct SteadyState::Assembly
+  {
+    explicit Assembly(SteadyState& flow)
+      : flow(flow)
+    {
+    }
+
+    SteadyState& flow;
+    using Node = SignalNode<RealT, IdxT>;
+
+    struct Signal
+    {
+      IdxT        index;
+      std::string producer;
+    };
+
+    std::map<const Node*, Signal> signals;
+    std::map<IdxT, IdxT>          voltage_sources, voltage_inputs;
+    std::map<IdxT, RealT>         output_guesses;
+
+    IdxT portIndex(const Node* node, const std::string& name, bool output)
+    {
+      if (!node)
+        return flow.variable(name, 0.0);
+      auto [it, inserted] = signals.try_emplace(node);
+      auto& signal        = it->second;
+      if (inserted)
+        signal.index = flow.variable(name, 0.0);
+      if (output)
+      {
+        if (!signal.producer.empty())
+          throw std::invalid_argument("Signal driven by both " + signal.producer + " and " + name);
+        signal.producer = name;
+      }
+      return signal.index;
+    }
+
+    void operator()(const DataT& entry)
+    {
+      if (entry.freq_base != flow.data_.freq_base || entry.va_base != flow.data_.va_base)
+        throw std::invalid_argument("Subsystem bases must match the system bases");
+      std::set<IdxT> ids;
+      for (const auto& signal : entry.signal)
+        if (!ids.insert(signal.signal_id).second)
+          throw std::invalid_argument("Duplicate signal in " + entry.id);
+    }
+
+    void operator()(BusBase<RealT, IdxT>& model, const DataT::BusDataT& b)
+    {
+      const auto                               number = b.bus_id;
+      const auto                               label  = std::format("Bus {}", number);
+      const GridKit::Model::InitialValueReader state(b, "Bus");
+      const auto                               vr = flow.variable(label + ".Vr", state.readReal(BusInitialValues::Vr).value_or(1.0));
+      const auto                               vi = flow.variable(label + ".Vi", state.readReal(BusInitialValues::Vi).value_or(0.0));
+      using Type                                  = DataT::BusDataT::BusType;
+      Bus bus{vr, vi, b.bus_type == Type::SLACK, {}, {}, {}};
+      if (bus.slack)
+        bus.currents.push_back({flow.variable(label + ".ir", 0.0), flow.variable(label + ".ii", 0.0)});
+      auto port = [&](const auto& ports, auto key, bool output)
+      {
+        const auto* node = ports[key].node();
+        if (!node)
+          throw std::invalid_argument(label + ": missing " + std::string(Utilities::enum_name(key)));
+        return portIndex(node, label + "." + std::string(Utilities::enum_name(key)), output);
+      };
+      if (b.bus_type == Type::SIGNAL_VOLTAGE_IN || b.bus_type == Type::SIGNAL_VOLTAGE_OUT)
+      {
+        const bool          receive = b.bus_type == Type::SIGNAL_VOLTAGE_IN;
+        std::array<IdxT, 2> currents{};
+        if (receive)
+          bus.current_outputs.emplace();
+        for (size_t axis = 0; axis < 2; ++axis)
+        {
+          const auto voltage = axis ? vi : vr;
+          const auto row     = label + (axis ? ".vi" : ".vr");
+          if (receive)
+          {
+            auto&      ports  = static_cast<BusSignalVoltageIn<RealT, IdxT>&>(model).getPorts();
+            const auto signal = port(ports.in, axis ? BusSignalInputs::vi : BusSignalInputs::vr, false);
+            flow.specification(row, Specification::voltage, {voltage, signal});
+            if (!axis)
+              voltage_inputs[number] = signal;
+            const auto key = axis ? BusSignalOutputs::ii : BusSignalOutputs::ir;
+            if (ports.out[key])
+              (*bus.current_outputs)[axis] = port(ports.out, key, true);
+          }
+          else
+          {
+            auto& ports    = static_cast<BusSignalVoltageOut<RealT, IdxT>&>(model).getPorts();
+            currents[axis] = port(ports.in, axis ? BusSignalInputs::ii : BusSignalInputs::ir, false);
+            const auto key = axis ? BusSignalOutputs::vi : BusSignalOutputs::vr;
+            if (ports.out[key])
+            {
+              const auto signal = port(ports.out, key, true);
+              flow.specification(row, Specification::voltage, {signal, voltage});
+              if (!axis)
+                voltage_sources[signal] = number;
+            }
+          }
+        }
+        if (!receive)
+          bus.currents.push_back(currents);
+      }
+      if (!flow.buses_.emplace(number, std::move(bus)).second)
+        throw std::invalid_argument(label + ": duplicate bus number");
+    }
+
+    template <class Device, class Data, size_t N>
+    void operator()(Device& model, const Data& entry, const std::array<BusBase<RealT, IdxT>*, N>& terminals)
+    {
+      const auto& id = entry.disambiguation_string;
+      if (id.empty() || !flow.fields_.try_emplace(id).second)
+        throw std::invalid_argument("Missing or duplicate device id: " + id);
+      auto& fields = flow.fields_.at(id);
+      auto  ports  = [&](const auto& group, bool output)
+      {
+        std::vector<IdxT> indices;
+        for (auto key : Utilities::enum_values<typename std::decay_t<decltype(group)>::SignalVariableT>())
+        {
+          const std::string name(Utilities::enum_name(key));
+          const auto        index = portIndex(group[key].node(), id + "." + name, output);
+          fields.emplace(name, index);
+          indices.push_back(index);
+        }
+        return indices;
+      };
+      std::vector<IdxT> inputs, outputs, buses;
+      if constexpr (requires { model.getPorts(); })
+      {
+        inputs  = ports(model.getPorts().in, false);
+        outputs = ports(model.getPorts().out, true);
+      }
+      for (const auto* bus : terminals)
+      {
+        if (!bus)
+          throw std::invalid_argument(id + ": missing terminal bus");
+        buses.push_back(bus->busID());
+      }
+      SteadyStateLayout layout(flow, id, std::move(buses), std::move(outputs), std::move(inputs));
+      bindSteadyState(layout, model, entry);
+      const GridKit::Model::InitialValueReader state(entry, "SteadyState");
+      for (auto key : Utilities::enum_values<typename Data::InitialValues>())
+      {
+        const auto name = Utilities::enum_name(key);
+        if (auto it = fields.find(name); it != fields.end())
+          if (auto value = state.readReal(key))
+          {
+            flow.guesses_[it->second] = *value;
+            if (Utilities::enum_cast<typename Data::SignalOutputs>(name))
+              output_guesses[it->second] = *value;
+          }
+      }
+    }
+  };
+
   SteadyState::SteadyState(const DataT& data)
     : data_(data)
   {
@@ -14,7 +171,20 @@ namespace GridKit::PhasorDynamics
     {
       throw std::invalid_argument("System power and frequency bases must be positive");
     }
-    assemble(data, {});
+    Assembly assembly(*this);
+    system_.reset(new SystemModel<RealT, IdxT>(data, {}, assembly));
+    for (const auto& [node, signal] : assembly.signals)
+      if (signal.producer.empty())
+        throw std::invalid_argument(std::format("Signal {} has no producer", node->signalId()));
+    for (const auto& [number, signal] : assembly.voltage_inputs)
+    {
+      if (auto it = assembly.voltage_sources.find(signal); it != assembly.voltage_sources.end())
+        connectBuses(number, it->second);
+      else
+        angle_references_.insert(number);
+    }
+    for (const auto& [index, value] : assembly.output_guesses)
+      guesses_[index] = value;
     for (const auto& [number, bus] : buses_)
     {
       for (IdxT axis = 0; axis < 2; ++axis)
@@ -24,170 +194,18 @@ namespace GridKit::PhasorDynamics
         {
           currents.push_back(terminal[axis]);
         }
-        addEquation(std::format("Bus {}: sum of {}", number, axis == 0 ? "ir" : "ii"), currents, [currents](Values x)
-                    {
-                      RealT sum = 0;
-                      for (auto i : currents)
-                      {
-                        sum += x[i];
-                      }
-                      return sum; });
-      }
-    }
-  }
-
-  void SteadyState::assemble(const DataT& data, std::set<IdxT> visible)
-  {
-    if (data.freq_base != data_.freq_base || data.va_base != data_.va_base)
-    {
-      throw std::invalid_argument("Subsystem bases must match the system bases");
-    }
-    using Type = DataT::BusDataT::BusType;
-    for (const auto& entry : data.bus)
-    {
-      const auto number = entry.bus_id;
-      const auto label  = std::format("Bus {}", number);
-      if (entry.bus_type != Type::DEFAULT && entry.bus_type != Type::SLACK)
-      {
-        throw std::invalid_argument(label + ": unsupported steady-state bus type");
-      }
-      const Model::InitialValueReader state(entry, "Bus");
-      const auto                      vr = variable(label + ".Vr", state.readReal(BusInitialValues::Vr).value_or(1.0));
-      const auto                      vi = variable(label + ".Vi", state.readReal(BusInitialValues::Vi).value_or(0.0));
-      Bus                             bus{vr, vi, entry.bus_type == Type::SLACK, {}, {}};
-      if (bus.slack)
-      {
-        bus.currents.push_back({variable(label + ".ir", 0.0), variable(label + ".ii", 0.0)});
-      }
-      if (!buses_.emplace(number, std::move(bus)).second)
-      {
-        throw std::invalid_argument(label + ": duplicate bus number");
-      }
-      visible.insert(number);
-    }
-
-    struct Signal
-    {
-      std::optional<IdxT> index;
-      std::string         producer;
-    };
-
-    std::map<IdxT, Signal> signals;
-    for (const auto& signal : data.signal)
-    {
-      if (!signals.try_emplace(signal.signal_id).second)
-      {
-        throw std::invalid_argument(std::format("Duplicate signal {} in {}", signal.signal_id, data.id));
-      }
-    }
-    std::map<IdxT, RealT> output_guesses;
-    auto                  lookup = [&](IdxT id) -> std::optional<IdxT>
-    {
-      if (!visible.contains(id))
-      {
-        throw std::invalid_argument(std::format("Unknown bus {} in {}", id, data.id));
-      }
-      return id;
-    };
-    auto addDevice = [&]<typename Data, size_t N>(auto, const Data& device, const std::array<std::optional<IdxT>, N>& buses)
-    {
-      const auto& id = device.disambiguation_string;
-      if (!data.subsystems.empty())
-      {
-        throw std::invalid_argument("A system with subsystems cannot contain devices");
-      }
-      if (id.empty() || !fields_.try_emplace(id).second)
-      {
-        throw std::invalid_argument("Missing or duplicate case device id: " + id);
-      }
-      auto& fields = fields_.at(id);
-      auto  bind   = [&](auto port, IdxT number, bool output)
-      {
-        const auto it = signals.find(number);
-        if (it == signals.end())
-        {
-          throw std::invalid_argument(std::format("{}: unknown signal {}", id, number));
-        }
-        auto&             signal = it->second;
-        const std::string name(Utilities::enum_name(port));
-        if (!signal.index)
-        {
-          signal.index = variable(std::format("signal {} ({}.{})", number, id, name), 0.0);
-        }
+        const auto output = bus.current_outputs ? (*bus.current_outputs)[axis] : std::nullopt;
+        if (bus.current_outputs && !output)
+          continue;
+        auto variables = currents;
         if (output)
-        {
-          if (!signal.producer.empty())
-          {
-            throw std::invalid_argument(std::format("Signal {} driven by both {} and {}", number, signal.producer, id));
-          }
-          signal.producer = id;
-        }
-        fields.emplace(name, *signal.index);
-      };
-      visitSignalConnections(device, [&](auto key, auto number)
-                             { bind(key, number, false); },
-                             [&](auto key, auto number)
-                             { bind(key, number, true); });
-
-      auto openPort = [&](auto port)
-      {
-        const std::string name(Utilities::enum_name(port));
-        if (!fields.contains(name))
-        {
-          fields.emplace(name, variable(id + "." + name, 0.0));
-        }
-      };
-      for (auto key : Utilities::enum_values<typename Data::SignalInputs>())
-      {
-        openPort(key);
+          variables.push_back(*output);
+        specification(std::format("Bus {} sum of {}", number, axis ? "ii" : "ir"), Specification::current, std::move(variables), output ? -1.0 : 1.0);
       }
-      for (auto key : Utilities::enum_values<typename Data::SignalOutputs>())
-      {
-        openPort(key);
-      }
-
-      if constexpr (requires { addSteadyState(*this, device, buses); })
-      {
-        addSteadyState(*this, device, buses);
-      }
-      else
-      {
-        throw std::invalid_argument(device.label() + ": no steady-state equations");
-      }
-
-      const Model::InitialValueReader state(device, "SteadyState");
-      for (auto key : Utilities::enum_values<typename Data::InitialValues>())
-      {
-        if (auto it = fields.find(Utilities::enum_name(key)); it != fields.end())
-        {
-          if (auto value = state.readReal(key))
-          {
-            guesses_[it->second] = *value;
-            if (Utilities::enum_cast<typename Data::SignalOutputs>(Utilities::enum_name(key)))
-            {
-              output_guesses[it->second] = *value;
-            }
-          }
-        }
-      }
-    };
-    visitConnectedDevices<RealT>(data, lookup, addDevice);
-    for (const auto& [index, value] : output_guesses)
-    {
-      guesses_[index] = value;
-    }
-    for (const auto& [number, signal] : signals)
-    {
-      if (signal.index && signal.producer.empty())
-      {
-        throw std::invalid_argument(std::format("Signal {} in {} has no producer", number, data.id));
-      }
-    }
-    for (const auto& child : data.subsystems)
-    {
-      assemble(child, visible);
     }
   }
+
+  SteadyState::~SteadyState() = default;
 
   SteadyState::IdxT SteadyState::variable(const std::string& name, RealT guess)
   {
@@ -218,6 +236,8 @@ namespace GridKit::PhasorDynamics
     auto& bus     = buses_.at(number);
     auto  current = [&](std::string name)
     {
+      if (const auto it = fields_.at(device).find(name); it != fields_.at(device).end())
+        return it->second;
       const auto index = variable(device + "." + name, 0.0);
       if (!fields_.at(device).emplace(name, index).second)
       {
@@ -236,11 +256,6 @@ namespace GridKit::PhasorDynamics
     buses_.at(second).neighbors.push_back(first);
   }
 
-  void SteadyState::setPowerTerminal(const std::string& device, Terminal terminal)
-  {
-    power_terminals_.emplace(device, terminal);
-  }
-
   void SteadyState::fix(IdxT variable, RealT value)
   {
     auto& fixed = fixed_.at(variable);
@@ -251,27 +266,6 @@ namespace GridKit::PhasorDynamics
     fixed = value;
   }
 
-  void SteadyState::addEquation(std::string name, std::vector<IdxT> variables, std::function<RealT(Values)> evaluate)
-  {
-    for (IdxT i : variables)
-    {
-      if (i >= names_.size())
-      {
-        throw std::out_of_range("Unknown variable in " + name);
-      }
-    }
-    if (!equation_names_.insert(name).second)
-    {
-      throw std::invalid_argument("Duplicate steady-state equation: " + name);
-    }
-    equations_.push_back({std::move(name), std::move(variables), std::move(evaluate)});
-  }
-
-  void SteadyState::check(std::string name, std::function<bool(Values)> valid)
-  {
-    checks_.emplace_back(std::move(name), std::move(valid));
-  }
-
   void SteadyState::voltageMagnitude(IdxT number, RealT magnitude)
   {
     if (!(magnitude > 0 && std::isfinite(magnitude)))
@@ -279,46 +273,27 @@ namespace GridKit::PhasorDynamics
       throw std::invalid_argument("Voltage magnitude must be finite and positive");
     }
     const auto& b = buses_.at(number);
-    equation(std::format("Bus {}.Vm", number), [=](double vr, double vi)
-             { return vr * vr + vi * vi - magnitude * magnitude; },
-             b.vr,
-             b.vi);
+    specification(std::format("Bus {}.Vm", number), Specification::magnitude, {b.vr, b.vi}, magnitude);
   }
 
   void SteadyState::voltageAngle(IdxT number, RealT radians)
   {
     const auto& b = buses_.at(number);
     const auto  c = std::cos(radians), s = std::sin(radians);
-    equation(std::format("Bus {} voltage angle", number), [=](double vr, double vi)
-             { return vi * c - vr * s; },
-             b.vr,
-             b.vi);
-    check(std::format("Bus {} voltage angle is on the opposite branch", number),
-          [vr = b.vr, vi = b.vi, c, s](Values x)
-          { return x[vr] * c + x[vi] * s > 0; });
+    specification(std::format("Bus {} voltage angle", number), Specification::angle, {b.vr, b.vi}, c, s);
     angle_references_.insert(number);
   }
 
   void SteadyState::activePower(const std::string& device, RealT p)
   {
     const auto t = power_terminals_.at(device);
-    equation(device + ".p", [=](double vr, double vi, double ir, double ii)
-             { return vr * ir + vi * ii - p; },
-             t.vr,
-             t.vi,
-             t.ir,
-             t.ii);
+    specification(device + ".p", Specification::active, {t.vr, t.vi, t.ir, t.ii}, p);
   }
 
   void SteadyState::reactivePower(const std::string& device, RealT q)
   {
     const auto t = power_terminals_.at(device);
-    equation(device + ".q", [=](double vr, double vi, double ir, double ii)
-             { return vi * ir - vr * ii - q; },
-             t.vr,
-             t.vi,
-             t.ir,
-             t.ii);
+    specification(device + ".q", Specification::reactive, {t.vr, t.vi, t.ir, t.ii}, q);
   }
 
   void SteadyState::shareReactivePower(const std::string& first, const std::string& second, RealT fraction)
@@ -328,14 +303,7 @@ namespace GridKit::PhasorDynamics
     {
       throw std::invalid_argument("Reactive sharing requires two machines at the same bus and a fraction in [0,1]");
     }
-    equation(first + "/" + second + ".q", [=](double vr, double vi, double ar, double ai, double br, double bi)
-             { return (1 - fraction) * (vi * ar - vr * ai) - fraction * (vi * br - vr * bi); },
-             a.vr,
-             a.vi,
-             a.ir,
-             a.ii,
-             b.ir,
-             b.ii);
+    specification(first + "/" + second + ".q", Specification::share, {a.vr, a.vi, a.ir, a.ii, b.ir, b.ii}, fraction);
   }
 
   void SteadyState::writeValues(DataT& data, Values x) const

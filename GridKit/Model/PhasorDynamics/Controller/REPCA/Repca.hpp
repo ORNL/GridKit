@@ -19,6 +19,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     template <typename scalar_type, typename index_type>
     class BusBase;
 
@@ -76,6 +78,15 @@ namespace GridKit
        * @tparam scalar_type Plain real or differentiable scalar type.
        * @tparam index_type Integer index type.
        */
+      enum class RepcaSteadyStateEquations : size_t
+      {
+        VREF,
+        PREF,
+        QREF,
+        FREQREF,
+        PEXT,
+      };
+
       template <typename scalar_type, typename index_type>
       class Repca : public Component<scalar_type, index_type>
       {
@@ -114,6 +125,9 @@ namespace GridKit
         using ExternalVariablesT = RepcaExternalVariables;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
 
         Repca(BusT* bus, const ModelDataT& data);
@@ -228,5 +242,8 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
       };
     } // namespace Controller
+
+    void bindSteadyState(SteadyStateLayout& layout, Controller::Repca<double, size_t>& model, const Controller::RepcaData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

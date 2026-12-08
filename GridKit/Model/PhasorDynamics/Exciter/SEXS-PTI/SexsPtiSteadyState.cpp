@@ -1,48 +1,45 @@
-#include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
-#include <GridKit/Model/PhasorDynamics/SteadyState/SteadyState.hpp>
+#include <GridKit/Model/PhasorDynamics/SteadyState/SteadyStateEnzyme.hpp>
+
+#include "SexsPtiImpl.hpp"
+
+namespace GridKit::PhasorDynamics::Exciter
+{
+  template <typename scalar_type, typename index_type>
+  bool SexsPti<scalar_type, index_type>::validSteadyState(const ScalarT* y, const ScalarT*, const ScalarT*) const
+  {
+    return validFieldVoltage(y[static_cast<size_t>(SexsPtiSignalOutputs::efd)]);
+  }
+
+  template <typename scalar_type, typename index_type>
+  __attribute__((always_inline)) inline int SexsPti<scalar_type, index_type>::evaluateSteadyStateResidual(
+      const ScalarT* y, const ScalarT*, const ScalarT* wb, const ScalarT* ws, ScalarT* f)
+  {
+    using Rows    = SexsPtiSteadyStateEquations;
+    using Inputs  = SexsPtiSignalInputs;
+    using Outputs = SexsPtiSignalOutputs;
+
+    const auto voltage                      = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
+    f[static_cast<size_t>(Rows::REFERENCE)] = ws[static_cast<size_t>(Inputs::vref)] - referenceVoltage(voltage, y[static_cast<size_t>(Outputs::efd)], ws[static_cast<size_t>(Inputs::vs)], ws[static_cast<size_t>(Inputs::vuel)], ws[static_cast<size_t>(Inputs::voel)]);
+    return 0;
+  }
+} // namespace GridKit::PhasorDynamics::Exciter
 
 namespace GridKit::PhasorDynamics
 {
-  void addSteadyState(SteadyState& flow, const Exciter::SexsPtiData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses)
+  void bindSteadyState(SteadyStateLayout& layout, Exciter::SexsPti<double, size_t>& model, const Exciter::SexsPtiData<double, size_t>& data)
   {
-    using Inputs       = Exciter::SexsPtiSignalInputs;
-    using Outputs      = Exciter::SexsPtiSignalOutputs;
-    using InitialValue = Exciter::SexsPtiInitialValues;
+    using Rows    = Exciter::SexsPtiSteadyStateEquations;
+    using Inputs  = Exciter::SexsPtiSignalInputs;
+    using Outputs = Exciter::SexsPtiSignalOutputs;
 
-    const auto& id = data.disambiguation_string;
-    if (!buses.front() || !data.signal_outputs.contains(Outputs::efd))
-    {
-      throw std::invalid_argument(id + ": terminal bus and efd output must be connected");
-    }
-    const auto exciter = std::make_shared<Exciter::SexsPti<double, size_t>>(nullptr, data);
-    if (const auto checks = exciter->verifyParameters(); !checks.passed())
-    {
-      throw std::invalid_argument(id + ": " + checks.errors().front());
-    }
-    const Model::InitialValueReader state(data, "SexsPti");
-    auto                            input = [&](Inputs port, InitialValue key)
-    {
-      const auto index = flow.field(id, port);
-      if (!data.signal_inputs.contains(port))
-      {
-        flow.fix(index, state.readReal(key).value_or(0.0));
-      }
-      return index;
-    };
-    const auto vs   = input(Inputs::vs, InitialValue::vs);
-    const auto vuel = input(Inputs::vuel, InitialValue::vuel);
-    const auto voel = input(Inputs::voel, InitialValue::voel);
-    const auto efd  = flow.field(id, Outputs::efd);
-    flow.equation(id + ".vref", [exciter](double vref, double vr, double vi, double field, double stabilizer, double uel, double oel)
-                  { return vref - exciter->referenceVoltage(std::hypot(vr, vi), field, stabilizer, uel, oel); },
-                  flow.field(id, Inputs::vref),
-                  flow.bus(*buses.front(), BusInitialValues::Vr),
-                  flow.bus(*buses.front(), BusInitialValues::Vi),
-                  efd,
-                  vs,
-                  vuel,
-                  voel);
-    flow.check(id + ": field voltage outside [Efdmin, Efdmax]", [=](SteadyState::Values x)
-               { return exciter->validFieldVoltage(x[efd]); });
+    if (const auto checks = model.verifyParameters(); !checks.passed())
+      throw std::invalid_argument(data.label() + ": " + checks.errors().front());
+
+    layout.requireConnection(data, Outputs::efd);
+    layout.fixWhenDisconnected(data, Inputs::vs);
+    layout.fixWhenDisconnected(data, Inputs::vuel);
+    layout.fixWhenDisconnected(data, Inputs::voel);
+    layout.component<Rows>(model);
+    layout.check("field voltage outside [Efdmin, Efdmax]");
   }
 } // namespace GridKit::PhasorDynamics

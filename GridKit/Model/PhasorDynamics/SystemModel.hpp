@@ -136,6 +136,11 @@ namespace GridKit
       const std::vector<BusT*>& getExternalBuses() const;
 
     private:
+      friend class SteadyState;
+
+      template <class Visit>
+      SystemModel(const SystemModelData<RealT, IdxT>& data, const std::vector<BusT*>& external_buses, Visit&& visit);
+
       BusT*        findBus(IdxT bus_id);
       SignalNodeT* findSignalNode(IdxT signal_id);
       ComponentT*  findComponent(const std::string& label);

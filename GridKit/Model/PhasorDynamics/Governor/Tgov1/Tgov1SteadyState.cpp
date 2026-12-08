@@ -1,38 +1,43 @@
-#include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
-#include <GridKit/Model/PhasorDynamics/SteadyState/SteadyState.hpp>
+#include <GridKit/Model/PhasorDynamics/SteadyState/SteadyStateEnzyme.hpp>
+
+#include "Tgov1Impl.hpp"
+
+namespace GridKit::PhasorDynamics::Governor
+{
+  template <typename scalar_type, typename index_type>
+  bool Tgov1<scalar_type, index_type>::validSteadyState(const ScalarT* y, const ScalarT*, const ScalarT* ws) const
+  {
+    return validValvePosition(valvePosition(y[static_cast<size_t>(Tgov1SignalOutputs::pmech)], ws[static_cast<size_t>(Tgov1SignalInputs::speed)]));
+  }
+
+  template <typename scalar_type, typename index_type>
+  __attribute__((always_inline)) inline int Tgov1<scalar_type, index_type>::evaluateSteadyStateResidual(
+      const ScalarT* y, const ScalarT*, const ScalarT*, const ScalarT* ws, ScalarT* f)
+  {
+    using Rows    = Tgov1SteadyStateEquations;
+    using Inputs  = Tgov1SignalInputs;
+    using Outputs = Tgov1SignalOutputs;
+
+    const auto speed                    = ws[static_cast<size_t>(Inputs::speed)];
+    f[static_cast<size_t>(Rows::DROOP)] = ws[static_cast<size_t>(Inputs::pref)] - referencePower(valvePosition(y[static_cast<size_t>(Outputs::pmech)], speed), speed);
+    return 0;
+  }
+} // namespace GridKit::PhasorDynamics::Governor
 
 namespace GridKit::PhasorDynamics
 {
-  void addSteadyState(SteadyState& flow, const Governor::Tgov1Data<double, size_t>& data, const std::array<std::optional<size_t>, 0>&)
+  void bindSteadyState(SteadyStateLayout& layout, Governor::Tgov1<double, size_t>& model, const Governor::Tgov1Data<double, size_t>& data)
   {
+    using Rows    = Governor::Tgov1SteadyStateEquations;
     using Inputs  = Governor::Tgov1SignalInputs;
     using Outputs = Governor::Tgov1SignalOutputs;
 
-    const auto& id = data.disambiguation_string;
-    if (!data.signal_outputs.contains(Outputs::pmech))
-    {
-      throw std::invalid_argument(id + ": pmech output must be connected");
-    }
-    const auto governor = std::make_shared<Governor::Tgov1<double, size_t>>(data);
-    governor->setSystemBase(flow.frequencyBase(), flow.powerBase());
-    if (const auto checks = governor->verifyParameters(); !checks.passed())
-    {
-      throw std::invalid_argument(id + ": " + checks.errors().front());
-    }
-    const auto speed = flow.field(id, Inputs::speed);
-    const auto pmech = flow.field(id, Outputs::pmech);
-    if (!data.signal_inputs.contains(Inputs::speed))
-    {
-      const Model::InitialValueReader state(data, "Tgov1");
-      flow.fix(speed, state.readReal(Governor::Tgov1InitialValues::speed).value_or(0.0));
-    }
-    flow.equation(id + ".droop", [governor](double pref, double pm, double omega)
-                  { return pref - governor->referencePower(governor->valvePosition(pm, omega), omega); },
-                  flow.field(id, Inputs::pref),
-                  pmech,
-                  speed);
-    flow.check(id + ": equilibrium valve position outside [Pvmin, Pvmax]",
-               [=](SteadyState::Values x)
-               { return governor->validValvePosition(governor->valvePosition(x[pmech], x[speed])); });
+    if (const auto checks = model.verifyParameters(); !checks.passed())
+      throw std::invalid_argument(data.label() + ": " + checks.errors().front());
+
+    layout.requireConnection(data, Outputs::pmech);
+    layout.fixWhenDisconnected(data, Inputs::speed);
+    layout.component<Rows>(model);
+    layout.check("equilibrium valve position outside [Pvmin, Pvmax]");
   }
 } // namespace GridKit::PhasorDynamics

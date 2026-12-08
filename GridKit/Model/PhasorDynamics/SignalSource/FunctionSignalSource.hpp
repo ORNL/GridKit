@@ -10,6 +10,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     /// Internal variables for FunctionSignalSource
     enum class FunctionSignalSourceInternalVariables : size_t
     {
@@ -18,6 +20,12 @@ namespace GridKit
     /// No external variables for FunctionSignalSource
     enum class FunctionSignalSourceExternalVariables : size_t
     {
+    };
+
+    enum class FunctionSignalSourceSteadyStateEquations : size_t
+    {
+      REAL,
+      IMAGINARY,
     };
 
     /**
@@ -43,6 +51,9 @@ namespace GridKit
       using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       FunctionSignalSource(const ModelDataT& data);
       ~FunctionSignalSource();
 
@@ -87,5 +98,8 @@ namespace GridKit
       // Parameter initialization function
       void initializeParameters(const ModelDataT& data);
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, FunctionSignalSource<double, size_t>& model, const FunctionSignalSourceData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit

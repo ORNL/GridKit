@@ -64,10 +64,9 @@ Targets are terminal `p` or `q`, bus `Vm`, or bus `angle` in radians.
 For machines on one bus, `"reactive_sharing": [{"first":"G1","second":"G2","fraction":0.4}]`
 assigns 40% of their combined reactive generation to G1.
 
-The dense solve supports Bus, BusInfinite, Branch, in-service LoadZ, LoadZIP, in-service GENROU,
-TGOV1, SEXS-PTI, and ConstantSignalSource. LoadZIP takes its solved bus
-voltage as nominal; specify the load injection there (negative for consumption).
-See the [ACTIVSg200 study](../../examples/PhasorDynamics/SteadyState/README.md)
-for a flat-start example.
+The steady-state solver requires Enzyme and SUNDIALS KLU. LoadZIP takes its
+solved bus voltage as nominal. Specify its injection there (negative for
+consumption). See the [ACTIVSg studies](../../examples/PhasorDynamics/SteadyState/README.md)
+for flat-start examples.
 Each island needs a voltage angle reference. TGOV1 dispatch must satisfy its
 valve limits at equilibrium.

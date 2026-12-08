@@ -9,7 +9,6 @@
 #pragma once
 
 #include <array>
-#include <optional>
 
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
@@ -20,8 +19,15 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    class SteadyState;
-    void addSteadyState(SteadyState& flow, const BranchData<double, size_t>& data, const std::array<std::optional<size_t>, 2>& buses);
+    class SteadyStateLayout;
+
+    enum class BranchSteadyStateEquations : size_t
+    {
+      IR1,
+      II1,
+      IR2,
+      II2,
+    };
 
     /**
      * @brief Implementation of a line or off-nominal transformer branch between two buses.
@@ -60,6 +66,9 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
 
     public:
+      __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
       Branch(BusT* bus1, BusT* bus2, const ModelDataT& data);
       virtual ~Branch();
 
@@ -213,6 +222,8 @@ namespace GridKit
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
     };
+
+    void bindSteadyState(SteadyStateLayout& layout, Branch<double, size_t>& model, const BranchData<double, size_t>& data);
 
   } // namespace PhasorDynamics
 } // namespace GridKit

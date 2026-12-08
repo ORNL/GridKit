@@ -21,6 +21,8 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyStateLayout;
+
     template <typename scalar_type, typename index_type>
     class BusBase;
 
@@ -70,6 +72,15 @@ namespace GridKit
        * @tparam scalar_type Plain real or differentiable scalar type.
        * @tparam index_type Integer index type.
        */
+      enum class ReecbSteadyStateEquations : size_t
+      {
+        PE,
+        QGEN,
+        PREF,
+        QEXT,
+        PFAREF,
+      };
+
       template <typename scalar_type, typename index_type>
       class Reecb : public Component<scalar_type, index_type>
       {
@@ -107,6 +118,10 @@ namespace GridKit
         using ExternalVariablesT = ReecbExternalVariables;
 
       public:
+        __attribute__((always_inline)) inline int evaluateSteadyStateResidual(
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+        bool validSteadyState(const ScalarT*, const ScalarT*, const ScalarT*) const;
+
         /// Initialization reconstruction tolerance.
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
@@ -174,6 +189,8 @@ namespace GridKit
         /// Overflow-resistant difference of squares.
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
+
+        static RealT initialCurrentLimit(RealT lower, RealT high, RealT low);
 
         /// Solve a feasible initial limit at or above `lower`.
         static std::optional<InitialCurrentLimit> solveInitialLimit(RealT lower, RealT high, RealT low);
@@ -254,5 +271,8 @@ namespace GridKit
         std::unique_ptr<MonitorT> monitor_;
       };
     } // namespace Controller
+
+    void bindSteadyState(SteadyStateLayout& layout, Controller::Reecb<double, size_t>& model, const Controller::ReecbData<double, size_t>& data);
+
   } // namespace PhasorDynamics
 } // namespace GridKit
