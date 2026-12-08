@@ -99,12 +99,13 @@ namespace GridKit
         data.parameters[Params::Se1] = 0.0;
         data.parameters[Params::Se2] = 0.0;
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::efd] = 1.2;
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        ScalarT                                   efd_value{0.0};
-        IdxT                                      efd_index = INVALID_INDEX<IdxT>;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      efd_node;
+        ScalarT                                        efd_value{0.0};
+        IdxT                                           efd_index = INVALID_INDEX<IdxT>;
 
         efd_node.link(&efd_value, &efd_index);
         exciter.getPorts().out.template get<PhasorDynamics::Exciter::Ieeet1SignalOutputs::efd>().connect(&efd_node);
@@ -113,7 +114,6 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.tagDifferentiable();
 
@@ -216,21 +216,24 @@ namespace GridKit
 
         auto data = makeTestData();
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::efd]  = 1.2;
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::vuel] = -0.4;
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::voel] = 0.2;
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
-        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vref_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
-        PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
-        ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
-        ScalarT                                   vuel_value{-0.4};
-        ScalarT                                   voel_value{0.2};
-        IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
-        IdxT                                      vref_index = 11;
-        IdxT                                      vuel_index = 12;
-        IdxT                                      voel_index = 13;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      efd_node;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      vref_node;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      vuel_node;
+        PhasorDynamics::SignalNode<ScalarT, IdxT>      voel_node;
+        ScalarT                                        efd_value{0.0};
+        ScalarT                                        vref_value{0.0};
+        ScalarT                                        vuel_value{-0.4};
+        ScalarT                                        voel_value{0.2};
+        IdxT                                           efd_index  = INVALID_INDEX<IdxT>;
+        IdxT                                           vref_index = 11;
+        IdxT                                           vuel_index = 12;
+        IdxT                                           voel_index = 13;
 
         efd_node.link(&efd_value, &efd_index);
         vref_node.link(&vref_value, &vref_index);
@@ -245,14 +248,16 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 
         const auto* y = exciter.y().getData();
         const auto* f = exciter.getResidual().getData();
 
-        // vref absorbs both limiter inputs; later changes enter with unit gain.
+        success    *= isEqual(vref_value, static_cast<ScalarT>(0.0), kTol);
+        vref_value  = y[0] + y[4] + y[5] - vuel_value - voel_value;
+        exciter.evaluateResidual();
+
         success *= isEqual(vref_node.read(),
                            y[0] + y[4] + y[5] - vuel_value - voel_value,
                            kTol);

@@ -127,8 +127,7 @@ Name    | Port   | Init    | Description
 `paux`  | Input  | Known   | Auxiliary power input
 `pmech` | Output | Known   | Mechanical power output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
+`Known` values come from the operating point. The model derives the steady-state references. The
 `pmech` output must be assigned. The signal inputs are optional. Unattached
 `speed` and `paux` inputs default to zero.
 

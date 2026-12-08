@@ -33,14 +33,6 @@ namespace GridKit
         assert(this->connected());
         return this->signal_node_->getVariableIndex();
       }
-
-      /// Write a value to the connected signal node.
-      ///
-      /// @warning Use only during initialization as this violates assumptions.
-      void writeValue(ScalarT value)
-      {
-        this->signal_node_->init(value);
-      }
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

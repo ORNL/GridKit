@@ -1,5 +1,6 @@
 #pragma once
 
+#include <complex>
 #include <memory>
 #include <set>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -38,6 +40,23 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<BusBase, BusData>;
 
       BusBase() = default;
+
+      BusBase(ScalarT vr, ScalarT vi)
+        : voltage_(static_cast<RealT>(vr), static_cast<RealT>(vi))
+      {
+      }
+
+      explicit BusBase(const BusData<RealT, IdxT>& data)
+      {
+        const Model::InitialValueReader values(data, "Bus");
+        voltage_ = {values.readReal(BusInitialValues::Vr).value_or(ONE<RealT>),
+                    values.readReal(BusInitialValues::Vi).value_or(ZERO<RealT>)};
+      }
+
+      std::complex<RealT> initialVoltage() const
+      {
+        return voltage_;
+      }
 
       virtual ~BusBase();
 
@@ -262,6 +281,8 @@ namespace GridKit
       const Model::VariableMonitorBase* getMonitor() const override;
 
     protected:
+      std::complex<RealT> voltage_{};
+
       /**
        * @brief Allocate this bus's state and residual vectors.
        */

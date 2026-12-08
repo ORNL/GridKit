@@ -160,9 +160,6 @@ namespace GridKit
       RealT* J_vals_buffer_{nullptr};
 
     private:
-      ScalarT Vr_{0.0};
-      ScalarT Vi_{0.0};
-
       /* Fault admittance */
       RealT fault_g_{0.0};
       RealT fault_b_{0.0};

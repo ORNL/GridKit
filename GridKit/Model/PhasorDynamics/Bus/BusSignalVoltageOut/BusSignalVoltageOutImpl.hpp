@@ -25,7 +25,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     BusSignalVoltageOut<scalar_type, index_type>::BusSignalVoltageOut()
-      : Vr_(0.0), Vi_(0.0)
+
     {
       size_ = 2;
     }
@@ -35,7 +35,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     BusSignalVoltageOut<scalar_type, index_type>::BusSignalVoltageOut(ScalarT Vr, ScalarT Vi)
-      : Vr_(Vr), Vi_(Vi)
+      : BusBase<ScalarT, IdxT>(Vr, Vi)
     {
       size_ = 2;
     }
@@ -47,14 +47,8 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     BusSignalVoltageOut<scalar_type, index_type>::BusSignalVoltageOut(const ModelDataT& data)
+      : BusBase<ScalarT, IdxT>(data)
     {
-      using InitialValue = typename ModelDataT::InitialValues;
-
-      const Model::InitialValueReader initial_values(data, "SignalVoltageOut");
-
-      Vr_ = initial_values.readReal(InitialValue::Vr).value_or(ONE<RealT>);
-      Vi_ = initial_values.readReal(InitialValue::Vi).value_or(ZERO<RealT>);
-
       bus_id_        = data.bus_id;
       size_          = 2;
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
@@ -219,8 +213,8 @@ namespace GridKit
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
 
-      y[0]  = Vr_;
-      y[1]  = Vi_;
+      y[0]  = this->voltage_.real();
+      y[1]  = this->voltage_.imag();
       yp[0] = 0.0;
       yp[1] = 0.0;
 

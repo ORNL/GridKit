@@ -69,6 +69,7 @@ namespace GridKit
       enum class Tgov1InitialValues : size_t
       {
         pmech,
+        speed,
       };
 
       /**
@@ -113,14 +114,15 @@ namespace GridKit
           .buses          = {},
           .inputs         = {{
               {Tgov1SignalInputs::speed, "Optional machine speed deviation, defaults to zero"},
-              {Tgov1SignalInputs::pref, "Optional governor reference on component base"},
+              {Tgov1SignalInputs::pref, "Optional governor reference on system base"},
           }},
           .outputs        = {{
-              {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
+              {Tgov1SignalOutputs::pmech, "Mechanical-power signal, system base"},
           }},
           .monitors       = {},
           .initial_values = {{
               {Tgov1InitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
+              {Tgov1InitialValues::speed, "p.u.", "Machine speed deviation"},
           }},
       };
 

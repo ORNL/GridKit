@@ -172,8 +172,9 @@ namespace GridKit
     int GenClassical<scalar_type, index_type>::initialize()
     {
       // Network frame terminal values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
+      const auto voltage = bus_ports_.template get<ModelDataT::Buses::bus>()->initialVoltage();
+      ScalarT vr = static_cast<ScalarT>(voltage.real());
+      ScalarT vi = static_cast<ScalarT>(voltage.imag());
       ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
       ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
 
@@ -196,16 +197,8 @@ namespace GridKit
 
       // Convert Te to system base for governor PM signal.
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
 
       efd_set_ = static_cast<RealT>(efd);
-      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
 
       for (IdxT i = 0; i < size_; ++i)
       {

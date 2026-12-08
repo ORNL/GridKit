@@ -74,6 +74,9 @@ namespace GridKit
       enum class Esdc1aInitialValues : size_t
       {
         efd,
+        speed,
+        vs,
+        vuel,
       };
 
       /**
@@ -150,6 +153,9 @@ namespace GridKit
           }},
           .initial_values = {{
               {Esdc1aInitialValues::efd, "p.u.", "Initial field voltage"},
+              {Esdc1aInitialValues::speed, "p.u.", "Machine speed deviation"},
+              {Esdc1aInitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {Esdc1aInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
           }},
       };
 

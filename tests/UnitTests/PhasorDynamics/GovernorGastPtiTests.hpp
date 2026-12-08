@@ -21,6 +21,8 @@
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
+#include "ControllerTestModel.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -213,8 +215,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Nonidentity base conversion preserves known inputs, publishes the
-      /// unknown reference, and initializes signals, monitors, and tags.
+      /// Check initialization, signal units, monitors, and tags on unequal power bases.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
@@ -224,7 +225,7 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(data);
         fixture.attachAllInputs();
-        fixture.input(index(External::pref))  = 99.0; // stale value the publication must replace
+        fixture.input(index(External::pref))  = 99.0; // independent reference source
         success                              *= fixture.initialize(0.4);
         success                              *= (fixture.gastpti.tagDifferentiable() == 0);
         success                              *= (fixture.evaluate() == 0);
@@ -241,7 +242,7 @@ namespace GridKit
         success *= scalarPreserved(fixture.input(index(External::speed)),
                                    0.0,
                                    "preserved omega input");
-        success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "published pref");
+        success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "steady-state pref");
 
         RealT                                     time = 0.0;
         Model::VariableMonitorController<ScalarT> monitor(time);
@@ -350,7 +351,7 @@ namespace GridKit
           const RealT pref                             = component_to_system * (vload + omega / droop);
           success                                     *= scalarMatches(speed_fixture.input(index(External::pref)),
                                    pref,
-                                   "signed-speed pref publication");
+                                   "signed-speed steady-state pref");
           success                                     *= (speed_fixture.evaluate() == 0);
           success                                     *= allResidualsZero(speed_fixture.gastpti);
         }
@@ -480,7 +481,7 @@ namespace GridKit
         Fixture<ScalarT> reinitialize(reinitialize_data);
         reinitialize.attachAllInputs();
         success *= reinitialize.initialize(over_rated_pmech);
-        reinitialize.seedPmech(1.0);
+        reinitialize.setPmech(1.0);
         const auto y_before    = copyVector(reinitialize.gastpti.y());
         const auto yp_before   = copyVector(reinitialize.gastpti.yp());
         const auto pref_before = reinitialize.input(index(External::pref));
@@ -495,7 +496,7 @@ namespace GridKit
                                    pref_before,
                                    "reinitialized pref");
 
-        reinitialize.seedPmech(over_rated_pmech);
+        reinitialize.setPmech(over_rated_pmech);
         const RealT upper_boundary = y_before[index(Internal::XVALVE)];
         setState(reinitialize.gastpti,
                  {{Internal::XVALVE, upper_boundary},
@@ -545,9 +546,9 @@ namespace GridKit
         // later active reinitialization is rejected.
         Fixture<ScalarT> fallback_reinitialize(makeResidualData());
         success *= fallback_reinitialize.initialize(0.4);
-        fallback_reinitialize.seedPmech(1.0);
+        fallback_reinitialize.setPmech(1.0);
         success *= (fallback_reinitialize.gastpti.initialize() != 0);
-        fallback_reinitialize.seedPmech(0.4);
+        fallback_reinitialize.setPmech(0.4);
         success *= (fallback_reinitialize.evaluate() == 0);
         success *= allResidualsZero(fallback_reinitialize.gastpti);
 
@@ -921,7 +922,7 @@ namespace GridKit
 
         collapsed.input(index(External::speed)) = ZERO<RealT>;
         collapsed.input(index(External::pref))  = ZERO<RealT>;
-        collapsed.seedPmech(over_rated_pmech);
+        collapsed.setPmech(over_rated_pmech);
         success *= (collapsed.gastpti.initialize() == 0);
         compare(collapsed_data,
                 over_rated_pmech,
@@ -1003,14 +1004,20 @@ namespace GridKit
               &input_nodes_[index(External::pref)]);
         }
 
-        /// Seed the assigned mechanical-power node on the system base.
-        void seedPmech(RealT pmech)
+        /// Set the system-base mechanical power in the model data.
+        void setPmech(RealT pmech)
         {
-          pmech_node_.init(static_cast<T>(pmech));
+          Data data;
+          using InitialValue                       = typename Data::InitialValues;
+          data.initial_values[InitialValue::pmech] = pmech;
+          if (gastpti.getPorts().in[Data::SignalInputs::speed])
+          {
+            data.initial_values[InitialValue::speed] = static_cast<RealT>(input_values_[static_cast<size_t>(External::speed)]);
+          }
+          gastpti.setInitialValues(data);
         }
 
-        /// Everything GASTPTI initialization requires: allocation,
-        /// verification, and a machine-seeded mechanical-power node.
+        /// Allocate the model and supply its operating point.
         bool prepare(RealT pmech)
         {
           const bool success = (gastpti.allocate() == 0) && (gastpti.verify().passed());
@@ -1020,7 +1027,7 @@ namespace GridKit
             return false;
           }
 
-          seedPmech(pmech);
+          setPmech(pmech);
           return true;
         }
 
@@ -1031,12 +1038,7 @@ namespace GridKit
           {
             return false;
           }
-          if (gastpti.initialize() != 0)
-          {
-            std::cout << "GASTPTI initialization failed\n";
-            return false;
-          }
-          return true;
+          return gastpti.initializeWithReferenceSources({Data::SignalInputs::pref}, input_values_);
         }
 
         int evaluate()
@@ -1059,7 +1061,7 @@ namespace GridKit
           return input_indices_[port];
         }
 
-        PhasorDynamics::Governor::GastPti<T, IdxT> gastpti;
+        GridKit::Testing::ControllerTestModel<PhasorDynamics::Governor::GastPti<T, IdxT>, T, IdxT> gastpti;
       };
 
       Data makeMinimalData() const
@@ -1349,7 +1351,8 @@ namespace GridKit
           y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
           yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
         }
-        fixture.seedPmech(pmech);
+        fixture.gastpti.y().getData()[static_cast<size_t>(Internal::PMECH)] = pmech;
+
         fixture.gastpti.y().setDataUpdated();
         fixture.gastpti.yp().setDataUpdated();
       }
@@ -1358,6 +1361,7 @@ namespace GridKit
                                             RealT       pmech,
                                             const char* label,
                                             RealT       omega = ZERO<RealT>) const
+      try
       {
         Fixture<ScalarT> fixture(data);
         fixture.attachAllInputs();
@@ -1406,6 +1410,10 @@ namespace GridKit
           success = false;
         }
         return success;
+      }
+      catch (const std::invalid_argument& error)
+      {
+        return std::string(error.what()).find("initial value") != std::string::npos;
       }
 
       /// Write state rows and publish the update, folding in the

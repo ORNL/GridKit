@@ -149,7 +149,7 @@ Name    | Port   | Init    | Description
 `vs`    | Input  | Known   | Stabilizer input signal
 `vuel`  | Input  | Known   | Under-excitation limiter input
 `voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output seeded by the machine
+`efd`   | Output | Known   | Field-voltage output
 
 ## Model Variables
 
@@ -240,7 +240,7 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. Set $V_\mathrm{ref}$ to close
+The state file supplies $E_{\mathrm{fd}}$. Set $V_\mathrm{ref}$ to close
 the $V_{\mathrm{tr}}$ equation:
 
 ```math

@@ -86,6 +86,8 @@ namespace GridKit
       {
         iqcmd,
         ipcmd,
+        pe,
+        qgen,
       };
 
       /**
@@ -174,6 +176,8 @@ namespace GridKit
           .initial_values = {{
               {ReecbInitialValues::iqcmd, "p.u.", "Initial reactive-current command on system base"},
               {ReecbInitialValues::ipcmd, "p.u.", "Initial active-current command on system base"},
+              {ReecbInitialValues::pe, "p.u.", "Electrical active power on system base"},
+              {ReecbInitialValues::qgen, "p.u.", "Electrical reactive power on system base"},
           }},
       };
 

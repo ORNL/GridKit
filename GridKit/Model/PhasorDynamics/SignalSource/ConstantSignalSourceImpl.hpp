@@ -33,18 +33,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void ConstantSignalSource<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameters = ModelDataT::Parameters;
+      using Parameters   = ModelDataT::Parameters;
+      using InitialValue = ModelDataT::InitialValues;
 
-      const Model::ParameterReader reader(data, "ConstantSignalSource");
-
-      if (const auto sr = reader.readReal(Parameters::Sr))
-      {
-        s_real_ = *sr;
-      }
-      if (const auto si = reader.readReal(Parameters::Si))
-      {
-        s_imag_ = *si;
-      }
+      const Model::ParameterReader    parameters(data, "ConstantSignalSource");
+      const Model::InitialValueReader values(data, "ConstantSignalSource");
+      const RealT                     sr = parameters.readReal(Parameters::Sr).value_or(ZERO<RealT>);
+      const RealT                     si = parameters.readReal(Parameters::Si).value_or(ZERO<RealT>);
+      s_real_                            = values.readReal(InitialValue::sr).value_or(sr);
+      s_imag_                            = values.readReal(InitialValue::si).value_or(si);
     }
 
     /**

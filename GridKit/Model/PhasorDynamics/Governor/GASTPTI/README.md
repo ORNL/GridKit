@@ -231,9 +231,7 @@ P^\mathrm{ref}
   \left(V_D+\dfrac{\omega}{R}\right)
 ```
 
-Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
-attached `pref` signal receives the initialized reference; an unattached port
-latches that value for subsequent residual evaluations.
+The governor reads system-base `pmech` from its state entry and derives the reference for an unattached `pref`.
 
 ## Monitors
 

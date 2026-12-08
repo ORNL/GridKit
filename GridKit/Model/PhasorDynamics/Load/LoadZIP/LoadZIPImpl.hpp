@@ -98,8 +98,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
-      const ScalarT vr = Vr();
-      const ScalarT vi = Vi();
+      const auto voltage = bus_ports_.template get<ModelDataT::Buses::bus>()->initialVoltage();
+      const ScalarT vr = static_cast<ScalarT>(voltage.real());
+      const ScalarT vi = static_cast<ScalarT>(voltage.imag());
 
       const RealT vm0 = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
       if (!(vm0 > RealT{0}) || !std::isfinite(vm0))

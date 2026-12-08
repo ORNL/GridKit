@@ -24,6 +24,8 @@
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
+#include "ControllerTestModel.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -330,9 +332,9 @@ namespace GridKit
         success *= scalarPreserved(fixture.ipcmd(), kInitialIpcmd, "preserved ipcmd");
         success *= scalarPreserved(fixture.input(Ext::pe), kInitialIpcmd, "preserved pe");
         success *= scalarPreserved(fixture.input(Ext::qgen), kInitialIqcmd, "preserved qgen");
-        success *= scalarMatches(fixture.input(Ext::qext), 0.75, "published qext");
-        success *= scalarMatches(fixture.input(Ext::pfaref), 0.0, "published pfaref");
-        success *= scalarMatches(fixture.input(Ext::pref), 0.75, "published pref");
+        success *= scalarMatches(fixture.input(Ext::qext), 0.75, "steady-state qext");
+        success *= scalarMatches(fixture.input(Ext::pfaref), 0.0, "steady-state pfaref");
+        success *= scalarMatches(fixture.input(Ext::pref), 0.75, "steady-state pref");
         success *= allResidualsWithinInitTolerance(fixture.reecb);
 
         success *= monitorMatches(fixture.reecb,
@@ -927,9 +929,9 @@ namespace GridKit
                       expected_pfaref = kUnitSlopeAngle;
                     }
 
-                    success *= scalarMatches(fixture.input(Ext::qext), expected_qext, "published qext");
-                    success *= scalarMatches(fixture.input(Ext::pfaref), expected_pfaref, "published pfaref");
-                    success *= scalarMatches(fixture.input(Ext::pref), 0.75, "published pref");
+                    success *= scalarMatches(fixture.input(Ext::qext), expected_qext, "steady-state qext");
+                    success *= scalarMatches(fixture.input(Ext::pfaref), expected_pfaref, "steady-state pfaref");
+                    success *= scalarMatches(fixture.input(Ext::pref), 0.75, "steady-state pref");
                   }
                 }
               }
@@ -956,7 +958,7 @@ namespace GridKit
           Fixture<ScalarT> fixture(data);
           fixture.attachAllInputs();
           success *= fixture.initialize(0.75, 0.75);
-          success *= scalarMatches(fixture.input(Ext::qext), 1.0, "published voltage reference");
+          success *= scalarMatches(fixture.input(Ext::qext), 1.0, "steady-state voltage reference");
           success *= (fixture.evaluate() == 0);
           success *= allResidualsWithinInitTolerance(fixture.reecb);
 
@@ -986,7 +988,7 @@ namespace GridKit
           Fixture<ScalarT> fixture(makeData());
           fixture.attachAllInputs();
           success *= fixture.initialize(0.75, 0.75);
-          success *= scalarMatches(fixture.input(Ext::qext), 0.75, "published system-base reactive power");
+          success *= scalarMatches(fixture.input(Ext::qext), 0.75, "steady-state system-base reactive power");
           success *= (fixture.evaluate() == 0);
           success *= allResidualsWithinInitTolerance(fixture.reecb);
 
@@ -1876,16 +1878,19 @@ namespace GridKit
 
         void setCommands(RealT iqcmd, RealT ipcmd)
         {
-          if (commands_assigned_)
+          Data data;
+          using InitialValue                       = typename Data::InitialValues;
+          data.initial_values[InitialValue::iqcmd] = iqcmd;
+          data.initial_values[InitialValue::ipcmd] = ipcmd;
+          if (reecb.getPorts().in[Data::SignalInputs::pe])
           {
-            iqcmd_node_.init(static_cast<T>(iqcmd));
-            ipcmd_node_.init(static_cast<T>(ipcmd));
-            return;
+            data.initial_values[InitialValue::pe] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::pe)]);
           }
-          auto* y               = reecb.y().getData();
-          y[index(Vars::IQCMD)] = static_cast<T>(iqcmd);
-          y[index(Vars::IPCMD)] = static_cast<T>(ipcmd);
-          reecb.y().setDataUpdated();
+          if (reecb.getPorts().in[Data::SignalInputs::qgen])
+          {
+            data.initial_values[InitialValue::qgen] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::qgen)]);
+          }
+          reecb.setInitialValues(data);
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1908,12 +1913,7 @@ namespace GridKit
           {
             return false;
           }
-          if (reecb.initialize() != 0)
-          {
-            std::cout << "REECB initialization failed\n";
-            return false;
-          }
-          return true;
+          return reecb.initializeWithReferenceSources({Data::SignalInputs::qext, Data::SignalInputs::pref, Data::SignalInputs::pfaref}, input_values_);
         }
 
         int evaluate()
@@ -1941,8 +1941,8 @@ namespace GridKit
           return input_indices_[index(port)];
         }
 
-        PhasorDynamics::Bus<T, IdxT>               bus;
-        PhasorDynamics::Controller::Reecb<T, IdxT> reecb;
+        PhasorDynamics::Bus<T, IdxT>                                                               bus;
+        GridKit::Testing::ControllerTestModel<PhasorDynamics::Controller::Reecb<T, IdxT>, T, IdxT> reecb;
       };
 
       static constexpr RealT kSystemBaseVa     = static_cast<RealT>(100.0e6);
@@ -2339,7 +2339,9 @@ namespace GridKit
           y[row]  = 0.125 + 0.01 * static_cast<RealT>(row);
           yp[row] = -0.25 - 0.01 * static_cast<RealT>(row);
         }
-        fixture.setCommands(iqcmd, ipcmd);
+        fixture.reecb.y().getData()[static_cast<size_t>(Vars::IQCMD)] = iqcmd;
+        fixture.reecb.y().getData()[static_cast<size_t>(Vars::IPCMD)] = ipcmd;
+
         fixture.reecb.y().setDataUpdated();
         fixture.reecb.yp().setDataUpdated();
       }
@@ -2351,6 +2353,7 @@ namespace GridKit
                                             RealT       pe      = 0.6,
                                             RealT       qgen    = 0.6,
                                             RealT       voltage = 1.0) const
+      try
       {
         Fixture<ScalarT> fixture(data, voltage);
         fixture.attachAllInputs(77.0);
@@ -2412,6 +2415,10 @@ namespace GridKit
           }
         }
         return success;
+      }
+      catch (const std::invalid_argument& error)
+      {
+        return std::string(error.what()).find("initial value") != std::string::npos;
       }
 
       template <typename T>

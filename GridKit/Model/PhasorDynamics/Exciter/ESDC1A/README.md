@@ -166,8 +166,7 @@ Name    | Port   | Init    | Description
 `vuel`  | Input  | Known   | Under-excitation limiter input
 `efd`   | Output | Known   | Field-voltage output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
+`Known` values come from the operating point. The model derives the steady-state references. The
 `efd` output must be assigned. The `speed` input is required when
 $s_{\mathrm{spd}} = 1$; every other signal input is optional. Unattached `speed`,
 `vs`, and `vuel` inputs default to zero.
@@ -389,9 +388,7 @@ A rejected initialization leaves states and signals unchanged.
 \end{aligned}
 ```
 
-ESDC1A writes the resolved voltage-control reference to an attached `vref`
-signal input. If no controller is connected, that value is used as a constant
-reference input.
+The resolved voltage reference is used when `vref` is unattached.
 
 ## Monitors
 

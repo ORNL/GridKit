@@ -86,13 +86,14 @@ namespace GridKit
         GastPti(const ModelDataT& data);
         ~GastPti();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -112,10 +113,12 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        bool floorTimeConstant(RealT& value);
-        void initializeParameters(const ModelDataT& data);
-        void initializeMonitor();
-        void setDerivedParameters();
+        RealT speed_{};
+        RealT pmech_{};
+        bool  floorTimeConstant(RealT& value);
+        void  initializeParameters(const ModelDataT& data);
+        void  initializeMonitor();
+        void  setDerivedParameters();
 
         static RealT iramp(RealT value);
 

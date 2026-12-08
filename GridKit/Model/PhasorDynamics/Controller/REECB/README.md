@@ -118,8 +118,7 @@ Name     | Port   | Init    | Description
 `ipcmd`  | Output | Known   | Active-current command
 
 `bus` is required; signal ports are optional and must be linked when attached.
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached.
+`Known` values come from the operating point. The model derives the steady-state references.
 
 ## Model Variables
 
@@ -361,8 +360,7 @@ limit, latch, or signal is changed.
 \end{aligned}
 ```
 
-REECB writes the resolved references to attached signal inputs; unattached
-ports retain them as constant inputs.
+Unattached reference inputs retain their derived operating-point values.
 
 ## Monitors
 

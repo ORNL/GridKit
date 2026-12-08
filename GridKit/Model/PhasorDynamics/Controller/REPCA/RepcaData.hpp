@@ -92,6 +92,11 @@ namespace GridKit
       {
         qext,
         pext,
+        ir,
+        ii,
+        p,
+        q,
+        freq,
       };
 
       /**
@@ -186,6 +191,11 @@ namespace GridKit
           .initial_values = {{
               {RepcaInitialValues::qext, "p.u.", "Initial reactive-power command on system base"},
               {RepcaInitialValues::pext, "p.u.", "Initial active-power command on system base"},
+              {RepcaInitialValues::ir, "p.u.", "Real current on system base"},
+              {RepcaInitialValues::ii, "p.u.", "Imaginary current on system base"},
+              {RepcaInitialValues::p, "p.u.", "Active power on system base"},
+              {RepcaInitialValues::q, "p.u.", "Reactive power on system base"},
+              {RepcaInitialValues::freq, "p.u.", "Frequency"},
           }},
       };
 

@@ -65,7 +65,7 @@ None.
 
 ## Initialization
 
-None.
+The state entries `sr` and `si` default to the configured `Sr` and `Si` values.
 
 ## Monitors
 

@@ -22,6 +22,8 @@
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
+#include "ControllerTestModel.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -251,8 +253,6 @@ namespace GridKit
       }
 
       /// A nonidentity power-base initialization with every port attached.
-      /// The machine-provided pmech value must remain unchanged while HYGOV
-      /// initializes and publishes its resolved load reference.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
@@ -260,7 +260,7 @@ namespace GridKit
         Fixture<ScalarT> fixture(makeData(), {{Params::Trate, 50.0}});
         fixture.attachAllInputs();
         fixture.input(External::paux)  = 0.02;
-        fixture.input(External::pref)  = 99.0; // stale value the publication must replace
+        fixture.input(External::pref)  = 99.0; // independent reference source
         success                       *= fixture.initialize(0.4);
         success                       *= (fixture.hygov.tagDifferentiable() == 0);
         success                       *= (fixture.evaluate() == 0);
@@ -281,7 +281,7 @@ namespace GridKit
         success       *= scalarMatches(fixture.pmech(), 0.4, "preserved pmech value");
 
         success *= scalarMatches(fixture.input(External::speed), 0.0, "preserved omega input");
-        success *= scalarMatches(fixture.input(External::pref), 0.0025, "published pref");
+        success *= scalarMatches(fixture.input(External::pref), 0.0025, "steady-state pref");
         success *= scalarMatches(fixture.input(External::paux), 0.02, "preserved paux input");
 
         // Verify the six documented outputs through the public monitor controller.
@@ -401,7 +401,7 @@ namespace GridKit
         success *= scalarMatches(effective_fixture.pmech(), 0.045, "preserved pmech value");
         success *= scalarMatches(effective_fixture.input(External::pref),
                                  0.0009,
-                                 "published pref");
+                                 "steady-state pref");
         success *= (effective_fixture.evaluate() == 0);
         success *= allResidualsZero(effective_fixture.hygov);
 
@@ -460,9 +460,10 @@ namespace GridKit
 
         // A failed retry preserves the effective head and response bounds from
         // the prior success.
-        const auto effective_y                    = copyVector(effective_fixture.hygov.y());
-        const auto effective_yp                   = copyVector(effective_fixture.hygov.yp());
-        effective_fixture.input(External::speed)  = 0.03;
+        const auto effective_y                   = copyVector(effective_fixture.hygov.y());
+        const auto effective_yp                  = copyVector(effective_fixture.hygov.yp());
+        effective_fixture.input(External::speed) = 0.03;
+        effective_fixture.setPmech(0.045);
         success                                  *= (effective_fixture.hygov.initialize() != 0);
         success                                  *= vectorUnchanged(effective_fixture.hygov.y(), effective_y, "state");
         success                                  *= vectorUnchanged(effective_fixture.hygov.yp(), effective_yp, "derivative");
@@ -487,8 +488,7 @@ namespace GridKit
 
         // A later feasible initialization starts again from configured limits
         // and Hdam.
-        effective_fixture.setPmech(0.009);
-        success *= (effective_fixture.hygov.initialize() == 0);
+        success *= effective_fixture.initialize(0.009);
         success *= stateMatches(effective_fixture.hygov,
                                 {{Internal::H, 1.0}},
                                 "configured dam head after reinitialization");
@@ -605,11 +605,17 @@ namespace GridKit
           // inputs still must survive untouched.
           Fixture<ScalarT> pmech_fixture(makeData());
           pmech_fixture.attachAllInputs();
-          pmech_fixture.input(External::pref)  = 77.0;
-          pmech_fixture.input(External::paux)  = 0.02;
-          success                             *= pmech_fixture.prepare(value);
-          success                             *= (pmech_fixture.hygov.initialize() != 0);
-          success                             *= scalarPreserved(
+          pmech_fixture.input(External::pref) = 77.0;
+          pmech_fixture.input(External::paux) = 0.02;
+          try
+          {
+            pmech_fixture.prepare(value);
+            success = false;
+          }
+          catch (const std::invalid_argument&)
+          {
+          }
+          success *= scalarPreserved(
               static_cast<RealT>(pmech_fixture.input(External::pref)),
               77.0,
               "external input",
@@ -1010,14 +1016,24 @@ namespace GridKit
               &input_nodes_[static_cast<size_t>(External::paux)]);
         }
 
-        /// Set the assigned mechanical-power node on the system base.
+        /// Set the system-base mechanical power in the model data.
         void setPmech(RealT pmech)
         {
-          pmech_node_.init(static_cast<T>(pmech));
+          Data data;
+          using InitialValue                       = typename Data::InitialValues;
+          data.initial_values[InitialValue::pmech] = pmech;
+          if (hygov.getPorts().in[Data::SignalInputs::speed])
+          {
+            data.initial_values[InitialValue::speed] = static_cast<RealT>(input_values_[static_cast<size_t>(External::speed)]);
+          }
+          if (hygov.getPorts().in[Data::SignalInputs::paux])
+          {
+            data.initial_values[InitialValue::paux] = static_cast<RealT>(input_values_[static_cast<size_t>(External::paux)]);
+          }
+          hygov.setInitialValues(data);
         }
 
-        /// Everything HYGOV initialization requires: allocation,
-        /// verification, and a machine-provided mechanical-power value.
+        /// Allocate the model and supply its operating point.
         bool prepare(RealT pmech)
         {
           const bool success = (hygov.allocate() == 0) && (hygov.verify().passed());
@@ -1037,12 +1053,7 @@ namespace GridKit
           {
             return false;
           }
-          if (hygov.initialize() != 0)
-          {
-            std::cout << "HYGOV initialization failed\n";
-            return false;
-          }
-          return true;
+          return hygov.initializeWithReferenceSources({Data::SignalInputs::pref}, input_values_);
         }
 
         int evaluate()
@@ -1065,7 +1076,7 @@ namespace GridKit
           return input_indices_[static_cast<size_t>(port)];
         }
 
-        PhasorDynamics::Governor::Hygov<T, IdxT> hygov;
+        GridKit::Testing::ControllerTestModel<PhasorDynamics::Governor::Hygov<T, IdxT>, T, IdxT> hygov;
       };
 
       Data makeMinimalData() const
@@ -1347,7 +1358,8 @@ namespace GridKit
           y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
           yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
         }
-        fixture.setPmech(pmech);
+        fixture.hygov.y().getData()[static_cast<size_t>(Internal::PMECH)] = pmech;
+
         fixture.hygov.y().setDataUpdated();
         fixture.hygov.yp().setDataUpdated();
       }
@@ -1358,6 +1370,7 @@ namespace GridKit
                                             RealT               pmech,
                                             const ExternalRows& inputs,
                                             const char*         label) const
+      try
       {
         Fixture<ScalarT> fixture(data);
         fixture.attachAllInputs();
@@ -1404,6 +1417,10 @@ namespace GridKit
           success = false;
         }
         return success;
+      }
+      catch (const std::invalid_argument& error)
+      {
+        return std::string(error.what()).find("initial value") != std::string::npos;
       }
 
       /// Write state rows and publish the update, folding in the

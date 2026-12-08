@@ -91,8 +91,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
+      const auto voltage = bus_ports_.template get<ModelDataT::Buses::bus>()->initialVoltage();
+      ScalarT vr = static_cast<ScalarT>(voltage.real());
+      ScalarT vi = static_cast<ScalarT>(voltage.imag());
       ScalarT ir = -(g_ * vr - b_ * vi);
       ScalarT ii = -(b_ * vr + g_ * vi);
 

@@ -45,9 +45,7 @@ namespace GridKit
       // The tolerance only absorbs floating-point roundoff.
       static constexpr RealT kTol = std::numeric_limits<RealT>::epsilon();
 
-      /// GENROU initializes first and writes the field voltage it needs to
-      /// the shared node. ESDC1A then initializes around that value and
-      /// must leave it unchanged at a steady state.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome genrouEsdc1a()
       {
         using ExciterParams = PhasorDynamics::Exciter::Esdc1aParameters;
@@ -63,8 +61,9 @@ namespace GridKit
         machine.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
-        exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
-        exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
+        exciter_data.initial_values[decltype(exciter_data)::InitialValues::efd] = 1.0;
+        exciter_data.parameters[ExciterParams::Tr]                              = static_cast<RealT>(0.02);
+        exciter_data.parameters[ExciterParams::Tb]                              = static_cast<RealT>(0.5);
 
         PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
@@ -73,8 +72,8 @@ namespace GridKit
         exciter.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
 
         system.addBus(&bus);
-        system.addComponent(&machine);
         system.addComponent(&exciter);
+        system.addComponent(&machine);
 
         success *= system.allocate() == 0;
         success *= efd.linked();
@@ -93,11 +92,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GENROU initializes first and writes the mechanical power it needs to
-      /// the shared node. HYGOV then initializes around that value and must
-      /// leave it unchanged at a steady state. The speed port is left
-      /// unattached, so HYGOV reads the exactly zero deviation its
-      /// initialization requires.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome genrouHygov()
       {
         using GovernorParams = PhasorDynamics::Governor::HygovParameters;
@@ -122,8 +117,8 @@ namespace GridKit
         governor.getPorts().out.template get<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
 
         system.addBus(&bus);
-        system.addComponent(&machine);
         system.addComponent(&governor);
+        system.addComponent(&machine);
 
         success *= system.allocate() == 0;
         success *= pmech.linked();
@@ -142,9 +137,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GenClassical initializes first and writes the field voltage it needs
-      /// to the shared node. ESDC1A then initializes around that value and
-      /// must leave it unchanged at a steady state.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome genClassicalEsdc1a()
       {
         using ExciterParams = PhasorDynamics::Exciter::Esdc1aParameters;
@@ -162,8 +155,9 @@ namespace GridKit
         machine.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         PhasorDynamics::Exciter::Esdc1aData<RealT, IdxT> exciter_data;
-        exciter_data.parameters[ExciterParams::Tr] = static_cast<RealT>(0.02);
-        exciter_data.parameters[ExciterParams::Tb] = static_cast<RealT>(0.5);
+        exciter_data.initial_values[decltype(exciter_data)::InitialValues::efd] = 1.0;
+        exciter_data.parameters[ExciterParams::Tr]                              = static_cast<RealT>(0.02);
+        exciter_data.parameters[ExciterParams::Tb]                              = static_cast<RealT>(0.5);
 
         PhasorDynamics::Exciter::Esdc1a<ScalarT, IdxT> exciter(exciter_data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Esdc1aBuses::bus>().connect(&bus);
@@ -172,8 +166,8 @@ namespace GridKit
         exciter.getPorts().out.template get<PhasorDynamics::Exciter::Esdc1aSignalOutputs::efd>().connect(&efd);
 
         system.addBus(&bus);
-        system.addComponent(&machine);
         system.addComponent(&exciter);
+        system.addComponent(&machine);
 
         success *= system.allocate() == 0;
         success *= efd.linked();
@@ -192,9 +186,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// GenClassical initializes first and writes the mechanical power it
-      /// needs to the shared node. HYGOV then initializes around that value
-      /// and must leave it unchanged at a steady state.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome genClassicalHygov()
       {
         using GovernorParams = PhasorDynamics::Governor::HygovParameters;
@@ -221,8 +213,8 @@ namespace GridKit
         governor.getPorts().out.template get<PhasorDynamics::Governor::HygovSignalOutputs::pmech>().connect(&pmech);
 
         system.addBus(&bus);
-        system.addComponent(&machine);
         system.addComponent(&governor);
+        system.addComponent(&machine);
 
         success *= system.allocate() == 0;
         success *= pmech.linked();
@@ -241,9 +233,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// REGCA initializes first and publishes its branch current and power
-      /// to the four shared nodes. REPCA then initializes around those
-      /// measurements and must hold a steady state without a frequency input.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome regcaRepca()
       {
         using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
@@ -282,8 +272,12 @@ namespace GridKit
         converter_data.initial_values[ConverterInitialValue::ii] = -static_cast<RealT>(0.1);
 
         PhasorDynamics::Controller::RepcaData<RealT, IdxT> plant_data;
-        plant_data.parameters[PlantParams::mva] = static_cast<RealT>(50.0);
-        plant_data.parameters[PlantParams::Tp]  = static_cast<RealT>(0.05);
+        plant_data.initial_values[decltype(plant_data)::InitialValues::ir] = 0.4;
+        plant_data.initial_values[decltype(plant_data)::InitialValues::ii] = -0.1;
+        plant_data.initial_values[decltype(plant_data)::InitialValues::p]  = 0.4;
+        plant_data.initial_values[decltype(plant_data)::InitialValues::q]  = 0.1;
+        plant_data.parameters[PlantParams::mva]                            = static_cast<RealT>(50.0);
+        plant_data.parameters[PlantParams::Tp]                             = static_cast<RealT>(0.05);
 
         PhasorDynamics::Converter::Regca<ScalarT, IdxT> converter(converter_data);
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
@@ -300,8 +294,8 @@ namespace GridKit
         plant.getPorts().in.template get<PhasorDynamics::Controller::RepcaSignalInputs::q>().connect(&q);
 
         system.addBus(&bus);
-        system.addComponent(&converter);
         system.addComponent(&plant);
+        system.addComponent(&converter);
 
         success *= system.allocate() == 0;
         success *= ir.linked();
@@ -334,10 +328,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// REGCA initializes first and publishes the current commands it
-      /// resolves to the shared nodes, alongside its branch powers. REECB
-      /// then initializes around all four published values and must leave
-      /// them unchanged at a steady state.
+      /// Initialize the controller before its connected machine or converter.
       TestOutcome regcaReecb()
       {
         using ConverterParams       = PhasorDynamics::Converter::RegcaParameters;
@@ -380,14 +371,18 @@ namespace GridKit
         converter.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
 
         PhasorDynamics::Controller::ReecbData<RealT, IdxT> controller_data;
-        controller_data.parameters[ControllerParams::mva]    = static_cast<RealT>(100.0);
-        controller_data.parameters[ControllerParams::Tp]     = static_cast<RealT>(0.02);
-        controller_data.parameters[ControllerParams::QFlag]  = true;
-        controller_data.parameters[ControllerParams::VFlag]  = true;
-        controller_data.parameters[ControllerParams::Pqflag] = true;
-        controller_data.parameters[ControllerParams::Imax]   = static_cast<RealT>(0.625);
-        controller_data.parameters[ControllerParams::Vmin]   = static_cast<RealT>(0.5);
-        controller_data.parameters[ControllerParams::Vmax]   = static_cast<RealT>(1.5);
+        controller_data.initial_values[decltype(controller_data)::InitialValues::ipcmd] = 0.375;
+        controller_data.initial_values[decltype(controller_data)::InitialValues::iqcmd] = 0.0625;
+        controller_data.initial_values[decltype(controller_data)::InitialValues::pe]    = 0.375;
+        controller_data.initial_values[decltype(controller_data)::InitialValues::qgen]  = 0.0625;
+        controller_data.parameters[ControllerParams::mva]                               = static_cast<RealT>(100.0);
+        controller_data.parameters[ControllerParams::Tp]                                = static_cast<RealT>(0.02);
+        controller_data.parameters[ControllerParams::QFlag]                             = true;
+        controller_data.parameters[ControllerParams::VFlag]                             = true;
+        controller_data.parameters[ControllerParams::Pqflag]                            = true;
+        controller_data.parameters[ControllerParams::Imax]                              = static_cast<RealT>(0.625);
+        controller_data.parameters[ControllerParams::Vmin]                              = static_cast<RealT>(0.5);
+        controller_data.parameters[ControllerParams::Vmax]                              = static_cast<RealT>(1.5);
 
         PhasorDynamics::Controller::Reecb<ScalarT, IdxT> controller(controller_data);
         controller.getBusPorts().template get<GridKit::PhasorDynamics::Controller::ReecbBuses::bus>().connect(&bus);
@@ -402,8 +397,8 @@ namespace GridKit
         controller.getPorts().in.template get<PhasorDynamics::Controller::ReecbSignalInputs::qgen>().connect(&qgen);
 
         system.addBus(&bus);
-        system.addComponent(&converter);
         system.addComponent(&controller);
+        system.addComponent(&converter);
 
         success *= system.allocate() == 0;
         success *= ipcmd.linked() && iqcmd.linked() && pe.linked() && qgen.linked();

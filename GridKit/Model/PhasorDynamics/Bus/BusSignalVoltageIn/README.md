@@ -3,7 +3,7 @@
 `BusSignalVoltageIn` is the mirror image of `BusSignalVoltageOut`. Its
 voltage is read directly from input signals, and the sum of current
 injections from components attached to it is published on output signals.
-The bus stores no voltage of its own and has no unknowns and no equations.
+The bus has no unknowns and no equations.
 
 ## Notes
 
@@ -64,8 +64,7 @@ where $\mathcal{D}$ is the set of devices attached directly to the bus.
 
 ## Initialization
 
-Current sums are set to zero. The voltage is owned by the signal sources and
-is not initialized by the bus; the initial voltage in bus data is ignored.
+Current sums start at zero. Attached devices use the voltage from the bus state entry at startup.
 
 ## Monitors
 

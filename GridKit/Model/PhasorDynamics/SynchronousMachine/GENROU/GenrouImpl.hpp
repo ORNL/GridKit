@@ -185,8 +185,9 @@ namespace GridKit
     int Genrou<scalar_type, index_type>::initialize()
     {
       // Network Frame Terminal Values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
+      const auto voltage = bus_ports_.template get<ModelDataT::Buses::bus>()->initialVoltage();
+      ScalarT vr = static_cast<ScalarT>(voltage.real());
+      ScalarT vi = static_cast<ScalarT>(voltage.imag());
       ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
       ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
 
@@ -236,22 +237,11 @@ namespace GridKit
       y[15]       = ir;
       y[16]       = ii;
 
-      // TODO: Writing to an input signal seems very wrong. Check to see if this
-      //       could be handled differently
-
       // Convert Te to system base for governor PM signal.
       ScalarT Te = y[12];
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
 
       efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
-      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
 
       for (IdxT i = 0; i < size_; ++i)
       {
