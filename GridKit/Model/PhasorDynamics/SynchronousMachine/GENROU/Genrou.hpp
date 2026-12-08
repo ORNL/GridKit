@@ -9,6 +9,7 @@
 #pragma once
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
@@ -87,7 +88,18 @@ namespace GridKit
       using MonitorT       = Model::VariableMonitor<Genrou, GenrouData>;
 
     public:
-      Genrou(BusT* bus, const ModelDataT& data);
+      explicit Genrou(const ModelDataT& data);
+
+      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      {
+        return bus_ports_;
+      }
+
+      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      {
+        return bus_ports_;
+      }
+
       ~Genrou();
 
       int setGridKitComponentID(IdxT) override final;
@@ -118,22 +130,22 @@ namespace GridKit
 
       ScalarT& Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       ScalarT& Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
       ScalarT& Ir()
       {
-        return bus_->Ir();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
       }
 
       ScalarT& Ii()
       {
-        return bus_->Ii();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
     public:
@@ -144,8 +156,8 @@ namespace GridKit
 
     private:
       /* Identification */
-      BusT* bus_;
-      IdxT  bus_id_{0};
+      BusPorts<ScalarT, ModelDataT> bus_ports_;
+      IdxT                          bus_id_{0};
 
       /* Component ports */
       SignalPortsT ports_;

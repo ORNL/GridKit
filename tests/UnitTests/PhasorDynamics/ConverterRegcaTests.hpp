@@ -49,10 +49,12 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 0.0);
 
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> minimal(&bus, Data{});
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> minimal(Data{});
+        minimal.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         success *= (minimal.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
 
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> configured(&bus, makeData());
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> configured(makeData());
+        configured.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         success *= (configured.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
         success *= (configured.getMonitor() != nullptr);
         success *= (configured.verify().passed());
@@ -69,7 +71,8 @@ namespace GridKit
         success *= configurationRejected(
             [&]()
             {
-              PhasorDynamics::Converter::Regca<ScalarT, IdxT> bad_switch_model(&bus, bad_switch);
+              PhasorDynamics::Converter::Regca<ScalarT, IdxT> bad_switch_model(bad_switch);
+              bad_switch_model.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
               return bad_switch_model.verify();
             });
 
@@ -84,12 +87,13 @@ namespace GridKit
 
         // A null bus and an attached command with no linked source count as
         // configuration errors on the same footing as bad parameters.
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> busless(nullptr, makeData());
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> busless(makeData());
         success *= (!busless.verify().passed());
 
         PhasorDynamics::SignalNode<ScalarT, IdxT>       unlinked_node;
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> unlinked(&bus, makeData());
-        unlinked.getPorts().in.template port<Data::SignalInputs::ipcmd>().connect(&unlinked_node);
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> unlinked(makeData());
+        unlinked.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
+        unlinked.getPorts().in.template get<Data::SignalInputs::ipcmd>().connect(&unlinked_node);
         success *= (!unlinked.verify().passed());
 
         // Zero time constants are raised to the well-posedness floor with a
@@ -129,7 +133,7 @@ namespace GridKit
 
         // Outputs alias y directly, so one published port pins the wiring.
         PhasorDynamics::SignalNode<ScalarT, IdxT> pbranch_node;
-        fixture.regca.getPorts().out.template port<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
+        fixture.regca.getPorts().out.template get<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
 
         success *= fixture.initialize();
         success *= (fixture.evaluate() == 0);
@@ -730,10 +734,11 @@ namespace GridKit
       {
         explicit Fixture(const Data& data, RealT vr = 1.0, RealT vi = 0.0)
           : bus(static_cast<T>(vr), static_cast<T>(vi)),
-            regca(&bus, data),
+            regca(data),
             ipcmd_index(regca.size() + bus.size()),
             iqcmd_index(ipcmd_index + 1)
         {
+          regca.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
         }
 
         Fixture(const Fixture&)            = delete;
@@ -743,14 +748,14 @@ namespace GridKit
         {
           ipcmd = value;
           ipcmd_node.link(&ipcmd, &ipcmd_index);
-          regca.getPorts().in.template port<Data::SignalInputs::ipcmd>().connect(&ipcmd_node);
+          regca.getPorts().in.template get<Data::SignalInputs::ipcmd>().connect(&ipcmd_node);
         }
 
         void attachIqcmd(RealT value)
         {
           iqcmd = value;
           iqcmd_node.link(&iqcmd, &iqcmd_index);
-          regca.getPorts().in.template port<Data::SignalInputs::iqcmd>().connect(&iqcmd_node);
+          regca.getPorts().in.template get<Data::SignalInputs::iqcmd>().connect(&iqcmd_node);
         }
 
         /// Everything initialize() requires: allocation, verification, and
@@ -954,7 +959,8 @@ namespace GridKit
         return configurationRejected(
             [&]()
             {
-              PhasorDynamics::Converter::Regca<ScalarT, IdxT> model(&bus, data);
+              PhasorDynamics::Converter::Regca<ScalarT, IdxT> model(data);
+              model.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
               return model.verify();
             });
       }

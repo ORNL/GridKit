@@ -27,9 +27,8 @@ namespace GridKit
      * @brief Constructor for a classical generator model
      */
     template <typename scalar_type, typename index_type>
-    GenClassical<scalar_type, index_type>::GenClassical(BusT* bus, const ModelDataT& data)
-      : bus_(bus),
-        monitor_(std::make_unique<MonitorT>(data))
+    GenClassical<scalar_type, index_type>::GenClassical(const ModelDataT& data)
+      : monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -132,7 +131,7 @@ namespace GridKit
       ws_indices_[1] = INVALID_INDEX<IdxT>;
 
       // Set output signals
-      if (auto speed_port = ports_.out.template port<GenClassicalSignalOutputs::speed>())
+      if (auto speed_port = ports_.out.template get<GenClassicalSignalOutputs::speed>())
       {
         speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
       }
@@ -149,13 +148,15 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("GenClassical");
 
-      auto pmech_port = ports_.in.template port<GenClassicalSignalInputs::pmech>();
+      bus_ports_.verify(checks);
+
+      auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>();
       if (pmech_port.connected() && !pmech_port.linked())
       {
         checks.fail("pmech signal attached with no linked governor");
       }
 
-      auto efd_port = ports_.in.template port<GenClassicalSignalInputs::efd>();
+      auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>();
       if (efd_port.connected() && !efd_port.linked())
       {
         checks.fail("efd signal attached with no linked exciter");
@@ -195,13 +196,13 @@ namespace GridKit
 
       // Convert Te to system base for governor PM signal.
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template port<GenClassicalSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
       }
 
       efd_set_ = static_cast<RealT>(efd);
-      if (auto efd_port = ports_.in.template port<GenClassicalSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
       {
         efd_port.writeValue(efd_set_);
       }
@@ -327,13 +328,13 @@ namespace GridKit
     int GenClassical<scalar_type, index_type>::setSignalIndices()
     {
       ws_indices_[0] = INVALID_INDEX<IdxT>;
-      if (auto pmech_port = ports_.in.template port<GenClassicalSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
       {
         ws_indices_[0] = pmech_port.signalVariableIndex();
       }
 
       ws_indices_[1] = INVALID_INDEX<IdxT>;
-      if (auto efd_port = ports_.in.template port<GenClassicalSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
       {
         ws_indices_[1] = efd_port.signalVariableIndex();
       }
@@ -351,13 +352,13 @@ namespace GridKit
       auto* ws = ws_.getData();
 
       ws[0] = pmech_set_;
-      if (auto pmech_port = ports_.in.template port<GenClassicalSignalInputs::pmech>())
+      if (auto pmech_port = ports_.in.template get<GenClassicalSignalInputs::pmech>())
       {
         ws[0] = pmech_port.readSignal();
       }
 
       ws[1] = efd_set_;
-      if (auto efd_port = ports_.in.template port<GenClassicalSignalInputs::efd>())
+      if (auto efd_port = ports_.in.template get<GenClassicalSignalInputs::efd>())
       {
         ws[1] = efd_port.readSignal();
       }
@@ -376,9 +377,9 @@ namespace GridKit
       Ir() += h[0];
       Ii() += h[1];
 
-      if (bus_->size() > 0)
+      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
       {
-        bus_->getResidual().setDataUpdated();
+        bus->getResidual().setDataUpdated();
       }
       f_.setDataUpdated();
 

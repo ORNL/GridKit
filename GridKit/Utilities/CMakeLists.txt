@@ -16,6 +16,7 @@ install(TARGETS Utilities EXPORT gridkit-targets)
 install(
   FILES Colors.hpp
         Enum.hpp
+        EnumMap.hpp
         Errors.hpp
         FileIO.hpp
         MapFromCsr.hpp

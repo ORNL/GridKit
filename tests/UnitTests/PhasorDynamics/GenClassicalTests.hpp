@@ -67,8 +67,8 @@ namespace GridKit
         auto* bus  = new PhasorDynamics::Bus<ScalarT, IdxT>(1.0, 0.0);
         auto  data = makeGenClassicalData();
 
-        PhasorDynamics::Component<ScalarT, IdxT>* machine =
-            new PhasorDynamics::GenClassical<ScalarT, IdxT>(bus, data);
+        auto* machine = new PhasorDynamics::GenClassical<ScalarT, IdxT>(data);
+        machine->getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(bus);
 
         success *= (machine != nullptr);
 
@@ -109,7 +109,8 @@ namespace GridKit
         };
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -149,7 +150,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         auto                                        data = makeGenClassicalData();
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -193,7 +195,8 @@ namespace GridKit
         data.initial_values[InitialValue::ii] = RealT{2.0};
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -226,7 +229,8 @@ namespace GridKit
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         auto                                        data = makeGenClassicalData();
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -265,7 +269,8 @@ namespace GridKit
         data.monitored_variables.insert(Variable::p);
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         bus.initialize();
@@ -316,7 +321,8 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT>   speed;
         PhasorDynamics::SignalNode<ScalarT, IdxT>   pmech;
         PhasorDynamics::SignalNode<ScalarT, IdxT>   efd;
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{0.0};
         ScalarT efd_value{0.0};
@@ -324,9 +330,9 @@ namespace GridKit
         pmech.link(&pmech_value, &index);
         efd.link(&efd_value, &index);
 
-        gen.getPorts().out.template port<Outputs::speed>().connect(&speed);
-        gen.getPorts().in.template port<Inputs::pmech>().connect(&pmech);
-        gen.getPorts().in.template port<Inputs::efd>().connect(&efd);
+        gen.getPorts().out.template get<Outputs::speed>().connect(&speed);
+        gen.getPorts().in.template get<Inputs::pmech>().connect(&pmech);
+        gen.getPorts().in.template get<Inputs::efd>().connect(&efd);
 
         bus.allocate();
         bus.initialize();
@@ -374,7 +380,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
         PhasorDynamics::SignalNode<ScalarT, IdxT>   pmech;
         PhasorDynamics::SignalNode<ScalarT, IdxT>   efd;
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         ScalarT pmech_value{1.0};
         ScalarT efd_value{2.0};
@@ -382,8 +389,8 @@ namespace GridKit
         pmech.link(&pmech_value, &index);
         efd.link(&efd_value, &index);
 
-        gen.getPorts().in.template port<Inputs::pmech>().connect(&pmech);
-        gen.getPorts().in.template port<Inputs::efd>().connect(&efd);
+        gen.getPorts().in.template get<Inputs::pmech>().connect(&pmech);
+        gen.getPorts().in.template get<Inputs::efd>().connect(&efd);
 
         const std::vector<ScalarT> res_answer = {
             0.0,
@@ -459,7 +466,8 @@ namespace GridKit
         DependencyTracking::Variable                                     Vi1{1.0};
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>          bus(Vr1, Vi1);
         auto                                                             data = makeGenClassicalData();
-        PhasorDynamics::GenClassical<DependencyTracking::Variable, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<DependencyTracking::Variable, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         gen.allocate();
@@ -493,7 +501,8 @@ namespace GridKit
         ScalarT                                     Vi1{1.0};
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(Vr1, Vi1);
         auto                                        data = makeGenClassicalData();
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, data);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
         gen.allocate();

@@ -86,26 +86,70 @@ int main()
   Bus<scalar_type, index_type> bus9(0.938638861502395, 0.344901620288291);
   Bus<scalar_type, index_type> bus10(0.937739191669114, 0.347340277548916);
 
-  Branch<scalar_type, index_type> branch12(&bus1, &bus2, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch23(&bus2, &bus3, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch34(&bus3, &bus4, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch45(&bus4, &bus5, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch56(&bus5, &bus6, branchData(0.001, 0.1, 0, 0));
-  Branch<scalar_type, index_type> branch67(&bus6, &bus7, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch78(&bus7, &bus8, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch89(&bus8, &bus9, branchData(0.001, 0.005, 0, 0));
-  Branch<scalar_type, index_type> branch910(&bus9, &bus10, branchData(0.001, 0.005, 0, 0));
+  Branch<scalar_type, index_type> branch12(branchData(0.001, 0.005, 0, 0));
+  branch12.getBusPorts().template get<BranchBuses::bus1>().connect(&bus1);
+  branch12.getBusPorts().template get<BranchBuses::bus2>().connect(&bus2);
+
+  Branch<scalar_type, index_type> branch23(branchData(0.001, 0.005, 0, 0));
+  branch23.getBusPorts().template get<BranchBuses::bus1>().connect(&bus2);
+  branch23.getBusPorts().template get<BranchBuses::bus2>().connect(&bus3);
+
+  Branch<scalar_type, index_type> branch34(branchData(0.001, 0.005, 0, 0));
+  branch34.getBusPorts().template get<BranchBuses::bus1>().connect(&bus3);
+  branch34.getBusPorts().template get<BranchBuses::bus2>().connect(&bus4);
+
+  Branch<scalar_type, index_type> branch45(branchData(0.001, 0.005, 0, 0));
+  branch45.getBusPorts().template get<BranchBuses::bus1>().connect(&bus4);
+  branch45.getBusPorts().template get<BranchBuses::bus2>().connect(&bus5);
+
+  Branch<scalar_type, index_type> branch56(branchData(0.001, 0.1, 0, 0));
+  branch56.getBusPorts().template get<BranchBuses::bus1>().connect(&bus5);
+  branch56.getBusPorts().template get<BranchBuses::bus2>().connect(&bus6);
+
+  Branch<scalar_type, index_type> branch67(branchData(0.001, 0.005, 0, 0));
+  branch67.getBusPorts().template get<BranchBuses::bus1>().connect(&bus6);
+  branch67.getBusPorts().template get<BranchBuses::bus2>().connect(&bus7);
+
+  Branch<scalar_type, index_type> branch78(branchData(0.001, 0.005, 0, 0));
+  branch78.getBusPorts().template get<BranchBuses::bus1>().connect(&bus7);
+  branch78.getBusPorts().template get<BranchBuses::bus2>().connect(&bus8);
+
+  Branch<scalar_type, index_type> branch89(branchData(0.001, 0.005, 0, 0));
+  branch89.getBusPorts().template get<BranchBuses::bus1>().connect(&bus8);
+  branch89.getBusPorts().template get<BranchBuses::bus2>().connect(&bus9);
+
+  Branch<scalar_type, index_type> branch910(branchData(0.001, 0.005, 0, 0));
+  branch910.getBusPorts().template get<BranchBuses::bus1>().connect(&bus9);
+  branch910.getBusPorts().template get<BranchBuses::bus2>().connect(&bus10);
 
   // Terminal currents on system base for 0.5 p.u. active power at each machine
-  Genrou<scalar_type, index_type> gen2(&bus2, genData(0.49976484171804864, 0.01595770384341209));
-  Genrou<scalar_type, index_type> gen3(&bus3, genData(0.49842809144947964, 0.04690261553435533));
-  Genrou<scalar_type, index_type> gen4(&bus4, genData(0.49637293341526384, 0.07414234980340456));
-  Genrou<scalar_type, index_type> gen5(&bus5, genData(0.48050217973938014, 0.27136614463973363));
-  Genrou<scalar_type, index_type> gen6(&bus6, genData(0.6989409828571332, -0.5001830610407554));
-  Genrou<scalar_type, index_type> gen7(&bus7, genData(0.44384521361879553, 0.24478701922449295));
-  Genrou<scalar_type, index_type> gen8(&bus8, genData(0.43918699713024795, 0.25581010462320447));
-  Genrou<scalar_type, index_type> gen9(&bus9, genData(0.43599373572516564, 0.2631455781532484));
-  Genrou<scalar_type, index_type> gen10(&bus10, genData(0.43437070180553167, 0.2668091643678834));
+
+  Genrou<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209));
+  gen2.getBusPorts().template get<GenrouBuses::bus>().connect(&bus2);
+
+  Genrou<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533));
+  gen3.getBusPorts().template get<GenrouBuses::bus>().connect(&bus3);
+
+  Genrou<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456));
+  gen4.getBusPorts().template get<GenrouBuses::bus>().connect(&bus4);
+
+  Genrou<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363));
+  gen5.getBusPorts().template get<GenrouBuses::bus>().connect(&bus5);
+
+  Genrou<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554));
+  gen6.getBusPorts().template get<GenrouBuses::bus>().connect(&bus6);
+
+  Genrou<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295));
+  gen7.getBusPorts().template get<GenrouBuses::bus>().connect(&bus7);
+
+  Genrou<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447));
+  gen8.getBusPorts().template get<GenrouBuses::bus>().connect(&bus8);
+
+  Genrou<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484));
+  gen9.getBusPorts().template get<GenrouBuses::bus>().connect(&bus9);
+
+  Genrou<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
+  gen10.getBusPorts().template get<GenrouBuses::bus>().connect(&bus10);
 
   /* Connect everything together */
   SystemModel<scalar_type, index_type> sys;

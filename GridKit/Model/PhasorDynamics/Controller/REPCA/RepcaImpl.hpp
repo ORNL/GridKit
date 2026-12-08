@@ -31,13 +31,11 @@ namespace GridKit
       /**
        * @brief Construct REPCA from model data
        *
-       * @param[in] bus Regulated bus measured by the controller.
        * @param[in] data Model parameters and monitor selections.
        */
       template <typename scalar_type, typename index_type>
-      Repca<scalar_type, index_type>::Repca(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      Repca<scalar_type, index_type>::Repca(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
@@ -104,12 +102,12 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template port<RepcaSignalOutputs::qext>())
+        if (auto port = ports_.out.template get<RepcaSignalOutputs::qext>())
         {
           port.link(&y[QEXT], &(this->getVariableIndex(static_cast<IdxT>(QEXT))));
         }
 
-        if (auto port = ports_.out.template port<RepcaSignalOutputs::pext>())
+        if (auto port = ports_.out.template get<RepcaSignalOutputs::pext>())
         {
           port.link(&y[PEXT], &(this->getVariableIndex(static_cast<IdxT>(PEXT))));
         }
@@ -133,7 +131,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Repca");
 
-        checks.check(bus_ != nullptr, "regulated bus is required");
+        bus_ports_.verify(checks);
 
         const bool valid_component_base = std::isfinite(mva_base_)
                                           && mva_base_ > ZERO<RealT>
@@ -172,11 +170,11 @@ namespace GridKit
 
         auto check_required_signal = [&]<RepcaSignalInputs variable>(const char* name)
         {
-          if (!ports_.in.template port<variable>().connected())
+          if (!ports_.in.template get<variable>().connected())
           {
             checks.fail(std::format("{} signal is required", name));
           }
-          else if (!ports_.in.template port<variable>().linked())
+          else if (!ports_.in.template get<variable>().linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
           }
@@ -189,8 +187,8 @@ namespace GridKit
 
         auto check_optional_signal = [&]<RepcaSignalInputs variable>(const char* name)
         {
-          if (ports_.in.template port<variable>().connected()
-              && !ports_.in.template port<variable>().linked())
+          if (ports_.in.template get<variable>().connected()
+              && !ports_.in.template get<variable>().linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
           }
@@ -272,17 +270,17 @@ namespace GridKit
         const ScalarT vr = Vr();
         const ScalarT vi = Vi();
         const ScalarT ir_system =
-            ports_.in.template port<RepcaSignalInputs::ir>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
         const ScalarT ii_system =
-            ports_.in.template port<RepcaSignalInputs::ii>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
         const ScalarT p_system =
-            ports_.in.template port<RepcaSignalInputs::p>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::p>().readSignal();
         const ScalarT q_system =
-            ports_.in.template port<RepcaSignalInputs::q>().readSignal();
+            ports_.in.template get<RepcaSignalInputs::q>().readSignal();
         const ScalarT ir   = this->toComponentBase(ir_system);
         const ScalarT ii   = this->toComponentBase(ii_system);
         ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
-        if (auto freq_port = ports_.in.template port<RepcaSignalInputs::freq>())
+        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
         {
           freq = freq_port.readSignal();
         }
@@ -456,19 +454,19 @@ namespace GridKit
         qref_set_    = static_cast<RealT>(qref0_system);
         pref_set_    = static_cast<RealT>(pref0_system);
 
-        if (auto vref_port = ports_.in.template port<RepcaSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
         {
           vref_port.writeValue(vref_set_);
         }
-        if (auto pref_port = ports_.in.template port<RepcaSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
         }
-        if (auto qref_port = ports_.in.template port<RepcaSignalInputs::qref>())
+        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
         {
           qref_port.writeValue(qref_set_);
         }
-        if (auto freqref_port = ports_.in.template port<RepcaSignalInputs::freqref>())
+        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
         {
           freqref_port.writeValue(freqref_set_);
         }
@@ -485,7 +483,7 @@ namespace GridKit
         }
         if (Freqflag_
             && (Ddn_ != ZERO<RealT> || Dup_ != ZERO<RealT>)
-            && !ports_.in.template port<RepcaSignalInputs::freq>())
+            && !ports_.in.template get<RepcaSignalInputs::freq>())
         {
           Log::warning() << "Repca: Freqflag is enabled without a freq signal; "
                             "frequency remains nominal and cannot track bus-frequency deviations\n";
@@ -566,27 +564,27 @@ namespace GridKit
         const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        ws_indices_[IR] = ports_.in.template port<RepcaSignalInputs::ir>().signalVariableIndex();
-        ws_indices_[II] = ports_.in.template port<RepcaSignalInputs::ii>().signalVariableIndex();
-        ws_indices_[P]  = ports_.in.template port<RepcaSignalInputs::p>().signalVariableIndex();
-        ws_indices_[Q]  = ports_.in.template port<RepcaSignalInputs::q>().signalVariableIndex();
-        if (auto freq_port = ports_.in.template port<RepcaSignalInputs::freq>())
+        ws_indices_[IR] = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[P]  = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
+        ws_indices_[Q]  = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
+        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
         {
           ws_indices_[FREQ] = freq_port.signalVariableIndex();
         }
-        if (auto vref_port = ports_.in.template port<RepcaSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
         {
           ws_indices_[VREF] = vref_port.signalVariableIndex();
         }
-        if (auto pref_port = ports_.in.template port<RepcaSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
         {
           ws_indices_[PREF] = pref_port.signalVariableIndex();
         }
-        if (auto qref_port = ports_.in.template port<RepcaSignalInputs::qref>())
+        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
         {
           ws_indices_[QREF] = qref_port.signalVariableIndex();
         }
-        if (auto freqref_port = ports_.in.template port<RepcaSignalInputs::freqref>())
+        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
         {
           ws_indices_[FREQREF] = freqref_port.signalVariableIndex();
         }
@@ -622,28 +620,28 @@ namespace GridKit
         ws[FREQ]    = static_cast<ScalarT>(ONE<RealT>);
         ws[FREQREF] = freqref_set_;
 
-        ws[IR] = ports_.in.template port<RepcaSignalInputs::ir>().readSignal();
-        ws[II] = ports_.in.template port<RepcaSignalInputs::ii>().readSignal();
-        ws[P]  = ports_.in.template port<RepcaSignalInputs::p>().readSignal();
-        ws[Q]  = ports_.in.template port<RepcaSignalInputs::q>().readSignal();
-        if (auto freq_port = ports_.in.template port<RepcaSignalInputs::freq>())
+        ws[IR] = ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
+        ws[P]  = ports_.in.template get<RepcaSignalInputs::p>().readSignal();
+        ws[Q]  = ports_.in.template get<RepcaSignalInputs::q>().readSignal();
+        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
         {
           ws[FREQ] = freq_port.readSignal();
         }
 
-        if (auto vref_port = ports_.in.template port<RepcaSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
         {
           ws[VREF] = vref_port.readSignal();
         }
-        if (auto pref_port = ports_.in.template port<RepcaSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
         {
           ws[PREF] = pref_port.readSignal();
         }
-        if (auto qref_port = ports_.in.template port<RepcaSignalInputs::qref>())
+        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
         {
           ws[QREF] = qref_port.readSignal();
         }
-        if (auto freqref_port = ports_.in.template port<RepcaSignalInputs::freqref>())
+        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
         {
           ws[FREQREF] = freqref_port.readSignal();
         }
@@ -1128,7 +1126,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Repca<scalar_type, index_type>::Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       /**
@@ -1139,7 +1137,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Repca<scalar_type, index_type>::Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
     } // namespace Controller

@@ -11,6 +11,7 @@
 #include <optional>
 
 #include <GridKit/CommonMath.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -111,7 +112,18 @@ namespace GridKit
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
-        Reecb(BusT* bus, const ModelDataT& data);
+        explicit Reecb(const ModelDataT& data);
+
+        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        {
+          return bus_ports_;
+        }
+
+        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        {
+          return bus_ports_;
+        }
+
         ~Reecb();
 
         int setGridKitComponentID(IdxT component_id) override final;
@@ -192,7 +204,7 @@ namespace GridKit
 
         static constexpr RealT VMEAS_MINIMUM = static_cast<RealT>(0.01);
 
-        BusT* bus_{nullptr};
+        BusPorts<ScalarT, ModelDataT> bus_ports_;
 
         // Input parameters
         bool  PfFlag_{false};

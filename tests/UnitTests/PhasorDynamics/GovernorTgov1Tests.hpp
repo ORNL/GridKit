@@ -98,15 +98,16 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(busdata);
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      omega;
-        PhasorDynamics::Genrou<ScalarT, IdxT>          gen(&bus, gendata);
+        PhasorDynamics::Bus<ScalarT, IdxT>        bus(busdata);
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> omega;
+        PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
-        gen.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
-        gen.getPorts().out.template port<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
-        gov.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
-        gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
+        gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
+        gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
+        gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
+        gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         // Test answer keys
         const std::vector<ScalarT> res_answer = {-0.15, -2.0, 0.25};
@@ -207,16 +208,17 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(busdata);
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      omega;
-        PhasorDynamics::Genrou<ScalarT, IdxT>          gen(&bus, gendata);
+        PhasorDynamics::Bus<ScalarT, IdxT>        bus(busdata);
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> omega;
+        PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
-        gen.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
-        gen.getPorts().out.template port<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
-        gov.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
-        gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
+        gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
+        gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
+        gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
+        gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         bus.allocate();
         gov.allocate();
@@ -317,16 +319,17 @@ namespace GridKit
           PhasorDynamics::BusData<ScalarT, IdxT>    busdata,
           PhasorDynamics::GenrouData<ScalarT, IdxT> gendata)
       {
-        PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>             bus(busdata);
-        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT>      pmech;
-        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT>      omega;
-        PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT>          gen(&bus, gendata);
+        PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>        bus(busdata);
+        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT> pmech;
+        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT> omega;
+        PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT>     gen(gendata);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<DependencyTracking::Variable, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
-        gen.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
-        gen.getPorts().out.template port<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
-        gov.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
-        gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
+        gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
+        gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
+        gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
+        gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         bus.allocate();
         gov.allocate();
@@ -357,16 +360,17 @@ namespace GridKit
           PhasorDynamics::BusData<ScalarT, IdxT>    busdata,
           PhasorDynamics::GenrouData<ScalarT, IdxT> gendata)
       {
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(busdata);
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
-        PhasorDynamics::SignalNode<ScalarT, IdxT>      omega;
-        PhasorDynamics::Genrou<ScalarT, IdxT>          gen(&bus, gendata);
+        PhasorDynamics::Bus<ScalarT, IdxT>        bus(busdata);
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> omega;
+        PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
-        gen.getPorts().in.template port<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
-        gen.getPorts().out.template port<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
-        gov.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
-        gov.getPorts().in.template port<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
+        gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
+        gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
+        gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
+        gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
         bus.allocate();
         gov.allocate();

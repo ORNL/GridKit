@@ -122,7 +122,7 @@ namespace GridKit
         ws_indices_.resize(1);
         ws_indices_[0] = INVALID_INDEX<IdxT>;
 
-        if (auto output_port = ports_.out.template port<IeeestSignalOutputs::output>())
+        if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
           output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));
         }
@@ -136,7 +136,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Ieeest");
 
-        auto input_port = ports_.in.template port<IeeestSignalInputs::input>();
+        auto input_port = ports_.in.template get<IeeestSignalInputs::input>();
         if (!input_port.connected())
         {
           checks.fail("required input signal U is not attached");
@@ -163,7 +163,7 @@ namespace GridKit
           return 1;
         }
 
-        auto          input_port = ports_.in.template port<IeeestSignalInputs::input>();
+        auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
         const ScalarT u          = input_port.readSignal();
 
         auto* y  = y_.getData();
@@ -301,7 +301,7 @@ namespace GridKit
       int Ieeest<scalar_type, index_type>::setSignalIndices()
       {
         ws_indices_[0] = INVALID_INDEX<IdxT>;
-        if (auto input_port = ports_.in.template port<IeeestSignalInputs::input>())
+        if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
           ws_indices_[0] = input_port.signalVariableIndex();
         }
@@ -314,7 +314,7 @@ namespace GridKit
       {
         auto* ws = ws_.getData();
 
-        if (auto input_port = ports_.in.template port<IeeestSignalInputs::input>())
+        if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
         {
           ws[0] = input_port.readSignal();
         }

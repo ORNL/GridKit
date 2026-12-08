@@ -51,13 +51,11 @@ namespace GridKit
       /**
        * @brief Construct REECB from model data
        *
-       * @param[in] bus Terminal bus measured by the controller.
        * @param[in] data Model parameters and monitor selections.
        */
       template <typename scalar_type, typename index_type>
-      Reecb<scalar_type, index_type>::Reecb(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      Reecb<scalar_type, index_type>::Reecb(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
@@ -124,12 +122,12 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template port<ReecbSignalOutputs::iqcmd>())
+        if (auto port = ports_.out.template get<ReecbSignalOutputs::iqcmd>())
         {
           port.link(&y[IQCMD], &(this->getVariableIndex(static_cast<IdxT>(IQCMD))));
         }
 
-        if (auto port = ports_.out.template port<ReecbSignalOutputs::ipcmd>())
+        if (auto port = ports_.out.template get<ReecbSignalOutputs::ipcmd>())
         {
           port.link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
         }
@@ -152,7 +150,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Reecb");
 
-        checks.check(bus_ != nullptr, "terminal bus is required");
+        bus_ports_.verify(checks);
 
         const bool valid_component_base = std::isfinite(va_component_base_)
                                           && va_component_base_ > ZERO<RealT>;
@@ -238,8 +236,8 @@ namespace GridKit
 
         auto check_optional_signal = [&]<ReecbSignalInputs variable>(const char* name)
         {
-          if (ports_.in.template port<variable>().connected()
-              && !ports_.in.template port<variable>().linked())
+          if (ports_.in.template get<variable>().connected()
+              && !ports_.in.template get<variable>().linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
           }
@@ -356,11 +354,11 @@ namespace GridKit
         RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0);
         RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0);
 
-        if (auto pe_port = ports_.in.template port<ReecbSignalInputs::pe>())
+        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
           pe0_system = static_cast<RealT>(pe_port.readSignal());
         }
-        if (auto qgen_port = ports_.in.template port<ReecbSignalInputs::qgen>())
+        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
         {
           qgen0_system = static_cast<RealT>(qgen_port.readSignal());
         }
@@ -705,17 +703,17 @@ namespace GridKit
         pfaref_set_ = static_cast<RealT>(point.signals[PFAREF]);
         pref_set_   = static_cast<RealT>(point.signals[PREF]);
 
-        if (ports_.in.template port<ReecbSignalInputs::qext>())
+        if (ports_.in.template get<ReecbSignalInputs::qext>())
         {
-          ports_.in.template port<ReecbSignalInputs::qext>().writeValue(qext_set_);
+          ports_.in.template get<ReecbSignalInputs::qext>().writeValue(qext_set_);
         }
-        if (ports_.in.template port<ReecbSignalInputs::pfaref>())
+        if (ports_.in.template get<ReecbSignalInputs::pfaref>())
         {
-          ports_.in.template port<ReecbSignalInputs::pfaref>().writeValue(pfaref_set_);
+          ports_.in.template get<ReecbSignalInputs::pfaref>().writeValue(pfaref_set_);
         }
-        if (ports_.in.template port<ReecbSignalInputs::pref>())
+        if (ports_.in.template get<ReecbSignalInputs::pref>())
         {
-          ports_.in.template port<ReecbSignalInputs::pref>().writeValue(pref_set_);
+          ports_.in.template get<ReecbSignalInputs::pref>().writeValue(pref_set_);
         }
 
         if (q_adjusted)
@@ -791,23 +789,23 @@ namespace GridKit
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto pe_port = ports_.in.template port<ReecbSignalInputs::pe>())
+        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
           ws_indices_[PE] = pe_port.signalVariableIndex();
         }
-        if (auto qgen_port = ports_.in.template port<ReecbSignalInputs::qgen>())
+        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
         {
           ws_indices_[QGEN] = qgen_port.signalVariableIndex();
         }
-        if (auto qext_port = ports_.in.template port<ReecbSignalInputs::qext>())
+        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
         {
           ws_indices_[QEXT] = qext_port.signalVariableIndex();
         }
-        if (auto pfaref_port = ports_.in.template port<ReecbSignalInputs::pfaref>())
+        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
         {
           ws_indices_[PFAREF] = pfaref_port.signalVariableIndex();
         }
-        if (auto pref_port = ports_.in.template port<ReecbSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
         {
           ws_indices_[PREF] = pref_port.signalVariableIndex();
         }
@@ -839,23 +837,23 @@ namespace GridKit
         ws[PFAREF] = pfaref_set_;
         ws[PREF]   = pref_set_;
 
-        if (auto pe_port = ports_.in.template port<ReecbSignalInputs::pe>())
+        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
         {
           ws[PE] = pe_port.readSignal();
         }
-        if (auto qgen_port = ports_.in.template port<ReecbSignalInputs::qgen>())
+        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
         {
           ws[QGEN] = qgen_port.readSignal();
         }
-        if (auto qext_port = ports_.in.template port<ReecbSignalInputs::qext>())
+        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
         {
           ws[QEXT] = qext_port.readSignal();
         }
-        if (auto pfaref_port = ports_.in.template port<ReecbSignalInputs::pfaref>())
+        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
         {
           ws[PFAREF] = pfaref_port.readSignal();
         }
-        if (auto pref_port = ports_.in.template port<ReecbSignalInputs::pref>())
+        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
         {
           ws[PREF] = pref_port.readSignal();
         }
@@ -1458,7 +1456,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Reecb<scalar_type, index_type>::Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       /**
@@ -1469,7 +1467,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Reecb<scalar_type, index_type>::Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
     } // namespace Controller
   } // namespace PhasorDynamics

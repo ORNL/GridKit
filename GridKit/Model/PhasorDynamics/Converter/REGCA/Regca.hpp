@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <memory>
 
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
@@ -99,7 +100,18 @@ namespace GridKit
         using ExternalVariablesT = RegcaExternalVariables;
 
       public:
-        Regca(BusT* bus, const ModelDataT& data);
+        explicit Regca(const ModelDataT& data);
+
+        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        {
+          return bus_ports_;
+        }
+
+        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        {
+          return bus_ports_;
+        }
+
         ~Regca();
 
         int setGridKitComponentID(IdxT component_id) override final;
@@ -203,7 +215,7 @@ namespace GridKit
         static constexpr RealT EPSILON               = std::numeric_limits<RealT>::epsilon();
         static void            logTimeConstantWarning();
 
-        BusT* bus_{nullptr};
+        BusPorts<ScalarT, ModelDataT> bus_ports_;
 
         // Initial terminal current on system base
         RealT ir_{0};
