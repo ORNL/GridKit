@@ -307,6 +307,7 @@ if(TARGET GridKit::phasor_dynamics_steady_state)
   add_executable(test_phasor_steady_state runSteadyStateTests.cpp)
   target_link_libraries(test_phasor_steady_state PRIVATE GridKit::phasor_dynamics_steady_state
                                                          GridKit::testing)
+  configure_file(TapController.case.json TapController.case.json COPYONLY)
   foreach(case IN ITEMS TwoBusBasic TwoBusTgov1)
     configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/Toy/${case}.case.json ${case}.case.json
                    COPYONLY)

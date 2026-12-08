@@ -33,7 +33,8 @@ namespace GridKit
         BusResidual21, //< Special case for branches that are connected to two buses
         BusResidual22, //< Special case for branches that are connected to two buses
         Objective,     //< Optimization objective
-        Constraints    //< Optimization internal constraints and contributions at the ports
+        Constraints,   //< Optimization internal constraints and contributions at the ports
+        BusResidualWithSignal
       };
 
       /**
@@ -46,6 +47,18 @@ namespace GridKit
       template <typename ModelT, MemberFunctions function>
       struct ModelWrapper
       {
+      };
+
+      /// Bus current contributions depending on both terminal voltages and input signals.
+      template <typename ModelT>
+      struct ModelWrapper<ModelT, MemberFunctions::BusResidualWithSignal>
+      {
+        using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
+
+        [[gnu::always_inline]] static void eval(ModelT* model, const ScalarT* y, const ScalarT* yp, const ScalarT* wb, const ScalarT* ws, ScalarT* h)
+        {
+          model->evaluateBusResidual(y, yp, wb, ws, h);
+        }
       };
 
       /**

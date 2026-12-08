@@ -20,6 +20,7 @@ gridkit_add_library(
           ../Converter/REGCA/RegcaSteadyState.cpp
           ../Controller/REECB/ReecbSteadyState.cpp
           ../Controller/REPCA/RepcaSteadyState.cpp
+          ../Controller/TapController/TapControllerSteadyState.cpp
           ../SignalSource/FunctionSignalSourceSteadyState.cpp
   HEADERS SteadyState.hpp SteadyStateLayout.hpp SteadyStateEnzyme.hpp
   LINK_LIBRARIES

@@ -23,7 +23,7 @@ namespace GridKit
        * @tparam ModelT - model type
        * @tparam MemberFunctions - member function parameter key
        */
-      template <typename ModelT, MemberFunctions function>
+      template <typename ModelT, MemberFunctions function, bool keep_zeros = false>
       struct DfDws
       {
         using ScalarT = typename GridKit::Model::EvaluatorTraits<ModelT>::ScalarT;
@@ -68,7 +68,7 @@ namespace GridKit
                                                            (void*) ident_store<ScalarT, IdxT>,
                                                            var_i);
               ScalarT* d_output = __enzyme_todense<ScalarT*>((void*) sparse_load<ScalarT, IdxT>,
-                                                             (void*) sparse_store<ScalarT, IdxT>,
+                                                             (void*) sparse_store<ScalarT, IdxT, !keep_zeros>,
                                                              var_i,
                                                              1.0, // value scaling
                                                              res_indices,

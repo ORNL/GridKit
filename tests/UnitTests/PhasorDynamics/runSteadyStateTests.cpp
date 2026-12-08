@@ -68,6 +68,72 @@ namespace
     return success.report(__func__);
   }
 
+  GridKit::Testing::TestOutcome tapController()
+  {
+    using Parameters      = Controller::TapControllerParameters;
+    TestStatus success    = true;
+    auto       data       = readCase("TapController.case.json");
+    auto&      controller = data.tap_controller.front();
+    auto       solve      = [&](double voltage, double tap)
+    {
+      SteadyState flow(data);
+      const auto  position  = flow.field("LTC", "tap");
+      success              *= position == flow.field("TX", "tap");
+      auto solution         = flow.solve(1e-10);
+      success              *= near(solution.values[position], tap);
+      success              *= near(solution.values[flow.bus(0, BusInitialValues::Vr)], voltage);
+      success              *= near(solution.values[flow.bus(0, BusInitialValues::Vi)], 0.0);
+      success              *= equilibrium(solution);
+      return solution;
+    };
+    solve(1.02, 1.0 / 1.02);
+    controller.parameters[Parameters::T]    = 180.0;
+    controller.parameters[Parameters::Rmax] = 0.0002;
+    auto operating_point                    = solve(1.02, 1.0 / 1.02);
+    controller.parameters[Parameters::Vref] = 1.20;
+    solve(1.0 / 0.9, 0.9);
+
+    // Start at the saved equilibrium and raise the target. The tap must move down.
+    operating_point.data.tap_controller.front().parameters[Parameters::Vref] = 1.04;
+    SystemModel<double, size_t> system(operating_point.data);
+    success             *= system.allocate() == 0;
+    success             *= system.initialize() == 0;
+    success             *= system.evaluateResidual() == 0;
+    auto*      actuator  = system.getComponent(operating_point.data.tap_controller.front().label());
+    const auto rate      = actuator->getResidual().getData()[0];
+    success             *= rate < 0 && rate >= -0.0002;
+    system.updateTime(0.0, 1.0);
+    // At an off-axis voltage both voltage derivatives contribute to the tap row.
+    system.getBus(0)->Vi() = 0.03;
+    system.evaluateResidual();
+    success        *= system.evaluateJacobian() == 0;
+    auto*      J    = system.getCsrJacobian();
+    const auto row  = actuator->getResidualIndex(0);
+    for (size_t col = 0; col < system.size(); ++col)
+    {
+      constexpr double step  = 1e-6;
+      auto&            y     = system.y().getData()[col];
+      auto&            yp    = system.yp().getData()[col];
+      const auto       saved = y, derivative = yp;
+      y  = saved + step;
+      yp = derivative + step;
+      system.evaluateResidual();
+      const auto plus = actuator->getResidual().getData()[0];
+      y               = saved - step;
+      yp              = derivative - step;
+      system.evaluateResidual();
+      const auto minus = actuator->getResidual().getData()[0];
+      y                = saved;
+      yp               = derivative;
+      double value{};
+      for (auto i = J->getRowData()[row]; i < J->getRowData()[row + 1]; ++i)
+        if (J->getColData()[i] == col)
+          value = J->getValues()[i];
+      success *= near(value, (plus - minus) / (2 * step));
+    }
+    return success.report(__func__);
+  }
+
   GridKit::Testing::TestOutcome sharedBus()
   {
     TestStatus success                       = true;
@@ -316,6 +382,7 @@ int main()
 {
   GridKit::Testing::TestingResults result;
   result += twoBus();
+  result += tapController();
   result += sharedBus();
   result += governor();
   result += governorBoundary();
