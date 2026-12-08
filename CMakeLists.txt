@@ -54,6 +54,12 @@ option(GridKit_ENABLE_ZMQ "Enable ZeroMQ support" OFF)
 # Developer mode (including more verbose outputs) disabled by default
 option(GridKit_ENABLE_DEVELOPER_MODE "Enable developer mode" OFF)
 
+# CUDA support is disabled by default
+option(GridKit_ENABLE_CUDA "Enable CUDA support" OFF)
+
+# HIP support is disabled by default
+option(GridKit_ENABLE_HIP "Enable HIP support" OFF)
+
 # This allows use of "GRIDKIT_*" versions of the above options
 list(
   APPEND
@@ -67,7 +73,9 @@ list(
   OPENMP
   THREADS
   ZMQ
-  DEVELOPER_MODE)
+  DEVELOPER_MODE
+  CUDA
+  HIP)
 foreach(_opt IN LISTS _gridkit_enable_options)
   if(NOT DEFINED GRIDKIT_ENABLE_${_opt})
     set(GRIDKIT_ENABLE_${_opt} ${GridKit_ENABLE_${_opt}})
@@ -172,6 +180,27 @@ endif()
 
 if(GRIDKIT_ENABLE_ENZYME)
   include(FindEnzyme)
+endif()
+
+if(GRIDKIT_ENABLE_CUDA AND GRIDKIT_ENABLE_HIP)
+  message(FATAL_ERROR "GridKit_ENABLE_CUDA and GridKit_ENABLE_HIP cannot both be enabled.")
+endif()
+
+if(GRIDKIT_ENABLE_CUDA)
+  enable_language(CUDA)
+  set(GRIDKIT_GPU_LANGUAGE CUDA)
+  set(CMAKE_CUDA_STANDARD 20)
+  set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+endif()
+
+if(GRIDKIT_ENABLE_HIP)
+  if(CMAKE_VERSION VERSION_LESS 3.21)
+    message(FATAL_ERROR "HIP support requires CMake 3.21 or newer.")
+  endif()
+  enable_language(HIP)
+  set(GRIDKIT_GPU_LANGUAGE HIP)
+  set(CMAKE_HIP_STANDARD 20)
+  set(CMAKE_HIP_STANDARD_REQUIRED ON)
 endif()
 
 if(GRIDKIT_ENABLE_OPENMP)
