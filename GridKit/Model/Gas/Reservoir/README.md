@@ -1,6 +1,7 @@
 # Reservoir
 
-An ideal reservoir is a [Junction](../Junction/README.md) that holds constant pressure while supplying or absorbing gas.
+An ideal reservoir supplies or absorbs gas at constant pressure, a prescribed-pressure
+boundary as in [Gyrya and Zlotnik, §4](https://arxiv.org/pdf/1803.00418#page=11).
 
 ## Block Diagram
 

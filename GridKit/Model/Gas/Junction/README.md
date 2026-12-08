@@ -1,6 +1,8 @@
 # Junction
 
-A junction balances the mass flows of all terminals connected at pressure $p$.
+A junction connects its terminals at a common pressure $p$, with zero fitting
+volume and no local pressure loss. Gas stored in the adjacent pipes determines
+the pressure dynamics.
 
 ## Block Diagram
 
@@ -68,8 +70,8 @@ None.
 
 The signed nodal mass balance follows
 [Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
-Here $D$ is the set of connected terminals and $w$ is the applied withdrawal
-(zero by default).
+Here $D$ is the set of connected terminals and $w$ is the applied mass flow
+in per unit, positive for withdrawal and zero by default.
 
 ### Internal Equations
 
