@@ -9,7 +9,9 @@ add_test(
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # The fault study needs consistent restarts, which need KLU and Enzyme Jacobians
-if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE AND GRIDKIT_ENABLE_SUNDIALS_SPARSE)
+if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE
+   AND GRIDKIT_ENABLE_SUNDIALS_SPARSE
+   AND GRIDKIT_ENABLE_ENZYME)
   gridkit_example_add_file(WECC240.integrator.solver.json)
   add_test(
     NAME WECC240_partitioned_integrator
