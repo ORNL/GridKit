@@ -1,8 +1,11 @@
 #pragma once
 
+#include <functional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -103,30 +106,27 @@ namespace GridKit
       }
 
       /// Gets all components
+      using DeviceReader = std::function<void(const json&)>;
+      std::unordered_map<std::string_view, DeviceReader> readers;
+
+      auto add_reader = [&]<typename DataT>(const auto& manifest, std::vector<DataT>& instances)
+      {
+        readers.emplace(manifest.class_name, [&instances](const json& device)
+                        { instances.push_back(device.get<DataT>()); });
+      };
+      visitDeviceData(add_reader, sm);
+
       for (const auto& device : j.at("devices"))
       {
-        const auto& name = device.at("class").get_ref<const std::string&>();
-
-        bool found = false;
-        visitDeviceData([&]<typename... Keys>(
-                            const ComponentManifest<Keys...>&                 manifest,
-                            std::vector<ComponentData<RealT, IdxT, Keys...>>& instances)
-                        {
-          if (!found && name == manifest.class_name)
-          {
-            using Data = ComponentData<RealT, IdxT, Keys...>;
-            instances.push_back(device.get<Data>());
-            found = true;
-          } },
-                        sm);
-
-        if (!found)
+        const auto& name   = device.at("class").get_ref<const std::string&>();
+        const auto  reader = readers.find(name);
+        if (reader == readers.end())
         {
-          Log::error() << "\n\tInvalid device class: \"" << name << "\". "
-                       << "\n\tSee the \"devices\" list in your JSON file."
-                       << std::endl;
+          Log::error() << "Invalid device class: \"" << name
+                       << "\". Check the list of devices in the input file.\n";
           throw std::runtime_error("JSON parser failed");
         }
+        reader->second(device);
       }
 
       /// Gets hierarchical subsystems, which use this system's bases
