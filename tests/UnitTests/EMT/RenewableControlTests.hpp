@@ -7,8 +7,11 @@
 #pragma once
 
 #include <numbers>
+#include <vector>
 
 #include <nlohmann/json.hpp>
+
+#include <GridKit/CommonMath.hpp>
 
 #include "SystemCases.hpp"
 
@@ -110,6 +113,57 @@ namespace GridKit
         auto invalid = nlohmann::json::parse(CASE);
         invalid["devices"][0]["params"].erase("Vref0");
         success *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
+
+        return success.report(__func__);
+      }
+
+      /// The state of `reecb` at speed 1.125, which raises the active-power command, under a reactive-current limit of the voltage
+      TestOutcome reeca()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 2.0},
+          "buses": [],
+          "devices": [{"class": "Reeca", "id": "REEC",
+                       "params": {"V": 1.0, "mva": 1.0e-6, "Vref0": 1.0, "Trv": 0.5, "Tp": 0.5, "Tiq": 0.5, "Tpord": 0.5,
+                                  "Imax": 1.0, "Pflag": true, "Vq1": 0.5, "Iq1": 0.25, "Vq2": 1.0, "Iq2": 0.75,
+                                  "Vq3": 1.5, "Iq3": 0.75, "Vq4": 2.0, "Iq4": 0.75}}]
+        })";
+
+        constexpr const char* STATE = R"({"devices": {"REEC": {
+          "vmeas": [0.75], "pmeas": [0.25], "qv": [0.25], "pord": [0.5], "vsafe": [0.75], "sdip": [1.0],
+          "iqv": [0.125], "qref": [0.125], "eq": [0.125], "vpiq": [1.0], "rpord": [0.25], "ilcap": [0.75],
+          "iqmax": [0.875], "ipmax": [0.5], "iqraw": [0.25], "iqcmd": [0.25], "ipcmd": [0.25],
+          "vt": [1.0], "p": [0.5625], "q": [-0.28125], "qext": [0.125], "pref": [0.375], "omega": [1.125]}}})";
+
+        const auto system = makeSystem(CASE, STATE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        using Variables = EMT::ReecaInternalVariables;
+
+        auto& control = system->device("REEC");
+
+        success *= system->tagDifferentiable() == 0;
+        success *= control.tag() == controllerTags({Variables::vmeas, Variables::pmeas, Variables::xpiq, Variables::xpiv, Variables::qv, Variables::pord});
+
+        const auto near = [&control](Variables variable, RealT value)
+        { return isEqual(control.getResidual(variable)[0], value, kTol); };
+
+        // The order rises at (1.125 * 0.75 - 0.5) / 0.5, and the limit of the voltage of 0.75 is below the current limit
+        success *= system->evaluateResidual() == 0;
+        success *= near(Variables::rpord, 0.4375);
+        success *= near(Variables::iqmax, -0.875 + Math::min(0.25 + Math::linseg(0.75, 0.5, 1.0, 0.5), 1.0));
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, PLANT_TOL);
+
+        auto invalid                              = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["Thld2"]  = 0.5;
+        success                                  *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
 
         return success.report(__func__);
       }

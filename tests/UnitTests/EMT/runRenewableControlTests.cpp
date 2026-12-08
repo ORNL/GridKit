@@ -12,6 +12,7 @@ int main()
   GridKit::Testing::RenewableControlTests test;
 
   result += test.reecb();
+  result += test.reeca();
   result += test.repca();
 
   return result.summary();

@@ -25,11 +25,25 @@ namespace GridKit
       return sizes;
     }
 
+    /// Sizes of the inputs of `ModelDataT`, its `NUM_INPUT_VARIABLES` or 1 for each
+    template <typename ModelDataT, typename IdxT>
+    constexpr auto inputSizes()
+    {
+      if constexpr (requires { ModelDataT::NUM_INPUT_VARIABLES; })
+      {
+        return ModelDataT::NUM_INPUT_VARIABLES;
+      }
+      else
+      {
+        return scalarSizes<IdxT, Utilities::enum_size<typename ModelDataT::Inputs>()>();
+      }
+    }
+
     /**
      * @brief Controller of `GridKit/Model/Controller` as an EMT component.
      *
-     * Every internal variable and every input is of size 1, and a controller
-     * has no bus.
+     * Every internal variable is of size 1, and so is every input unless the
+     * model gives `NUM_INPUT_VARIABLES`. A controller has no bus.
      *
      * @tparam ModelT Controller with its EMT units: `CLASS_NAME`, the
      *         parameters, and `internalResidual`, which reads the inputs in
@@ -53,7 +67,7 @@ namespace GridKit
 
       static constexpr auto NUM_INTERNAL_VARIABLES = scalarSizes<IdxT, Utilities::enum_size<InternalVariablesT>()>();
       static constexpr auto NUM_BUS_VARIABLES      = scalarSizes<IdxT, Utilities::enum_size<BusesT>()>();
-      static constexpr auto NUM_INPUT_VARIABLES    = scalarSizes<IdxT, Utilities::enum_size<InputsT>()>();
+      static constexpr auto NUM_INPUT_VARIABLES    = inputSizes<ModelDataT, IdxT>();
       static constexpr auto NUM_OUTPUT_VARIABLES   = scalarSizes<IdxT, Utilities::enum_size<OutputsT>()>();
 
       explicit Controller(const ModelDataT& data);

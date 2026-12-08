@@ -18,8 +18,8 @@ namespace GridKit
     /**
      * @brief Construct a controller and its derived parameters.
      *
-     * Layout: the internal variables and the inputs of the controller, each
-     * of size 1. `verify` reports invalid data.
+     * Layout: the internal variables of the controller, each of size 1, and
+     * its inputs. `verify` reports invalid data.
      */
     template <template <typename, typename> class ModelT, typename scalar_type, typename index_type>
     Controller<ModelT, scalar_type, index_type>::Controller(const ModelDataT& data)

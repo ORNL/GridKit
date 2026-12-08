@@ -5,10 +5,16 @@
  */
 
 #include <GridKit/Model/Controller/Esdc1a/Esdc1aImpl.hpp>
+#include <GridKit/Model/Controller/Esst1a/Esst1aImpl.hpp>
+#include <GridKit/Model/Controller/Esst4b/Esst4bImpl.hpp>
+#include <GridKit/Model/Controller/Exst1Pti/Exst1PtiImpl.hpp>
 #include <GridKit/Model/Controller/GastPti/GastPtiImpl.hpp>
+#include <GridKit/Model/Controller/Ggov1/Ggov1Impl.hpp>
 #include <GridKit/Model/Controller/Hygov/HygovImpl.hpp>
+#include <GridKit/Model/Controller/Ieeeg1/Ieeeg1Impl.hpp>
 #include <GridKit/Model/Controller/Ieeest/IeeestImpl.hpp>
 #include <GridKit/Model/Controller/Ieeet1/Ieeet1Impl.hpp>
+#include <GridKit/Model/Controller/Reeca/ReecaImpl.hpp>
 #include <GridKit/Model/Controller/Reecb/ReecbImpl.hpp>
 #include <GridKit/Model/Controller/Repca/RepcaImpl.hpp>
 #include <GridKit/Model/Controller/SexsPti/SexsPtiImpl.hpp>
@@ -17,10 +23,16 @@
 
 #include "ControllerImpl.hpp"
 #include "Esdc1a.hpp"
+#include "Esst1a.hpp"
+#include "Esst4b.hpp"
+#include "Exst1Pti.hpp"
 #include "GastPti.hpp"
+#include "Ggov1.hpp"
 #include "Hygov.hpp"
+#include "Ieeeg1.hpp"
 #include "Ieeest.hpp"
 #include "Ieeet1.hpp"
+#include "Reeca.hpp"
 #include "Reecb.hpp"
 #include "Repca.hpp"
 #include "SexsPti.hpp"
@@ -54,10 +66,16 @@ namespace GridKit
 
     // Available template instantiations
     template class Controller<Esdc1aData, double, size_t>;
+    template class Controller<Esst1aData, double, size_t>;
+    template class Controller<Esst4bData, double, size_t>;
+    template class Controller<Exst1PtiData, double, size_t>;
     template class Controller<GastPtiData, double, size_t>;
+    template class Controller<Ggov1Data, double, size_t>;
     template class Controller<HygovData, double, size_t>;
+    template class Controller<Ieeeg1Data, double, size_t>;
     template class Controller<IeeestData, double, size_t>;
     template class Controller<Ieeet1Data, double, size_t>;
+    template class Controller<ReecaData, double, size_t>;
     template class Controller<ReecbData, double, size_t>;
     template class Controller<RepcaData, double, size_t>;
     template class Controller<SexsPtiData, double, size_t>;

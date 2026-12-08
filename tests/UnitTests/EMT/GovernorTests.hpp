@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <limits>
+
 #include <nlohmann/json.hpp>
 
 #include <GridKit/CommonMath.hpp>
@@ -185,6 +188,124 @@ namespace GridKit
         auto invalid                            = nlohmann::json::parse(CASE);
         invalid["devices"][0]["params"]["db2"]  = 0.125;
         success                                *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
+
+        return success.report(__func__);
+      }
+
+      /// A speed deviation of 0.125 through a gain of 4 and a lead-lag, and four turbine stages on a rating of 2
+      TestOutcome ieeeg1()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [],
+          "devices": [{"class": "Ieeeg1", "id": "GOV",
+                       "params": {"Trate": 2.0, "K": 4.0, "T1": 2.0, "T2": 1.0, "T3": 0.5, "Uo": 0.5, "Uc": -0.5, "T4": 0.5,
+                                  "K1": 0.25, "K2": 0.125, "T5": 2.0, "K3": 0.25, "K4": 0.125, "T6": 0.5, "K5": 0.25,
+                                  "T7": 0.5, "K7": 0.25}}]
+        })";
+
+        constexpr const char* STATE = R"({"devices": {"GOV": {
+          "pgv": [0.5], "xll": [0.25], "x4": [0.5], "x5": [0.25], "x6": [0.5], "x7": [0.25], "omegadb": [0.125],
+          "yomega": [0.375], "eg": [0.125], "rg": [0.25], "pgvnl": [0.5], "pmech_hp": [0.5], "pmech_lp": [0.25],
+          "omega": [1.125], "pref": [1.5], "paux": [0.5]}}})";
+
+        const auto system = makeSystem(CASE, STATE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        using Variables = EMT::Ieeeg1InternalVariables;
+
+        auto& governor = system->device("GOV");
+
+        // The turbine rating is 2 on the system base, which the references and the mechanical powers are on
+        success *= system->tagDifferentiable() == 0;
+        success *= governor.tag() == controllerTags({Variables::pgv, Variables::xll, Variables::x4, Variables::x5, Variables::x6, Variables::x7});
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(governor.getResidual(Variables::xll), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::x5), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::x6), {-0.5});
+        success *= rowsEqual(governor.getResidual(Variables::x7), {0.5});
+        success *= rowsEqual(governor.getResidual(Variables::eg), {0.0});
+        success *= rowsEqual(governor.getResidual(Variables::pmech_hp), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::pmech_lp), {-0.03125});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+
+        auto invalid                            = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["Eps"]  = 0.125;
+        success                                *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
+
+        return success.report(__func__);
+      }
+
+      /// A valve stroke of 0.375 at speed 1.125 passes a fuel flow of 0.421875, and the measured power rises toward 0.5
+      TestOutcome ggov1()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [],
+          "devices": [{"class": "Ggov1", "id": "GOV",
+                       "params": {"Trate": 2.0, "R": 0.25, "Tpelec": 0.5, "Kpgov": 2.0, "Kigov": 1.0, "Kdgov": 0.5,
+                                  "Tdgov": 0.5, "Kturb": 2.0, "Wfnl": 0.25, "Tb": 0.5, "Tc": 0.25, "Kpload": 2.0,
+                                  "Kiload": 1.0, "Ka": 2.0, "Ta": 0.5}}]
+        })";
+
+        constexpr const char* STATE = R"({"devices": {"GOV": {
+          "pmeas": [0.25], "xi": [0.25], "xact": [0.375], "xturb": [0.5], "xload": [0.75], "xldint": [0.25], "eg": [0.125],
+          "fsrn": [0.5], "fsrt": [1.0], "fsr": [0.5], "pmech": [1.0],
+          "omega": [1.125], "p": [1.0e6], "pref": [1.0], "paux": [0.5]}}})";
+
+        const auto system = makeSystem(CASE, STATE);
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        using Variables = EMT::Ggov1InternalVariables;
+
+        auto& governor = system->device("GOV");
+
+        // The turbine rating is 2 on the system base, which the references and the mechanical power are on
+        success *= system->tagDifferentiable() == 0;
+        success *= governor.tag() == controllerTags({Variables::pmeas, Variables::xd, Variables::xi, Variables::xact, Variables::xturb, Variables::xtemp, Variables::xload, Variables::xldint, Variables::xmw, Variables::xacc, Variables::xfsr});
+        success *= system->evaluateResidual() == 0;
+        success *= rowsEqual(governor.getResidual(Variables::pmeas), {0.5});
+        success *= rowsEqual(governor.getResidual(Variables::xd), {0.25});
+        success *= rowsEqual(governor.getResidual(Variables::xi), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::xturb), {-0.15625});
+        success *= rowsEqual(governor.getResidual(Variables::xldint), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::xacc), {0.25});
+        success *= rowsEqual(governor.getResidual(Variables::fsrn), {0.125});
+        success *= rowsEqual(governor.getResidual(Variables::fsrt), {-0.5});
+        success *= rowsEqual(governor.getResidual(Variables::pmech), {-0.078125});
+        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+
+        auto  selected = nlohmann::json::parse(CASE);
+        auto& rselect  = selected["devices"][0]["params"]["Rselect"];
+        for (const int selection : {-2, -1, 0, 1})
+        {
+          rselect  = selection;
+          success *= makeSystem(selected.dump().c_str(), STATE) != nullptr;
+        }
+        rselect  = -0.5;
+        success *= rejected(selected.dump().c_str(), STATE);
+        rselect  = std::numeric_limits<std::int64_t>::min();
+        success *= rejected(selected.dump().c_str(), STATE);
+        rselect  = std::numeric_limits<std::uint64_t>::max();
+        success *= rejected(selected.dump().c_str(), STATE);
+
+        auto invalid                             = nlohmann::json::parse(CASE);
+        invalid["devices"][0]["params"]["Teng"]  = 0.125;
+        success                                 *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
 
         return success.report(__func__);
       }
