@@ -55,6 +55,10 @@ add_subdirectory(PowerElectronics)
 add_subdirectory(Experimental)
 add_subdirectory(OptimalPowerFlow)
 
+if(TARGET SUNDIALS::kinsol)
+  add_subdirectory(PhasorDynamics/SteadyState)
+endif()
+
 if(TARGET SUNDIALS::idas)
   add_subdirectory(PhasorDynamics)
   add_subdirectory(Network)

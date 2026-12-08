@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -17,6 +20,9 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyState;
+    void addSteadyState(SteadyState& flow, const Exciter::SexsPtiData<double, size_t>& data, const std::array<std::optional<size_t>, 1>& buses);
+
     namespace Exciter
     {
       /// Internal variables of a `SexsPti`.
@@ -94,7 +100,19 @@ namespace GridKit
         int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
-        int                        setSignalIndices() override final;
+        Model::ConfigurationChecks verifyParameters() const;
+
+        ScalarT referenceVoltage(ScalarT Ec, ScalarT efd, ScalarT vs, ScalarT vuel, ScalarT voel) const
+        {
+          return Ec + efd / K_ - vs - vuel - voel;
+        }
+
+        bool validFieldVoltage(RealT efd) const
+        {
+          return efd >= Efdmin_ && efd <= Efdmax_;
+        }
+
+        int setSignalIndices() override final;
 
         SignalPortsT& getPorts()
         {

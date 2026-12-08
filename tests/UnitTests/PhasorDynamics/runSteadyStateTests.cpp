@@ -149,6 +149,64 @@ namespace
     return false;
   }
 
+  GridKit::Testing::TestOutcome loadsAndExciter()
+  {
+    TestStatus success = true;
+    auto       data    = readCase("TwoBusBasic.case.json");
+    data.signal.push_back({"Field voltage", 0});
+    data.signal.push_back({"Stabilizer voltage", 1});
+    data.genrou.front().signal_inputs[GenrouSignalInputs::efd] = 0;
+
+    auto& exciter                                              = data.sexspti.emplace_back();
+    exciter.disambiguation_string                              = "EX";
+    exciter.buses[Exciter::SexsPtiBuses::bus]                  = 0;
+    exciter.signal_outputs[Exciter::SexsPtiSignalOutputs::efd] = 0;
+    exciter.signal_inputs[Exciter::SexsPtiSignalInputs::vs]    = 1;
+    using Param                                                = Exciter::SexsPtiParameters;
+    exciter.parameters                                         = {{Param::Ta, 1.0}, {Param::Tb, 10.0}, {Param::Te, 0.1}, {Param::K, 100.0}, {Param::Efdmin, -3.0}, {Param::Efdmax, 5.0}};
+
+    auto& source                                                 = data.constant_source.emplace_back();
+    source.disambiguation_string                                 = "SRC";
+    source.signal_outputs[ConstantSignalSourceSignalOutputs::sr] = 1;
+    source.parameters[ConstantSignalSourceParameters::Sr]        = 0.01;
+    source.initial_values[ConstantSignalSourceInitialValues::sr] = 0.02;
+
+    auto& load                  = data.loadz.emplace_back();
+    load.disambiguation_string  = "Z";
+    load.buses[LoadZBuses::bus] = 0;
+    load.parameters             = {{LoadZParameters::R, 2.0}, {LoadZParameters::X, 1.0}};
+
+    auto& zip                    = data.loadzip.emplace_back();
+    zip.disambiguation_string    = "ZIP";
+    zip.buses[LoadZIPBuses::bus] = 0;
+    zip.parameters               = {{LoadZIPParameters::alphaI, 0.3}, {LoadZIPParameters::alphaP, 0.4}};
+
+    SteadyState flow(data);
+    flow.activePower("ZIP", -0.2);
+    flow.reactivePower("ZIP", -0.1);
+    flow.activePower("DV1", 0.8);
+    flow.voltageMagnitude(0, 1.0);
+    const auto  solution  = flow.solve();
+    const auto& x         = solution.values;
+    const auto  vr        = x[flow.bus(0, BusInitialValues::Vr)];
+    const auto  vi        = x[flow.bus(0, BusInitialValues::Vi)];
+    success              *= near(x[flow.field("Z", "ir")], -0.4 * vr - 0.2 * vi);
+    success              *= near(x[flow.field("Z", "ii")], 0.2 * vr - 0.4 * vi);
+    success              *= near(x[flow.field("EX", "vref")], 1.0 + x[flow.field("EX", "efd")] / 100.0 - 0.02);
+    success              *= equilibrium(solution);
+
+    exciter.parameters[Param::Efdmax] = 0.1;
+    SteadyState limited(data);
+    limited.activePower("ZIP", -0.2);
+    limited.reactivePower("ZIP", -0.1);
+    limited.activePower("DV1", 0.8);
+    limited.voltageMagnitude(0, 1.0);
+    success *= rejects([&]
+                       { limited.solve(); },
+                       "field voltage outside");
+    return success.report(__func__);
+  }
+
   GridKit::Testing::TestOutcome specifications()
   {
     TestStatus  success = true;
@@ -207,5 +265,6 @@ int main()
   result += governor();
   result += hierarchical();
   result += specifications();
+  result += loadsAndExciter();
   return result.summary();
 }

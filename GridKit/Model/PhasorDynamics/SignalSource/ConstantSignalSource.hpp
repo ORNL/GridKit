@@ -1,5 +1,8 @@
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
@@ -8,6 +11,9 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    class SteadyState;
+    void addSteadyState(SteadyState& flow, const ConstantSignalSourceData<double, size_t>& data, const std::array<std::optional<size_t>, 0>&);
+
     /// Internal variables for ConstantSignalSource
     enum class ConstantSignalSourceInternalVariables : size_t
     {
@@ -52,6 +58,16 @@ namespace GridKit
       int evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
+
+      ScalarT real() const
+      {
+        return s_real_;
+      }
+
+      ScalarT imag() const
+      {
+        return s_imag_;
+      }
 
       SignalPortsT& getPorts()
       {
