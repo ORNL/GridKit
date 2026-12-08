@@ -23,11 +23,11 @@
     arc[start angle=0, end angle=180, radius=0.35] -- cycle;
 \node[sig] at (0, -0.6) {$h$};
 
-% Pressure controller sensing the regulator outlet.
+% Pressure controller sensing junction pressure.
 \node[instrument] (controller) at (0, 1.75) {PC};
 \draw[semithick] (0, 0.9) -- (controller.south);
-\draw[semithick] (controller.east) -- (0.95, 1.75) -- (0.95, 0);
-\node[sig, left] at (controller.west) {$p^\mathrm{reg}$};
+\draw[semithick] (controller.west) -- (-0.95, 1.75) -- (-0.95, 0);
+\node[sig, right] at (controller.east) {$p^\mathrm{reg}$};
 
 % Flow meter.
 \draw[semithick] (1.94, -0.24) -- (1.94, 0.24);

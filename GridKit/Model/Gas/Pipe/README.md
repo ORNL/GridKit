@@ -39,6 +39,8 @@ $\Delta x^{\max}$ | [m]    | `dxmax`  | Maximum segment length              | 10
 
 ### Model Derived Parameters
 
+$T_p$ and $T_m$ are the pressure and mass-flow time scales in seconds.
+
 ```math
 \begin{aligned}
   N &= \left\lceil \dfrac{L}{\Delta x^{\max}} \right\rceil \\
@@ -75,16 +77,12 @@ None.
 
 ### External Variables
 
-#### Differential
+#### Differential or Algebraic
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|-----
 $p_0$  | [p.u.] | Junction 1 pressure |
 $p_N$  | [p.u.] | Junction 2 pressure |
-
-#### Algebraic
-
-None.
 
 ## Model Equations
 
@@ -128,6 +126,9 @@ None.
 
 ## Initialization
 
+All segments start at the steady flow between the endpoint pressures, with
+$\Pi(p_j)$ varying linearly along the pipe.
+
 ### Initial Values
 
 None.
@@ -136,6 +137,6 @@ None.
 
 Monitor    | Units  | Description          | Note
 -----------|--------|----------------------|------------------------------------------------------------------------------------------------------------
-`m1`       | [p.u.] | Mass flow            | Positive into junction 1
-`m2`       | [p.u.] | Mass flow            | Positive into junction 2
+`m1`       | [p.u.] | Flow into junction 1 | $-m_1 - \tfrac{1}{2}T_p\rho'(p_0)\dot p_0$
+`m2`       | [p.u.] | Flow into junction 2 | $m_N - \tfrac{1}{2}T_p\rho'(p_N)\dot p_N$
 `linepack` | [kg]   | Gas mass in the pipe | $m^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$

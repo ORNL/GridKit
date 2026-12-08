@@ -48,7 +48,7 @@ $m$    | [p.u.] | Delivered mass flow | Positive means into the junction
 
 ### External Variables
 
-#### Differential
+#### Differential or Algebraic
 
 Symbol | Units  | Description       | Note
 -------|--------|-------------------|-----
@@ -64,7 +64,9 @@ $m^\mathrm{inj}$    | [p.u.] | Requested mass flow | Positive means into the jun
 
 Smooth functions: [`min`](../../../CommonMath.md#minimum).
 
-Define the delivered fraction $h$:
+GridKit scales the prescribed nodal flow of
+[Gyrya and Zlotnik, Eq. (30)](https://arxiv.org/pdf/1803.00418#page=10)
+by the pressure-dependent delivery fraction $h$.
 
 ```math
 h =

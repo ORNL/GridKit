@@ -47,20 +47,17 @@ $p$    | [p.u.] | Discharge pressure |
 
 ### External Variables
 
-#### Differential
+#### Differential or Algebraic
 
 Symbol         | Units  | Description               | Note
 ---------------|--------|---------------------------|-----
 $p^\mathrm{s}$ | [p.u.] | Suction junction pressure |
 
-#### Algebraic
-
-None.
-
 ## Model Equations
 
 The ideal pressure ratio follows
 [Gyrya and Zlotnik, Eq. (31)](https://arxiv.org/pdf/1803.00418#page=10).
+Ratios $0<\alpha<1$ model a fixed pressure reduction.
 
 ### Internal Equations
 
@@ -93,7 +90,10 @@ $\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -            
 
 ## Monitors
 
+The discharge-side [storage coefficient](../Junction/README.md#model-derived-parameters)
+$C_c(p)$ accounts for gas accumulating in the connected pipe ends.
+
 Monitor | Units  | Description          | Note
 --------|--------|----------------------|-------------------------------
 `p`     | [p.u.] | Discharge pressure   |
-`m`     | [p.u.] | Discharged mass flow | $-\sum_{d \in D} \Delta m_d$
+`m`     | [p.u.] | Discharged mass flow | $C_c(p)\,\alpha\dot p^\mathrm{s} - \sum_{d \in D} \Delta m_d$
