@@ -47,7 +47,7 @@ namespace
     SteadyState flow(data);
     flow.activePower("DV1", 1.0);
     flow.voltageMagnitude(0, 1.0);
-    const auto pv   = flow.solve();
+    const auto pv   = flow.solve(1e-10);
     const auto efd  = flow.field("DV1", GenrouSignalInputs::efd);
     const auto pm   = flow.field("DV1", GenrouSignalInputs::pmech);
     success        *= near(pv.values[efd], 1.9140319991);
@@ -59,7 +59,7 @@ namespace
     SteadyState fixed(data);
     fixed.fix(fixed.field("DV1", GenrouSignalInputs::efd), pv.values[efd]);
     fixed.fix(fixed.field("DV1", GenrouSignalInputs::pmech), pv.values[pm]);
-    const auto result  = fixed.solve();
+    const auto result  = fixed.solve(1e-10);
     success           *= equilibrium(result);
     for (size_t i = 0; i < pv.values.size(); ++i)
     {
@@ -85,7 +85,7 @@ namespace
     flow.activePower("DV2", 0.4);
     flow.voltageMagnitude(0, 1.02);
     flow.shareReactivePower("DV1", "DV2", 0.25);
-    const auto   solution = flow.solve();
+    const auto   solution = flow.solve(1e-10);
     const auto&  x        = solution.values;
     const double vr = x[flow.bus(0, BusInitialValues::Vr)], vi = x[flow.bus(0, BusInitialValues::Vi)];
     const double ir = x[flow.field("DV2", "ir")], ii = x[flow.field("DV2", "ii")];
@@ -241,7 +241,7 @@ namespace
     flow.reactivePower("ZIP", -0.1);
     flow.activePower("DV1", 0.8);
     flow.voltageMagnitude(0, 1.0);
-    const auto  solution  = flow.solve();
+    const auto  solution  = flow.solve(1e-10);
     const auto& x         = solution.values;
     const auto  vr        = x[flow.bus(0, BusInitialValues::Vr)];
     const auto  vi        = x[flow.bus(0, BusInitialValues::Vi)];

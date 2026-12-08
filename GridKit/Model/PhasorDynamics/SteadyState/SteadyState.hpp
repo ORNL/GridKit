@@ -64,7 +64,7 @@ namespace GridKit::PhasorDynamics
     void reactivePower(const std::string& device, RealT q);
     void shareReactivePower(const std::string& first, const std::string& second, RealT fraction);
 
-    Solution solve(RealT tolerance = 1e-10) const;
+    Solution solve(RealT tolerance = 1e-6) const;
 
   private:
     friend class SteadyStateLayout;
