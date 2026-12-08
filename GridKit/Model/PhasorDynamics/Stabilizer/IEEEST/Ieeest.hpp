@@ -78,13 +78,14 @@ namespace GridKit
         Ieeest(const ModelDataT& data);
         ~Ieeest();
 
-        int setGridKitComponentID(IdxT) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -104,6 +105,7 @@ namespace GridKit
             ScalarT*);
 
       private:
+        RealT input_{};
         RealT A1_{0};
         RealT A2_{0};
         RealT A3_{0};

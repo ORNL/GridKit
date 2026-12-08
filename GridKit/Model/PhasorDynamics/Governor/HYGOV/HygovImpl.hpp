@@ -36,9 +36,20 @@ namespace GridKit
       Hygov<scalar_type, index_type>::Hygov(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = static_cast<IdxT>(Utilities::enum_size<HygovInternalVariables>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Hygov<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Hygov");
+        pmech_ = reader.readReal(InitialValue::pmech).value_or(ZERO<RealT>);
+        speed_ = reader.readReal(InitialValue::speed).value_or(ZERO<RealT>);
+        paux_  = reader.readReal(InitialValue::paux).value_or(ZERO<RealT>);
       }
 
       template <typename scalar_type, typename index_type>
@@ -64,8 +75,7 @@ namespace GridKit
        *
        * Sizes the state, residual, and signal-interface buffers, initializes
        * the identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases HYGOV storage from
-       * here on, which is how initialize() reads the machine value.
+       * internal state it publishes.
        * HYGOV attaches to no bus, so the bus-interface buffer stays empty.
        * Repeated calls reuse the allocated vectors.
        *
@@ -218,15 +228,11 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize HYGOV from the mechanical-power port
+       * @brief Initialize HYGOV from the saved mechanical power
        *
-       * Reads the assigned system-base `pmech` node and the attached speed
-       * and auxiliary-power inputs, solves the component-base steady state
-       * that preserves the given value, and publishes the resolved load reference
-       * to an attached `pref` signal.
+       * Uses the saved mechanical power, speed, and auxiliary power to resolve the steady state.
        *
        * @pre allocate() has completed.
-       * @pre The machine model has initialized the assigned `pmech` node.
        *
        * @post On success the state zeros every residual row at machine
        *       rounding; a value clipped to the achievable-power range edge
@@ -265,21 +271,9 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        // The assigned pmech node aliases this entry after allocate(). Its
-        // system-base value remains untouched throughout initialization.
-        const ScalarT pmech0_system = y[PMECH];
-
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template port<HygovSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
-
-        ScalarT paux0_system{ZERO<RealT>};
-        if (auto paux_port = ports_.in.template port<HygovSignalInputs::paux>())
-        {
-          paux0_system = paux_port.readSignal();
-        }
+        const ScalarT pmech0_system{pmech_};
+        const ScalarT omega0{speed_};
+        const ScalarT paux0_system{paux_};
 
         auto is_finite = [](ScalarT value)
         {
@@ -365,6 +359,7 @@ namespace GridKit
           return 1;
         }
 
+        y[PMECH]   = pmech_;
         y[XN]      = xn0;
         y[XF]      = ZERO<RealT>;
         y[C]       = gate0;
@@ -381,12 +376,6 @@ namespace GridKit
         Gmax_response_ = Gmax_response;
         Hdam_eff_      = Hdam0;
         pref_set_      = static_cast<RealT>(pref0);
-        paux_set_      = static_cast<RealT>(paux0_system);
-
-        if (auto pref_port = ports_.in.template port<HygovSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
 
         if (Hdam_eff_ > Hdam_)
         {
@@ -502,9 +491,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = ZERO<RealT>;
+        ws[OMEGA] = speed_;
         ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
+        ws[PAUX]  = paux_;
 
         if (auto omega_port = ports_.in.template port<HygovSignalInputs::speed>())
         {

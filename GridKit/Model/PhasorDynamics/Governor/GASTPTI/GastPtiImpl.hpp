@@ -37,9 +37,19 @@ namespace GridKit
       GastPti<scalar_type, index_type>::GastPti(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = static_cast<IdxT>(Utilities::enum_size<GastPtiInternalVariables>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      void GastPti<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "GastPti");
+        pmech_ = reader.readReal(InitialValue::pmech).value_or(ZERO<RealT>);
+        speed_ = reader.readReal(InitialValue::speed).value_or(ZERO<RealT>);
       }
 
       /**
@@ -67,8 +77,7 @@ namespace GridKit
        *
        * Sizes the state, residual, and signal-interface buffers, seeds the
        * identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases GASTPTI storage from
-       * here on, which is how initialize() reads the seed the machine wrote.
+       * internal state it publishes.
        * Repeated allocation by this model reuses its existing link.
        * GASTPTI attaches to no bus, so the bus-interface buffer stays empty.
        *
@@ -163,7 +172,7 @@ namespace GridKit
         checks.check(ports_.out.template port<GastPtiSignalOutputs::pmech>().connected(),
                      "pmech output must be assigned");
 
-        // An attached port must resolve to writable signal storage.
+        // An attached port must resolve to linked signal storage.
         auto check_attached_signal =
             [&]<GastPtiSignalInputs variable>(const char* name) -> bool
         {
@@ -226,7 +235,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize GASTPTI from the seeded mechanical-power port
+       * @brief Initialize GASTPTI from the saved mechanical power
        *
        * Reads the required system-base `pmech` seed and optional speed input,
        * resolves the response limits and valve mask, and seats every
@@ -240,7 +249,6 @@ namespace GridKit
        * modified.
        *
        * @pre allocate() has completed.
-       * @pre The machine model has seeded the assigned `pmech` node.
        *
        * @return int 0 on success; nonzero when allocation, configuration,
        *             seed, candidate, response-limit, or active temperature-
@@ -269,20 +277,15 @@ namespace GridKit
           return 1;
         }
 
-        auto*         y             = y_.getData();
-        const ScalarT pmech_system0 = y[PMECH];
+        auto*         y = y_.getData();
+        const ScalarT pmech_system0{pmech_};
         if (!std::isfinite(static_cast<RealT>(pmech_system0)))
         {
           Log::error() << "GastPti: initial pmech seed must be finite\n";
           return 1;
         }
 
-        RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template port<GastPtiSignalInputs::speed>())
-        {
-          omega0 = static_cast<RealT>(omega_port.readSignal());
-        }
-
+        const RealT omega0 = speed_;
         if (!std::isfinite(omega0))
         {
           Log::error() << "GastPti: initial speed input must be finite\n";
@@ -360,6 +363,7 @@ namespace GridKit
           s_valve_ = ONE<RealT>;
         }
 
+        y[PMECH]  = pmech_;
         y[XVALVE] = static_cast<ScalarT>(xflow0);
         y[XFLOW]  = static_cast<ScalarT>(xflow0);
         y[XTEMP]  = static_cast<ScalarT>(xflow0);
@@ -368,10 +372,6 @@ namespace GridKit
         y[VLV]    = static_cast<ScalarT>(vlv0);
 
         pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template port<GastPtiSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -461,7 +461,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = ZERO<RealT>;
+        ws[OMEGA] = speed_;
         ws[PREF]  = pref_set_;
 
         if (auto omega_port = ports_.in.template port<GastPtiSignalInputs::speed>())

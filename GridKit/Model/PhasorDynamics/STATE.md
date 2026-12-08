@@ -26,7 +26,7 @@ For example `texas-summer2025.state.json` might be structured as:
 
 Bus entries are keyed by the case bus `number`. Device entries are keyed by the case device `id`.
 
-Each entry gives initial outputs and operating settings. Models use these values and connected inputs to initialize their own state.
+Each device initializes from its saved inputs, outputs, and operating settings. Terminal voltage comes from the bus state entry. Live signals are used when evaluating the residual.
 
 Buses own their voltage outputs. Devices own their terminal current outputs. These values support initialization across PowerFlow, OPF, PhasorDynamics, and EMT.
 

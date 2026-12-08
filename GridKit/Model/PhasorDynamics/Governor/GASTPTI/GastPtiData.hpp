@@ -62,6 +62,7 @@ namespace GridKit
       enum class GastPtiInitialValues : size_t
       {
         pmech,
+        speed,
       };
 
       /**
@@ -125,6 +126,7 @@ namespace GridKit
           }},
           .initial_values = {{
               {GastPtiInitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
+              {GastPtiInitialValues::speed, "p.u.", "Machine speed deviation"},
           }},
       };
 

@@ -1,11 +1,13 @@
 #pragma once
 
+#include <complex>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -30,6 +32,11 @@ namespace GridKit
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
 
       Component() = default;
+
+      explicit Component(const BusBase<ScalarT, IdxT>* bus)
+        : terminal_voltage_(bus ? bus->initialVoltage() : std::complex<RealT>{})
+      {
+      }
 
       virtual ~Component()
       {
@@ -293,6 +300,8 @@ namespace GridKit
       }
 
     protected:
+      std::complex<RealT> terminal_voltage_{};
+
       /**
        * @brief Log every problem verify() reports.
        *

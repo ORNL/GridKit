@@ -114,13 +114,14 @@ namespace GridKit
         Reecb(BusT* bus, const ModelDataT& data);
         ~Reecb();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -140,6 +141,10 @@ namespace GridKit
             ScalarT*       f);
 
       private:
+        std::optional<RealT>   qgen_;
+        std::optional<RealT>   pe_;
+        RealT                  iqcmd_{};
+        RealT                  ipcmd_{};
         /// Hinge width chosen so closed-circle leakage stays below the
         /// initialization tolerance [p.u. current squared].
         static constexpr RealT CURRENT_CIRCLE_KNEE =

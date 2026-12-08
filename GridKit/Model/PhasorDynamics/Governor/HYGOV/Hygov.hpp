@@ -97,13 +97,14 @@ namespace GridKit
         Hygov(const ModelDataT& data);
         ~Hygov();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -123,9 +124,11 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        void initializeParameters(const ModelDataT& data);
-        void initializeMonitor();
-        void setDerivedParameters();
+        RealT speed_{};
+        RealT pmech_{};
+        void  initializeParameters(const ModelDataT& data);
+        void  initializeMonitor();
+        void  setDerivedParameters();
 
         /// Evaluate the nonlinear gate-to-power curve as a fixed sum of
         /// smooth linear segments.
@@ -179,7 +182,7 @@ namespace GridKit
         RealT   Gmax_response_{Gmax_};
         RealT   Hdam_eff_{Hdam_};
         ScalarT pref_set_{0};
-        ScalarT paux_set_{0};
+        RealT   paux_{};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

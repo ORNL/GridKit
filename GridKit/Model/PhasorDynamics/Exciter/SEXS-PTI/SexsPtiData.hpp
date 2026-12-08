@@ -56,6 +56,9 @@ namespace GridKit
       enum class SexsPtiInitialValues : size_t
       {
         efd,
+        vs,
+        vuel,
+        voel,
       };
 
       template <typename real_type, typename index_type>
@@ -99,13 +102,16 @@ namespace GridKit
               {SexsPtiSignalInputs::voel, "Over-excitation limiter input"},
           }},
           .outputs        = {{
-              {SexsPtiSignalOutputs::efd, "Required field-voltage output seeded by the machine"},
+              {SexsPtiSignalOutputs::efd, "Required field-voltage output"},
           }},
           .monitors       = {{
               {SexsPtiMonitorableVariables::efd, "p.u.", "Field-voltage output"},
           }},
           .initial_values = {{
               {SexsPtiInitialValues::efd, "p.u.", "Initial field voltage"},
+              {SexsPtiInitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {SexsPtiInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
+              {SexsPtiInitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
           }},
       };
 

@@ -66,12 +66,12 @@ namespace GridKit
 
         using namespace GridKit::PhasorDynamics::Exciter;
 
-        auto data    = makeTestData();
-        auto exciter = SexsPti<ScalarT, IdxT>(&bus, data);
+        auto data                                                               = makeTestData();
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::efd] = 1.2;
+        auto exciter                                                            = SexsPti<ScalarT, IdxT>(&bus, data);
         exciter.getPorts().out.template port<SexsPtiSignalOutputs::efd>().connect(&efd_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.verify().passed());
         exciter.initialize();
         exciter.evaluateResidual();
@@ -117,13 +117,14 @@ namespace GridKit
 
         using namespace GridKit::PhasorDynamics::Exciter;
 
-        auto data    = makeTestData();
-        auto exciter = SexsPti<ScalarT, IdxT>(&bus, data);
+        auto data                                                               = makeTestData();
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::efd] = 1.2;
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::vs]  = 0.25;
+        auto exciter                                                            = SexsPti<ScalarT, IdxT>(&bus, data);
         exciter.getPorts().out.template port<SexsPtiSignalOutputs::efd>().connect(&efd_node);
         exciter.getPorts().in.template port<SexsPtiSignalInputs::vs>().connect(&vs_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.verify().passed());
         exciter.initialize();
         exciter.evaluateResidual();
@@ -152,7 +153,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
         ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
+        ScalarT                                   vref_value{5.32};
         ScalarT                                   vuel_value{-0.4};
         ScalarT                                   voel_value{0.2};
         IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
@@ -164,7 +165,10 @@ namespace GridKit
         vuel_node.link(&vuel_value, &vuel_index);
         voel_node.link(&voel_value, &voel_index);
 
-        auto                                            data = makeTestData();
+        auto data                                                                = makeTestData();
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::efd]  = 1.2;
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::vuel] = -0.4;
+        data.initial_values[PhasorDynamics::Exciter::SexsPtiInitialValues::voel] = 0.2;
         PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(&bus, data);
         exciter.getPorts().out.template port<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd_node);
         exciter.getPorts().in.template port<PhasorDynamics::Exciter::SexsPtiSignalInputs::vref>().connect(&vref_node);
@@ -172,7 +176,6 @@ namespace GridKit
         exciter.getPorts().in.template port<PhasorDynamics::Exciter::SexsPtiSignalInputs::voel>().connect(&voel_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 

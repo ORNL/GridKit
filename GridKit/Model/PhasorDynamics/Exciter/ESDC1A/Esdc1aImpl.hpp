@@ -37,12 +37,23 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Esdc1a<scalar_type, index_type>::Esdc1a(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+        : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = static_cast<IdxT>(Utilities::enum_size<Esdc1aInternalVariables>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Esdc1a<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Esdc1a");
+        efd_   = reader.readReal(InitialValue::efd).value_or(ZERO<RealT>);
+        speed_ = reader.readReal(InitialValue::speed).value_or(ZERO<RealT>);
+        vs_    = reader.readReal(InitialValue::vs).value_or(ZERO<RealT>);
+        vuel_  = reader.readReal(InitialValue::vuel).value_or(ZERO<RealT>);
       }
 
       /**
@@ -71,9 +82,7 @@ namespace GridKit
        *
        * Sizes the state, residual, bus-interface, and signal-interface
        * buffers, seeds the identity index maps, and points an assigned `efd`
-       * node at the internal field-voltage state. That node aliases ESDC1A
-       * storage from here on, which is how initialize() reads the seed a
-       * machine model wrote. Repeated calls reuse the allocated vectors.
+       * node at the internal field-voltage state. Repeated calls reuse the allocated vectors.
        *
        * @return Zero on success.
        */
@@ -168,7 +177,7 @@ namespace GridKit
           checks.fail("speed signal is required when Spdmlt is enabled");
         }
 
-        // An attached port must resolve to writable signal storage. The
+        // An attached port must resolve to linked signal storage. The
         // enumerator is a template argument, so each port names itself once.
         auto check_attached_signal =
             [&]<Esdc1aSignalInputs variable>(const char* name)
@@ -191,9 +200,7 @@ namespace GridKit
       /**
        * @brief Initialize ESDC1A from the field-voltage output
        *
-       * Resolves the steady internal state and voltage reference while
-       * preserving the seeded `efd`, latches attached Known inputs, and
-       * publishes the reference to an attached `vref` signal.
+       * Resolves the steady state and voltage reference from the saved field voltage and inputs.
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
        *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
@@ -231,29 +238,11 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        // The assigned efd node aliases this entry after allocate(). Its
-        // seeded value remains untouched throughout initialization.
-        const ScalarT efd0 = y[EFD];
-
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template port<Esdc1aSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
-
-        ScalarT vs0{ZERO<RealT>};
-        if (auto vs_port = ports_.in.template port<Esdc1aSignalInputs::vs>())
-        {
-          vs0 = vs_port.readSignal();
-        }
-
-        ScalarT vuel0{ZERO<RealT>};
-        if (auto vuel_port = ports_.in.template port<Esdc1aSignalInputs::vuel>())
-        {
-          vuel0 = vuel_port.readSignal();
-        }
-
-        const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd0{efd_};
+        const ScalarT omega0{speed_};
+        const ScalarT vs0{vs_};
+        const ScalarT vuel0{vuel_};
+        const ScalarT vc0{std::abs(this->terminal_voltage_)};
 
         ret = std::isfinite(static_cast<RealT>(efd0))
               && std::isfinite(static_cast<RealT>(vc0))
@@ -350,15 +339,7 @@ namespace GridKit
         y[VFE]  = vfe0;
         y[EFD]  = efd0;
 
-        omega_set_ = static_cast<RealT>(omega0);
-        vref_set_  = static_cast<RealT>(vref0);
-        vs_set_    = static_cast<RealT>(vs0);
-        vuel_set_  = static_cast<RealT>(vuel0);
-
-        if (auto vref_port = ports_.in.template port<Esdc1aSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
+        vref_set_ = static_cast<RealT>(vref0);
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -468,10 +449,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
+        ws[OMEGA] = speed_;
         ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
+        ws[VS]    = vs_;
+        ws[VUEL]  = vuel_;
 
         if (auto omega_port = ports_.in.template port<Esdc1aSignalInputs::speed>())
         {

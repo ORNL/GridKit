@@ -32,9 +32,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       struct Reecb<scalar_type, index_type>::InitialPoint
       {
-        // TODO: this should be fixed. sizing this array based on ordering of
-        //       variables seems fragile
-        std::array<RealT, static_cast<size_t>(ReecbInternalVariables::IQCMD)>
+        std::array<RealT, Utilities::enum_size<ReecbInternalVariables>()>
             variables{};
         std::array<RealT, Utilities::enum_size<ReecbExternalVariables>()>
               signals{};
@@ -56,12 +54,23 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Reecb<scalar_type, index_type>::Reecb(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+        : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = static_cast<IdxT>(Utilities::enum_size<ReecbInternalVariables>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Reecb<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Reecb");
+        ipcmd_ = reader.readReal(InitialValue::ipcmd).value_or(ZERO<RealT>);
+        iqcmd_ = reader.readReal(InitialValue::iqcmd).value_or(ZERO<RealT>);
+        pe_    = reader.readReal(InitialValue::pe);
+        qgen_  = reader.readReal(InitialValue::qgen);
       }
 
       /**
@@ -263,7 +272,6 @@ namespace GridKit
        *
        * @pre allocate() has completed.
        * @pre verify() reports a valid parameter and port configuration.
-       * @pre The terminal bus and current-command states are initialized.
        *
        * @post On failure no state, derivative, parameter, or signal storage is
        *       modified.
@@ -341,29 +349,18 @@ namespace GridKit
         const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
-        const auto* y = y_.getData();
-
-        const RealT ipcmd0_system = static_cast<RealT>(y[IPCMD]);
-        const RealT iqcmd0_system = static_cast<RealT>(y[IQCMD]);
+        const RealT ipcmd0_system = ipcmd_;
+        const RealT iqcmd0_system = iqcmd_;
         const RealT ipcmd0        = this->toComponentBase(ipcmd0_system);
         const RealT iqcmd0        = this->toComponentBase(iqcmd0_system);
-        const RealT vr0           = static_cast<RealT>(Vr());
-        const RealT vi0           = static_cast<RealT>(Vi());
+        const RealT vr0           = this->terminal_voltage_.real();
+        const RealT vi0           = this->terminal_voltage_.imag();
         const RealT vt0           = std::sqrt(vr0 * vr0 + vi0 * vi0);
         const RealT vmeas0        = vt0;
         const RealT vmeas_safe0   = Math::max(vmeas0, VMEAS_MINIMUM);
 
-        RealT pe0_system   = this->toSystemBase(ipcmd0 * vmeas_safe0);
-        RealT qgen0_system = this->toSystemBase(iqcmd0 * vmeas_safe0);
-
-        if (auto pe_port = ports_.in.template port<ReecbSignalInputs::pe>())
-        {
-          pe0_system = static_cast<RealT>(pe_port.readSignal());
-        }
-        if (auto qgen_port = ports_.in.template port<ReecbSignalInputs::qgen>())
-        {
-          qgen0_system = static_cast<RealT>(qgen_port.readSignal());
-        }
+        const RealT pe0_system   = pe_.value_or(this->toSystemBase(ipcmd0 * vmeas_safe0));
+        const RealT qgen0_system = qgen_.value_or(this->toSystemBase(iqcmd0 * vmeas_safe0));
 
         const RealT pmeas0 = this->toComponentBase(pe0_system);
         const RealT qgen0  = this->toComponentBase(qgen0_system);
@@ -643,6 +640,8 @@ namespace GridKit
         point.variables[IPMAX]  = ipmax0;
         point.variables[IQBASE] = iqbase0;
         point.variables[IQRAW]  = iqraw_check;
+        point.variables[IPCMD]  = ipcmd_;
+        point.variables[IQCMD]  = iqcmd_;
         point.signals[PE]       = pe0_system;
         point.signals[QGEN]     = qgen0_system;
         point.signals[QEXT]     = qext0_port;
@@ -688,7 +687,6 @@ namespace GridKit
         Imax_ = point.imax;
 
         auto* y = y_.getData();
-        // Preserve the owned IQCMD and IPCMD inputs.
         for (size_t entry = 0; entry < point.variables.size(); ++entry)
         {
           y[entry] = static_cast<ScalarT>(point.variables[entry]);
@@ -704,19 +702,6 @@ namespace GridKit
         qext_set_   = static_cast<RealT>(point.signals[QEXT]);
         pfaref_set_ = static_cast<RealT>(point.signals[PFAREF]);
         pref_set_   = static_cast<RealT>(point.signals[PREF]);
-
-        if (ports_.in.template port<ReecbSignalInputs::qext>())
-        {
-          ports_.in.template port<ReecbSignalInputs::qext>().writeValue(qext_set_);
-        }
-        if (ports_.in.template port<ReecbSignalInputs::pfaref>())
-        {
-          ports_.in.template port<ReecbSignalInputs::pfaref>().writeValue(pfaref_set_);
-        }
-        if (ports_.in.template port<ReecbSignalInputs::pref>())
-        {
-          ports_.in.template port<ReecbSignalInputs::pref>().writeValue(pref_set_);
-        }
 
         if (q_adjusted)
         {

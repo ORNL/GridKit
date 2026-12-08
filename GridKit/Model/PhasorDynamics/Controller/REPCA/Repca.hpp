@@ -119,13 +119,14 @@ namespace GridKit
         Repca(BusT* bus, const ModelDataT& data);
         ~Repca();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -145,6 +146,13 @@ namespace GridKit
             ScalarT*       f);
 
       private:
+        RealT                                                freq_{};
+        RealT                                                q_{};
+        RealT                                                p_{};
+        RealT                                                ii_{};
+        RealT                                                ir_{};
+        RealT                                                pext_{};
+        RealT                                                qext_{};
         /// Smooth asymmetric frequency-droop response.
         static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
 

@@ -97,7 +97,8 @@ namespace GridKit
         data.parameters[Params::Se1] = 0.0;
         data.parameters[Params::Se2] = 0.0;
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::efd] = 1.2;
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(&bus, data);
         PhasorDynamics::SignalNode<ScalarT, IdxT>      efd_node;
         ScalarT                                        efd_value{0.0};
@@ -110,7 +111,6 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.tagDifferentiable();
 
@@ -212,7 +212,10 @@ namespace GridKit
 
         auto data = makeTestData();
 
-        PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::efd]  = 1.2;
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::vuel] = -0.4;
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::voel] = 0.2;
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(&bus, data);
         PhasorDynamics::SignalNode<ScalarT, IdxT>      efd_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT>      vref_node;
@@ -240,14 +243,16 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 
         const auto* y = exciter.y().getData();
         const auto* f = exciter.getResidual().getData();
 
-        // vref absorbs both limiter inputs; later changes enter with unit gain.
+        success    *= isEqual(vref_value, static_cast<ScalarT>(0.0), kTol);
+        vref_value  = y[0] + y[4] + y[5] - vuel_value - voel_value;
+        exciter.evaluateResidual();
+
         success *= isEqual(vref_node.read(),
                            y[0] + y[4] + y[5] - vuel_value - voel_value,
                            kTol);

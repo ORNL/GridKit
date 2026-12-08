@@ -24,7 +24,8 @@
     },
     "devices": {
         "1": {
-            "pmech": 0.0
+            "pmech": 0.0,
+            "speed": 0.0
         }
     }
 }

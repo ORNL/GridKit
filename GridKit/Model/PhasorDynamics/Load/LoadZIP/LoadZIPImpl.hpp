@@ -20,8 +20,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     LoadZIP<scalar_type, index_type>::LoadZIP(BusT*             bus,
                                               const ModelDataT& data)
-      : bus_(bus),
-        monitor_(std::make_unique<MonitorT>(data))
+      : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -100,8 +99,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
-      const ScalarT vr = Vr();
-      const ScalarT vi = Vi();
+      const ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
+      const ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
 
       const RealT vm0 = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
       if (!(vm0 > RealT{0}) || !std::isfinite(vm0))

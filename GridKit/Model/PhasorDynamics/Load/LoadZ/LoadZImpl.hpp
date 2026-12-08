@@ -23,8 +23,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(BusT*             bus,
                                           const ModelDataT& data)
-      : bus_(bus),
-        monitor_(std::make_unique<MonitorT>(data))
+      : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
     {
       using Parameter = typename ModelDataT::Parameters;
 
@@ -93,8 +92,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
+      ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
+      ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
       ScalarT ir = -(g_ * vr - b_ * vi);
       ScalarT ii = -(b_ * vr + g_ * vi);
 

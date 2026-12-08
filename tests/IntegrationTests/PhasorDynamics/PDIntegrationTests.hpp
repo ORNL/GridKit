@@ -389,6 +389,7 @@ namespace GridKit
 
         set_data.gov.resize(1);
         set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
+        set_data.gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
         set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
         set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
         set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
@@ -402,6 +403,7 @@ namespace GridKit
         set_data.exciter.resize(1);
         set_data.exciter[0].buses[Ieeet1Buses::bus]                  = 0;
         set_data.exciter[0].signal_inputs[Ieeet1SignalInputs::speed] = 0;
+        set_data.exciter[0].initial_values[Ieeet1InitialValues::efd] = 1.9140390706197903;
         set_data.exciter[0].signal_outputs[Ieeet1SignalOutputs::efd] = 2;
         set_data.exciter[0].parameters[Ieeet1Parameters::Tr]         = 0.0;
         set_data.exciter[0].parameters[Ieeet1Parameters::Ka]         = 50.;
@@ -490,6 +492,7 @@ namespace GridKit
 
         set_data.gov.resize(1);
         set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
+        set_data.gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
         set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
         set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
         set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
@@ -780,6 +783,10 @@ namespace GridKit
         converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
 
         auto& controller                                     = data.reecb.emplace_back();
+        controller.initial_values[ReecbInitialValues::ipcmd] = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::iqcmd] = INITIAL_REACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pe]    = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::qgen]  = INITIAL_REACTIVE_POWER;
         controller.buses[ReecbBuses::bus]                    = RENEWABLE_BUS_ID;
         controller.signal_inputs[ReecbSignalInputs::pe]      = signalId(LoopSignal::PBRANCH);
         controller.signal_inputs[ReecbSignalInputs::qgen]    = signalId(LoopSignal::QBRANCH);
@@ -795,6 +802,12 @@ namespace GridKit
         controller.parameters[ReecbParameters::VFlag]        = true;
 
         auto& plant                                    = data.repca.emplace_back();
+        plant.initial_values[RepcaInitialValues::ir]   = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::ii]   = -INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::p]    = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::q]    = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::qext] = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::pext] = INITIAL_ACTIVE_POWER;
         plant.buses[RepcaBuses::bus]                   = RENEWABLE_BUS_ID;
         plant.signal_inputs[RepcaSignalInputs::ir]     = signalId(LoopSignal::IR);
         plant.signal_inputs[RepcaSignalInputs::ii]     = signalId(LoopSignal::II);

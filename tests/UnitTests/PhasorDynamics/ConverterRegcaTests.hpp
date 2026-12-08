@@ -115,8 +115,7 @@ namespace GridKit
         TestStatus success = true;
 
         // A 50 MVA converter on the 100 MVA system base at a (0.8, 0.6)
-        // terminal. The command values are sentinels; initialize() must
-        // publish the resolved steady-state commands over them.
+        // terminal. Initializing the converter must preserve both command sources.
         auto data                    = makeData();
         data.parameters[Params::mva] = 50.0;
 
@@ -132,7 +131,8 @@ namespace GridKit
         fixture.regca.getPorts().out.template port<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
 
         success *= fixture.initialize();
-        success *= (fixture.evaluate() == 0);
+        success *= scalarMatches(fixture.ipcmd, -1.0, "independent active-current source");
+        success *= scalarMatches(fixture.iqcmd, 1.0, "independent reactive-current source");
 
         // P, Q and branch currents remain on system base; current-command
         // signals convert the 50 MVA component-base states back to system base.
@@ -145,9 +145,10 @@ namespace GridKit
         success       *= scalarMatches(y[index(Vars::PBR)], 0.4, "PBR");
         success       *= scalarMatches(y[index(Vars::QBR)], -0.1, "QBR");
 
-        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "published ipcmd base conversion");
-        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "published iqcmd base conversion");
-        success *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
+        fixture.ipcmd  = 0.5 * y[index(Vars::IP)];
+        fixture.iqcmd  = 0.5 * y[index(Vars::IQ)];
+        success       *= (fixture.evaluate() == 0);
+        success       *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
 
         // The accumulated bus injection is the system-base branch current.
         success *= scalarMatches(fixture.bus.Ir(), 0.26, "bus real injection");
@@ -457,10 +458,6 @@ namespace GridKit
           Fixture<ScalarT> fixture(data);
           fixture.attachIpcmd(test_case.command);
           success *= fixture.initialize();
-
-          // initialize() publishes the steady-state command; restore the
-          // driven value before evaluating the limiter behavior.
-          fixture.ipcmd = test_case.command;
 
           auto* y            = fixture.regca.y().getData();
           y[index(Vars::IP)] = 0.6;

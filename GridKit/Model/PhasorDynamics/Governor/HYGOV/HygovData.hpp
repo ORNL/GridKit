@@ -83,6 +83,8 @@ namespace GridKit
       enum class HygovInitialValues : size_t
       {
         pmech,
+        speed,
+        paux,
       };
 
       /**
@@ -168,6 +170,8 @@ namespace GridKit
           }},
           .initial_values = {{
               {HygovInitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
+              {HygovInitialValues::speed, "p.u.", "Machine speed deviation"},
+              {HygovInitialValues::paux, "p.u.", "Auxiliary power on system base"},
           }},
       };
 

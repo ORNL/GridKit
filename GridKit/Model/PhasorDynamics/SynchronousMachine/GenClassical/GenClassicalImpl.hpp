@@ -28,8 +28,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     GenClassical<scalar_type, index_type>::GenClassical(BusT* bus, const ModelDataT& data)
-      : bus_(bus),
-        monitor_(std::make_unique<MonitorT>(data))
+      : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
     {
       initializeParameters(data);
       initializeMonitor();
@@ -171,8 +170,8 @@ namespace GridKit
     int GenClassical<scalar_type, index_type>::initialize()
     {
       // Network frame terminal values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
+      ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
+      ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
       ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
       ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
 
@@ -195,16 +194,8 @@ namespace GridKit
 
       // Convert Te to system base for governor PM signal.
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template port<GenClassicalSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
 
       efd_set_ = static_cast<RealT>(efd);
-      if (auto efd_port = ports_.in.template port<GenClassicalSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
 
       for (IdxT i = 0; i < size_; ++i)
       {

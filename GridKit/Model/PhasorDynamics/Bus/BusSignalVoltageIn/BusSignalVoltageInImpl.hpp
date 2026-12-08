@@ -30,11 +30,11 @@ namespace GridKit
     /*!
      * @brief Constructor with the signature of other buses.
      *
-     * The voltage arguments are ignored; this bus reads its voltage from
-     * its input signals only.
+     * The supplied voltage is the terminal operating point for attached devices.
      */
     template <typename scalar_type, typename index_type>
-    BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(ScalarT /* Vr */, ScalarT /* Vi */)
+    BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(ScalarT Vr, ScalarT Vi)
+      : BusBase<ScalarT, IdxT>(Vr, Vi)
     {
       size_ = 0;
     }
@@ -42,13 +42,13 @@ namespace GridKit
     /**
      * @brief Construct a new BusSignalVoltageIn from bus data.
      *
-     * The initial voltage in `data` is ignored; this bus reads its voltage
-     * from its input signals only.
+     * Attached devices initialize from the saved bus voltage. During simulation the bus reads its voltage inlets.
      *
      * @param[in] data - structure with bus data
      */
     template <typename scalar_type, typename index_type>
     BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(const ModelDataT& data)
+      : BusBase<ScalarT, IdxT>(data)
     {
       bus_id_        = data.bus_id;
       size_          = 0;

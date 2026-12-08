@@ -22,6 +22,8 @@
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
+#include "ControllerTestModel.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -296,10 +298,10 @@ namespace GridKit
         success *= scalarPreserved(fixture.input(Ext::freq), 0.99, "preserved freq");
         success *= scalarPreserved(fixture.qext(), 0.25, "preserved qext");
         success *= scalarPreserved(fixture.pext(), 0.45, "preserved pext");
-        success *= scalarMatches(fixture.input(Ext::vref), 0.984002032518226, "published vref");
-        success *= scalarMatches(fixture.input(Ext::pref), 0.4, "published pref");
-        success *= scalarMatches(fixture.input(Ext::qref), 0.1, "published qref");
-        success *= scalarMatches(fixture.input(Ext::freqref), 0.99, "published freqref");
+        success *= scalarMatches(fixture.input(Ext::vref), 0.984002032518226, "steady-state vref");
+        success *= scalarMatches(fixture.input(Ext::pref), 0.4, "steady-state pref");
+        success *= scalarMatches(fixture.input(Ext::qref), 0.1, "steady-state qref");
+        success *= scalarMatches(fixture.input(Ext::freqref), 0.99, "steady-state freqref");
 
         for (size_t row = 0; row < Utilities::enum_size<Vars>(); ++row)
         {
@@ -1399,10 +1401,31 @@ namespace GridKit
 
         void setCommands(RealT qext, RealT pext)
         {
-          auto* y              = repca.y().getData();
-          y[index(Vars::QEXT)] = static_cast<T>(qext);
-          y[index(Vars::PEXT)] = static_cast<T>(pext);
-          repca.y().setDataUpdated();
+          Data data;
+          using InitialValue                      = typename Data::InitialValues;
+          data.initial_values[InitialValue::qext] = qext;
+          data.initial_values[InitialValue::pext] = pext;
+          if (repca.getPorts().in[Data::SignalInputs::ir])
+          {
+            data.initial_values[InitialValue::ir] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::ir)]);
+          }
+          if (repca.getPorts().in[Data::SignalInputs::ii])
+          {
+            data.initial_values[InitialValue::ii] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::ii)]);
+          }
+          if (repca.getPorts().in[Data::SignalInputs::p])
+          {
+            data.initial_values[InitialValue::p] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::p)]);
+          }
+          if (repca.getPorts().in[Data::SignalInputs::q])
+          {
+            data.initial_values[InitialValue::q] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::q)]);
+          }
+          if (repca.getPorts().in[Data::SignalInputs::freq])
+          {
+            data.initial_values[InitialValue::freq] = static_cast<RealT>(input_values_[static_cast<size_t>(Ext::freq)]);
+          }
+          repca.setInitialValues(data);
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1425,12 +1448,7 @@ namespace GridKit
           {
             return false;
           }
-          if (repca.initialize() != 0)
-          {
-            std::cout << "REPCA initialization failed\n";
-            return false;
-          }
-          return true;
+          return repca.initializeWithReferenceSources({Data::SignalInputs::vref, Data::SignalInputs::pref, Data::SignalInputs::qref, Data::SignalInputs::freqref}, input_values_);
         }
 
         T qext() const
@@ -1453,8 +1471,8 @@ namespace GridKit
           return input_indices_[index(port)];
         }
 
-        PhasorDynamics::Bus<T, IdxT>               bus;
-        PhasorDynamics::Controller::Repca<T, IdxT> repca;
+        PhasorDynamics::Bus<T, IdxT>                                                               bus;
+        GridKit::Testing::ControllerTestModel<PhasorDynamics::Controller::Repca<T, IdxT>, T, IdxT> repca;
       };
 
       static constexpr RealT kStateVr      = 0.9;
@@ -1760,7 +1778,9 @@ namespace GridKit
           y[row]  = 0.125 + 0.01 * static_cast<RealT>(row);
           yp[row] = -0.25 - 0.01 * static_cast<RealT>(row);
         }
-        fixture.setCommands(qext, pext);
+        fixture.repca.y().getData()[static_cast<size_t>(Vars::QEXT)] = qext;
+        fixture.repca.y().getData()[static_cast<size_t>(Vars::PEXT)] = pext;
+
         fixture.repca.yp().setDataUpdated();
       }
 
@@ -1774,8 +1794,9 @@ namespace GridKit
                                             Ext             poisoned_port = Ext::freq,
                                             RealT           poison_value =
                                                 std::numeric_limits<RealT>::infinity()) const
+      try
       {
-        Fixture<ScalarT> fixture(data, initial_vr, initial_vi);
+        Fixture<ScalarT> fixture(data, target == NonfiniteTarget::BUS_VOLTAGE ? poison_value : initial_vr, initial_vi);
         fixture.attachAllInputs(77.0);
         setInitializationInputs(fixture);
         if (!fixture.prepare(qext, pext))
@@ -1786,6 +1807,7 @@ namespace GridKit
         if (target == NonfiniteTarget::INPUT)
         {
           fixture.input(poisoned_port) = poison_value;
+          fixture.setCommands(qext, pext);
         }
         if (target == NonfiniteTarget::BUS_VOLTAGE)
         {
@@ -1844,6 +1866,10 @@ namespace GridKit
           }
         }
         return success;
+      }
+      catch (const std::invalid_argument& error)
+      {
+        return std::string(error.what()).find("initial value") != std::string::npos;
       }
 
       template <typename T>

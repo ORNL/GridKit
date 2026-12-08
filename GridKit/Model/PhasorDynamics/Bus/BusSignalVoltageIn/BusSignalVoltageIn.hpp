@@ -22,8 +22,8 @@ namespace GridKit
      *
      * This is the mirror image of @ref BusSignalVoltageOut. The bus voltage
      * components _Vr_ and _Vi_ are read directly from signal inlets
-     * `vr` and `vi` whenever Vr() or Vi() is called; the bus stores no
-     * voltage of its own and never modifies it. Both voltage inlets are
+     * `vr` and `vi` whenever Vr() or Vi() is called; the source owns
+     * the live voltage. Both voltage inlets are
      * mandatory: verify() reports an error for an inlet that is not
      * connected to a linked signal, and reading the voltage through an
      * unlinked inlet throws. No default voltage is ever used. The bus has
@@ -63,9 +63,9 @@ namespace GridKit
 
     public:
       BusSignalVoltageIn();
-      /// Initial voltage arguments are ignored; the voltage comes from signals.
+      /// Set the operating-point voltage for attached devices.
       BusSignalVoltageIn(ScalarT Vr, ScalarT Vi);
-      /// Initial voltage in `data` is ignored; the voltage comes from signals.
+      /// Read the operating-point voltage from the bus state entry.
       BusSignalVoltageIn(const ModelDataT& data);
       virtual ~BusSignalVoltageIn();
 

@@ -67,6 +67,10 @@ namespace GridKit
       enum class Ieeet1InitialValues : size_t
       {
         efd,
+        speed,
+        vs,
+        vuel,
+        voel,
       };
 
       /**
@@ -127,7 +131,7 @@ namespace GridKit
               {Ieeet1SignalInputs::voel, "Over-excitation limiter input"},
           }},
           .outputs        = {{
-              {Ieeet1SignalOutputs::efd, "Field-voltage output seeded by the machine"},
+              {Ieeet1SignalOutputs::efd, "Field-voltage output"},
           }},
           .monitors       = {{
               {Ieeet1MonitorableVariables::efd, "p.u.", "Field winding voltage"},
@@ -135,6 +139,10 @@ namespace GridKit
           }},
           .initial_values = {{
               {Ieeet1InitialValues::efd, "p.u.", "Initial field voltage"},
+              {Ieeet1InitialValues::speed, "p.u.", "Machine speed deviation"},
+              {Ieeet1InitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {Ieeet1InitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
+              {Ieeet1InitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
           }},
       };
 

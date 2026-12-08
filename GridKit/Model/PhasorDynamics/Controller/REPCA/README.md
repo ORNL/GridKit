@@ -122,7 +122,7 @@ Name        | Port   | Init    | Description
 `pext`      | Output | Known   | Active-power command on system base
 
 The bus and measurement inputs are required; attached inputs must be linked.
-Optional references are published when attached and latched otherwise. The
+Unattached references use their derived operating-point values. The
 `qext` and `pext` assignments are optional; both remain monitorable.
 Initialization preserves `qext` and preserves `pext` only when
 $s_\mathrm{freq}=1$; otherwise `pext` becomes zero.

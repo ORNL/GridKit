@@ -196,8 +196,7 @@ namespace GridKit
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
-      // Add REECB after its current-command and feedback producers because
-      // components initialize in insertion order.
+      // Add REECB electrical controllers
       for (const auto& reecbdata : data.reecb)
       {
         BusT* bus = nullptr;
@@ -239,8 +238,7 @@ namespace GridKit
         hygov->getPorts().connect(hygovdata, signal_nodes_);
       }
 
-      // Add IEEEST stabilizers before exciters that consume their output during
-      // initialization.
+      // Add IEEEST stabilizers
       for (const auto& stabdata : data.stabilizer)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
@@ -290,8 +288,7 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
-      // Add REPCA plant controllers after the signal producers they read at
-      // initialization
+      // Add REPCA plant controllers
       for (const auto& repcadata : data.repca)
       {
         BusT* bus = nullptr;
@@ -682,14 +679,6 @@ namespace GridKit
      * @pre Bus variables are written before component variables in the
      * system variable vector.
      *
-     * Buses must be initialized before other components, because other
-     * components may write to buses during the initialization.
-     *
-     * Also, generators may write to control devices (e.g. governors,
-     * exciters, etc.) during the initialization.
-     *
-     * @todo Implement writing to system vectors in a thread-safe way.
-     *
      * @note Currently assuming each component stores variables contiguously in memory and
      * that these are simply concatenated in the global system.
      */
@@ -708,7 +697,6 @@ namespace GridKit
         status += component->initialize();
       }
 
-      // Subsystem devices need the external buses initialized above.
       for (const auto& subsystem : subsystems_)
       {
         status += subsystem->initialize();

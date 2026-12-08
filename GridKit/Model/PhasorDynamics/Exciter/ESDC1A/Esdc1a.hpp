@@ -97,13 +97,14 @@ namespace GridKit
         Esdc1a(BusT* bus, const ModelDataT& data);
         ~Esdc1a();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -123,9 +124,10 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        void initializeParameters(const ModelDataT& data);
-        void initializeMonitor();
-        void setDerivedParameters();
+        RealT efd_{};
+        void  initializeParameters(const ModelDataT& data);
+        void  initializeMonitor();
+        void  setDerivedParameters();
 
         static __attribute__((always_inline)) inline ScalarT awmin(
             ScalarT x,
@@ -169,10 +171,10 @@ namespace GridKit
         RealT SB_{0};
         RealT Ke_eff_{Ke_};
 
-        ScalarT omega_set_{0};
+        RealT   speed_{};
         ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
+        RealT   vs_{};
+        RealT   vuel_{};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

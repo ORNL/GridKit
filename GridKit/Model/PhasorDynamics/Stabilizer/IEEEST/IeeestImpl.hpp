@@ -28,9 +28,18 @@ namespace GridKit
       Ieeest<scalar_type, index_type>::Ieeest(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = 12;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Ieeest<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Ieeest");
+        input_ = reader.readReal(InitialValue::input).value_or(ZERO<RealT>);
       }
 
       template <typename scalar_type, typename index_type>
@@ -163,8 +172,7 @@ namespace GridKit
           return 1;
         }
 
-        auto          input_port = ports_.in.template port<IeeestSignalInputs::input>();
-        const ScalarT u          = input_port.readSignal();
+        const ScalarT u{input_};
 
         auto* y  = y_.getData();
         auto* yp = yp_.getData();

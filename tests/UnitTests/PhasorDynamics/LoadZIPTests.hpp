@@ -79,7 +79,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The ZIP anchor is the bus voltage sampled at initialization, so the
+      /// The ZIP anchor is the saved bus voltage, so the
       /// load draws exactly the state current at every initialized voltage.
       TestOutcome dispatchAtInitializedVoltage()
       {
@@ -106,25 +106,21 @@ namespace GridKit
         success       *= isEqual(f[0], static_cast<ScalarT>(0.0), tol_);
         success       *= isEqual(f[1], static_cast<ScalarT>(0.0), tol_);
 
-        // Reinitializing at a different voltage anchors the same current
-        // there.
-        bus.Vr() = 0.6;
-        bus.Vi() = 0.8;
-        bus.y().setDataUpdated();
-        success *= load.initialize() == 0;
+        // The operating point is reproducible even when the live bus changes.
+        bus.Vr()  = 0.0;
+        bus.Vi()  = 0.0;
+        success  *= load.initialize() == 0;
+        bus.Vr()  = 1.2;
+        bus.Vi()  = 0.9;
         bus.evaluateResidual();
         load.evaluateResidual();
-
-        success *= isEqual(y[0], static_cast<ScalarT>(ir), tol_);
-        success *= isEqual(y[1], static_cast<ScalarT>(ii), tol_);
         success *= isEqual(f[0], static_cast<ScalarT>(0.0), tol_);
         success *= isEqual(f[1], static_cast<ScalarT>(0.0), tol_);
 
-        // A zero initialization voltage has no anchor and must fail.
-        bus.Vr() = 0.0;
-        bus.Vi() = 0.0;
-        bus.y().setDataUpdated();
-        success *= load.initialize() != 0;
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> zero_bus(0.0, 0.0);
+        PhasorDynamics::LoadZIP<ScalarT, IdxT>     zero_load(&zero_bus, loadZIPData(ir, ii, 0.2, 0.4));
+        zero_load.allocate();
+        success *= zero_load.initialize() != 0;
 
         return success.report(__func__);
       }

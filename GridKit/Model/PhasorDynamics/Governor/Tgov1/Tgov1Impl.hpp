@@ -35,10 +35,20 @@ namespace GridKit
       Tgov1<scalar_type, index_type>::Tgov1(
           const ModelDataT& data)
       {
+        setInitialValues(data);
         initializeParameters(data);
 
         size_ = 3;
         setDerivedParams();
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Tgov1<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Tgov1");
+        pmech_ = reader.readReal(InitialValue::pmech).value_or(ZERO<RealT>);
+        speed_ = reader.readReal(InitialValue::speed).value_or(ZERO<RealT>);
       }
 
       /**
@@ -200,34 +210,20 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>())
-        {
-          omega0 = speed_port.readSignal();
-        }
-
-        const ScalarT pmech0 = y[PM];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref0  = omega0 + R_ * pv0;
-
-        const RealT pv0_value       = static_cast<RealT>(pv0);
+        const RealT valve           = this->toComponentBase(pmech_) + Dt_ * speed_;
         const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
+        if (valve < Pvmin_ - limit_tolerance || valve > Pvmax_ + limit_tolerance)
         {
           Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
                           "Check initial dispatch and valve limits\n";
           return 1;
         }
 
-        y[XTURB] = pv0;
-        y[PV]    = pv0;
+        y[PM]    = pmech_;
+        y[XTURB] = valve;
+        y[PV]    = valve;
 
-        pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template port<Tgov1SignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
+        pref_set_ = this->toSystemBase(speed_ + R_ * valve);
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -300,7 +296,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = ws[PREF];
+        const ScalarT pref  = this->toComponentBase(ws[PREF]);
         const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
@@ -347,7 +343,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
+        ws[DELTAOMEGA] = speed_;
         ws[PREF]       = pref_set_;
 
         if (auto speed_port = ports_.in.template port<Tgov1SignalInputs::speed>())

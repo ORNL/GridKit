@@ -75,12 +75,13 @@ namespace GridKit
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
-        int setGridKitComponentID(IdxT) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT) override final;
-        int evaluateResidual() override final;
+        int  setGridKitComponentID(IdxT) override final;
+        int  allocate() override final;
+        int  initialize() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT) override final;
+        int  evaluateResidual() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -98,6 +99,8 @@ namespace GridKit
             const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
+        RealT speed_{};
+        RealT pmech_{};
         // Input parameters
         RealT Trate_{static_cast<RealT>(100.0)};
         RealT R_{static_cast<RealT>(0.05)};

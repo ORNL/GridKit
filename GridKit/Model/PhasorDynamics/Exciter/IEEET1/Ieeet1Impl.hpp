@@ -37,9 +37,9 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Ieeet1<scalar_type, index_type>::Ieeet1(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+        : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         // Parse data struct into model
         this->initModelParams(data);
 
@@ -47,6 +47,18 @@ namespace GridKit
 
         // 9 Internal Variables
         size_ = 9;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Ieeet1<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Ieeet1");
+        efd_   = reader.readReal(InitialValue::efd).value_or(ZERO<RealT>);
+        speed_ = reader.readReal(InitialValue::speed).value_or(ZERO<RealT>);
+        vs_    = reader.readReal(InitialValue::vs).value_or(ZERO<RealT>);
+        vuel_  = reader.readReal(InitialValue::vuel).value_or(ZERO<RealT>);
+        voel_  = reader.readReal(InitialValue::voel).value_or(ZERO<RealT>);
       }
 
       /**
@@ -173,7 +185,6 @@ namespace GridKit
        *   - Attached external signals (omega, V_S, V_UEL, V_OEL)
        *
        * Enabled saturation is included via ksat computed from efdp and SA, SB.
-       * The resolved V_ref is written to an attached vref signal.
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
        *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
@@ -195,51 +206,29 @@ namespace GridKit
         }
 
         // External Variables
-        ScalarT efd0{0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
-
-        // Initial Efd set by generator
-        // The exciter object has no way of knowing if the generator
-        // has set the initial value for Efd.
-        // TODO: Build protections in system initialization call to
-        // ensure Efd is initialized externally before the exciter initializes
-        // other variables.
-        if (ports_.out.template port<Ieeet1SignalOutputs::efd>())
-        {
-          efd0 = y[7]; ///<- generator needs to be initialized first
-        }
-
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<Ieeet1SignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template port<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
-
-        const ScalarT omega = read_signal.template operator()<Ieeet1SignalInputs::speed>(omega_set_);
-        const ScalarT vs    = read_signal.template operator()<Ieeet1SignalInputs::vs>(vs_set_);
-        const ScalarT vuel  = read_signal.template operator()<Ieeet1SignalInputs::vuel>(vuel_set_);
-        const ScalarT voel  = read_signal.template operator()<Ieeet1SignalInputs::voel>(voel_set_);
+        auto*         y  = y_.getData();
+        auto*         yp = yp_.getData();
+        const ScalarT efd0{efd_};
+        const ScalarT omega{speed_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
         uel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<Ieeet1SignalInputs::vuel>())
+        if (vuel_ != ZERO<RealT> || ports_.in.template port<Ieeet1SignalInputs::vuel>())
         {
           uel_on_ = ONE<RealT>;
         }
 
         oel_on_ = ZERO<RealT>;
-        if (ports_.in.template port<Ieeet1SignalInputs::voel>())
+        if (voel_ != ZERO<RealT> || ports_.in.template port<Ieeet1SignalInputs::voel>())
         {
           oel_on_ = ONE<RealT>;
         }
 
         // Terminal Voltage
-        ScalarT vreal = bus_->Vr();
-        ScalarT vimag = bus_->Vi();
+        ScalarT vreal = static_cast<ScalarT>(this->terminal_voltage_.real());
+        ScalarT vimag = static_cast<ScalarT>(this->terminal_voltage_.imag());
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
         ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
@@ -283,16 +272,7 @@ namespace GridKit
           yp[i] = 0.0;
         }
 
-        omega_set_ = static_cast<RealT>(omega);
-        vref_set_  = static_cast<RealT>(vref);
-        vs_set_    = static_cast<RealT>(vs);
-        vuel_set_  = static_cast<RealT>(vuel);
-        voel_set_  = static_cast<RealT>(voel);
-
-        if (auto vref_port = ports_.in.template port<Ieeet1SignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
+        vref_set_ = static_cast<RealT>(vref);
 
         y_.setDataUpdated();
         yp_.setDataUpdated();
@@ -466,11 +446,11 @@ namespace GridKit
         auto* ws = ws_.getData();
 
         // Attached signals are read live; unattached ones keep the latched value.
-        ws[OMEGA] = omega_set_;
+        ws[OMEGA] = speed_;
         ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
+        ws[VS]    = vs_;
+        ws[VUEL]  = vuel_;
+        ws[VOEL]  = voel_;
 
         if (auto speed_port = ports_.in.template port<Ieeet1SignalInputs::speed>())
         {

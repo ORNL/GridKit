@@ -299,7 +299,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Checks the speed output and the seeded pmech and efd inputs.
+       * @brief Checks the speed output and independent pmech and efd inputs.
        */
       TestOutcome signals()
       {
@@ -338,12 +338,15 @@ namespace GridKit
         success *= speed.linked();
 
         gen.initialize();
-        gen.evaluateResidual();
 
-        // With Ra = 0 the seeded system-base mechanical power equals the terminal power.
+        // Initialization leaves the two independent signal sources untouched.
         success *= isEqual(speed.read(), 0.0, tol_);
-        success *= isEqual(pmech.read(), 1.0, tol_);
-        success *= isEqual(efd.read(), std::sqrt(RealT{2.0}), tol_);
+        success *= isEqual(pmech.read(), 0.0, tol_);
+        success *= isEqual(efd.read(), 0.0, tol_);
+
+        pmech_value = 1.0;
+        efd_value   = std::sqrt(RealT{2.0});
+        gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
         const auto* f_data = f.getData();

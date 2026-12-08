@@ -45,7 +45,7 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     BusInfinite<scalar_type, index_type>::BusInfinite(ScalarT Vr, ScalarT Vi)
-      : Vr_(Vr), Vi_(Vi)
+      : BusBase<ScalarT, IdxT>(Vr, Vi), Vr_(Vr), Vi_(Vi)
     {
       size_ = 0;
     }
@@ -61,13 +61,10 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     BusInfinite<scalar_type, index_type>::BusInfinite(const ModelDataT& data)
+      : BusBase<ScalarT, IdxT>(data)
     {
-      using InitialValue = typename ModelDataT::InitialValues;
-
-      const Model::InitialValueReader initial_values(data, "BusInfinite");
-
-      Vr_ = initial_values.readReal(InitialValue::Vr).value_or(ONE<RealT>);
-      Vi_ = initial_values.readReal(InitialValue::Vi).value_or(ZERO<RealT>);
+      Vr_ = this->voltage_.real();
+      Vi_ = this->voltage_.imag();
 
       bus_id_        = data.bus_id;
       size_          = 0;

@@ -36,12 +36,26 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Repca<scalar_type, index_type>::Repca(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+        : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
       {
+        setInitialValues(data);
         initializeParameters(data);
         initializeMonitor();
         size_ = static_cast<IdxT>(Utilities::enum_size<RepcaInternalVariables>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Repca<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader reader(data, "Repca");
+        qext_ = reader.readReal(InitialValue::qext).value_or(ZERO<RealT>);
+        pext_ = reader.readReal(InitialValue::pext).value_or(ZERO<RealT>);
+        ir_   = reader.readReal(InitialValue::ir).value_or(ZERO<RealT>);
+        ii_   = reader.readReal(InitialValue::ii).value_or(ZERO<RealT>);
+        p_    = reader.readReal(InitialValue::p).value_or(ZERO<RealT>);
+        q_    = reader.readReal(InitialValue::q).value_or(ZERO<RealT>);
+        freq_ = reader.readReal(InitialValue::freq).value_or(ONE<RealT>);
       }
 
       /**
@@ -208,10 +222,7 @@ namespace GridKit
       /**
        * @brief Initialize REPCA from the initial plant commands
        *
-       * Reads the required bus and measurement ports, preserves the initial
-       * system-base `qext` value and, when frequency control is enabled, `pext`,
-       * reconstructs the steady controller state, and publishes the resolved
-       * optional references.
+       * Uses the saved measurements and commands to resolve the steady state and references.
        *
        * @pre allocate() has completed.
        * @pre verify() reports a valid parameter and port configuration.
@@ -264,28 +275,20 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const ScalarT qext0_system = y[QEXT];
-        const ScalarT pext0_system = y[PEXT];
-        const ScalarT qext0        = this->toComponentBase(qext0_system);
-        const ScalarT pext0        = this->toComponentBase(pext0_system);
+        const ScalarT qext0_system{qext_};
+        const ScalarT pext0_system{pext_};
+        const ScalarT qext0 = this->toComponentBase(qext0_system);
+        const ScalarT pext0 = this->toComponentBase(pext0_system);
 
-        const ScalarT vr = Vr();
-        const ScalarT vi = Vi();
-        const ScalarT ir_system =
-            ports_.in.template port<RepcaSignalInputs::ir>().readSignal();
-        const ScalarT ii_system =
-            ports_.in.template port<RepcaSignalInputs::ii>().readSignal();
-        const ScalarT p_system =
-            ports_.in.template port<RepcaSignalInputs::p>().readSignal();
-        const ScalarT q_system =
-            ports_.in.template port<RepcaSignalInputs::q>().readSignal();
-        const ScalarT ir   = this->toComponentBase(ir_system);
-        const ScalarT ii   = this->toComponentBase(ii_system);
-        ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
-        if (auto freq_port = ports_.in.template port<RepcaSignalInputs::freq>())
-        {
-          freq = freq_port.readSignal();
-        }
+        const ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
+        const ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
+        const ScalarT ir_system{ir_};
+        const ScalarT ii_system{ii_};
+        const ScalarT p_system{p_};
+        const ScalarT q_system{q_};
+        const ScalarT ir = this->toComponentBase(ir_system);
+        const ScalarT ii = this->toComponentBase(ii_system);
+        const ScalarT freq{freq_};
 
         auto is_finite = [](ScalarT value)
         {
@@ -456,23 +459,6 @@ namespace GridKit
         qref_set_    = static_cast<RealT>(qref0_system);
         pref_set_    = static_cast<RealT>(pref0_system);
 
-        if (auto vref_port = ports_.in.template port<RepcaSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
-        if (auto pref_port = ports_.in.template port<RepcaSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-        if (auto qref_port = ports_.in.template port<RepcaSignalInputs::qref>())
-        {
-          qref_port.writeValue(qref_set_);
-        }
-        if (auto freqref_port = ports_.in.template port<RepcaSignalInputs::freqref>())
-        {
-          freqref_port.writeValue(freqref_set_);
-        }
-
         if (q_adjusted)
         {
           Log::warning() << "Repca: initial reactive PI output is outside [Qmin, Qmax]; "
@@ -619,7 +605,7 @@ namespace GridKit
         ws[VREF]    = vref_set_;
         ws[PREF]    = pref_set_;
         ws[QREF]    = qref_set_;
-        ws[FREQ]    = static_cast<ScalarT>(ONE<RealT>);
+        ws[FREQ]    = freq_;
         ws[FREQREF] = freqref_set_;
 
         ws[IR] = ports_.in.template port<RepcaSignalInputs::ir>().readSignal();

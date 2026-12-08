@@ -21,6 +21,8 @@
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
+#include "ControllerTestModel.hpp"
+
 namespace GridKit
 {
   namespace Testing
@@ -194,10 +196,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Initialization with every port attached: the seeded field voltage
-      /// is preserved, the resolved voltage reference is published, the
-      /// known inputs are read but never overwritten, and every selector
-      /// combination reaches a zero-derivative, zero-residual state.
+      /// Check the saved field voltage and steady-state residual for each selector combination.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
@@ -222,7 +221,7 @@ namespace GridKit
         success       *= scalarMatches(y[static_cast<size_t>(Internal::VFE)], 0.12, "VFE");
         success       *= scalarMatches(fixture.efd(), 1.2, "seeded efd");
 
-        success *= scalarMatches(fixture.input(External::vref), 0.973, "published vref");
+        success *= scalarMatches(fixture.input(External::vref), 0.973, "steady-state vref");
         success *= scalarMatches(fixture.input(External::speed), 0.02, "preserved speed input");
         success *= scalarMatches(fixture.input(External::vs), 0.03, "preserved vs input");
         success *= scalarMatches(fixture.input(External::vuel), -0.4, "preserved vuel input");
@@ -386,8 +385,14 @@ namespace GridKit
         // published.
         Fixture<ScalarT> nonfinite(makeData());
         nonfinite.attachAllInputs(77.0);
-        success *= nonfinite.prepare(std::numeric_limits<RealT>::quiet_NaN());
-        success *= (nonfinite.esdc1a.initialize() != 0);
+        try
+        {
+          nonfinite.prepare(std::numeric_limits<RealT>::quiet_NaN());
+          success = false;
+        }
+        catch (const std::invalid_argument&)
+        {
+        }
         success *= scalarMatches(nonfinite.input(External::vref), 77.0, "rejected vref preservation");
 
         success *= initializationRejectedAtomically(
@@ -936,15 +941,28 @@ namespace GridKit
               &input_nodes_[static_cast<size_t>(External::vuel)]);
         }
 
-        /// Seed the assigned field-voltage node.
-        void seedEfd(RealT efd)
+        /// Set the field voltage in the model data.
+        void setEfd(RealT efd)
         {
-          efd_node_.init(static_cast<T>(efd));
+          Data data;
+          using InitialValue                     = typename Data::InitialValues;
+          data.initial_values[InitialValue::efd] = efd;
+          if (esdc1a.getPorts().in[Data::SignalInputs::speed])
+          {
+            data.initial_values[InitialValue::speed] = static_cast<RealT>(input_values_[static_cast<size_t>(External::speed)]);
+          }
+          if (esdc1a.getPorts().in[Data::SignalInputs::vs])
+          {
+            data.initial_values[InitialValue::vs] = static_cast<RealT>(input_values_[static_cast<size_t>(External::vs)]);
+          }
+          if (esdc1a.getPorts().in[Data::SignalInputs::vuel])
+          {
+            data.initial_values[InitialValue::vuel] = static_cast<RealT>(input_values_[static_cast<size_t>(External::vuel)]);
+          }
+          esdc1a.setInitialValues(data);
         }
 
-        /// Everything ESDC1A initialization requires: allocation,
-        /// verification, an initialized terminal bus, and a seeded
-        /// field-voltage node.
+        /// Allocate the model and supply its operating point.
         bool prepare(RealT efd)
         {
           const bool success = (bus.allocate() == 0) && (esdc1a.allocate() == 0)
@@ -955,7 +973,7 @@ namespace GridKit
             return false;
           }
 
-          seedEfd(efd);
+          setEfd(efd);
           return true;
         }
 
@@ -966,12 +984,7 @@ namespace GridKit
           {
             return false;
           }
-          if (esdc1a.initialize() != 0)
-          {
-            std::cout << "ESDC1A initialization failed\n";
-            return false;
-          }
-          return true;
+          return esdc1a.initializeWithReferenceSources({Data::SignalInputs::vref}, input_values_);
         }
 
         int evaluate()
@@ -994,8 +1007,8 @@ namespace GridKit
           return input_indices_[static_cast<size_t>(port)];
         }
 
-        PhasorDynamics::Bus<T, IdxT>             bus;
-        PhasorDynamics::Exciter::Esdc1a<T, IdxT> esdc1a;
+        PhasorDynamics::Bus<T, IdxT>                                                             bus;
+        GridKit::Testing::ControllerTestModel<PhasorDynamics::Exciter::Esdc1a<T, IdxT>, T, IdxT> esdc1a;
       };
 
       static constexpr RealT kStateVr      = 0.8;
@@ -1276,7 +1289,8 @@ namespace GridKit
           y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
           yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
         }
-        fixture.seedEfd(efd);
+        fixture.esdc1a.y().getData()[static_cast<size_t>(Internal::EFD)] = efd;
+
         fixture.esdc1a.y().setDataUpdated();
         fixture.esdc1a.yp().setDataUpdated();
       }
@@ -1287,6 +1301,7 @@ namespace GridKit
                                             const char*         label,
                                             RealT               vr = 0.8,
                                             RealT               vi = 0.6) const
+      try
       {
         Fixture<ScalarT> fixture(data, vr, vi);
         fixture.attachAllInputs();
@@ -1333,6 +1348,10 @@ namespace GridKit
           success = false;
         }
         return success;
+      }
+      catch (const std::invalid_argument& error)
+      {
+        return std::string(error.what()).find("initial value") != std::string::npos;
       }
 
       /// Write state rows and publish the update, folding in the

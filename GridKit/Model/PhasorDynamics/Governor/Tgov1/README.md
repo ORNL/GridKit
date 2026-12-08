@@ -51,7 +51,7 @@ Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `speed` | Input  | Known   | Machine speed deviation; optional, defaults to zero
 `pref`  | Input  | Unknown | Governor reference; optional
-`pmech` | Output | Known   | Mechanical-power signal seeded by the machine
+`pmech` | Output | Known   | Mechanical-power signal
 
 ## Model Variables
 
@@ -82,7 +82,7 @@ $\omega$  | [p.u.] | Machine speed deviation           | Optional `speed` input;
 
 Symbol          | Units  | Description                       | Note
 ----------------|--------|-----------------------------------|-------
-$P_\mathrm{ref}$ | [p.u.] | Governor reference               | Component base; optional `pref` input, otherwise held internally
+$P_\mathrm{ref}$ | [p.u.] | Governor reference               | System base; optional `pref` input, otherwise held internally
 
 ## Model Equations
 
@@ -91,7 +91,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../
 For readability, define:
 
 ```math
-g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R},\qquad P_\mathrm{t}=\text{leadlag}(P_\mathrm{v},x_\mathrm{turb};T_2,T_3)
+g_v=-P_\mathrm{v}+\dfrac{(S_\mathrm{sys}/T_\mathrm{rate})P_\mathrm{ref}-\omega}{R},\qquad P_\mathrm{t}=\text{leadlag}(P_\mathrm{v},x_\mathrm{turb};T_2,T_3)
 ```
 
 ### Internal Equations
@@ -120,13 +120,13 @@ None.
 
 ## Initialization
 
-The machine provides $P_\mathrm{m}$ on system base:
+The state file supplies $P_\mathrm{m}$ on system base:
 
 ```math
 \begin{aligned}
 P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
 x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
-P_\mathrm{ref} &\leftarrow \omega+RP_\mathrm{v} \\
+P_\mathrm{ref} &\leftarrow \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\mathrm{v}) \\
 \dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
 \end{aligned}
 ```

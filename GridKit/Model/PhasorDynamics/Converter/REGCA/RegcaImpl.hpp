@@ -38,8 +38,7 @@ namespace GridKit
        */
       template <typename scalar_type, typename index_type>
       Regca<scalar_type, index_type>::Regca(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+        : Component<ScalarT, IdxT>(bus), bus_(bus), monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
@@ -351,12 +350,7 @@ namespace GridKit
       /**
        * @brief Initialize REGCA from the state.
        *
-       * Resolves the internal states and current-command setpoints from the
-       * initialized terminal-bus voltage and the state terminal current, then
-       * publishes the resolved commands to attached ports.
-       *
-       * @pre allocate() has completed, verify() reports no errors, and the
-       *      terminal bus has been initialized.
+       * Uses the saved terminal voltage and current to resolve the states and current commands.
        * @pre \f$V_{A1} \le V_T < V_\mathrm{hv}^{\max}\f$, and with LVPL enabled
        *      \f$I_p \le I_L\f$.
        * @post All internal derivatives are zero. Unattached command ports retain
@@ -378,8 +372,8 @@ namespace GridKit
         const auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
         auto*      y       = y_.getData();
 
-        const ScalarT vr = Vr();
-        const ScalarT vi = Vi();
+        const ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
+        const ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
         const ScalarT vt = std::sqrt(vr * vr + vi * vi);
 
         if (vt <= ZERO<RealT>)
@@ -449,18 +443,6 @@ namespace GridKit
         else if (q < -EPSILON && Rqmin_ < ZERO<RealT>)
         {
           use_rqmin_ = ONE<RealT>;
-        }
-
-        // Publish the resolved system-base commands for downstream controller
-        // initialization. Unattached ports retain these values as constant
-        // commands.
-        if (auto ipcmd_port = ports_.in.template port<RegcaSignalInputs::ipcmd>())
-        {
-          ipcmd_port.writeValue(ipcmd_set_);
-        }
-        if (auto iqcmd_port = ports_.in.template port<RegcaSignalInputs::iqcmd>())
-        {
-          iqcmd_port.writeValue(iqcmd_set_);
         }
 
         y_.setDataUpdated();
