@@ -84,6 +84,8 @@ namespace GridKit
       /// Initial values for the REECB electrical-control model.
       enum class ReecbInitialValues : size_t
       {
+        iqcmd,
+        ipcmd,
       };
 
       /**
@@ -169,7 +171,10 @@ namespace GridKit
               {ReecbMonitorableVariables::vmeas, "p.u.", "Filtered terminal voltage"},
               {ReecbMonitorableVariables::pmeas, "p.u.", "Filtered electrical power, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {ReecbInitialValues::iqcmd, "p.u.", "Initial reactive-current command on system base"},
+              {ReecbInitialValues::ipcmd, "p.u.", "Initial active-current command on system base"},
+          }},
       };
 
       static_assert(REECB_MANIFEST.complete());

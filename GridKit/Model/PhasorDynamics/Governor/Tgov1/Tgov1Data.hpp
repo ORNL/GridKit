@@ -68,6 +68,7 @@ namespace GridKit
        */
       enum class Tgov1InitialValues : size_t
       {
+        pmech,
       };
 
       /**
@@ -118,7 +119,9 @@ namespace GridKit
               {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
           }},
           .monitors       = {},
-          .initial_values = {},
+          .initial_values = {{
+              {Tgov1InitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
+          }},
       };
 
       static_assert(TGOV1_MANIFEST.complete());
