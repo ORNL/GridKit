@@ -106,24 +106,9 @@ namespace GridKit
     template <typename real_type, typename index_type>
     void PartitionPlacement<real_type, index_type>::addAllDevices()
     {
-      addDevices(data_.branch);
-      addDevices(data_.regca);
-      addDevices(data_.reecb);
-      addDevices(data_.repca);
-      addDevices(data_.genrou);
-      addDevices(data_.gensal);
-      addDevices(data_.genclassical);
-      addDevices(data_.loadz);
-      addDevices(data_.loadzip);
-      addDevices(data_.gov);
-      addDevices(data_.esdc1a);
-      addDevices(data_.gastpti);
-      addDevices(data_.hygov);
-      addDevices(data_.exciter);
-      addDevices(data_.sexspti);
-      addDevices(data_.stabilizer);
-      addDevices(data_.constant_source);
-      addDevices(data_.function_source);
+      visitDeviceData([this](const auto&, const auto& devices)
+                      { this->addDevices(devices); },
+                      data_);
     }
 
     /**
@@ -198,24 +183,10 @@ namespace GridKit
       DataT top = data_;
       top.bus.clear();
       top.signal.clear();
-      top.branch.clear();
-      top.regca.clear();
-      top.reecb.clear();
-      top.repca.clear();
-      top.genrou.clear();
-      top.gensal.clear();
-      top.genclassical.clear();
-      top.loadz.clear();
-      top.loadzip.clear();
-      top.gov.clear();
-      top.esdc1a.clear();
-      top.gastpti.clear();
-      top.hygov.clear();
-      top.exciter.clear();
-      top.sexspti.clear();
-      top.stabilizer.clear();
-      top.constant_source.clear();
-      top.function_source.clear();
+
+      visitDeviceData([](const auto&, auto& devices)
+                      { devices.clear(); },
+                      top);
 
       buildSystem(partition, top);
 
@@ -417,24 +388,10 @@ namespace GridKit
       }
 
       IdxT device = 0;
-      copyDevices(data_.branch, leaf, system.branch, device);
-      copyDevices(data_.regca, leaf, system.regca, device);
-      copyDevices(data_.reecb, leaf, system.reecb, device);
-      copyDevices(data_.repca, leaf, system.repca, device);
-      copyDevices(data_.genrou, leaf, system.genrou, device);
-      copyDevices(data_.gensal, leaf, system.gensal, device);
-      copyDevices(data_.genclassical, leaf, system.genclassical, device);
-      copyDevices(data_.loadz, leaf, system.loadz, device);
-      copyDevices(data_.loadzip, leaf, system.loadzip, device);
-      copyDevices(data_.gov, leaf, system.gov, device);
-      copyDevices(data_.esdc1a, leaf, system.esdc1a, device);
-      copyDevices(data_.gastpti, leaf, system.gastpti, device);
-      copyDevices(data_.hygov, leaf, system.hygov, device);
-      copyDevices(data_.exciter, leaf, system.exciter, device);
-      copyDevices(data_.sexspti, leaf, system.sexspti, device);
-      copyDevices(data_.stabilizer, leaf, system.stabilizer, device);
-      copyDevices(data_.constant_source, leaf, system.constant_source, device);
-      copyDevices(data_.function_source, leaf, system.function_source, device);
+      visitDeviceData([&](const auto&, const auto& source, auto& destination)
+                      { copyDevices(source, leaf, destination, device); },
+                      data_,
+                      system);
 
       // A type missing above would leave devices uncopied.
       if (device != device_labels_.size())

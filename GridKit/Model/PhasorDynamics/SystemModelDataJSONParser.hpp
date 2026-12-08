@@ -103,120 +103,26 @@ namespace GridKit
       }
 
       /// Gets all components
-      for (auto& raw_component : j.at("devices"))
+      for (const auto& device : j.at("devices"))
       {
-        auto kind = raw_component.at("class").get<std::string>();
-        if (kind == "Branch")
+        const auto& name = device.at("class").get_ref<const std::string&>();
+
+        bool found = false;
+        visitDeviceData([&]<typename... Keys>(
+                            const ComponentManifest<Keys...>&                 manifest,
+                            std::vector<ComponentData<RealT, IdxT, Keys...>>& instances)
+                        {
+          if (!found && name == manifest.class_name)
+          {
+            using Data = ComponentData<RealT, IdxT, Keys...>;
+            instances.push_back(device.get<Data>());
+            found = true;
+          } },
+                        sm);
+
+        if (!found)
         {
-          typename SystemModelData<RealT, IdxT>::BranchDataT branch;
-          raw_component.get_to(branch);
-          sm.branch.push_back(branch);
-        }
-        else if (kind == "Genrou")
-        {
-          typename SystemModelData<RealT, IdxT>::GenrouDataT genrou;
-          raw_component.get_to(genrou);
-          sm.genrou.push_back(genrou);
-        }
-        else if (kind == "Gensal")
-        {
-          typename SystemModelData<RealT, IdxT>::GensalDataT gensal;
-          raw_component.get_to(gensal);
-          sm.gensal.push_back(gensal);
-        }
-        else if (kind == "GenClassical")
-        {
-          typename SystemModelData<RealT, IdxT>::GenClassicalDataT gen_classical;
-          raw_component.get_to(gen_classical);
-          sm.genclassical.push_back(gen_classical);
-        }
-        else if (kind == "LoadZ")
-        {
-          typename SystemModelData<RealT, IdxT>::LoadZDataT loadz;
-          raw_component.get_to(loadz);
-          sm.loadz.push_back(loadz);
-        }
-        else if (kind == "LoadZIP")
-        {
-          typename SystemModelData<RealT, IdxT>::LoadZIPDataT loadzip;
-          raw_component.get_to(loadzip);
-          sm.loadzip.push_back(loadzip);
-        }
-        else if (kind == "Regca")
-        {
-          typename SystemModelData<RealT, IdxT>::RegcaDataT regca;
-          raw_component.get_to(regca);
-          sm.regca.push_back(regca);
-        }
-        else if (kind == "Reecb")
-        {
-          typename SystemModelData<RealT, IdxT>::ReecbDataT reecb;
-          raw_component.get_to(reecb);
-          sm.reecb.push_back(reecb);
-        }
-        else if (kind == "Repca")
-        {
-          typename SystemModelData<RealT, IdxT>::RepcaDataT repca;
-          raw_component.get_to(repca);
-          sm.repca.push_back(repca);
-        }
-        else if (kind == "Tgov1")
-        {
-          typename SystemModelData<RealT, IdxT>::Tgov1DataT gov;
-          raw_component.get_to(gov);
-          sm.gov.push_back(gov);
-        }
-        else if (kind == "GastPti")
-        {
-          typename SystemModelData<RealT, IdxT>::GastPtiDataT gastpti;
-          raw_component.get_to(gastpti);
-          sm.gastpti.push_back(gastpti);
-        }
-        else if (kind == "Hygov")
-        {
-          typename SystemModelData<RealT, IdxT>::HygovDataT hygov;
-          raw_component.get_to(hygov);
-          sm.hygov.push_back(hygov);
-        }
-        else if (kind == "Ieeet1")
-        {
-          typename SystemModelData<RealT, IdxT>::Ieeet1DataT exciter;
-          raw_component.get_to(exciter);
-          sm.exciter.push_back(exciter);
-        }
-        else if (kind == "Esdc1a")
-        {
-          typename SystemModelData<RealT, IdxT>::Esdc1aDataT exciter;
-          raw_component.get_to(exciter);
-          sm.esdc1a.push_back(exciter);
-        }
-        else if (kind == "SexsPti")
-        {
-          typename SystemModelData<RealT, IdxT>::SexsPtiDataT exciter;
-          raw_component.get_to(exciter);
-          sm.sexspti.push_back(exciter);
-        }
-        else if (kind == "Ieeest")
-        {
-          typename SystemModelData<RealT, IdxT>::IeeestDataT stabilizer;
-          raw_component.get_to(stabilizer);
-          sm.stabilizer.push_back(stabilizer);
-        }
-        else if (kind == "ConstantSignalSource")
-        {
-          typename SystemModelData<RealT, IdxT>::ConstantSourceT source;
-          raw_component.get_to(source);
-          sm.constant_source.push_back(source);
-        }
-        else if (kind == "FunctionSignalSource")
-        {
-          typename SystemModelData<RealT, IdxT>::FunctionSourceT source;
-          raw_component.get_to(source);
-          sm.function_source.push_back(source);
-        }
-        else
-        {
-          Log::error() << "\n\tInvalid device class: \"" << kind << "\". "
+          Log::error() << "\n\tInvalid device class: \"" << name << "\". "
                        << "\n\tSee the \"devices\" list in your JSON file."
                        << std::endl;
           throw std::runtime_error("JSON parser failed");
@@ -308,24 +214,9 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch);
-      applyDeviceState(devices, sm.regca);
-      applyDeviceState(devices, sm.reecb);
-      applyDeviceState(devices, sm.repca);
-      applyDeviceState(devices, sm.genrou);
-      applyDeviceState(devices, sm.gensal);
-      applyDeviceState(devices, sm.genclassical);
-      applyDeviceState(devices, sm.loadz);
-      applyDeviceState(devices, sm.loadzip);
-      applyDeviceState(devices, sm.gov);
-      applyDeviceState(devices, sm.esdc1a);
-      applyDeviceState(devices, sm.gastpti);
-      applyDeviceState(devices, sm.hygov);
-      applyDeviceState(devices, sm.exciter);
-      applyDeviceState(devices, sm.sexspti);
-      applyDeviceState(devices, sm.stabilizer);
-      applyDeviceState(devices, sm.constant_source);
-      applyDeviceState(devices, sm.function_source);
+      visitDeviceData([&](const auto&, auto& instances)
+                      { applyDeviceState(devices, instances); },
+                      sm);
 
       for (auto& subsystem : sm.subsystems)
       {
