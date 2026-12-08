@@ -802,7 +802,7 @@ namespace GridKit
         f[QEXT]   = -qext + Math::leadlag(qpi, xqlag, Tft_, Tfv_);
 
         f[EF]    = -ef + Math::deadband2(freqref - freq, fdbd1_, fdbd2_);
-        f[EP]    = -ep + pref_in - pmeas + pfreq;
+        f[EP]    = -ep + freq_on_ * (pref_in - pmeas + pfreq);
         f[EPLIM] = -eplim + Math::clamp(ep, femin_, femax_);
         f[PPI]   = -ppi + Math::clamp(Kpg_ * eplim + xppi, Pmin_, Pmax_);
         f[PEXT]  = -pext + freq_on_ * pref;

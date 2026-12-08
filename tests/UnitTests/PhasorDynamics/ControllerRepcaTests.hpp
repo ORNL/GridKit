@@ -751,6 +751,12 @@ namespace GridKit
           success *= residualsMatch(disabled_frequency.repca,
                                     {{Vars::XPPI, 0.18}},
                                     "measured-power limit");
+
+          setState(disabled_frequency.repca, {{Vars::PMEAS, 0.5}});
+          success *= (disabled_frequency.repca.evaluateResidual() == 0);
+          success *= residualsMatch(disabled_frequency.repca,
+                                    {{Vars::EP, 0.0}},
+                                    "disabled active-power error");
         }
 
         {
@@ -2238,6 +2244,12 @@ namespace GridKit
             {index(Vars::ERQ), -1.0},
             {externalColumn(index(Ext::vref)), 0.0},
             {externalColumn(index(Ext::qref)), 2.0},
+        };
+        expected[index(Vars::EP)] = {
+            {index(Vars::PMEAS), 0.0},
+            {index(Vars::EF), 0.0},
+            {index(Vars::EP), -1.0},
+            {externalColumn(index(Ext::pref)), 0.0},
         };
         expected[index(Vars::PEXT)] = {
             {index(Vars::PREF), 0.0},
