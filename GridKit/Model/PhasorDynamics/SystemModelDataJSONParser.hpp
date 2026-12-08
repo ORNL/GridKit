@@ -1,18 +1,16 @@
 #pragma once
 
-#include <functional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
-#include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
+#include <GridKit/Model/PhasorDynamics/DeviceDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Utilities/Enum.hpp>
@@ -105,28 +103,19 @@ namespace GridKit
         j.at("signals").get_to(sm.signal);
       }
 
-      /// Gets all components
-      using DeviceReader = std::function<void(const json&)>;
-      std::unordered_map<std::string_view, DeviceReader> readers;
-
-      auto add_reader = [&]<typename DataT>(const auto& manifest, std::vector<DataT>& instances)
-      {
-        readers.emplace(manifest.class_name, [&instances](const json& device)
-                        { instances.push_back(device.get<DataT>()); });
-      };
-      visitDeviceData(add_reader, sm);
-
+      /// Gets all devices, in case order
+      const auto& registry = ComponentRegistry<RealT, IdxT>::instance();
       for (const auto& device : j.at("devices"))
       {
-        const auto& name   = device.at("class").get_ref<const std::string&>();
-        const auto  reader = readers.find(name);
-        if (reader == readers.end())
+        const auto& name  = device.at("class").get_ref<const std::string&>();
+        const auto* entry = registry.find(name);
+        if (entry == nullptr)
         {
           Log::error() << "Invalid device class: \"" << name
                        << "\". Check the list of devices in the input file.\n";
           throw std::runtime_error("JSON parser failed");
         }
-        reader->second(device);
+        sm.devices.push_back(parseDevice<RealT, IdxT>(device, *entry));
       }
 
       /// Gets hierarchical subsystems, which use this system's bases
@@ -170,36 +159,6 @@ namespace GridKit
       }
     }
 
-    /// Set the initial values of the devices a state names, keyed by case device id
-    template <typename DataT>
-    void applyDeviceState(const json& devices, std::vector<DataT>& list)
-    {
-      using InitialValues = typename DataT::InitialValues;
-      using RealT         = typename DataT::RealT;
-
-      for (auto& data : list)
-      {
-        if (devices.contains(data.disambiguation_string))
-        {
-          for (const auto& entry : devices.at(data.disambiguation_string).items())
-          {
-            const auto key = Utilities::enum_cast<InitialValues>(entry.key());
-            if (key.has_value())
-            {
-              if (entry.value().is_boolean())
-              {
-                data.initial_values[key.value()] = entry.value().template get<bool>();
-              }
-              else
-              {
-                data.initial_values[key.value()] = entry.value().template get<RealT>();
-              }
-            }
-          }
-        }
-      }
-    }
-
     /// Set every bus's initial voltage and supplied device values, with buses
     /// keyed by case bus number and devices by case device id
     template <typename RealT, typename IdxT>
@@ -213,10 +172,29 @@ namespace GridKit
         bus.initial_values[BusInitialValues::Vi] = initial.at("Vi").template get<RealT>();
       }
 
-      const auto& devices = state.at("devices");
-      visitDeviceData([&](const auto&, auto& instances)
-                      { applyDeviceState(devices, instances); },
-                      sm);
+      const auto& registry = ComponentRegistry<RealT, IdxT>::instance();
+      const auto& devices  = state.at("devices");
+      for (auto& device : sm.devices)
+      {
+        if (devices.contains(device.disambiguation_string))
+        {
+          const auto& names = registry.at(device.device_class).initial_values;
+          for (const auto& value : devices.at(device.disambiguation_string).items())
+          {
+            if (manifestContains(names, value.key()))
+            {
+              if (value.value().is_boolean())
+              {
+                device.initial_values[value.key()] = value.value().template get<bool>();
+              }
+              else
+              {
+                device.initial_values[value.key()] = value.value().template get<RealT>();
+              }
+            }
+          }
+        }
+      }
 
       for (auto& subsystem : sm.subsystems)
       {

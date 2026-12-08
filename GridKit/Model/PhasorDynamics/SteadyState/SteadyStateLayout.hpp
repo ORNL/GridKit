@@ -1,5 +1,7 @@
 #pragma once
 
+#include <GridKit/Model/DataReader.hpp>
+
 #include "SteadyState.hpp"
 
 namespace GridKit::PhasorDynamics

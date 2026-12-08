@@ -6,11 +6,14 @@
 
 #pragma once
 
+#include <algorithm>
 #include <exception>
 #include <filesystem>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -33,6 +36,7 @@ namespace GridKit
       using ComponentT  = PhasorDynamics::Component<ScalarT, IdxT>;
       using RealT       = typename ComponentT::RealT;
       using DataT       = PhasorDynamics::SystemModelData<RealT, IdxT>;
+      using DeviceDataT = typename DataT::DeviceDataT;
       using SignalDataT = typename DataT::SignalDataT;
       using PlacementT  = PhasorDynamics::PartitionPlacement<RealT, IdxT>;
       using SystemT     = PhasorDynamics::SystemModel<ScalarT, IdxT>;
@@ -63,9 +67,9 @@ namespace GridKit
         })");
 
         success *= top_data.bus.size() == 2;
-        success *= top_data.branch.empty();
-        success *= top_data.genrou.empty();
-        success *= top_data.loadz.empty();
+        success *= count(top_data, "Branch") == 0;
+        success *= count(top_data, "Genrou") == 0;
+        success *= count(top_data, "LoadZ") == 0;
         success *= top_data.case_name == flat_data.case_name;
         success *= top_data.monitor_sink.size() == flat_data.monitor_sink.size();
         success *= top_data.subsystems.size() == 2;
@@ -79,14 +83,14 @@ namespace GridKit
           success *= a.level == 1;
           success *= b.level == 1;
           success *= a.bus.empty();
-          success *= a.branch.size() == 1;
-          success *= a.genrou.size() == 1;
-          success *= a.loadz.empty();
+          success *= count(a, "Branch") == 1;
+          success *= count(a, "Genrou") == 1;
+          success *= count(a, "LoadZ") == 0;
           success *= b.bus.size() == 1;
           success *= b.bus[0].bus_id == 2;
-          success *= b.branch.size() == 2;
-          success *= b.genrou.size() == 1;
-          success *= b.loadz.size() == 1;
+          success *= count(b, "Branch") == 2;
+          success *= count(b, "Genrou") == 1;
+          success *= count(b, "LoadZ") == 1;
           success *= b.freq_base == flat_data.freq_base;
           success *= b.va_base == flat_data.va_base;
 
@@ -127,7 +131,7 @@ namespace GridKit
           const DataT& group = top_data.subsystems[1];
 
           success *= group.bus.empty();
-          success *= group.branch.empty();
+          success *= count(group, "Branch") == 0;
           success *= group.subsystems.size() == 1;
           if (group.subsystems.size() == 1)
           {
@@ -136,7 +140,7 @@ namespace GridKit
             success *= b.id == "1.0";
             success *= b.level == 2;
             success *= b.bus.size() == 1;
-            success *= b.branch.size() == 2;
+            success *= count(b, "Branch") == 2;
 
             SystemT flat(flat_data);
             SystemT top(top_data);
@@ -169,7 +173,7 @@ namespace GridKit
         if (no_external.subsystems.size() == 1)
         {
           success *= no_external.subsystems[0].bus.size() == 3;
-          success *= no_external.subsystems[0].branch.size() == 3;
+          success *= count(no_external.subsystems[0], "Branch") == 3;
         }
 
         // A root partition without children keeps the case flat.
@@ -180,9 +184,9 @@ namespace GridKit
         })");
         success                 *= no_children.subsystems.empty();
         success                 *= no_children.bus.size() == 3;
-        success                 *= no_children.branch.size() == 3;
-        success                 *= no_children.genrou.size() == 2;
-        success                 *= no_children.loadz.size() == 1;
+        success                 *= count(no_children, "Branch") == 3;
+        success                 *= count(no_children, "Genrou") == 2;
+        success                 *= count(no_children, "LoadZ") == 1;
 
         // A partition with no lists holds nothing.
         const DataT empty_leaf  = apply(flat_data, R"({
@@ -196,7 +200,7 @@ namespace GridKit
         if (empty_leaf.subsystems.size() == 2)
         {
           success *= empty_leaf.subsystems[1].bus.empty();
-          success *= empty_leaf.subsystems[1].branch.empty();
+          success *= count(empty_leaf.subsystems[1], "Branch") == 0;
         }
 
         return success.report(__func__);
@@ -218,8 +222,8 @@ namespace GridKit
         SignalDataT signal;
         signal.signal_id = 10;
         flat_data.signal.push_back(signal);
-        flat_data.genrou[0].signal_outputs[PhasorDynamics::GenrouSignalOutputs::speed] = 10;
-        flat_data.genrou[1].signal_inputs[PhasorDynamics::GenrouSignalInputs::pmech]   = 10;
+        device(flat_data, "genrou_2_1").signal_outputs["speed"] = 10;
+        device(flat_data, "genrou_3_1").signal_inputs["pmech"]  = 10;
 
         const DataT top_data = apply(flat_data, R"({
           "name": "root",
@@ -233,9 +237,9 @@ namespace GridKit
         success *= top_data.subsystems.size() == 2;
         if (top_data.subsystems.size() == 2)
         {
-          success *= top_data.subsystems[0].genrou.empty();
+          success *= count(top_data.subsystems[0], "Genrou") == 0;
           success *= top_data.subsystems[0].signal.empty();
-          success *= top_data.subsystems[1].genrou.size() == 2;
+          success *= count(top_data.subsystems[1], "Genrou") == 2;
           success *= top_data.subsystems[1].signal.size() == 1;
         }
 
@@ -322,9 +326,10 @@ namespace GridKit
 
         // Devices connected by a signal with no partition listing all their buses
         DataT no_common_partition = flat_data;
-        no_common_partition.branch.pop_back();
-        no_common_partition.genrou[0].signal_outputs[PhasorDynamics::GenrouSignalOutputs::speed] = 10;
-        no_common_partition.genrou[1].signal_inputs[PhasorDynamics::GenrouSignalInputs::pmech]   = 10;
+        std::erase_if(no_common_partition.devices, [](const auto& entry)
+                      { return entry.disambiguation_string == "BR_1_2"; });
+        device(no_common_partition, "genrou_2_1").signal_outputs["speed"] = 10;
+        device(no_common_partition, "genrou_3_1").signal_inputs["pmech"]  = 10;
 
         success *= applyThrows(no_common_partition, R"({
           "name": "root",
@@ -335,20 +340,20 @@ namespace GridKit
         })");
 
         // A device using a signal of a bus
-        DataT bus_signal                                                              = flat_data;
-        bus_signal.bus[2].signal_outputs[PhasorDynamics::BusSignalOutputs::vr]        = 20;
-        bus_signal.genrou[1].signal_inputs[PhasorDynamics::GenrouSignalInputs::pmech] = 20;
+        DataT bus_signal                                                       = flat_data;
+        bus_signal.bus[2].signal_outputs[PhasorDynamics::BusSignalOutputs::vr] = 20;
+        device(bus_signal, "genrou_3_1").signal_inputs["pmech"]                = 20;
 
         success *= applyThrows(bus_signal, R"({ "name": "root", "internal": [0, 1, 2] })");
 
         // A device with no bus, directly or by signals
         DataT no_bus = flat_data;
-        no_bus.constant_source.emplace_back();
+        no_bus.devices.push_back({.device_class = "ConstantSignalSource"});
         success *= applyThrows(no_bus, R"({ "name": "root", "internal": [0, 1, 2] })");
 
         // A device on a bus outside the case
-        DataT unknown_bus                          = flat_data;
-        unknown_bus.loadz[0].buses.begin()->second = 99;
+        DataT unknown_bus                               = flat_data;
+        device(unknown_bus, "load_2_0").buses.at("bus") = 99;
 
         success *= applyThrows(unknown_bus, R"({ "name": "root", "internal": [0, 1, 2] })");
 
@@ -389,12 +394,12 @@ namespace GridKit
           size_t num_signals  = top_data.signal.size();
           for (const auto& subsystem : top_data.subsystems)
           {
-            num_branches += subsystem.branch.size();
-            num_genrous  += subsystem.genrou.size();
+            num_branches += count(subsystem, "Branch");
+            num_genrous  += count(subsystem, "Genrou");
             num_signals  += subsystem.signal.size();
           }
-          success *= num_branches == flat_data.branch.size();
-          success *= num_genrous == flat_data.genrou.size();
+          success *= num_branches == count(flat_data, "Branch");
+          success *= num_genrous == count(flat_data, "Genrou");
           success *= num_signals == flat_data.signal.size();
 
           SystemT flat(flat_data);
@@ -406,6 +411,23 @@ namespace GridKit
       }
 
     private:
+      /// Number of devices of `device_class` in `data`
+      static std::size_t count(const DataT& data, std::string_view device_class)
+      {
+        return std::ranges::count(data.devices, device_class, &DeviceDataT::device_class);
+      }
+
+      /// Device `id` of `data`
+      static DeviceDataT& device(DataT& data, std::string_view id)
+      {
+        const auto it = std::ranges::find(data.devices, id, &DeviceDataT::disambiguation_string);
+        if (it == data.devices.end())
+        {
+          throw std::invalid_argument("No device " + std::string(id));
+        }
+        return *it;
+      }
+
       /// Apply the partition file contents in `text` to `data`
       static DataT apply(const DataT& data, const std::string& text)
       {

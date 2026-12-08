@@ -44,6 +44,7 @@ namespace GridKit
     // Available template instantiations
     // template class SystemModel<DependencyTracking::Variable, long int>;
     template class SystemModel<DependencyTracking::Variable, size_t>;
+    template class ComponentRegistry<DependencyTracking::Variable, size_t>;
 
   } // namespace PhasorDynamics
 } // namespace GridKit

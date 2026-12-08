@@ -14,10 +14,10 @@ namespace
 
   void collectState(json& state, const SteadyState::DataT& data)
   {
-    auto fields = [](const auto& device)
+    auto fields = [](const auto& bus)
     {
       auto result = json::object();
-      for (const auto& [key, value] : device.initial_values)
+      for (const auto& [key, value] : bus.initial_values)
       {
         std::visit([&](const auto& v)
                    { result[GridKit::Utilities::enum_name(key)] = v; },
@@ -29,13 +29,16 @@ namespace
     {
       state["buses"][std::to_string(bus.bus_id)] = fields(bus);
     }
-    visitDeviceData([&](const auto&, const auto& devices)
-                    {
-      for (const auto& device : devices)
+    for (const auto& device : data.devices)
+    {
+      auto& fields = state["devices"][device.disambiguation_string] = json::object();
+      for (const auto& [name, value] : device.initial_values)
       {
-        state["devices"][device.disambiguation_string] = fields(device);
-      } },
-                    data);
+        std::visit([&](const auto& v)
+                   { fields[name] = v; },
+                   value);
+      }
+    }
     for (const auto& subsystem : data.subsystems)
     {
       collectState(state, subsystem);

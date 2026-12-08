@@ -1,6 +1,7 @@
 #include <iomanip>
 
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -140,7 +141,7 @@ namespace GridKit
         esdc1a_data.parameters[Params::Tb]       = static_cast<RealT>(0.5);
         esdc1a_data.parameters[Params::UEL]      = static_cast<IdxT>(2);
         esdc1a_data.signal_outputs[Outputs::efd] = efd_id;
-        data.esdc1a.push_back(esdc1a_data);
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Exciter::ESDC1A_MANIFEST, esdc1a_data));
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
 
@@ -156,7 +157,7 @@ namespace GridKit
         success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
 
         auto missing_bus_data = data;
-        missing_bus_data.esdc1a[0].buses.clear();
+        missing_bus_data.devices[0].buses.clear();
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> missing_bus_system(missing_bus_data);
         const auto                                 previous_verbosity = Log::verbosity();
@@ -165,9 +166,9 @@ namespace GridKit
         Log::setVerbosity(Log::Verbosity::NONE);
         success *= !missing_bus_system.verify().passed();
 
-        auto unknown_bus_data                        = data;
-        unknown_bus_data.esdc1a[0].buses[Buses::bus] = static_cast<IdxT>(1);
-        bool rejected_unknown_bus                    = false;
+        auto unknown_bus_data                    = data;
+        unknown_bus_data.devices[0].buses["bus"] = static_cast<IdxT>(1);
+        bool rejected_unknown_bus                = false;
         try
         {
           PhasorDynamics::SystemModel<ScalarT, IdxT> unknown_bus_system(unknown_bus_data);
@@ -243,7 +244,7 @@ namespace GridKit
 
         data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
         data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
-        data.regca.push_back(makeRegcaData());
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Converter::REGCA_MANIFEST, makeRegcaData()));
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
 
@@ -281,14 +282,14 @@ namespace GridKit
         data.signal.resize(1);
         data.signal[0].signal_id = input_id;
 
-        typename PhasorDynamics::SystemModelData<RealT, IdxT>::RepcaDataT repca_data;
+        PhasorDynamics::Controller::RepcaData<RealT, IdxT> repca_data;
         repca_data.buses[Buses::bus]         = bus_id;
         repca_data.signal_inputs[Inputs::ir] = input_id;
         repca_data.signal_inputs[Inputs::ii] = input_id;
         repca_data.signal_inputs[Inputs::p]  = input_id;
         repca_data.signal_inputs[Inputs::q]  = input_id;
         repca_data.parameters[Params::Tp]    = static_cast<RealT>(0.02);
-        data.repca.push_back(repca_data);
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Controller::REPCA_MANIFEST, repca_data));
 
         ScalarT input_value{};
         IdxT    input_index = INVALID_INDEX<IdxT>;
@@ -320,11 +321,12 @@ namespace GridKit
         data.signal[0].signal_id = static_cast<IdxT>(1);
         data.signal[0].name      = "Mechanical Power";
 
-        auto& gastpti                          = data.gastpti.emplace_back();
+        PhasorDynamics::Governor::GastPtiData<RealT, IdxT> gastpti;
         gastpti.device_class                   = "GastPti";
         gastpti.disambiguation_string          = "gastpti_test";
         gastpti.parameters[Params::Trate]      = static_cast<RealT>(100.0);
         gastpti.signal_outputs[Outputs::pmech] = static_cast<IdxT>(1);
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Governor::GASTPTI_MANIFEST, gastpti));
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
 
@@ -363,7 +365,7 @@ namespace GridKit
         reecb_data.parameters[Params::mva]  = static_cast<RealT>(100.0);
         reecb_data.parameters[Params::Tp]   = static_cast<RealT>(0.02);
         reecb_data.parameters[Params::Pmin] = static_cast<RealT>(-1.0);
-        data.reecb.push_back(reecb_data);
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Controller::REECB_MANIFEST, reecb_data));
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
 
@@ -478,7 +480,7 @@ namespace GridKit
         hygov_data.parameters[Params::Trate]      = static_cast<RealT>(100.0);
         hygov_data.parameters[Params::Tnp]        = static_cast<RealT>(1.0);
         hygov_data.signal_outputs[Outputs::pmech] = pmech_id;
-        data.hygov.push_back(hygov_data);
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::Governor::HYGOV_MANIFEST, hygov_data));
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
 
@@ -494,7 +496,7 @@ namespace GridKit
         success     *= pmech->getVariableIndex() == static_cast<IdxT>(Vars::PMECH);
 
         auto missing_output_data = data;
-        missing_output_data.hygov[0].signal_outputs.clear();
+        missing_output_data.devices[0].signal_outputs.clear();
 
         PhasorDynamics::SystemModel<ScalarT, IdxT> missing_output_system(missing_output_data);
         const auto                                 previous_verbosity = Log::verbosity();

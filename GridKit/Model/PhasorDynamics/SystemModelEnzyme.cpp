@@ -114,6 +114,7 @@ namespace GridKit
     // Available template instantiations
     // template class SystemModel<double, long int>;
     template class SystemModel<double, size_t>;
+    template class ComponentRegistry<double, size_t>;
 
   } // namespace PhasorDynamics
 } // namespace GridKit

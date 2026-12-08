@@ -4,6 +4,7 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/Reecb.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/Repca.hpp>
@@ -16,6 +17,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
@@ -583,15 +585,17 @@ namespace GridKit
                        {"Mechanical Power", kPmechSignalId},
                        {"Active Power Reference", kPrefSignalId}};
 
-        auto& governor                                       = data.gastpti.emplace_back();
+        GastPtiData<RealT, IdxT> governor;
         governor.signal_inputs[GastPtiSignalInputs::speed]   = kSpeedSignalId;
         governor.signal_inputs[GastPtiSignalInputs::pref]    = kPrefSignalId;
         governor.signal_outputs[GastPtiSignalOutputs::pmech] = kPmechSignalId;
         governor.parameters[GastPtiParameters::Trate]        = kTurbineRatingMw;
+        data.devices.push_back(PhasorDynamics::deviceData(GASTPTI_MANIFEST, governor));
 
-        auto& source                                                 = data.constant_source.emplace_back();
+        PhasorDynamics::ConstantSignalSourceData<RealT, IdxT> source;
         source.signal_outputs[ConstantSignalSourceSignalOutputs::sr] = kPrefSignalId;
         source.parameters[ConstantSignalSourceParameters::Sr]        = ZERO<RealT>;
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::CONSTANT_SIGNAL_SOURCE_MANIFEST, source));
 
         return data;
       }
@@ -602,7 +606,7 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                      = data.genrou.emplace_back();
+        GenrouData<RealT, IdxT> machine;
         machine.buses[GenrouBuses::bus]                    = kBusId;
         machine.signal_outputs[GenrouSignalOutputs::speed] = kSpeedSignalId;
         machine.signal_inputs[GenrouSignalInputs::pmech]   = kPmechSignalId;
@@ -627,6 +631,7 @@ namespace GridKit
         // The bus is at 1 + j0, where the terminal current is P - jQ.
         machine.initial_values[GenrouInitialValues::ir] = kInitialActivePower;
         machine.initial_values[GenrouInitialValues::ii] = -kInitialReactivePower;
+        data.devices.insert(data.devices.begin(), deviceData(GENROU_MANIFEST, machine));
 
         return data;
       }
@@ -637,7 +642,7 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                      = data.gensal.emplace_back();
+        GensalData<RealT, IdxT> machine;
         machine.buses[GensalBuses::bus]                    = kBusId;
         machine.signal_outputs[GensalSignalOutputs::speed] = kSpeedSignalId;
         machine.signal_inputs[GensalSignalInputs::pmech]   = kPmechSignalId;
@@ -646,6 +651,7 @@ namespace GridKit
         // The bus is at 1 + j0, where the terminal current is P - jQ.
         machine.initial_values[GensalInitialValues::ir] = kInitialActivePower;
         machine.initial_values[GensalInitialValues::ii] = -kInitialReactivePower;
+        data.devices.insert(data.devices.begin(), deviceData(GENSAL_MANIFEST, machine));
 
         return data;
       }
@@ -656,7 +662,7 @@ namespace GridKit
 
         auto data = makeGastPtiCase();
 
-        auto& machine                                            = data.genclassical.emplace_back();
+        GenClassicalData<RealT, IdxT> machine;
         machine.buses[GenClassicalBuses::bus]                    = kBusId;
         machine.signal_outputs[GenClassicalSignalOutputs::speed] = kSpeedSignalId;
         machine.signal_inputs[GenClassicalSignalInputs::pmech]   = kPmechSignalId;
@@ -665,6 +671,7 @@ namespace GridKit
         // The bus is at 1 + j0, where the terminal current is P - jQ.
         machine.initial_values[GenClassicalInitialValues::ir] = kInitialActivePower;
         machine.initial_values[GenClassicalInitialValues::ii] = -kInitialReactivePower;
+        data.devices.insert(data.devices.begin(), deviceData(GENCLASSICAL_MANIFEST, machine));
 
         return data;
       }

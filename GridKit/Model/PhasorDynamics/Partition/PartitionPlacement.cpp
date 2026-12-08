@@ -58,7 +58,7 @@ namespace GridKit
       bus_internal_leaf_.assign(data_.bus.size(), INVALID_INDEX<IdxT>);
       bus_last_leaf_.assign(data_.bus.size(), INVALID_INDEX<IdxT>);
 
-      addAllDevices();
+      addDevices();
 
       // Label each device with the lowest device index of its signal group.
       const IdxT num_devices = device_labels_.size();
@@ -99,35 +99,21 @@ namespace GridKit
     }
 
     /**
-     * @brief Add the devices of all types, in the order of fillSystem().
-     *
-     * Devices are numbered in this order.
-     */
-    template <typename real_type, typename index_type>
-    void PartitionPlacement<real_type, index_type>::addAllDevices()
-    {
-      visitDeviceData([this](const auto&, const auto& devices)
-                      { this->addDevices(devices); },
-                      data_);
-    }
-
-    /**
      * @brief Record the label, buses and signals of each device
      *
-     * Buses are stored as case bus indices. Each signal port of a device
-     * appends one entry to `signal_use_device_` (the device index) and
-     * `signal_use_id_` (the signal ID).
+     * Devices are numbered in case order. Buses are stored as case bus
+     * indices. Each signal port of a device appends one entry to
+     * `signal_use_device_` (the device index) and `signal_use_id_` (the
+     * signal ID).
      *
      * @todo Place devices using a bus signal in the leaf where the bus is internal.
      */
     template <typename real_type, typename index_type>
-    template <class DeviceDataT>
-    void PartitionPlacement<real_type, index_type>::addDevices(
-        const std::vector<DeviceDataT>& devices)
+    void PartitionPlacement<real_type, index_type>::addDevices()
     {
-      for (const auto& device_data : devices)
+      for (IdxT device = 0; device < data_.devices.size(); ++device)
       {
-        const IdxT device = device_labels_.size();
+        const auto& device_data = data_.devices[device];
         device_labels_.push_back(device_data.label());
         device_buses_.emplace_back();
 
@@ -183,10 +169,7 @@ namespace GridKit
       DataT top = data_;
       top.bus.clear();
       top.signal.clear();
-
-      visitDeviceData([](const auto&, auto& devices)
-                      { devices.clear(); },
-                      top);
+      top.devices.clear();
 
       buildSystem(partition, top);
 
@@ -365,8 +348,7 @@ namespace GridKit
      * @brief Copy the buses, signals and devices of `leaf` from the flat case into `system`
      *
      * `leaf` is INVALID_INDEX for the top system, which gets the external
-     * buses and the signals of no leaf. Device types are in the order of
-     * addAllDevices().
+     * buses and the signals of no leaf. Devices keep case order.
      */
     template <typename real_type, typename index_type>
     void PartitionPlacement<real_type, index_type>::fillSystem(IdxT leaf, DataT& system) const
@@ -387,50 +369,12 @@ namespace GridKit
         }
       }
 
-      IdxT device = 0;
-      visitDeviceData([&](const auto&, const auto& source, auto& destination)
-                      { copyDevices(source, leaf, destination, device); },
-                      data_,
-                      system);
-
-      // A type missing above would leave devices uncopied.
-      if (device != device_labels_.size())
+      for (IdxT device = 0; device < data_.devices.size(); ++device)
       {
-        Log::error() << "Device types of fillSystem and addAllDevices differ\n";
-        throw std::runtime_error("PartitionPlacement::apply failed");
-      }
-    }
-
-    /**
-     * @brief Copy the devices of one type whose signal group is placed in `leaf`
-     *
-     * `device` numbers the devices of all types, as in addAllDevices().
-     */
-    template <typename real_type, typename index_type>
-    template <class DeviceDataT>
-    void PartitionPlacement<real_type, index_type>::copyDevices(
-        const std::vector<DeviceDataT>& devices,
-        IdxT                            leaf,
-        std::vector<DeviceDataT>&       system_devices,
-        IdxT&                           device) const
-    {
-      for (const auto& device_data : devices)
-      {
-        // Device types listed in another order than in addAllDevices() would
-        // give devices the groups of others.
-        if (device >= device_labels_.size() || device_labels_[device] != device_data.label())
+        if (group_leaf_[device_group_[device]] == leaf)
         {
-          Log::error() << "Device " << device_data.label()
-                       << " is out of order in fillSystem compared to addAllDevices\n";
-          throw std::runtime_error("PartitionPlacement::apply failed");
+          system.devices.push_back(data_.devices[device]);
         }
-
-        const IdxT group = device_group_[device];
-        if (group_leaf_[group] == leaf)
-        {
-          system_devices.push_back(device_data);
-        }
-        ++device;
       }
     }
 

@@ -3,6 +3,7 @@
 #include <format>
 #include <stdexcept>
 
+#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelConstruction.hpp>
 
 #include "SteadyStateLayout.hpp"
@@ -17,7 +18,10 @@ namespace GridKit::PhasorDynamics
     }
 
     SteadyState& flow;
-    using Node = SignalNode<RealT, IdxT>;
+    using Node       = SignalNode<RealT, IdxT>;
+    using ComponentT = Component<RealT, IdxT>;
+    using Terminals  = std::span<BusBase<RealT, IdxT>* const>;
+    using Binding    = void (Assembly::*)(ComponentT&, const DataT::DeviceDataT&, Terminals);
 
     struct Signal
     {
@@ -116,10 +120,35 @@ namespace GridKit::PhasorDynamics
         throw std::invalid_argument(label + ": duplicate bus number");
     }
 
-    template <class Device, class Data, size_t N>
-    void operator()(Device& model, const Data& entry, const std::array<BusBase<RealT, IdxT>*, N>& terminals)
+    void operator()(ComponentT& model, const DataT::DeviceDataT& device, Terminals terminals)
     {
-      const auto& id = entry.disambiguation_string;
+      const auto& table = bindings();
+      const auto  it    = table.find(device.device_class);
+      if (it == table.end())
+        throw std::invalid_argument(device.label() + ": no steady-state model for class " + device.device_class);
+      (this->*(it->second))(model, device, terminals);
+    }
+
+    /// Steady-state binding of each built-in device class
+    static const std::map<std::string_view, Binding, std::less<>>& bindings()
+    {
+      static const auto table = []
+      {
+        std::map<std::string_view, Binding, std::less<>> result;
+        ComponentLibrary<RealT, IdxT>::forEach(
+            [&]<class Model, class Data>(std::type_identity<Model>, std::type_identity<Data>, const auto& manifest)
+            { result.emplace(manifest.class_name, &Assembly::bind<Model, Data>); });
+        return result;
+      }();
+      return table;
+    }
+
+    template <class Model, class Data>
+    void bind(ComponentT& component, const DataT::DeviceDataT& device, Terminals terminals)
+    {
+      auto&       model = dynamic_cast<Model&>(component);
+      const auto  entry = componentData<Data>(device);
+      const auto& id    = entry.disambiguation_string;
       if (id.empty() || !flow.fields_.try_emplace(id).second)
         throw std::invalid_argument("Missing or duplicate device id: " + id);
       auto& fields = flow.fields_.at(id);
@@ -314,20 +343,18 @@ namespace GridKit::PhasorDynamics
       entry.initial_values[BusInitialValues::Vr] = x[b.vr];
       entry.initial_values[BusInitialValues::Vi] = x[b.vi];
     }
-    visitDeviceData([&](const auto& manifest, auto& devices)
-                    {
-      for (auto& device : devices)
+    const auto& registry = ComponentRegistry<RealT, IdxT>::instance();
+    for (auto& device : data.devices)
+    {
+      const auto& fields = fields_.at(device.disambiguation_string);
+      for (const auto name : registry.at(device.device_class).initial_values)
       {
-        const auto& fields = fields_.at(device.disambiguation_string);
-        for (const auto& entry : manifest.initial_values)
+        if (auto it = fields.find(name); it != fields.end())
         {
-          if (auto it = fields.find(entry.name()); it != fields.end())
-          {
-            device.initial_values[entry.key] = x[it->second];
-          }
+          device.initial_values[std::string(name)] = x[it->second];
         }
-      } },
-                    data);
+      }
+    }
     for (auto& child : data.subsystems)
     {
       writeValues(child, x);

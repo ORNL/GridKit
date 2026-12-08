@@ -78,15 +78,17 @@ We recommend developers follow these steps when adding new component models:
     5. Combined initialization and residual evaluation test (initialization
        should ensure residual evaluates to zero within prescribed tolerance).
 5. Once model is tested, add it to the system composer. This requires following steps:
-    1. Add a vector of `MyModelData` to `SystemModelData` and include it in `deviceData`.
-    2. Include `MyModel.hpp` in `ComponentLibrary.hpp` and register its model type,
+    1. Include `MyModel.hpp` in `ComponentLibrary.hpp` and register its model type,
        data type, and manifest in `ComponentLibrary::forEach`.
        The constructor takes the bus pointers in manifest order followed by the
        model data. Models with signal ports expose them through `getPorts()`.
-    3. Recommended: If applicable, add a smoke test to
+       A model built outside GridKit is added with
+       `ComponentRegistry<ScalarT, IdxT>::instance().add<MyModel, MyModelData>(MY_MODEL_MANIFEST)`
+       before the case is parsed.
+    2. Recommended: If applicable, add a smoke test to
        `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
        basic construction of `MyModel` through `SystemModel`.
-    4. Implement `evaluateSteadyStateResidual(y, yp, wb, ws, f)` and
+    3. Implement `evaluateSteadyStateResidual(y, yp, wb, ws, f)` and
        `bindSteadyState` in the component's `*SteadyState.cpp`. Bind output ports
        and terminal currents in `y`, bus voltages in `wb`, and input ports in
        `ws`. Compile the file into `phasor_dynamics_steady_state` for Enzyme.

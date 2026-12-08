@@ -1,8 +1,18 @@
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
 
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZData.hpp>
+#include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIPData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SteadyState/SteadyState.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
@@ -16,6 +26,17 @@ namespace
     auto data = parseSystemModelData(std::filesystem::path{name});
     data.monitor_sink.clear();
     return data;
+  }
+
+  /// First device of `device_class` in the case
+  SteadyState::DataT::DeviceDataT& device(SteadyState::DataT& data, std::string_view device_class)
+  {
+    const auto it = std::ranges::find(data.devices, device_class, &SteadyState::DataT::DeviceDataT::device_class);
+    if (it == data.devices.end())
+    {
+      throw std::invalid_argument("No device of class " + std::string(device_class));
+    }
+    return *it;
   }
 
   bool near(double a, double b)
@@ -70,10 +91,9 @@ namespace
 
   GridKit::Testing::TestOutcome tapController()
   {
-    using Parameters      = Controller::TapControllerParameters;
     TestStatus success    = true;
     auto       data       = readCase("TapController.case.json");
-    auto&      controller = data.tap_controller.front();
+    auto&      controller = device(data, "TapController");
     auto       solve      = [&](double voltage, double tap)
     {
       SteadyState flow(data);
@@ -87,19 +107,19 @@ namespace
       return solution;
     };
     solve(1.02, 1.0 / 1.02);
-    controller.parameters[Parameters::T]    = 180.0;
-    controller.parameters[Parameters::Rmax] = 0.0002;
-    auto operating_point                    = solve(1.02, 1.0 / 1.02);
-    controller.parameters[Parameters::Vref] = 1.20;
+    controller.parameters["T"]    = 180.0;
+    controller.parameters["Rmax"] = 0.0002;
+    auto operating_point          = solve(1.02, 1.0 / 1.02);
+    controller.parameters["Vref"] = 1.20;
     solve(1.0 / 0.9, 0.9);
 
     // Start at the saved equilibrium and raise the target. The tap must move down.
-    operating_point.data.tap_controller.front().parameters[Parameters::Vref] = 1.04;
+    device(operating_point.data, "TapController").parameters["Vref"] = 1.04;
     SystemModel<double, size_t> system(operating_point.data);
     success             *= system.allocate() == 0;
     success             *= system.initialize() == 0;
     success             *= system.evaluateResidual() == 0;
-    auto*      actuator  = system.getComponent(operating_point.data.tap_controller.front().label());
+    auto*      actuator  = system.getComponent(device(operating_point.data, "TapController").label());
     const auto rate      = actuator->getResidual().getData()[0];
     success             *= rate < 0 && rate >= -0.0002;
     system.updateTime(0.0, 1.0);
@@ -136,15 +156,15 @@ namespace
 
   GridKit::Testing::TestOutcome sharedBus()
   {
-    TestStatus success                       = true;
-    auto       data                          = readCase("TwoBusBasic.case.json");
-    auto       second                        = data.genrou.front();
-    second.disambiguation_string             = "DV2";
-    second.parameters[GenrouParameters::mva] = 70.0;
-    second.parameters[GenrouParameters::Ra]  = 0.01;
-    second.parameters[GenrouParameters::S10] = 0.1;
-    second.parameters[GenrouParameters::S12] = 0.35;
-    data.genrou.push_back(second);
+    TestStatus success           = true;
+    auto       data              = readCase("TwoBusBasic.case.json");
+    auto       second            = device(data, "Genrou");
+    second.disambiguation_string = "DV2";
+    second.parameters["mva"]     = 70.0;
+    second.parameters["Ra"]      = 0.01;
+    second.parameters["S10"]     = 0.1;
+    second.parameters["S12"]     = 0.35;
+    data.devices.push_back(second);
 
     SteadyState flow(data);
     flow.activePower("DV1", 0.6);
@@ -166,9 +186,9 @@ namespace
 
   GridKit::Testing::TestOutcome governor()
   {
-    TestStatus success                                            = true;
-    auto       data                                               = readCase("TwoBusTgov1.case.json");
-    data.gov.front().parameters[Governor::Tgov1Parameters::Trate] = 80.0;
+    TestStatus success                        = true;
+    auto       data                           = readCase("TwoBusTgov1.case.json");
+    device(data, "Tgov1").parameters["Trate"] = 80.0;
     SteadyState flow(data);
     success *= flow.field("DV1", "pmech") == flow.field("DV2", "pmech");
     success *= flow.field("DV1", "speed") == flow.field("DV2", "speed");
@@ -184,16 +204,15 @@ namespace
   {
     using Inputs              = Governor::Tgov1SignalInputs;
     using Outputs             = Governor::Tgov1SignalOutputs;
-    using Parameters          = Governor::Tgov1Parameters;
     auto               source = readCase("TwoBusTgov1.case.json");
     SteadyState::DataT data;
     data.signal    = source.signal;
-    auto& governor = data.gov.emplace_back(source.gov.front());
+    auto& governor = data.devices.emplace_back(device(source, "Tgov1"));
     governor.signal_inputs.clear();
-    governor.parameters[Parameters::Trate]                       = 80.0;
-    governor.parameters[Parameters::R]                           = 0.05;
-    governor.parameters[Parameters::Dt]                          = 0.2;
-    governor.initial_values[Governor::Tgov1InitialValues::speed] = 0.01;
+    governor.parameters["Trate"]     = 80.0;
+    governor.parameters["R"]         = 0.05;
+    governor.parameters["Dt"]        = 0.2;
+    governor.initial_values["speed"] = 0.01;
 
     TestStatus  success = true;
     const auto& id      = governor.disambiguation_string;
@@ -209,19 +228,22 @@ namespace
 
   GridKit::Testing::TestOutcome gasGovernor()
   {
-    auto        data                                          = readCase("TwoBusTgov1.case.json");
-    const auto& turbine                                       = data.gov.front();
-    auto&       gas                                           = data.gastpti.emplace_back();
+    auto                                  data    = readCase("TwoBusTgov1.case.json");
+    const auto                            turbine = device(data, "Tgov1");
+    Governor::GastPtiData<double, size_t> gas;
     gas.disambiguation_string                                 = turbine.disambiguation_string;
     gas.parameters[Governor::GastPtiParameters::Trate]        = 80.0;
-    gas.signal_inputs[Governor::GastPtiSignalInputs::speed]   = turbine.signal_inputs.at(Governor::Tgov1SignalInputs::speed);
-    gas.signal_outputs[Governor::GastPtiSignalOutputs::pmech] = turbine.signal_outputs.at(Governor::Tgov1SignalOutputs::pmech);
-    data.gov.clear();
+    gas.signal_inputs[Governor::GastPtiSignalInputs::speed]   = turbine.signal_inputs.at("speed");
+    gas.signal_outputs[Governor::GastPtiSignalOutputs::pmech] = turbine.signal_outputs.at("pmech");
+    std::erase_if(data.devices, [](const auto& entry)
+                  { return entry.device_class == "Tgov1"; });
+    data.devices.push_back(deviceData(Governor::GASTPTI_MANIFEST, gas));
 
-    auto& source                                          = data.function_source.emplace_back();
+    FunctionSignalSourceData<double, size_t> source;
     source.disambiguation_string                          = "reference";
     source.parameters[FunctionSignalSourceParameters::Fr] = std::string("cos");
     source.parameters[FunctionSignalSourceParameters::Fi] = std::string("sin");
+    data.devices.push_back(deviceData(FUNCTION_SIGNAL_SOURCE_MANIFEST, source));
     SteadyState flow(data);
     flow.activePower("DV1", 0.6);
     flow.voltageMagnitude(0, 1.0);
@@ -276,31 +298,35 @@ namespace
     auto       data    = readCase("TwoBusBasic.case.json");
     data.signal.push_back({"Field voltage", 0});
     data.signal.push_back({"Stabilizer voltage", 1});
-    data.genrou.front().signal_inputs[GenrouSignalInputs::efd] = 0;
+    device(data, "Genrou").signal_inputs["efd"] = 0;
 
-    auto& exciter                                              = data.sexspti.emplace_back();
+    Exciter::SexsPtiData<double, size_t> exciter;
     exciter.disambiguation_string                              = "EX";
     exciter.buses[Exciter::SexsPtiBuses::bus]                  = 0;
     exciter.signal_outputs[Exciter::SexsPtiSignalOutputs::efd] = 0;
     exciter.signal_inputs[Exciter::SexsPtiSignalInputs::vs]    = 1;
     using Param                                                = Exciter::SexsPtiParameters;
     exciter.parameters                                         = {{Param::Ta, 1.0}, {Param::Tb, 10.0}, {Param::Te, 0.1}, {Param::K, 100.0}, {Param::Efdmin, -3.0}, {Param::Efdmax, 5.0}};
+    data.devices.push_back(deviceData(Exciter::SEXSPTI_MANIFEST, exciter));
 
-    auto& source                                                 = data.constant_source.emplace_back();
+    ConstantSignalSourceData<double, size_t> source;
     source.disambiguation_string                                 = "SRC";
     source.signal_outputs[ConstantSignalSourceSignalOutputs::sr] = 1;
     source.parameters[ConstantSignalSourceParameters::Sr]        = 0.01;
     source.initial_values[ConstantSignalSourceInitialValues::sr] = 0.02;
+    data.devices.push_back(deviceData(CONSTANT_SIGNAL_SOURCE_MANIFEST, source));
 
-    auto& load                  = data.loadz.emplace_back();
+    LoadZData<double, size_t> load;
     load.disambiguation_string  = "Z";
     load.buses[LoadZBuses::bus] = 0;
     load.parameters             = {{LoadZParameters::R, 2.0}, {LoadZParameters::X, 1.0}};
+    data.devices.push_back(deviceData(LOADZ_MANIFEST, load));
 
-    auto& zip                    = data.loadzip.emplace_back();
+    LoadZIPData<double, size_t> zip;
     zip.disambiguation_string    = "ZIP";
     zip.buses[LoadZIPBuses::bus] = 0;
     zip.parameters               = {{LoadZIPParameters::alphaI, 0.3}, {LoadZIPParameters::alphaP, 0.4}};
+    data.devices.push_back(deviceData(LOADZIP_MANIFEST, zip));
 
     SteadyState flow(data);
     flow.activePower("ZIP", -0.2);
@@ -316,7 +342,7 @@ namespace
     success              *= near(x[flow.field("EX", "vref")], 1.0 + x[flow.field("EX", "efd")] / 100.0 - 0.02);
     success              *= equilibrium(solution);
 
-    exciter.parameters[Param::Efdmax] = 0.1;
+    device(data, "SexsPti").parameters["Efdmax"] = 0.1;
     SteadyState limited(data);
     limited.activePower("ZIP", -0.2);
     limited.reactivePower("ZIP", -0.1);
@@ -363,7 +389,7 @@ namespace
                        { redundant.solve(); },
                        "Singular steady-state Jacobian");
 
-    data.branch.front().initial_values[BranchInitialValues::in_service] = false;
+    device(data, "Branch").initial_values["in_service"] = false;
     SteadyState island(data);
     success *= rejects([&]
                        { island.solve(); },
