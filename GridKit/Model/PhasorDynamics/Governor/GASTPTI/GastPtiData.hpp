@@ -61,6 +61,7 @@ namespace GridKit
       /// Initial values for the GASTPTI governor model.
       enum class GastPtiInitialValues : size_t
       {
+        pmech,
       };
 
       /**
@@ -122,7 +123,9 @@ namespace GridKit
               {GastPtiMonitorableVariables::vload, "p.u.", "Speed/load fuel demand, component base"},
               {GastPtiMonitorableVariables::vtemp, "p.u.", "Temperature-limit fuel demand, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {GastPtiInitialValues::pmech, "p.u.", "Initial mechanical power on system base"},
+          }},
       };
 
       static_assert(GASTPTI_MANIFEST.complete());

@@ -90,6 +90,8 @@ namespace GridKit
       /// Initial values for `Repca`.
       enum class RepcaInitialValues : size_t
       {
+        qext,
+        pext,
       };
 
       /**
@@ -181,7 +183,10 @@ namespace GridKit
               {RepcaMonitorableVariables::qmeas, "p.u.", "Filtered reactive-power signal, component base"},
               {RepcaMonitorableVariables::pmeas, "p.u.", "Filtered active-power signal, component base"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {RepcaInitialValues::qext, "p.u.", "Initial reactive-power command on system base"},
+              {RepcaInitialValues::pext, "p.u.", "Initial active-power command on system base"},
+          }},
       };
 
       static_assert(REPCA_MANIFEST.complete());
