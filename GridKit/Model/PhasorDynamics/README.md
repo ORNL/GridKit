@@ -78,13 +78,12 @@ We recommend developers follow these steps when adding new component models:
     5. Combined initialization and residual evaluation test (initialization
        should ensure residual evaluates to zero within prescribed tolerance).
 5. Once model is tested, add it to the system composer. This requires following steps:
-    1. Include `MyModel.hpp` in `ComponentLibrary.hpp` so `MyModel` is visible to
-       `SystemModel`. Add its `visit` call to `ComponentLibrary::forEach`.
-    2. Add the `MyModelData` vector to `SystemModelData.hpp` and pair it with its
-       manifest in `visitDeviceData`.
-    3. Modify `SystemModel.hpp` so that `MyModel` components can be connected by the
-       system composer.
-    4. Recommended: If applicable, add a smoke test to
+    1. Add a vector of `MyModelData` to `SystemModelData` and include it in `deviceData`.
+    2. Include `MyModel.hpp` in `ComponentLibrary.hpp` and register its model type,
+       data type, and manifest in `ComponentLibrary::forEach`.
+       The constructor takes the bus pointers in manifest order followed by the
+       model data. Models with signal ports expose them through `getPorts()`.
+    3. Recommended: If applicable, add a smoke test to
        `tests/UnitTests/PhasorDynamics/SystemSingleComponentTests.hpp` for the
        basic construction of `MyModel` through `SystemModel`.
 6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.

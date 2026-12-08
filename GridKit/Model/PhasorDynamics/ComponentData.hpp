@@ -134,6 +134,7 @@ namespace GridKit
       TableT<PortEntry<OutputsT>, OutputsT>                     outputs;
       TableT<MonitorEntry<MonitorsT>, MonitorsT>                monitors;
       TableT<InitialValueEntry<InitialValuesT>, InitialValuesT> initial_values;
+      std::optional<std::size_t>                                default_bus{}; ///< Bus ID used for omitted terminals
 
       /// True when the class and description are set and every table is complete, false otherwise
       consteval bool complete() const

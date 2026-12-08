@@ -4,10 +4,13 @@
 #include <istream>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
@@ -136,28 +139,26 @@ namespace GridKit
       std::vector<SystemModelData> subsystems;
     };
 
+    /// Select the case data for a manifest, preserving the constness of the system.
+    template <typename System, typename... Keys>
+    auto& deviceData(System& system, const ComponentManifest<Keys...>&)
+    {
+      using Data   = ComponentData<typename System::RealT, typename System::IdxT, Keys...>;
+      using Vector = std::vector<Data>;
+      using Ref    = std::conditional_t<std::is_const_v<System>, const Vector&, Vector&>;
+
+      return std::get<Ref>(std::tie(system.branch, system.regca, system.reecb, system.repca, system.genrou, system.gensal, system.genclassical, system.loadz, system.loadzip, system.gov, system.esdc1a, system.gastpti, system.hygov, system.exciter, system.sexspti, system.stabilizer, system.constant_source, system.function_source));
+    }
+
     /// Visit corresponding device vectors in the same order in each system.
     template <typename Visit, typename... Systems>
     void visitDeviceData(Visit&& visit, Systems&... systems)
     {
-      visit(BRANCH_MANIFEST, systems.branch...);
-      visit(Converter::REGCA_MANIFEST, systems.regca...);
-      visit(Controller::REECB_MANIFEST, systems.reecb...);
-      visit(Controller::REPCA_MANIFEST, systems.repca...);
-      visit(GENROU_MANIFEST, systems.genrou...);
-      visit(GENSAL_MANIFEST, systems.gensal...);
-      visit(GENCLASSICAL_MANIFEST, systems.genclassical...);
-      visit(LOADZ_MANIFEST, systems.loadz...);
-      visit(LOADZIP_MANIFEST, systems.loadzip...);
-      visit(Governor::TGOV1_MANIFEST, systems.gov...);
-      visit(Exciter::ESDC1A_MANIFEST, systems.esdc1a...);
-      visit(Governor::GASTPTI_MANIFEST, systems.gastpti...);
-      visit(Governor::HYGOV_MANIFEST, systems.hygov...);
-      visit(Exciter::IEEET1_MANIFEST, systems.exciter...);
-      visit(Exciter::SEXSPTI_MANIFEST, systems.sexspti...);
-      visit(Stabilizer::IEEEST_MANIFEST, systems.stabilizer...);
-      visit(CONSTANT_SIGNAL_SOURCE_MANIFEST, systems.constant_source...);
-      visit(FUNCTION_SIGNAL_SOURCE_MANIFEST, systems.function_source...);
+      ComponentLibrary<>::forEach(
+          [&](auto, auto, const auto& manifest)
+          {
+            visit(manifest, deviceData(systems, manifest)...);
+          });
     }
 
     /**

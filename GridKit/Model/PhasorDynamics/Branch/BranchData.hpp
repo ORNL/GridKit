@@ -133,6 +133,7 @@ namespace GridKit
             {BranchInitialValues::tap, "p.u.", "Initial off-nominal tap magnitude on the bus-1 side, defaults to one"},
             {BranchInitialValues::phase, "rad", "Initial phase-shift angle, defaults to zero"},
         }},
+        .default_bus    = 0,
     };
 
     static_assert(BRANCH_MANIFEST.complete());

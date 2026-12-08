@@ -175,8 +175,7 @@ namespace GridKit
         // Set branch data
         data.branch.resize(1);
 
-        // Branch 0-1
-        data.branch[0].buses[BranchBuses::bus1]        = data.bus[0].bus_id;
+        // Branch 0-1 uses the default bus 0 for its first terminal.
         data.branch[0].buses[BranchBuses::bus2]        = data.bus[1].bus_id;
         data.branch[0].parameters[BranchParameters::R] = 2.0;
         data.branch[0].parameters[BranchParameters::X] = 4.0;

@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
@@ -35,22 +37,22 @@ namespace GridKit
         case BusTypeT::SLACK:
           return new BusInfinite<ScalarT, IdxT>(data);
         case BusTypeT::SIGNAL_VOLTAGE_IN:
-        {
-          auto* bus = new BusSignalVoltageIn<ScalarT, IdxT>(data);
-          bus->getPorts().connect(data, signal_nodes);
-          return bus;
-        }
+          return createSignalBus<BusSignalVoltageIn<ScalarT, IdxT>>(data, signal_nodes);
         case BusTypeT::SIGNAL_VOLTAGE_OUT:
-        {
-          auto* bus = new BusSignalVoltageOut<ScalarT, IdxT>(data);
-          bus->getPorts().connect(data, signal_nodes);
-          return bus;
-        }
+          return createSignalBus<BusSignalVoltageOut<ScalarT, IdxT>>(data, signal_nodes);
         default:
-          // Throw exception
           ::GridKit::Utilities::Logger::error() << "Bus type " << static_cast<int>(data.bus_type) << " unrecognized.\n";
           return nullptr;
         }
+      }
+
+    private:
+      template <typename BusT>
+      static BusT* createSignalBus(const BusData& data, SignalNodeSetT& signal_nodes)
+      {
+        auto bus = std::make_unique<BusT>(data);
+        bus->getPorts().connect(data, signal_nodes);
+        return bus.release();
       }
     };
   } // namespace PhasorDynamics

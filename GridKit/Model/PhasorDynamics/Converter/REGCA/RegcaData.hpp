@@ -151,6 +151,7 @@ namespace GridKit
               {RegcaInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
               {RegcaInitialValues::in_service, "binary", "Initial service status, defaults to true"},
           }},
+          .default_bus    = 0,
       };
 
       static_assert(REGCA_MANIFEST.complete());

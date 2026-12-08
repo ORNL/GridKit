@@ -144,6 +144,7 @@ namespace GridKit
               {Ieeet1InitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
               {Ieeet1InitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
           }},
+          .default_bus    = 0,
       };
 
       static_assert(IEEET1_MANIFEST.complete());
