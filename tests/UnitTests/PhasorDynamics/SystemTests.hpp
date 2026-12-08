@@ -14,6 +14,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
@@ -173,14 +174,15 @@ namespace GridKit
         data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
-        data.branch.resize(1);
+        PhasorDynamics::BranchData<ScalarT, IdxT> branch;
 
         // Branch 0-1 uses the default bus 0 for its first terminal.
-        data.branch[0].buses[BranchBuses::bus2]        = data.bus[1].bus_id;
-        data.branch[0].parameters[BranchParameters::R] = 2.0;
-        data.branch[0].parameters[BranchParameters::X] = 4.0;
-        data.branch[0].parameters[BranchParameters::G] = 0.2;
-        data.branch[0].parameters[BranchParameters::B] = 1.2;
+        branch.buses[BranchBuses::bus2]        = data.bus[1].bus_id;
+        branch.parameters[BranchParameters::R] = 2.0;
+        branch.parameters[BranchParameters::X] = 4.0;
+        branch.parameters[BranchParameters::G] = 0.2;
+        branch.parameters[BranchParameters::B] = 1.2;
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::BRANCH_MANIFEST, branch));
 
         // Create an empty system model
         system = new PhasorDynamics::SystemModel<ScalarT, IdxT>(data);
@@ -527,15 +529,16 @@ namespace GridKit
         data.bus[1].initial_values[PhasorDynamics::BusInitialValues::Vi] = 40.0;
 
         // Set branch data
-        data.branch.resize(1);
+        PhasorDynamics::BranchData<ScalarT, IdxT> branch;
 
         // Branch 0-1
-        data.branch[0].buses[BranchBuses::bus1]        = data.bus[0].bus_id;
-        data.branch[0].buses[BranchBuses::bus2]        = data.bus[1].bus_id;
-        data.branch[0].parameters[BranchParameters::R] = 2.0;
-        data.branch[0].parameters[BranchParameters::X] = 4.0;
-        data.branch[0].parameters[BranchParameters::G] = 0.2;
-        data.branch[0].parameters[BranchParameters::B] = 1.2;
+        branch.buses[BranchBuses::bus1]        = data.bus[0].bus_id;
+        branch.buses[BranchBuses::bus2]        = data.bus[1].bus_id;
+        branch.parameters[BranchParameters::R] = 2.0;
+        branch.parameters[BranchParameters::X] = 4.0;
+        branch.parameters[BranchParameters::G] = 0.2;
+        branch.parameters[BranchParameters::B] = 1.2;
+        data.devices.push_back(PhasorDynamics::deviceData(PhasorDynamics::BRANCH_MANIFEST, branch));
 
         // Jacobian via DependencyTracking
         std::vector<DependencyTracking::Variable::DependencyMap> dependency_tracking_jacobian = DependencyTrackingJacobian(data);

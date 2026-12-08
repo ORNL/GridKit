@@ -1,6 +1,10 @@
 #pragma once
 
+#include <span>
+#include <vector>
+
 #include <GridKit/Model/PhasorDynamics/Bus/BusFactory.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
@@ -50,22 +54,30 @@ namespace GridKit::PhasorDynamics
       }
     }
 
-    visitConnectedDevices<ScalarT>(
-        data, [this](IdxT id)
-        { return getBus(id); },
-        [&]<typename Device, typename Data>(std::type_identity<Device>, const Data& device, const auto& buses)
+    // Add devices in case order
+    const auto& registry = ComponentRegistry<ScalarT, IdxT>::instance();
+    for (const auto& device : data.devices)
+    {
+      const auto& entry = registry.at(device.device_class);
+
+      // Terminal buses in manifest order
+      std::vector<BusT*> buses(entry.buses.size(), nullptr);
+      for (std::size_t terminal = 0; terminal < buses.size(); ++terminal)
+      {
+        if (const auto it = device.buses.find(entry.buses[terminal]); it != device.buses.end())
         {
-          auto component = std::apply([&](auto*... bus)
-                                      { return std::make_unique<Device>(bus..., device); },
-                                      buses);
-          if constexpr (Utilities::enum_size<typename Data::SignalInputs>() != 0
-                        || Utilities::enum_size<typename Data::SignalOutputs>() != 0)
-          {
-            component->getPorts().connect(device, signal_nodes_);
-          }
-          addComponent(component.get(), device.label());
-          visit(*component.release(), device, buses);
-        });
+          buses[terminal] = getBus(it->second);
+        }
+        else if (entry.default_bus)
+        {
+          buses[terminal] = getBus(static_cast<IdxT>(*entry.default_bus));
+        }
+      }
+
+      auto component = entry.create(device, buses, signal_nodes_);
+      addComponent(component.get(), device.label());
+      visit(*component.release(), device, std::span<BusT* const>(buses));
+    }
 
     // Add subsystems; they may use this system's buses and its external
     // buses. Added after devices, so devices above cannot use subsystem buses.

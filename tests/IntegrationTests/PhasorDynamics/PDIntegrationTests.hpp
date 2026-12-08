@@ -1,16 +1,23 @@
 #pragma once
 
+#include <algorithm>
+#include <vector>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -34,12 +41,18 @@ namespace GridKit
       using BusDataT         = BusData<RealT, IdxT>;
       using SystemModelDataT = SystemModelData<RealT, IdxT>;
 
+      /// Append `devices` of the manifest's class to `data`
+      template <class Manifest, class Data>
+      static void add(SystemModelDataT& data, const Manifest& manifest, const std::vector<Data>& devices)
+      {
+        for (const auto& device : devices)
+        {
+          data.devices.push_back(deviceData(manifest, device));
+        }
+      }
+
       TestStatus compare(const SystemModelDataT& a, const SystemModelDataT& b)
       {
-        using namespace GridKit::PhasorDynamics;
-        using namespace GridKit::PhasorDynamics::Governor;
-        using namespace GridKit::PhasorDynamics::Exciter;
-
         TestStatus success = true;
 
         success *= a.bus.size() == b.bus.size();
@@ -63,144 +76,17 @@ namespace GridKit
           success *= as.signal_id == bs.signal_id;
         }
 
-        success *= a.branch.size() == b.branch.size();
-        for (std::size_t i = 0; i < a.branch.size(); ++i)
+        success *= a.devices.size() == b.devices.size();
+        for (std::size_t i = 0; i < std::min(a.devices.size(), b.devices.size()); ++i)
         {
-          using Param = BranchParameters;
+          const auto& ad = a.devices[i];
+          const auto& bd = b.devices[i];
 
-          const auto& abr = a.branch[i];
-          const auto& bbr = b.branch[i];
-
-          success *= abr.buses.at(BranchBuses::bus1) == bbr.buses.at(BranchBuses::bus1);
-          success *= abr.buses.at(BranchBuses::bus2) == bbr.buses.at(BranchBuses::bus2);
-          success *= abr.parameters.at(Param::R) == bbr.parameters.at(Param::R);
-          success *= abr.parameters.at(Param::X) == bbr.parameters.at(Param::X);
-          success *= abr.parameters.at(Param::G) == bbr.parameters.at(Param::G);
-          success *= abr.parameters.at(Param::B) == bbr.parameters.at(Param::B);
-        }
-
-        success *= a.genrou.size() == b.genrou.size();
-        for (std::size_t i = 0; i < a.genrou.size(); ++i)
-        {
-          constexpr auto BUS = GenrouBuses::bus;
-          using Param        = GenrouParameters;
-
-          const auto& ag = a.genrou[i];
-          const auto& bg = b.genrou[i];
-
-          success *= ag.buses.at(BUS) == bg.buses.at(BUS);
-          success *= ag.parameters.at(Param::H) == bg.parameters.at(Param::H);
-          success *= ag.parameters.at(Param::D) == bg.parameters.at(Param::D);
-          success *= ag.parameters.at(Param::Ra) == bg.parameters.at(Param::Ra);
-          success *= ag.parameters.at(Param::Tdop) == bg.parameters.at(Param::Tdop);
-          success *= ag.parameters.at(Param::Tdopp) == bg.parameters.at(Param::Tdopp);
-          success *= ag.parameters.at(Param::Tqopp) == bg.parameters.at(Param::Tqopp);
-          success *= ag.parameters.at(Param::Tqop) == bg.parameters.at(Param::Tqop);
-          success *= ag.parameters.at(Param::Xd) == bg.parameters.at(Param::Xd);
-          success *= ag.parameters.at(Param::Xdp) == bg.parameters.at(Param::Xdp);
-          success *= ag.parameters.at(Param::Xdpp) == bg.parameters.at(Param::Xdpp);
-          success *= ag.parameters.at(Param::Xq) == bg.parameters.at(Param::Xq);
-          success *= ag.parameters.at(Param::Xqp) == bg.parameters.at(Param::Xqp);
-          success *= ag.parameters.at(Param::Xqpp) == bg.parameters.at(Param::Xqpp);
-          success *= ag.parameters.at(Param::Xl) == bg.parameters.at(Param::Xl);
-          success *= ag.parameters.at(Param::S10) == bg.parameters.at(Param::S10);
-          success *= ag.parameters.at(Param::S12) == bg.parameters.at(Param::S12);
-        }
-
-        success *= a.genclassical.size() == b.genclassical.size();
-        for (std::size_t i = 0; i < a.genclassical.size(); ++i)
-        {
-          constexpr auto BUS = GenClassicalBuses::bus;
-          using Param        = GenClassicalParameters;
-
-          const auto& ag = a.genclassical[i];
-          const auto& bg = b.genclassical[i];
-
-          success *= ag.buses.at(BUS) == bg.buses.at(BUS);
-          success *= ag.parameters.at(Param::H) == bg.parameters.at(Param::H);
-          success *= ag.parameters.at(Param::D) == bg.parameters.at(Param::D);
-          success *= ag.parameters.at(Param::Ra) == bg.parameters.at(Param::Ra);
-          success *= ag.parameters.at(Param::Xdp) == bg.parameters.at(Param::Xdp);
-        }
-
-        success *= a.gov.size() == b.gov.size();
-        for (std::size_t i = 0; i < a.gov.size(); ++i)
-        {
-          using SignalIn  = Tgov1SignalInputs;
-          using SignalOut = Tgov1SignalOutputs;
-          using Param     = Tgov1Parameters;
-
-          const auto& ag = a.gov[i];
-          const auto& bg = b.gov[i];
-
-          success *= ag.signal_inputs.count(SignalIn::speed) == bg.signal_inputs.count(SignalIn::speed);
-          if (ag.signal_inputs.count(SignalIn::speed))
-          {
-            success *= ag.signal_inputs.at(SignalIn::speed) == bg.signal_inputs.at(SignalIn::speed);
-          }
-          success *= ag.signal_outputs.count(SignalOut::pmech) == bg.signal_outputs.count(SignalOut::pmech);
-          if (ag.signal_outputs.count(SignalOut::pmech))
-          {
-            success *= ag.signal_outputs.at(SignalOut::pmech) == bg.signal_outputs.at(SignalOut::pmech);
-          }
-          success *= ag.parameters.at(Param::Trate) == bg.parameters.at(Param::Trate);
-          success *= ag.parameters.at(Param::R) == bg.parameters.at(Param::R);
-          success *= ag.parameters.at(Param::Pvmin) == bg.parameters.at(Param::Pvmin);
-          success *= ag.parameters.at(Param::Pvmax) == bg.parameters.at(Param::Pvmax);
-          success *= ag.parameters.at(Param::T1) == bg.parameters.at(Param::T1);
-          success *= ag.parameters.at(Param::T2) == bg.parameters.at(Param::T2);
-          success *= ag.parameters.at(Param::T3) == bg.parameters.at(Param::T3);
-          success *= ag.parameters.at(Param::Dt) == bg.parameters.at(Param::Dt);
-        }
-
-        success *= a.exciter.size() == b.exciter.size();
-        for (std::size_t i = 0; i < a.exciter.size(); ++i)
-        {
-          using SignalIn  = Ieeet1SignalInputs;
-          using SignalOut = Ieeet1SignalOutputs;
-          using Param     = Ieeet1Parameters;
-
-          const auto& ae = a.exciter[i];
-          const auto& be = b.exciter[i];
-
-          success *= ae.buses.at(Ieeet1Buses::bus) == be.buses.at(Ieeet1Buses::bus);
-          success *= ae.signal_inputs.count(SignalIn::speed) == be.signal_inputs.count(SignalIn::speed);
-          if (ae.signal_inputs.count(SignalIn::speed))
-          {
-            success *= ae.signal_inputs.at(SignalIn::speed) == be.signal_inputs.at(SignalIn::speed);
-          }
-          success *= ae.signal_outputs.count(SignalOut::efd) == be.signal_outputs.count(SignalOut::efd);
-          if (ae.signal_outputs.count(SignalOut::efd))
-          {
-            success *= ae.signal_outputs.at(SignalOut::efd) == be.signal_outputs.at(SignalOut::efd);
-          }
-          success *= ae.parameters.at(Param::Tr) == be.parameters.at(Param::Tr);
-          success *= ae.parameters.at(Param::Ka) == be.parameters.at(Param::Ka);
-          success *= ae.parameters.at(Param::Ta) == be.parameters.at(Param::Ta);
-          success *= ae.parameters.at(Param::Ke) == be.parameters.at(Param::Ke);
-          success *= ae.parameters.at(Param::Te) == be.parameters.at(Param::Te);
-          success *= ae.parameters.at(Param::Kf) == be.parameters.at(Param::Kf);
-          success *= ae.parameters.at(Param::Tf) == be.parameters.at(Param::Tf);
-          success *= ae.parameters.at(Param::Vrmin) == be.parameters.at(Param::Vrmin);
-          success *= ae.parameters.at(Param::Vrmax) == be.parameters.at(Param::Vrmax);
-          success *= ae.parameters.at(Param::E1) == be.parameters.at(Param::E1);
-          success *= ae.parameters.at(Param::E2) == be.parameters.at(Param::E2);
-          success *= ae.parameters.at(Param::Se1) == be.parameters.at(Param::Se1);
-          success *= ae.parameters.at(Param::Se2) == be.parameters.at(Param::Se2);
-          success *= ae.parameters.at(Param::Ispdlim) == be.parameters.at(Param::Ispdlim);
-        }
-
-        success *= a.loadz.size() == b.loadz.size();
-        for (std::size_t i = 0; i < a.loadz.size(); ++i)
-        {
-          using Param = LoadZParameters;
-
-          const auto& al = a.loadz[i];
-          const auto& bl = b.loadz[i];
-
-          success *= al.buses.at(LoadZBuses::bus) == bl.buses.at(LoadZBuses::bus);
-          success *= al.parameters.at(Param::R) == bl.parameters.at(Param::R);
-          success *= al.parameters.at(Param::X) == bl.parameters.at(Param::X);
+          success *= ad.device_class == bd.device_class;
+          success *= ad.buses == bd.buses;
+          success *= ad.signal_inputs == bd.signal_inputs;
+          success *= ad.signal_outputs == bd.signal_outputs;
+          success *= ad.parameters == bd.parameters;
         }
 
         return success;
@@ -273,37 +159,41 @@ namespace GridKit
         set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0;
         set_data.bus[1].initial_values[BusInitialValues::Vi] = 0.0;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        std::vector<BranchData<RealT, IdxT>> branch(1);
+        branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
+        branch[0].parameters[BranchParameters::R] = 0.0;
+        branch[0].parameters[BranchParameters::X] = 0.1;
+        branch[0].parameters[BranchParameters::G] = 0.0;
+        branch[0].parameters[BranchParameters::B] = 0.0;
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]             = 0;
-        set_data.genrou[0].parameters[GenrouParameters::H]     = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]    = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]   = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]  = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]    = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]   = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]  = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        std::vector<GenrouData<RealT, IdxT>> genrou(1);
+        genrou[0].buses[GenrouBuses::bus]             = 0;
+        genrou[0].parameters[GenrouParameters::H]     = 3.;
+        genrou[0].parameters[GenrouParameters::D]     = 0.;
+        genrou[0].parameters[GenrouParameters::Ra]    = 0.;
+        genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
+        genrou[0].parameters[GenrouParameters::Tdopp] = .04;
+        genrou[0].parameters[GenrouParameters::Tqopp] = .05;
+        genrou[0].parameters[GenrouParameters::Tqop]  = .75;
+        genrou[0].parameters[GenrouParameters::Xd]    = 2.1;
+        genrou[0].parameters[GenrouParameters::Xdp]   = 0.2;
+        genrou[0].parameters[GenrouParameters::Xdpp]  = 0.18;
+        genrou[0].parameters[GenrouParameters::Xq]    = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqp]   = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqpp]  = 0.18;
+        genrou[0].parameters[GenrouParameters::Xl]    = 0.15;
+        genrou[0].parameters[GenrouParameters::S10]   = 0.;
+        genrou[0].parameters[GenrouParameters::S12]   = 0.;
+        genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0000005862325285;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.0501183043867175;
+        genrou[0].initial_values[GenrouInitialValues::ir] = 1.0000005862325285;
+        genrou[0].initial_values[GenrouInitialValues::ii] = 0.0501183043867175;
+
+        // Devices in case order
+        add(set_data, BRANCH_MANIFEST, branch);
+        add(set_data, GENROU_MANIFEST, genrou);
 
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -355,71 +245,77 @@ namespace GridKit
         set_data.signal[2].name      = "Excitation Field";
         set_data.signal[2].signal_id = 2;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        std::vector<BranchData<RealT, IdxT>> branch(1);
+        branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
+        branch[0].parameters[BranchParameters::R] = 0.0;
+        branch[0].parameters[BranchParameters::X] = 0.1;
+        branch[0].parameters[BranchParameters::G] = 0.0;
+        branch[0].parameters[BranchParameters::B] = 0.0;
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]                    = 0;
-        set_data.genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::efd]     = 2;
-        set_data.genrou[0].parameters[GenrouParameters::H]            = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]            = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]           = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]         = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        std::vector<GenrouData<RealT, IdxT>> genrou(1);
+        genrou[0].buses[GenrouBuses::bus]                    = 0;
+        genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
+        genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
+        genrou[0].signal_inputs[GenrouSignalInputs::efd]     = 2;
+        genrou[0].parameters[GenrouParameters::H]            = 3.;
+        genrou[0].parameters[GenrouParameters::D]            = 0.;
+        genrou[0].parameters[GenrouParameters::Ra]           = 0.;
+        genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
+        genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
+        genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
+        genrou[0].parameters[GenrouParameters::Tqop]         = .75;
+        genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
+        genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
+        genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
+        genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
+        genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
+        genrou[0].parameters[GenrouParameters::S10]          = 0.;
+        genrou[0].parameters[GenrouParameters::S12]          = 0.;
+        genrou[0].parameters[GenrouParameters::mva]          = 100.0;
+        genrou[0].monitored_variables.insert(GenrouVar::speed);
 
-        set_data.gov.resize(1);
-        set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
-        set_data.gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
-        set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
-        set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
-        set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
-        set_data.gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
-        set_data.gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
+        std::vector<Tgov1Data<RealT, IdxT>> gov(1);
+        gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
+        gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
+        gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
+        gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
+        gov[0].parameters[Tgov1Parameters::R]            = 0.05;
+        gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
+        gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
+        gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
+        gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
+        gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
+        gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
 
-        set_data.exciter.resize(1);
-        set_data.exciter[0].buses[Ieeet1Buses::bus]                  = 0;
-        set_data.exciter[0].signal_inputs[Ieeet1SignalInputs::speed] = 0;
-        set_data.exciter[0].initial_values[Ieeet1InitialValues::efd] = 1.9140390706197903;
-        set_data.exciter[0].signal_outputs[Ieeet1SignalOutputs::efd] = 2;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Tr]         = 0.0;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ka]         = 50.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ta]         = 0.04;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ke]         = -0.06;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Te]         = 0.6;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Kf]         = 0.09;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Tf]         = 1.46;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Vrmin]      = -1.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Vrmax]      = 1.;
-        set_data.exciter[0].parameters[Ieeet1Parameters::E1]         = 2.8;
-        set_data.exciter[0].parameters[Ieeet1Parameters::E2]         = 3.373;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Se1]        = 0.04;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Se2]        = 0.33;
-        set_data.exciter[0].parameters[Ieeet1Parameters::Ispdlim]    = 0.;
-        set_data.exciter[0].monitored_variables.insert(Ieeet1Var::efd);
+        std::vector<Ieeet1Data<RealT, IdxT>> exciter(1);
+        exciter[0].buses[Ieeet1Buses::bus]                  = 0;
+        exciter[0].signal_inputs[Ieeet1SignalInputs::speed] = 0;
+        exciter[0].initial_values[Ieeet1InitialValues::efd] = 1.9140390706197903;
+        exciter[0].signal_outputs[Ieeet1SignalOutputs::efd] = 2;
+        exciter[0].parameters[Ieeet1Parameters::Tr]         = 0.0;
+        exciter[0].parameters[Ieeet1Parameters::Ka]         = 50.;
+        exciter[0].parameters[Ieeet1Parameters::Ta]         = 0.04;
+        exciter[0].parameters[Ieeet1Parameters::Ke]         = -0.06;
+        exciter[0].parameters[Ieeet1Parameters::Te]         = 0.6;
+        exciter[0].parameters[Ieeet1Parameters::Kf]         = 0.09;
+        exciter[0].parameters[Ieeet1Parameters::Tf]         = 1.46;
+        exciter[0].parameters[Ieeet1Parameters::Vrmin]      = -1.;
+        exciter[0].parameters[Ieeet1Parameters::Vrmax]      = 1.;
+        exciter[0].parameters[Ieeet1Parameters::E1]         = 2.8;
+        exciter[0].parameters[Ieeet1Parameters::E2]         = 3.373;
+        exciter[0].parameters[Ieeet1Parameters::Se1]        = 0.04;
+        exciter[0].parameters[Ieeet1Parameters::Se2]        = 0.33;
+        exciter[0].parameters[Ieeet1Parameters::Ispdlim]    = 0.;
+        exciter[0].monitored_variables.insert(Ieeet1Var::efd);
+
+        // Devices in case order
+        add(set_data, BRANCH_MANIFEST, branch);
+        add(set_data, GENROU_MANIFEST, genrou);
+        add(set_data, TGOV1_MANIFEST, gov);
+        add(set_data, IEEET1_MANIFEST, exciter);
 
         std::string      in_file   = "TwoBusIeeet1/TwoBusIeeet1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -459,49 +355,54 @@ namespace GridKit
         set_data.signal[1].name      = "Mechanical Power";
         set_data.signal[1].signal_id = 1;
 
-        set_data.branch.resize(1);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.1;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.0;
+        std::vector<BranchData<RealT, IdxT>> branch(1);
+        branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
+        branch[0].parameters[BranchParameters::R] = 0.0;
+        branch[0].parameters[BranchParameters::X] = 0.1;
+        branch[0].parameters[BranchParameters::G] = 0.0;
+        branch[0].parameters[BranchParameters::B] = 0.0;
 
-        set_data.genrou.resize(1);
-        set_data.genrou[0].buses[GenrouBuses::bus]                    = 0;
-        set_data.genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
-        set_data.genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
-        set_data.genrou[0].parameters[GenrouParameters::H]            = 3.;
-        set_data.genrou[0].parameters[GenrouParameters::D]            = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]           = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]         = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::S10]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]          = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::mva]          = 100.0;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
+        std::vector<GenrouData<RealT, IdxT>> genrou(1);
+        genrou[0].buses[GenrouBuses::bus]                    = 0;
+        genrou[0].signal_outputs[GenrouSignalOutputs::speed] = 0;
+        genrou[0].signal_inputs[GenrouSignalInputs::pmech]   = 1;
+        genrou[0].parameters[GenrouParameters::H]            = 3.;
+        genrou[0].parameters[GenrouParameters::D]            = 0.;
+        genrou[0].parameters[GenrouParameters::Ra]           = 0.;
+        genrou[0].parameters[GenrouParameters::Tdop]         = 7.;
+        genrou[0].parameters[GenrouParameters::Tdopp]        = .04;
+        genrou[0].parameters[GenrouParameters::Tqopp]        = .05;
+        genrou[0].parameters[GenrouParameters::Tqop]         = .75;
+        genrou[0].parameters[GenrouParameters::Xd]           = 2.1;
+        genrou[0].parameters[GenrouParameters::Xdp]          = 0.2;
+        genrou[0].parameters[GenrouParameters::Xdpp]         = 0.18;
+        genrou[0].parameters[GenrouParameters::Xq]           = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqp]          = 0.5;
+        genrou[0].parameters[GenrouParameters::Xqpp]         = 0.18;
+        genrou[0].parameters[GenrouParameters::Xl]           = 0.15;
+        genrou[0].parameters[GenrouParameters::S10]          = 0.;
+        genrou[0].parameters[GenrouParameters::S12]          = 0.;
+        genrou[0].parameters[GenrouParameters::mva]          = 100.0;
+        genrou[0].monitored_variables.insert(GenrouVar::speed);
 
-        set_data.gov.resize(1);
-        set_data.gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
-        set_data.gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
-        set_data.gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
-        set_data.gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
-        set_data.gov[0].parameters[Tgov1Parameters::R]            = 0.05;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
-        set_data.gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
-        set_data.gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
-        set_data.gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
-        set_data.gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
+        std::vector<Tgov1Data<RealT, IdxT>> gov(1);
+        gov[0].signal_inputs[Tgov1SignalInputs::speed]   = 0;
+        gov[0].initial_values[Tgov1InitialValues::pmech] = 1.0000000000000004;
+        gov[0].signal_outputs[Tgov1SignalOutputs::pmech] = 1;
+        gov[0].parameters[Tgov1Parameters::Trate]        = 100.0;
+        gov[0].parameters[Tgov1Parameters::R]            = 0.05;
+        gov[0].parameters[Tgov1Parameters::Pvmin]        = 0.0;
+        gov[0].parameters[Tgov1Parameters::Pvmax]        = 1.0;
+        gov[0].parameters[Tgov1Parameters::T1]           = 0.5;
+        gov[0].parameters[Tgov1Parameters::T2]           = 2.5;
+        gov[0].parameters[Tgov1Parameters::T3]           = 7.5;
+        gov[0].parameters[Tgov1Parameters::Dt]           = 0.0;
+
+        // Devices in case order
+        add(set_data, BRANCH_MANIFEST, branch);
+        add(set_data, GENROU_MANIFEST, genrou);
+        add(set_data, TGOV1_MANIFEST, gov);
 
         std::string      in_file   = "TwoBusTgov1/TwoBusTgov1.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -540,68 +441,73 @@ namespace GridKit
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
-        set_data.branch.resize(3);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.05;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.21;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.1;
-        set_data.branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[1].parameters[BranchParameters::R] = 0.06;
-        set_data.branch[1].parameters[BranchParameters::X] = 0.15;
-        set_data.branch[1].parameters[BranchParameters::G] = 0.;
-        set_data.branch[1].parameters[BranchParameters::B] = 0.12;
-        set_data.branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
-        set_data.branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[2].parameters[BranchParameters::R] = 0.08;
-        set_data.branch[2].parameters[BranchParameters::X] = 0.27;
-        set_data.branch[2].parameters[BranchParameters::G] = 0.;
-        set_data.branch[2].parameters[BranchParameters::B] = 0.45;
+        std::vector<BranchData<RealT, IdxT>> branch(3);
+        branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
+        branch[0].parameters[BranchParameters::R] = 0.05;
+        branch[0].parameters[BranchParameters::X] = 0.21;
+        branch[0].parameters[BranchParameters::G] = 0.0;
+        branch[0].parameters[BranchParameters::B] = 0.1;
+        branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
+        branch[1].parameters[BranchParameters::R] = 0.06;
+        branch[1].parameters[BranchParameters::X] = 0.15;
+        branch[1].parameters[BranchParameters::G] = 0.;
+        branch[1].parameters[BranchParameters::B] = 0.12;
+        branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
+        branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
+        branch[2].parameters[BranchParameters::R] = 0.08;
+        branch[2].parameters[BranchParameters::X] = 0.27;
+        branch[2].parameters[BranchParameters::G] = 0.;
+        branch[2].parameters[BranchParameters::B] = 0.45;
 
-        set_data.genrou.resize(2);
-        set_data.genrou[0].buses[GenrouBuses::bus]             = 1;
-        set_data.genrou[0].parameters[GenrouParameters::H]     = 2.7;
-        set_data.genrou[0].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
-        set_data.genrou[0].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[0].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[0].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[0].parameters[GenrouParameters::Xd]    = 1.9;
-        set_data.genrou[0].parameters[GenrouParameters::Xdp]   = 0.17;
-        set_data.genrou[0].parameters[GenrouParameters::Xdpp]  = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::Xq]    = 0.4;
-        set_data.genrou[0].parameters[GenrouParameters::Xqp]   = 0.35;
-        set_data.genrou[0].parameters[GenrouParameters::Xqpp]  = 0.15;
-        set_data.genrou[0].parameters[GenrouParameters::Xl]    = 0.14999;
-        set_data.genrou[0].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[0].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
-        set_data.genrou[1].buses[GenrouBuses::bus]             = 2;
-        set_data.genrou[1].parameters[GenrouParameters::H]     = 1.6;
-        set_data.genrou[1].parameters[GenrouParameters::D]     = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::Ra]    = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::Tdop]  = 7.5;
-        set_data.genrou[1].parameters[GenrouParameters::Tdopp] = .04;
-        set_data.genrou[1].parameters[GenrouParameters::Tqopp] = .05;
-        set_data.genrou[1].parameters[GenrouParameters::Tqop]  = .75;
-        set_data.genrou[1].parameters[GenrouParameters::Xd]    = 2.3;
-        set_data.genrou[1].parameters[GenrouParameters::Xdp]   = 0.2;
-        set_data.genrou[1].parameters[GenrouParameters::Xdpp]  = 0.18;
-        set_data.genrou[1].parameters[GenrouParameters::Xq]    = 0.5;
-        set_data.genrou[1].parameters[GenrouParameters::Xqp]   = 0.5;
-        set_data.genrou[1].parameters[GenrouParameters::Xqpp]  = 0.18;
-        set_data.genrou[1].parameters[GenrouParameters::Xl]    = 0.15;
-        set_data.genrou[1].parameters[GenrouParameters::S10]   = 0.;
-        set_data.genrou[1].parameters[GenrouParameters::S12]   = 0.;
-        set_data.genrou[1].monitored_variables.insert(GenrouVar::speed);
+        std::vector<GenrouData<RealT, IdxT>> genrou(2);
+        genrou[0].buses[GenrouBuses::bus]             = 1;
+        genrou[0].parameters[GenrouParameters::H]     = 2.7;
+        genrou[0].parameters[GenrouParameters::D]     = 0.;
+        genrou[0].parameters[GenrouParameters::Ra]    = 0.;
+        genrou[0].parameters[GenrouParameters::Tdop]  = 7.;
+        genrou[0].parameters[GenrouParameters::Tdopp] = .04;
+        genrou[0].parameters[GenrouParameters::Tqopp] = .05;
+        genrou[0].parameters[GenrouParameters::Tqop]  = .75;
+        genrou[0].parameters[GenrouParameters::Xd]    = 1.9;
+        genrou[0].parameters[GenrouParameters::Xdp]   = 0.17;
+        genrou[0].parameters[GenrouParameters::Xdpp]  = 0.15;
+        genrou[0].parameters[GenrouParameters::Xq]    = 0.4;
+        genrou[0].parameters[GenrouParameters::Xqp]   = 0.35;
+        genrou[0].parameters[GenrouParameters::Xqpp]  = 0.15;
+        genrou[0].parameters[GenrouParameters::Xl]    = 0.14999;
+        genrou[0].parameters[GenrouParameters::S10]   = 0.;
+        genrou[0].parameters[GenrouParameters::S12]   = 0.;
+        genrou[0].monitored_variables.insert(GenrouVar::speed);
+        genrou[1].buses[GenrouBuses::bus]             = 2;
+        genrou[1].parameters[GenrouParameters::H]     = 1.6;
+        genrou[1].parameters[GenrouParameters::D]     = 0.;
+        genrou[1].parameters[GenrouParameters::Ra]    = 0.;
+        genrou[1].parameters[GenrouParameters::Tdop]  = 7.5;
+        genrou[1].parameters[GenrouParameters::Tdopp] = .04;
+        genrou[1].parameters[GenrouParameters::Tqopp] = .05;
+        genrou[1].parameters[GenrouParameters::Tqop]  = .75;
+        genrou[1].parameters[GenrouParameters::Xd]    = 2.3;
+        genrou[1].parameters[GenrouParameters::Xdp]   = 0.2;
+        genrou[1].parameters[GenrouParameters::Xdpp]  = 0.18;
+        genrou[1].parameters[GenrouParameters::Xq]    = 0.5;
+        genrou[1].parameters[GenrouParameters::Xqp]   = 0.5;
+        genrou[1].parameters[GenrouParameters::Xqpp]  = 0.18;
+        genrou[1].parameters[GenrouParameters::Xl]    = 0.15;
+        genrou[1].parameters[GenrouParameters::S10]   = 0.;
+        genrou[1].parameters[GenrouParameters::S12]   = 0.;
+        genrou[1].monitored_variables.insert(GenrouVar::speed);
 
-        set_data.loadz.resize(1);
-        set_data.loadz[0].buses[LoadZBuses::bus]         = 2;
-        set_data.loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
-        set_data.loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+        std::vector<LoadZData<RealT, IdxT>> loadz(1);
+        loadz[0].buses[LoadZBuses::bus]         = 2;
+        loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
+        loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+
+        // Devices in case order
+        add(set_data, BRANCH_MANIFEST, branch);
+        add(set_data, LOADZ_MANIFEST, loadz);
+        add(set_data, GENROU_MANIFEST, genrou);
 
         std::string      in_file   = "ThreeBusBasic/ThreeBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -640,44 +546,49 @@ namespace GridKit
         set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
-        set_data.branch.resize(3);
-        set_data.branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
-        set_data.branch[0].parameters[BranchParameters::R] = 0.05;
-        set_data.branch[0].parameters[BranchParameters::X] = 0.21;
-        set_data.branch[0].parameters[BranchParameters::G] = 0.0;
-        set_data.branch[0].parameters[BranchParameters::B] = 0.1;
-        set_data.branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
-        set_data.branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[1].parameters[BranchParameters::R] = 0.06;
-        set_data.branch[1].parameters[BranchParameters::X] = 0.15;
-        set_data.branch[1].parameters[BranchParameters::G] = 0.;
-        set_data.branch[1].parameters[BranchParameters::B] = 0.12;
-        set_data.branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
-        set_data.branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
-        set_data.branch[2].parameters[BranchParameters::R] = 0.08;
-        set_data.branch[2].parameters[BranchParameters::X] = 0.27;
-        set_data.branch[2].parameters[BranchParameters::G] = 0.;
-        set_data.branch[2].parameters[BranchParameters::B] = 0.45;
+        std::vector<BranchData<RealT, IdxT>> branch(3);
+        branch[0].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[0].buses[BranchBuses::bus2]        = set_data.bus[1].bus_id;
+        branch[0].parameters[BranchParameters::R] = 0.05;
+        branch[0].parameters[BranchParameters::X] = 0.21;
+        branch[0].parameters[BranchParameters::G] = 0.0;
+        branch[0].parameters[BranchParameters::B] = 0.1;
+        branch[1].buses[BranchBuses::bus1]        = set_data.bus[0].bus_id;
+        branch[1].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
+        branch[1].parameters[BranchParameters::R] = 0.06;
+        branch[1].parameters[BranchParameters::X] = 0.15;
+        branch[1].parameters[BranchParameters::G] = 0.;
+        branch[1].parameters[BranchParameters::B] = 0.12;
+        branch[2].buses[BranchBuses::bus1]        = set_data.bus[1].bus_id;
+        branch[2].buses[BranchBuses::bus2]        = set_data.bus[2].bus_id;
+        branch[2].parameters[BranchParameters::R] = 0.08;
+        branch[2].parameters[BranchParameters::X] = 0.27;
+        branch[2].parameters[BranchParameters::G] = 0.;
+        branch[2].parameters[BranchParameters::B] = 0.45;
 
-        set_data.genclassical.resize(2);
-        set_data.genclassical[0].buses[GenClassicalBuses::bus]           = set_data.bus[1].bus_id;
-        set_data.genclassical[0].parameters[GenClassicalParameters::H]   = 2.7;
-        set_data.genclassical[0].parameters[GenClassicalParameters::D]   = 0.;
-        set_data.genclassical[0].parameters[GenClassicalParameters::Ra]  = 0.;
-        set_data.genclassical[0].parameters[GenClassicalParameters::Xdp] = 0.17;
-        set_data.genclassical[0].monitored_variables.insert(GenVar::speed);
-        set_data.genclassical[1].buses[GenClassicalBuses::bus]           = set_data.bus[2].bus_id;
-        set_data.genclassical[1].parameters[GenClassicalParameters::H]   = 1.6;
-        set_data.genclassical[1].parameters[GenClassicalParameters::D]   = 0.;
-        set_data.genclassical[1].parameters[GenClassicalParameters::Ra]  = 0.;
-        set_data.genclassical[1].parameters[GenClassicalParameters::Xdp] = 0.2;
-        set_data.genclassical[1].monitored_variables.insert(GenVar::speed);
+        std::vector<GenClassicalData<RealT, IdxT>> genclassical(2);
+        genclassical[0].buses[GenClassicalBuses::bus]           = set_data.bus[1].bus_id;
+        genclassical[0].parameters[GenClassicalParameters::H]   = 2.7;
+        genclassical[0].parameters[GenClassicalParameters::D]   = 0.;
+        genclassical[0].parameters[GenClassicalParameters::Ra]  = 0.;
+        genclassical[0].parameters[GenClassicalParameters::Xdp] = 0.17;
+        genclassical[0].monitored_variables.insert(GenVar::speed);
+        genclassical[1].buses[GenClassicalBuses::bus]           = set_data.bus[2].bus_id;
+        genclassical[1].parameters[GenClassicalParameters::H]   = 1.6;
+        genclassical[1].parameters[GenClassicalParameters::D]   = 0.;
+        genclassical[1].parameters[GenClassicalParameters::Ra]  = 0.;
+        genclassical[1].parameters[GenClassicalParameters::Xdp] = 0.2;
+        genclassical[1].monitored_variables.insert(GenVar::speed);
 
-        set_data.loadz.resize(1);
-        set_data.loadz[0].buses[LoadZBuses::bus]         = 2;
-        set_data.loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
-        set_data.loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+        std::vector<LoadZData<RealT, IdxT>> loadz(1);
+        loadz[0].buses[LoadZBuses::bus]         = 2;
+        loadz[0].parameters[LoadZParameters::R] = 0.4447197839297772;
+        loadz[0].parameters[LoadZParameters::X] = 0.20330047265361242;
+
+        // Devices in case order
+        add(set_data, BRANCH_MANIFEST, branch);
+        add(set_data, LOADZ_MANIFEST, loadz);
+        add(set_data, GENCLASSICAL_MANIFEST, genclassical);
 
         std::string      in_file   = "ThreeBusClassical/ThreeBusClassical.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -756,7 +667,7 @@ namespace GridKit
                        {"Active Power Command", signalId(LoopSignal::PEXT)},
                        {"Plant Active Power Reference", signalId(LoopSignal::PLANT_PREF)}};
 
-        auto& converter                                       = data.regca.emplace_back();
+        RegcaData<RealT, IdxT> converter;
         converter.buses[RegcaBuses::bus]                      = RENEWABLE_BUS_ID;
         converter.signal_inputs[RegcaSignalInputs::ipcmd]     = signalId(LoopSignal::IPCMD);
         converter.signal_inputs[RegcaSignalInputs::iqcmd]     = signalId(LoopSignal::IQCMD);
@@ -781,8 +692,9 @@ namespace GridKit
         // The bus is at 1 + j0, where the terminal current is P - jQ.
         converter.initial_values[RegcaInitialValues::ir] = INITIAL_ACTIVE_POWER;
         converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
+        data.devices.push_back(deviceData(REGCA_MANIFEST, converter));
 
-        auto& controller                                     = data.reecb.emplace_back();
+        ReecbData<RealT, IdxT> controller;
         controller.initial_values[ReecbInitialValues::ipcmd] = INITIAL_ACTIVE_POWER;
         controller.initial_values[ReecbInitialValues::iqcmd] = INITIAL_REACTIVE_POWER;
         controller.initial_values[ReecbInitialValues::pe]    = INITIAL_ACTIVE_POWER;
@@ -800,8 +712,9 @@ namespace GridKit
         controller.parameters[ReecbParameters::Kvi]          = static_cast<RealT>(5.0);
         controller.parameters[ReecbParameters::QFlag]        = true;
         controller.parameters[ReecbParameters::VFlag]        = true;
+        data.devices.push_back(deviceData(REECB_MANIFEST, controller));
 
-        auto& plant                                    = data.repca.emplace_back();
+        RepcaData<RealT, IdxT> plant;
         plant.initial_values[RepcaInitialValues::ir]   = INITIAL_ACTIVE_POWER;
         plant.initial_values[RepcaInitialValues::ii]   = -INITIAL_REACTIVE_POWER;
         plant.initial_values[RepcaInitialValues::p]    = INITIAL_ACTIVE_POWER;
@@ -822,11 +735,13 @@ namespace GridKit
         plant.parameters[RepcaParameters::Dup]         = ZERO<RealT>;
         plant.parameters[RepcaParameters::Tp]          = FAST_TIME_CONSTANT;
         plant.parameters[RepcaParameters::Tlag]        = PLANT_TIME_CONSTANT;
+        data.devices.push_back(deviceData(REPCA_MANIFEST, plant));
 
-        auto& reference                                          = data.constant_source.emplace_back();
+        ConstantSignalSourceData<RealT, IdxT> reference;
         reference.parameters[ConstantSignalSourceParameters::Sr] = INITIAL_ACTIVE_POWER;
         reference.signal_outputs[ConstantSignalSourceSignalOutputs::sr] =
             signalId(LoopSignal::PLANT_PREF);
+        data.devices.push_back(deviceData(CONSTANT_SIGNAL_SOURCE_MANIFEST, reference));
 
         SystemModel<RealT, IdxT> system(data);
         success *= system.allocate() == 0;

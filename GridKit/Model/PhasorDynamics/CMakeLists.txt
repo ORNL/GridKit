@@ -63,7 +63,10 @@ endif()
 gridkit_add_library(
   phasor_dynamics_systemmodel
   SOURCES ${_system_model_source} SystemModelData.cpp
-  HEADERS SystemModel.hpp SystemModelData.hpp
+  HEADERS SystemModel.hpp
+          SystemModelData.hpp
+          DeviceData.hpp
+          ComponentRegistry.hpp
   LINK_LIBRARIES
     PUBLIC
     GridKit::phasor_dynamics_core

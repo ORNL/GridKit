@@ -5,6 +5,7 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentRegistry.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
@@ -320,7 +321,7 @@ namespace GridKit
         auto exciter                              = makeTestData();
         exciter.buses[Buses::bus]                 = 1;
         exciter.signal_outputs[SignalOutput::efd] = 3;
-        data.sexspti.push_back(exciter);
+        data.devices.push_back(deviceData(SEXSPTI_MANIFEST, exciter));
 
         SystemModel<ScalarT, IdxT> system(data);
         success *= (system.allocate() == 0);
@@ -329,7 +330,7 @@ namespace GridKit
         success *= (system.size() == 5);
 
         auto missing_efd = data;
-        missing_efd.sexspti[0].signal_outputs.erase(SignalOutput::efd);
+        missing_efd.devices[0].signal_outputs.erase("efd");
         SystemModel<ScalarT, IdxT> missing_efd_system(missing_efd);
         const auto                 previous_verbosity = Log::verbosity();
         // Suppress the expected missing-EFD configuration error below.
@@ -371,13 +372,13 @@ namespace GridKit
         consumer.buses[Buses::bus]                 = 1;
         consumer.signal_outputs[SignalOutput::efd] = 20;
         consumer.signal_inputs[SignalInput::vs]    = 10;
-        data.sexspti.push_back(consumer);
+        data.devices.push_back(deviceData(SEXSPTI_MANIFEST, consumer));
 
         auto source                              = makeTestData();
         source.disambiguation_string             = "source";
         source.buses[Buses::bus]                 = 1;
         source.signal_outputs[SignalOutput::efd] = 10;
-        data.sexspti.push_back(source);
+        data.devices.push_back(deviceData(SEXSPTI_MANIFEST, source));
 
         SystemModel<ScalarT, IdxT> system(data);
         success *= (system.allocate() == 0);
