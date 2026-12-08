@@ -2,7 +2,7 @@
 
 ## v0.3
 
-- Added a KINSOL steady-state solver for PhasorDynamics buses, branches, GENROU machines, and TGOV1 governors.
+- Added a KINSOL steady-state solver for PhasorDynamics, with an ACTIVSg200 flat-start example.
 
 - Added `output_layout` solver option for long monitor output and a PostgreSQL example.
 - Restricted monitored bus names and device ids to letters, digits, spaces, `_`, `.` and `-`.

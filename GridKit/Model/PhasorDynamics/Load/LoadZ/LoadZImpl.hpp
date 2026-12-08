@@ -92,10 +92,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = static_cast<ScalarT>(this->terminal_voltage_.real());
-      ScalarT vi = static_cast<ScalarT>(this->terminal_voltage_.imag());
-      ScalarT ir = -(g_ * vr - b_ * vi);
-      ScalarT ii = -(b_ * vr + g_ * vi);
+      ScalarT vr          = static_cast<ScalarT>(this->terminal_voltage_.real());
+      ScalarT vi          = static_cast<ScalarT>(this->terminal_voltage_.imag());
+      const auto [ir, ii] = terminalCurrent(vr, vi);
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
@@ -178,12 +177,13 @@ namespace GridKit
         const ScalarT*                  wb,
         ScalarT*                        f)
     {
-      const ScalarT Vr = wb[0];
-      const ScalarT Vi = wb[1];
-      const ScalarT Ir = y[0];
-      const ScalarT Ii = y[1];
-      f[0]             = Ir + g_ * Vr - b_ * Vi;
-      f[1]             = Ii + b_ * Vr + g_ * Vi;
+      const ScalarT Vr    = wb[0];
+      const ScalarT Vi    = wb[1];
+      const ScalarT Ir    = y[0];
+      const ScalarT Ii    = y[1];
+      const auto [ir, ii] = terminalCurrent(Vr, Vi);
+      f[0]                = Ir - ir;
+      f[1]                = Ii - ii;
 
       return 0;
     }

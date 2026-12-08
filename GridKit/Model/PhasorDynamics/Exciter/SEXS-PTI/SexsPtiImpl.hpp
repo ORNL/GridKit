@@ -97,14 +97,10 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
-      Model::ConfigurationChecks SexsPti<scalar_type, index_type>::verify() const
+      Model::ConfigurationChecks SexsPti<scalar_type, index_type>::verifyParameters() const
       {
         Model::ConfigurationChecks checks("SexsPti");
 
-        if (bus_ == nullptr)
-        {
-          checks.fail("bus pointer is null");
-        }
         if (Ta_ < 0.0)
         {
           checks.fail("Ta must be non-negative");
@@ -124,6 +120,18 @@ namespace GridKit
         if (Efdmin_ >= Efdmax_)
         {
           checks.fail("Efdmin must be less than Efdmax");
+        }
+
+        return checks;
+      }
+
+      template <typename scalar_type, typename index_type>
+      Model::ConfigurationChecks SexsPti<scalar_type, index_type>::verify() const
+      {
+        auto checks = verifyParameters();
+        if (bus_ == nullptr)
+        {
+          checks.fail("bus pointer is null");
         }
 
         auto efd_port = ports_.out.template port<SexsPtiSignalOutputs::efd>();
@@ -155,7 +163,7 @@ namespace GridKit
       {
         auto*         y  = y_.getData();
         auto*         yp = yp_.getData();
-        const ScalarT efd0{efd_};
+        const ScalarT efd{efd_};
         const ScalarT vs{vs_};
         const ScalarT vuel{vuel_};
         const ScalarT voel{voel_};
@@ -175,11 +183,11 @@ namespace GridKit
         ScalarT vreal = static_cast<ScalarT>(this->terminal_voltage_.real());
         ScalarT vimag = static_cast<ScalarT>(this->terminal_voltage_.imag());
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-        ScalarT vtr   = efd0 / K_;
-        ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
+        ScalarT vtr   = efd / K_;
+        ScalarT vref  = referenceVoltage(Ec, efd, vs, uel_on_ * vuel, oel_on_ * voel);
 
         y[0] = vtr;
-        y[1] = efd0;
+        y[1] = efd;
         y[2] = vtr;
 
         for (IdxT i = 0; i < size_; ++i)
