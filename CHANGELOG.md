@@ -41,6 +41,7 @@
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 - Added the SCRX exciter model.
+- Consolidated the PhasorDynamics device lists used by the case reader, state reader, and partition placement.
 
 ## v0.2
 
