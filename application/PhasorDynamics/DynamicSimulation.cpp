@@ -107,16 +107,16 @@ int runApplication(int argc, const char* argv[])
 
     // The interface bus receives its input signals from the peer and sends its
     // output signals to the peer
-    using BusType = BusData<real_type, index_type>::BusType;
+    using BusType   = BusData<real_type, index_type>::BusType;
     const auto* bus = findConnectionBus(study.model_data, connection.bus);
     if (!bus || (bus->bus_type != BusType::SIGNAL_VOLTAGE_IN && bus->bus_type != BusType::SIGNAL_VOLTAGE_OUT))
     {
       Log::error() << "Connection requires a signal-voltage interface bus at bus " << connection.bus << '\n';
       return 1;
     }
-    link.replies = bus->bus_type == BusType::SIGNAL_VOLTAGE_IN;
-    using In     = BusSignalInputs;
-    using Out    = BusSignalOutputs;
+    link.replies       = bus->bus_type == BusType::SIGNAL_VOLTAGE_IN;
+    using In           = BusSignalInputs;
+    using Out          = BusSignalOutputs;
     const auto inputs  = link.replies ? std::array{In::vr, In::vi} : std::array{In::ir, In::ii};
     const auto outputs = link.replies ? std::array{Out::ir, Out::ii} : std::array{Out::vr, Out::vi};
     link.input_index.fill(GridKit::INVALID_INDEX<index_type>);

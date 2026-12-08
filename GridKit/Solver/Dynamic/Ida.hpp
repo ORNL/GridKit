@@ -137,11 +137,13 @@ namespace AnalysisManager
       void printFinalStats() const;
 
       void setFixedStep(ScalarT time_step);
+
       /// Stop the internal integrator at each output time when exchanging inputs.
       void setStopAtOutputTimes(bool stop)
       {
         stop_at_output_times_ = stop;
       }
+
       void setBackwardFixedStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
       void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
