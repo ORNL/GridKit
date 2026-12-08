@@ -31,7 +31,6 @@ namespace GridKit
       /**
        * @brief Construct REPCA from model data
        *
-       * @param[in] bus Regulated bus measured by the controller.
        * @param[in] data Model parameters and monitor selections.
        */
       template <typename scalar_type, typename index_type>

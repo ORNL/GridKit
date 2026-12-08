@@ -30,9 +30,8 @@ namespace GridKit
       using Log = ::GridKit::Utilities::Logger;
 
       /**
-       * @brief  Constructor for IEEET1 Exciter
+       * @brief Constructor for IEEET1 Exciter
        *
-       * @param bus   Signal used for terminal reference vmag
        * @param data  Data object to store parameters
        */
       template <typename scalar_type, typename index_type>
@@ -49,11 +48,7 @@ namespace GridKit
       }
 
       /**
-       * @brief  Constructor for IEEET1 Exciter
-       *
-       * @param bus          Signal used for terminal reference vmag
-       * @param data         Data object to store parameters
-       * @param signal_nodes SignalNodeSet instance for accessing signal nodes
+       * @brief Destructor for IEEET1 Exciter
        */
       template <typename scalar_type, typename index_type>
       Ieeet1<scalar_type, index_type>::~Ieeet1()

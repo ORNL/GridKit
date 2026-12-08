@@ -24,9 +24,7 @@ namespace GridKit
      * - Number of equations = 0
      * - Number of internal variables = 0
      *
-     * @param bus1 - pointer to bus-1
-     * @param bus2 - pointer to bus-2
-     * @param data - branch parameters and monitored-variable selections
+     * @param[in] data - branch parameters and monitored-variable selections
      */
     template <typename scalar_type, typename index_type>
     Branch<scalar_type, index_type>::Branch(const ModelDataT& data)
