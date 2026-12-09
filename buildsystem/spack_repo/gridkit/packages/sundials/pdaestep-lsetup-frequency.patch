@@ -1,0 +1,109 @@
+--- a/include/arkode/arkode_pdaestep.h
++++ b/include/arkode/arkode_pdaestep.h
+@@ -116,6 +116,8 @@
+ 
+ SUNDIALS_EXPORT int PDAEStepSetMaxNonlinIters(void* arkode_mem, int maxcor);
+ 
++SUNDIALS_EXPORT int PDAEStepSetLSetupFrequency(void* arkode_mem, int msbp);
++
+ SUNDIALS_EXPORT int PDAEStepSetNonlinConvCoef(void* arkode_mem,
+                                               sunrealtype nlscoef);
+ 
+--- a/src/arkode/arkode_pdaestep.c
++++ b/src/arkode/arkode_pdaestep.c
+@@ -436,6 +436,8 @@
+   step_mem->partitions = partitions;
+   step_mem->order      = DEFAULT_ORDER;
+   step_mem->maxcor     = DEFAULT_MAX_COR;
++  step_mem->msbp       = DEFAULT_MSBP;
++  step_mem->nstlp      = 0;
+   step_mem->nlscoef    = DEFAULT_NLSCOEF;
+   step_mem->crdown     = DEFAULT_CRDOWN;
+   step_mem->rdiv       = DEFAULT_RDIV;
+--- a/src/arkode/arkode_pdaestep_impl.h
++++ b/src/arkode/arkode_pdaestep_impl.h
+@@ -28,6 +28,7 @@
+ #define DEFAULT_NLSCOEF SUN_RCONST(0.1)
+ #define DEFAULT_CRDOWN  SUN_RCONST(0.3)
+ #define DEFAULT_RDIV    SUN_RCONST(2.3)
++#define DEFAULT_MSBP    20
+ 
+ /* This struct wraps user data provided to the overall PDAEStep integrator and
+  * includes additional members needed by an IDA instance
+@@ -75,6 +76,7 @@
+   sunrealtype delnrm_p;
+ 
+   long int nsetups;
++  long int nstlp; /* step number of the last lsetup */
+   long int nls_iters;
+   long int nls_fails;
+   long int nfeDQ;
+@@ -84,6 +86,7 @@
+   int partitions;
+   int order;
+   int maxcor;
++  int msbp; /* max outer steps between lsetup calls */
+ 
+   sunbooleantype jcur;
+   sunbooleantype ownNLS;
+--- a/src/arkode/arkode_pdaestep_nls.c
++++ b/src/arkode/arkode_pdaestep_nls.c
+@@ -243,6 +243,21 @@
+   return ARK_SUCCESS;
+ }
+ 
++int PDAEStepSetLSetupFrequency(void* arkode_mem, int msbp)
++{
++  ARKodeMem ark_mem          = NULL;
++  ARKodePDAEStepMem step_mem = NULL;
++  int retval = pdaeStep_AccessARKODEStepMem(arkode_mem, __func__, &ark_mem,
++                                            &step_mem);
++  if (retval != ARK_SUCCESS) { return retval; }
++
++  /* 0 restores the default; negative sets up every outer step */
++  if (msbp == 0) { step_mem->msbp = DEFAULT_MSBP; }
++  else { step_mem->msbp = msbp; }
++
++  return ARK_SUCCESS;
++}
++
+ int PDAEStepSetNonlinConvCoef(void* arkode_mem, sunrealtype nlscoef)
+ {
+   ARKodeMem ark_mem          = NULL;
+@@ -417,6 +432,7 @@
+   ARKodePDAEStepMem step_mem = NULL;
+   long int nls_iters_inc     = 0;
+   long int nls_fails_inc     = 0;
++  sunbooleantype callLSetup  = SUNFALSE;
+   int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
+   if (retval != ARK_SUCCESS) { return retval; }
+ 
+@@ -425,13 +441,16 @@
+   N_VScale(ONE, step_mem->alg, step_mem->alg_pred);
+   N_VConst(ZERO, step_mem->alg_cor);
+ 
+-  step_mem->crate    = ONE;
+   step_mem->delnrm   = ZERO;
+   step_mem->delnrm_p = ZERO;
+ 
++  /* Newton refreshes a stale Jacobian on a recoverable convergence failure */
++  callLSetup = ark_mem->firststage || (step_mem->msbp < 0) ||
++               (ark_mem->nst >= step_mem->nstlp + abs(step_mem->msbp));
++
+   retval = SUNNonlinSolSolve(step_mem->NLS, step_mem->alg_pred,
+                              step_mem->alg_cor, step_mem->alg_ewt,
+-                             step_mem->nlscoef, SUNTRUE, ark_mem);
++                             step_mem->nlscoef, callLSetup, ark_mem);
+ 
+   (void)SUNNonlinSolGetNumIters(step_mem->NLS, &nls_iters_inc);
+   step_mem->nls_iters += nls_iters_inc;
+@@ -516,7 +535,8 @@
+   if (retval > 0) { return CONV_FAIL; }
+ 
+   step_mem->nsetups++;
+-  step_mem->jcur = SUNTRUE;
++  step_mem->nstlp = ark_mem->nst;
++  step_mem->jcur  = SUNTRUE;
+   if (jcur != NULL) { *jcur = SUNTRUE; }
+   step_mem->crate = ONE;
+ 

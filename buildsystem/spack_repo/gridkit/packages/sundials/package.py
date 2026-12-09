@@ -11,6 +11,10 @@ class Sundials(BuiltinSundials):
     # Remove once the branch stops calling IDAReInit after every outer step.
     patch("pdaestep-keep-partition-history.patch", when="@partitioned-dae")
 
+    # Reuse the coupled Jacobian for up to 20 outer steps, as ARKStep does, instead of every step.
+    # Remove once the branch adds an lsetup frequency to PDAEStep.
+    patch("pdaestep-lsetup-frequency.patch", when="@partitioned-dae")
+
     # The branch registers ark_partitioned_dae.c without its .out file, which breaks install.
     # Remove once the branch includes examples/arkode/C_serial/ark_partitioned_dae.out.
     @when("@partitioned-dae")
