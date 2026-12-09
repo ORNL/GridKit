@@ -51,7 +51,7 @@ if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
 
   gridkit_add_library(
     solvers_partitioned
-    SOURCES Partitioned.cpp Partitioned/ManyVectorKlu.cpp
+    SOURCES Partitioned.cpp Partitioned/ManyVectorKlu.cpp Partitioned/ManyVectorSchur.cpp
     HEADERS Partitioned.hpp
     LINK_LIBRARIES
       ${_partitioned_solver_libraries}
@@ -74,6 +74,10 @@ if(GRIDKIT_ENABLE_SUNDIALS_PARTITIONED_DAE)
       PUBLIC
       GridKit::sparse_matrix
       GridKit::dense_vector)
+
+  if(GRIDKIT_ENABLE_OPENMP)
+    target_link_libraries(solvers_partitioned PRIVATE OpenMP::OpenMP_CXX)
+  endif()
 endif()
 
 if(GRIDKIT_ENABLE_RESOLVE)

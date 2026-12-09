@@ -12,6 +12,7 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Solver/Dynamic/Partitioned/ManyVectorKlu.hpp>
+#include <GridKit/Solver/Dynamic/Partitioned/ManyVectorSchur.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 #include <arkode/arkode.h>
@@ -726,7 +727,7 @@ namespace AnalysisManager
       if (use_direct_)
       {
         algebraic_matrix_        = createBlockMatrix(all_algebraic_indices_, algebraic_block_, t0);
-        algebraic_linear_solver_ = createManyVectorKlu(algebraic_template, algebraic_matrix_, context_);
+        algebraic_linear_solver_ = createManyVectorSchur(algebraic_template, algebraic_matrix_, context_);
       }
       else
       {
