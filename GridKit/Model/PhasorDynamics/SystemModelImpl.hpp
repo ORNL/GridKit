@@ -92,8 +92,8 @@ namespace GridKit
         }
       }
 
-      //TODO: find a way to replace the use of this in bus port connection that
-      //      does not involve externalizing the loop into the system model
+      // TODO: find a way to replace the use of this in bus port connection that
+      //       does not involve externalizing the loop into the system model
       const auto lookup_bus = [this](IdxT bus_id)
       { return getBus(bus_id); };
 
