@@ -90,12 +90,12 @@ namespace GridKit
     public:
       explicit Genrou(const ModelDataT& data);
 
-      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
       {
         return bus_ports_;
       }
 
-      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
       }
@@ -156,8 +156,8 @@ namespace GridKit
 
     private:
       /* Identification */
-      BusPorts<ScalarT, ModelDataT> bus_ports_;
-      IdxT                          bus_id_{0};
+      BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      IdxT                                bus_id_{0};
 
       /* Component ports */
       SignalPortsT ports_;

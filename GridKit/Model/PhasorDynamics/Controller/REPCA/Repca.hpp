@@ -119,12 +119,12 @@ namespace GridKit
 
         explicit Repca(const ModelDataT& data);
 
-        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
         {
           return bus_ports_;
         }
 
-        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
         {
           return bus_ports_;
         }
@@ -178,7 +178,7 @@ namespace GridKit
 
         static constexpr RealT INITIALIZATION_LIMIT_OFFSET = static_cast<RealT>(0.1);
 
-        BusPorts<ScalarT, ModelDataT> bus_ports_;
+        BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         RealT mva_base_{static_cast<RealT>(100.0)};
         bool  VcompFlag_{true};

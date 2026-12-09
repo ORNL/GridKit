@@ -85,12 +85,12 @@ namespace GridKit
       public:
         explicit Ieeet1(const ModelDataT& data);
 
-        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
         {
           return bus_ports_;
         }
 
-        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
         {
           return bus_ports_;
         }
@@ -123,7 +123,7 @@ namespace GridKit
         static void            logTimeConstantWarning();
 
         // Signal pointers
-        BusPorts<ScalarT, ModelDataT> bus_ports_;
+        BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         // Model Input parameters
         RealT Tr_{0.0};      ///< Time constant for voltage sensing

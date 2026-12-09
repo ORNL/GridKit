@@ -97,12 +97,12 @@ namespace GridKit
       public:
         explicit Esdc1a(const ModelDataT& data);
 
-        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
         {
           return bus_ports_;
         }
 
-        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
         {
           return bus_ports_;
         }
@@ -154,7 +154,7 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
-        BusPorts<ScalarT, ModelDataT> bus_ports_;
+        BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         RealT Tr_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(40.0)};

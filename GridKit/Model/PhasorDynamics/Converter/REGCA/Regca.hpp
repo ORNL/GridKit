@@ -102,12 +102,12 @@ namespace GridKit
       public:
         explicit Regca(const ModelDataT& data);
 
-        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
         {
           return bus_ports_;
         }
 
-        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
         {
           return bus_ports_;
         }
@@ -215,7 +215,7 @@ namespace GridKit
         static constexpr RealT EPSILON               = std::numeric_limits<RealT>::epsilon();
         static void            logTimeConstantWarning();
 
-        BusPorts<ScalarT, ModelDataT> bus_ports_;
+        BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         // Initial terminal current on system base
         RealT ir_{0};

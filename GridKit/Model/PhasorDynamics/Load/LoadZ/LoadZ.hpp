@@ -47,12 +47,12 @@ namespace GridKit
     public:
       explicit LoadZ(const ModelDataT& data);
 
-      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
       {
         return bus_ports_;
       }
 
-      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
       }
@@ -120,9 +120,9 @@ namespace GridKit
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
-      BusPorts<ScalarT, ModelDataT> bus_ports_;
-      RealT                         R_{0.1};
-      RealT                         X_{0.01};
+      BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      RealT                               R_{0.1};
+      RealT                               X_{0.01};
 
       /* Derived parameters */
       RealT b_;

@@ -72,12 +72,12 @@ namespace GridKit
       public:
         explicit SexsPti(const ModelDataT& data);
 
-        BusPorts<ScalarT, ModelDataT>& getBusPorts()
+        BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
         {
           return bus_ports_;
         }
 
-        const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+        const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
         {
           return bus_ports_;
         }
@@ -106,7 +106,7 @@ namespace GridKit
             const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
       private:
-        BusPorts<ScalarT, ModelDataT> bus_ports_;
+        BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
         RealT Ta_{0};
         RealT Tb_{0};

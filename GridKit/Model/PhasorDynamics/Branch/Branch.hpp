@@ -57,12 +57,12 @@ namespace GridKit
     public:
       explicit Branch(const ModelDataT& data);
 
-      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
       {
         return bus_ports_;
       }
 
-      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
       }
@@ -189,18 +189,18 @@ namespace GridKit
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
-      BusPorts<ScalarT, ModelDataT> bus_ports_;
-      RealT                         R_{0.0};
-      RealT                         X_{0.01};
-      RealT                         G_{0.0};
-      RealT                         B_{0.0};
-      RealT                         Gmag_{0.0};
-      RealT                         Bmag_{0.0};
-      RealT                         tap_{1.0};
-      RealT                         phase_{0.0};
-      RealT                         in_service_{1.0}; ///< 1 in service, 0 out of service
-      IdxT                          bus1_id_{0};
-      IdxT                          bus2_id_{0};
+      BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      RealT                               R_{0.0};
+      RealT                               X_{0.01};
+      RealT                               G_{0.0};
+      RealT                               B_{0.0};
+      RealT                               Gmag_{0.0};
+      RealT                               Bmag_{0.0};
+      RealT                               tap_{1.0};
+      RealT                               phase_{0.0};
+      RealT                               in_service_{1.0}; ///< 1 in service, 0 out of service
+      IdxT                                bus1_id_{0};
+      IdxT                                bus2_id_{0};
 
       RealT g11_{0.0};
       RealT b11_{0.0};

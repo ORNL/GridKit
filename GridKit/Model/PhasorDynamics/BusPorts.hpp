@@ -14,14 +14,13 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /// Set of buses connected to a component.
-    template <typename scalar_type, ModelData model_data_type>
+    template <typename scalar_type, typename index_type, ModelData model_data_type>
     class BusPorts : public Utilities::EnumMap<typename model_data_type::Buses,
-                                               BusPort<scalar_type,
-                                                       typename model_data_type::IdxT>>
+                                               BusPort<scalar_type, index_type>>
     {
       using ScalarT    = scalar_type;
       using ModelDataT = model_data_type;
-      using IdxT       = ModelDataT::IdxT;
+      using IdxT       = index_type;
       using BusEnumT   = ModelDataT::Buses;
       using BusT       = BusBase<ScalarT, IdxT>;
 

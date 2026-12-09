@@ -47,12 +47,12 @@ namespace GridKit
     public:
       explicit LoadZIP(const ModelDataT& data);
 
-      BusPorts<ScalarT, ModelDataT>& getBusPorts()
+      BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
       {
         return bus_ports_;
       }
 
-      const BusPorts<ScalarT, ModelDataT>& getBusPorts() const
+      const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
       }
@@ -121,17 +121,17 @@ namespace GridKit
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
-      BusPorts<ScalarT, ModelDataT> bus_ports_;
+      BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
       /// Initial terminal current on system base
-      RealT                         ir_{0};
-      RealT                         ii_{0};
+      RealT                               ir_{0};
+      RealT                               ii_{0};
       /// ZIP anchor voltage, derived from the bus voltage at initialization
-      RealT                         Vnom_{1.0};
-      RealT                         alphaI_{0};
-      RealT                         alphaP_{0};
-      RealT                         G_{0};
-      RealT                         B_{0};
-      RealT                         alphaZ_{1.0};
+      RealT                               Vnom_{1.0};
+      RealT                               alphaI_{0};
+      RealT                               alphaP_{0};
+      RealT                               G_{0};
+      RealT                               B_{0};
+      RealT                               alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
     };
