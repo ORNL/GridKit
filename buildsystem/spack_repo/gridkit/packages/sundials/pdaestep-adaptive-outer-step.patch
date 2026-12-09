@@ -1,0 +1,173 @@
+--- a/src/arkode/arkode_pdaestep.c
++++ b/src/arkode/arkode_pdaestep.c
+@@ -36,6 +36,8 @@
+ static int pdaeStep_JacTimes(sunrealtype t, N_Vector y, N_Vector yp, N_Vector r,
+                              N_Vector v, N_Vector Jv, sunrealtype c_j,
+                              void* user_data, N_Vector tmp1, N_Vector tmp2);
++static int pdaeStep_RestartPartitions(ARKodeMem ark_mem,
++                                      ARKodePDAEStepMem step_mem);
+ 
+ static N_Vector pdaeStep_CreateAlgebraicVector(N_Vector y, int partitions,
+                                                SUNContext sunctx)
+@@ -132,13 +134,9 @@
+   int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
+   if (retval != ARK_SUCCESS) { return retval; }
+ 
+-  /* assume fixed outer step size */
+-  if (!ark_mem->fixedstep)
+-  {
+-    arkProcessError(ark_mem, ARK_ILL_INPUT, __LINE__, __func__, __FILE__,
+-                    "Adaptive outer time stepping is not currently supported");
+-    return ARK_ILL_INPUT;
+-  }
++  /* The coupled correction is the error estimate, of the method order */
++  ark_mem->hadapt_mem->p = step_mem->order;
++  ark_mem->hadapt_mem->q = step_mem->order;
+ 
+   if (ark_mem->interp_type == ARK_INTERP_HERMITE)
+   {
+@@ -194,8 +192,27 @@
+   int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
+   if (retval != ARK_SUCCESS) { return retval; }
+ 
++  N_Vector w_n = PDAEStepGetCouplingSubvector(ark_mem->yn);
++
++  if (*nflagPtr == FIRST_CALL)
++  {
++    /* The rate comes from accepted steps only */
++    if (ark_mem->nst > 0)
++    {
++      N_VLinearSum(ONE / ark_mem->hold, w_n, -ONE / ark_mem->hold,
++                   step_mem->w_last, step_mem->w_rate);
++    }
++    N_VScale(ONE, w_n, step_mem->w_last);
++    N_VScale(ONE, step_mem->yp, step_mem->yp_n);
++  }
++  else
++  {
++    retval = pdaeStep_RestartPartitions(ark_mem, step_mem);
++    if (retval != ARK_SUCCESS) { return retval; }
++  }
++
+   *nflagPtr = ARK_SUCCESS;
+-  *dsmPtr   = ZERO; /* No error estimate */
++  *dsmPtr   = ZERO;
+ 
+   //TODO(SBR): extend to more stages
+ 
+@@ -222,20 +239,40 @@
+   ark_mem->tcur = ark_mem->tn + ark_mem->h;
+ 
+   /* The coupled solve starts where the partitions ended */
+-  N_VLinearSum(ONE, PDAEStepGetCouplingSubvector(ark_mem->yn), ark_mem->h,
+-               step_mem->w_rate, PDAEStepGetCouplingSubvector(ark_mem->ycur));
++  N_VLinearSum(ONE, w_n, ark_mem->h, step_mem->w_rate,
++               PDAEStepGetCouplingSubvector(ark_mem->ycur));
+ 
+   *nflagPtr = pdaeStep_Nls(ark_mem, *nflagPtr);
+   if (*nflagPtr < 0) { return *nflagPtr; }
+   if (*nflagPtr > 0) { return TRY_AGAIN; }
+ 
+-  N_VLinearSum(ONE / ark_mem->h, PDAEStepGetCouplingSubvector(ark_mem->ycur),
+-               -ONE / ark_mem->h, PDAEStepGetCouplingSubvector(ark_mem->yn),
+-               step_mem->w_rate);
++  /* The coupled correction is the splitting error of the outer step */
++  *dsmPtr = N_VWrmsNorm(step_mem->alg_cor, step_mem->alg_ewt);
+ 
+   return ARK_SUCCESS;
+ }
+ 
++/* A retried step starts again at t_n. IDA cannot step back, so each partition
++ * restarts there. */
++static int pdaeStep_RestartPartitions(ARKodeMem ark_mem,
++                                      ARKodePDAEStepMem step_mem)
++{
++  N_VScale(ONE, ark_mem->yn, ark_mem->ycur);
++  N_VScale(ONE, step_mem->yp_n, step_mem->yp);
++  for (int i = 0; i < step_mem->partitions; i++)
++  {
++    int retval = IDAReInit(step_mem->ida_mems[i], ark_mem->tn,
++                           step_mem->user_datas[i].y, step_mem->user_datas[i].yp);
++    if (retval != IDA_SUCCESS)
++    {
++      arkProcessError(ark_mem, ARK_INNERSTEP_FAIL, __LINE__, __func__, __FILE__,
++                      "Unable to restart partition %i", i);
++      return ARK_INNERSTEP_FAIL;
++    }
++  }
++  return ARK_SUCCESS;
++}
++
+ /*------------------------------------------------------------------------------
+   Prints integrator statistics
+   ----------------------------------------------------------------------------*/
+@@ -269,6 +306,8 @@
+     N_VDestroy(step_mem->alg_ewt);
+     N_VDestroy(step_mem->alg);
+     N_VDestroy(step_mem->w_rate);
++    N_VDestroy(step_mem->w_last);
++    N_VDestroy(step_mem->yp_n);
+     N_VDestroy(step_mem->yp);
+     if (step_mem->ida_mems != NULL)
+     {
+@@ -430,7 +469,7 @@
+   // ark_mem->step_getnumnonlinsolviters     = pdaeStep_GetNumNonlinSolvIters;
+   // ark_mem->step_getnumnonlinsolvconvfails = pdaeStep_GetNumNonlinSolvConvFails;
+   // ark_mem->step_getnonlinsolvstats        = pdaeStep_GetNonlinSolvStats;
+-  ark_mem->step_supports_adaptive = SUNFALSE;
++  ark_mem->step_supports_adaptive = SUNTRUE;
+   /* The existing implicit infrastructure does not map very well to the
+    * algebraic solve for PDAE methods. The dimension of the nonlinear system is
+    * smaller than the overall problem, and there is effectively a 0 mass matrix.
+@@ -455,13 +494,22 @@
+   }
+   N_VScale(1, yp0, step_mem->yp);
+   step_mem->w_rate = N_VClone(PDAEStepGetCouplingSubvector(y0));
+-  if (step_mem->w_rate == NULL)
++  step_mem->w_last = N_VClone(PDAEStepGetCouplingSubvector(y0));
++  if ((step_mem->w_rate == NULL) || (step_mem->w_last == NULL))
+   {
+     arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
+                     "Unable to clone coupling vector");
+     ARKodeFree((void**)&ark_mem);
+     return NULL;
+   }
++  step_mem->yp_n = N_VClone(yp0);
++  if (step_mem->yp_n == NULL)
++  {
++    arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
++                    "Unable to clone yp vector");
++    ARKodeFree((void**)&ark_mem);
++    return NULL;
++  }
+   step_mem->partitions = partitions;
+   step_mem->order      = DEFAULT_ORDER;
+   step_mem->maxcor     = DEFAULT_MAX_COR;
+@@ -487,6 +535,14 @@
+ 
+   ARKodeSetInterpolantType(ark_mem, ARK_INTERP_LAGRANGE);
+ 
++  /* Load the default SUNAdaptController */
++  retval = arkReplaceAdaptController(ark_mem, NULL, SUNTRUE);
++  if (retval != ARK_SUCCESS)
++  {
++    ARKodeFree((void**)&ark_mem);
++    return NULL;
++  }
++
+   /* Initialize main ARKODE infrastructure */
+   retval = arkInit(ark_mem, t0, y0, FIRST_INIT);
+   if (retval != ARK_SUCCESS)
+--- a/src/arkode/arkode_pdaestep_impl.h
++++ b/src/arkode/arkode_pdaestep_impl.h
+@@ -64,7 +64,9 @@
+   N_Vector alg_tmp;
+   N_Vector alg_linsol_x;
+   N_Vector alg_ewt;
+-  N_Vector w_rate; /* coupling variable rate over the last outer step */
++  N_Vector w_rate; /* coupling variable rate over the last accepted outer step */
++  N_Vector w_last; /* coupling variables at the start of the last accepted outer step */
++  N_Vector yp_n;   /* derivatives at t_n, to restart the partitions for a retried step */
+   void** ida_mems;
+   IDAUserData* user_datas;
+   SUNNonlinearSolver NLS;

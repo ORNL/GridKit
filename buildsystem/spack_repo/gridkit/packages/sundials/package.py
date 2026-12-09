@@ -23,6 +23,10 @@ class Sundials(BuiltinSundials):
     # Remove once the branch generalizes w to a polynomial.
     patch("pdaestep-coupling-extrapolation.patch", when="@partitioned-dae")
 
+    # Adapt the outer step with the coupled correction as its error estimate.
+    # Remove once the branch supports adaptive outer steps.
+    patch("pdaestep-adaptive-outer-step.patch", when="@partitioned-dae")
+
     # The branch registers ark_partitioned_dae.c without its .out file, which breaks install.
     # Remove once the branch includes examples/arkode/C_serial/ark_partitioned_dae.out.
     @when("@partitioned-dae")

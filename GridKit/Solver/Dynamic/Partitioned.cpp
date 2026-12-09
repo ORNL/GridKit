@@ -438,6 +438,13 @@ namespace AnalysisManager
       const int steps  = getMonitorStepCount(tf, dt_monitor);
       RealT     tret   = t_init_;
       int       retval = 0;
+
+      // Adaptive steps end exactly at tf, where an event may restart the solver
+      if (time_step_ == 0)
+      {
+        checkOutput(ARKodeSetStopTime(solver_, tf), "ARKodeSetStopTime");
+      }
+
       for (int step = 1; step <= steps; step++)
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, step, steps);
@@ -527,6 +534,12 @@ namespace AnalysisManager
     void Partitioned<ScalarT, IdxT>::setFixedStep(ScalarT time_step)
     {
       time_step_ = static_cast<RealT>(time_step);
+    }
+
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::setInitialStep(ScalarT time_step)
+    {
+      initial_step_ = static_cast<RealT>(time_step);
     }
 
     template <class ScalarT, typename IdxT>
@@ -744,7 +757,15 @@ namespace AnalysisManager
       solver_ = PDAEStepCreate(ComponentResidual, AlgebraicResidual, t0, y_, yp_, static_cast<int>(component_masks_.size()), context_);
       checkAllocation(solver_, "PartitionedCreate");
       checkOutput(ARKodeSetUserData(solver_, this), "ARKodeSetUserData");
-      checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
+      if (time_step_ == 0)
+      {
+        // PDAEStep has no initial step estimate
+        checkOutput(ARKodeSetInitStep(solver_, initial_step_), "ARKodeSetInitStep");
+      }
+      else
+      {
+        checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
+      }
       checkOutput(ARKodeSetMaxNumSteps(solver_, static_cast<long int>(max_steps_)),
                   "ARKodeSetMaxNumSteps");
       checkOutput(PDAEStepSetMaxNonlinIters(solver_, max_coupling_iterations_),
