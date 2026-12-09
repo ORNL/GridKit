@@ -1,1 +1,2 @@
 add_subdirectory(Texas7k)
+add_subdirectory(Texas7kCoupled)
