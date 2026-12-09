@@ -36,6 +36,7 @@ namespace GridKit
       IQ,     ///< \f$I_q\f$ q-axis current
       IR,     ///< \f$I_r\f$ network real current
       II,     ///< \f$I_i\f$ network imaginary current
+      PE,     ///< Terminal active power on system base
     };
 
     /// External variables of a `Gensal`
@@ -98,12 +99,13 @@ namespace GridKit
 
       ~Gensal();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
+      IdxT size() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
+      int  evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;

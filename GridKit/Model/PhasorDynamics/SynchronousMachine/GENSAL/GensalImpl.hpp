@@ -120,12 +120,26 @@ namespace GridKit
       return 0;
     }
 
+    /// Allocate the terminal-power equation only when a device reads its signal.
+    template <typename scalar_type, typename index_type>
+    index_type Gensal<scalar_type, index_type>::size()
+    {
+      constexpr auto pe = static_cast<IdxT>(GensalInternalVariables::PE);
+      size_             = pe;
+      if (ports_.out.template get<GensalSignalOutputs::pe>())
+      {
+        size_ = pe + 1;
+      }
+      return size_;
+    }
+
     /*!
      * @brief allocate method computes sparsity pattern of the Jacobian.
      */
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::allocate()
     {
+      size();
       if (!allocated_)
       {
         this->allocateVectors(size_);
@@ -156,6 +170,12 @@ namespace GridKit
       if (auto speed_port = ports_.out.template get<GensalSignalOutputs::speed>())
       {
         speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
+      }
+
+      if (auto port = ports_.out.template get<GensalSignalOutputs::pe>())
+      {
+        constexpr auto pe = static_cast<IdxT>(GensalInternalVariables::PE);
+        port.link(&y_.getData()[pe], &this->getVariableIndex(pe));
       }
 
       allocated_ = true;
@@ -233,6 +253,12 @@ namespace GridKit
       y[11] = iq;
       y[12] = ir;
       y[13] = ii;
+
+      constexpr auto pe = static_cast<IdxT>(GensalInternalVariables::PE);
+      if (size_ > pe)
+      {
+        y[pe] = this->toSystemBase(vr * ir + vi * ii);
+      }
 
       // Convert Te to system base for governor PM signal.
       pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
@@ -358,6 +384,12 @@ namespace GridKit
       f[11] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
       f[12] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
       f[13] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+
+      constexpr auto pe = static_cast<IdxT>(GensalInternalVariables::PE);
+      if (size_ > pe)
+      {
+        f[pe] = y[pe] - this->toSystemBase(vr * ir + vi * ii);
+      }
 
       return 0;
     }

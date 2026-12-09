@@ -48,6 +48,7 @@ namespace GridKit
     enum class GensalSignalOutputs : size_t
     {
       speed, ///< \f$\omega\f$ Unique ID of the signal receiving speed deviation
+      pe,    ///< Terminal active-power output on system base
     };
 
     /// Variables able to be monitored for a Gensal generator model
@@ -135,6 +136,7 @@ namespace GridKit
         }},
         .outputs        = {{
             {GensalSignalOutputs::speed, "Machine speed-deviation output"},
+            {GensalSignalOutputs::pe, "Terminal active power on system base"},
         }},
         .monitors       = {{
             {GensalMonitorableVariables::ir, "p.u.", "Terminal current, real component, system base"},

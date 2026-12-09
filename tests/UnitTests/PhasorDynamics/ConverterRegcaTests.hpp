@@ -53,7 +53,10 @@ namespace GridKit
         minimal.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         success *= (minimal.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
 
-        PhasorDynamics::Converter::Regca<ScalarT, IdxT> configured(makeData());
+        auto data                    = makeData();
+        data.parameters[Params::VL0] = -0.4;
+        data.parameters[Params::VA0] = -0.2;
+        PhasorDynamics::Converter::Regca<ScalarT, IdxT> configured(data);
         configured.getBusPorts().template get<GridKit::PhasorDynamics::Converter::RegcaBuses::bus>().connect(&bus);
         success *= (configured.size() == static_cast<IdxT>(Utilities::enum_size<Vars>()));
         success *= (configured.getMonitor() != nullptr);

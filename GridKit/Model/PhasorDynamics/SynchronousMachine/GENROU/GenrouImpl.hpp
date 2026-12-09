@@ -110,12 +110,26 @@ namespace GridKit
       return 0;
     }
 
+    /// Allocate the terminal-power equation only when a device reads its signal.
+    template <typename scalar_type, typename index_type>
+    index_type Genrou<scalar_type, index_type>::size()
+    {
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      size_             = pe;
+      if (ports_.out.template get<GenrouSignalOutputs::pe>())
+      {
+        size_ = pe + 1;
+      }
+      return size_;
+    }
+
     /*!
      * @brief allocate method computes sparsity pattern of the Jacobian.
      */
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::allocate()
     {
+      size();
       if (!allocated_)
       {
         this->allocateVectors(size_);
@@ -146,6 +160,12 @@ namespace GridKit
       if (auto speed_port = ports_.out.template get<GenrouSignalOutputs::speed>())
       {
         speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
+      }
+
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::pe>())
+      {
+        constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+        port.link(&y_.getData()[pe], &this->getVariableIndex(pe));
       }
 
       allocated_ = true;
@@ -225,16 +245,21 @@ namespace GridKit
       y[6]           = psiqpp;
       y[7]           = psidpp;
       y[8] = psipp = std::sqrt(psiqpp * psiqpp + psidpp * psidpp);
-      y[9] = ksat = SB_ * Math::qramp(psipp - SA_);
-      ScalarT vd  = -psiqpp * (ONE<RealT> + omega);
-      vq          = psidpp * (ONE<RealT> + omega);
-      y[10]       = vd;
-      y[11]       = vq;
-      y[12]       = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
-      y[13]       = id;
-      y[14]       = iq;
-      y[15]       = ir;
-      y[16]       = ii;
+      y[9] = ksat       = SB_ * Math::qramp(psipp - SA_);
+      ScalarT vd        = -psiqpp * (ONE<RealT> + omega);
+      vq                = psidpp * (ONE<RealT> + omega);
+      y[10]             = vd;
+      y[11]             = vq;
+      y[12]             = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
+      y[13]             = id;
+      y[14]             = iq;
+      y[15]             = ir;
+      y[16]             = ii;
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      if (size_ > pe)
+      {
+        y[pe] = this->toSystemBase(vr * ir + vi * ii);
+      }
 
       // TODO: Writing to an input signal seems very wrong. Check to see if this
       //       could be handled differently
@@ -360,17 +385,22 @@ namespace GridKit
       f[5] = Edp_dot - (ONE<RealT> / Tqop_) * (-Edp + Xqd_ * psiqpp * ksat + Xq1_ * (iq - Xq3_ * (Edp + iq * Xq2_ - psiqp)));
 
       /* 11 Genrou algebraic equations */
-      f[6]  = psiqpp - (-psiqp * Xq4_ - Edp * Xq5_);
-      f[7]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
-      f[8]  = psipp - std::sqrt((psidpp * psidpp) + (psiqpp * psiqpp));
-      f[9]  = ksat - SB_ * Math::qramp(psipp - SA_);
-      f[10] = vd + psiqpp * (ONE<RealT> + omega);
-      f[11] = vq - psidpp * (ONE<RealT> + omega);
-      f[12] = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
-      f[13] = id - (ir * std::sin(delta) - ii * std::cos(delta));
-      f[14] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
-      f[15] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
-      f[16] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[6]              = psiqpp - (-psiqp * Xq4_ - Edp * Xq5_);
+      f[7]              = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
+      f[8]              = psipp - std::sqrt((psidpp * psidpp) + (psiqpp * psiqpp));
+      f[9]              = ksat - SB_ * Math::qramp(psipp - SA_);
+      f[10]             = vd + psiqpp * (ONE<RealT> + omega);
+      f[11]             = vq - psidpp * (ONE<RealT> + omega);
+      f[12]             = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
+      f[13]             = id - (ir * std::sin(delta) - ii * std::cos(delta));
+      f[14]             = iq - (ir * std::cos(delta) + ii * std::sin(delta));
+      f[15]             = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      f[16]             = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      if (size_ > pe)
+      {
+        f[pe] = y[pe] - this->toSystemBase(vr * ir + vi * ii);
+      }
 
       return 0;
     }
