@@ -7,6 +7,10 @@ class Sundials(BuiltinSundials):
     version("7.8.0", tag="v7.8.0", commit="aedc088437064dd55b35c000145f7f5db6ee49e3")
     version("partitioned-dae", branch="feature/partitioned-dae-stepper")
 
+    # Keep each partition's IDA history across outer steps instead of reinitializing it.
+    # Remove once the branch stops calling IDAReInit after every outer step.
+    patch("pdaestep-keep-partition-history.patch", when="@partitioned-dae")
+
     # The branch registers ark_partitioned_dae.c without its .out file, which breaks install.
     # Remove once the branch includes examples/arkode/C_serial/ark_partitioned_dae.out.
     @when("@partitioned-dae")

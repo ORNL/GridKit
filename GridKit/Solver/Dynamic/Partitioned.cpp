@@ -796,6 +796,8 @@ namespace AnalysisManager
         N_VConst(1.0, N_VGetSubvector_ManyVector(id, 0));
         checkOutput(IDASetId(ida_memory, id), "IDASetId");
         N_VDestroy(id);
+        // The coupled solve sets z after each outer step, so only x enters the error test
+        checkOutput(IDASetSuppressAlg(ida_memory, SUNTRUE), "IDASetSuppressAlg");
       }
     }
 

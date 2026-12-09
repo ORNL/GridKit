@@ -1,0 +1,50 @@
+--- a/src/arkode/arkode_pdaestep.c
++++ b/src/arkode/arkode_pdaestep.c
+@@ -36,7 +36,6 @@
+ static int pdaeStep_JacTimes(sunrealtype t, N_Vector y, N_Vector yp, N_Vector r,
+                              N_Vector v, N_Vector Jv, sunrealtype c_j,
+                              void* user_data, N_Vector tmp1, N_Vector tmp2);
+-static int pdaeStep_ReInitPartitions(ARKodeMem ark_mem);
+ 
+ static N_Vector pdaeStep_CreateAlgebraicVector(N_Vector y, int partitions,
+                                                SUNContext sunctx)
+@@ -219,9 +218,6 @@
+   if (*nflagPtr < 0) { return *nflagPtr; }
+   if (*nflagPtr > 0) { return TRY_AGAIN; }
+ 
+-  retval = pdaeStep_ReInitPartitions(ark_mem);
+-  if (retval != ARK_SUCCESS) { return retval; }
+-
+   return ARK_SUCCESS;
+ }
+ 
+@@ -340,29 +336,6 @@
+                                              arkode_user_data, tmp1, tmp2);
+ }
+ 
+-static int pdaeStep_ReInitPartitions(ARKodeMem ark_mem)
+-{
+-  ARKodePDAEStepMem step_mem = NULL;
+-  int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
+-  if (retval != ARK_SUCCESS) { return retval; }
+-
+-  for (int i = 0; i < step_mem->partitions; i++)
+-  {
+-    // printf("-----------------------\ni = %d\nstep = %ld\n", i, ark_mem->nst);
+-    // IDAPrintAllStats(step_mem->ida_mems[i], stdout, SUN_OUTPUTFORMAT_TABLE);
+-    retval = IDAReInit(step_mem->ida_mems[i], ark_mem->tcur,
+-                       step_mem->user_datas[i].y, step_mem->user_datas[i].yp);
+-    if (retval != IDA_SUCCESS)
+-    {
+-      arkProcessError(ark_mem, ARK_INNERSTEP_FAIL, __LINE__, __func__, __FILE__,
+-                      "Unable to reinitialize IDA for partition %i", i);
+-      return ARK_INNERSTEP_FAIL;
+-    }
+-  }
+-
+-  return ARK_SUCCESS;
+-}
+-
+ /*------------------------------------------------------------------------------
+   Creates the PDAEStep integrator
+   ----------------------------------------------------------------------------*/
