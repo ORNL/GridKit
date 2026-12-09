@@ -60,6 +60,8 @@ Contained in the `params` key is an object with the following items:
   ------------|-------------------------------------------------------
   `freq_base` | A floating point value indicating the system frequency base in hertz (Hz). This is commonly 60 Hz
   `va_base`   | A floating point value indicating the system power base in volt-amperes (VA). This is commonly 100e6 VA
+  `pressure_base` | Gas system pressure base in Pa, required for gas devices
+  `mass_flow_base` | Gas system mass-flow base in kg/s, required for gas devices
 
 ### Monitors
 
@@ -127,7 +129,7 @@ represent a device and has the following fields:
   Name              | Description
   ------------------|------------------------------------------------------
   `class`           | A string indicating the class of device. See the table below for more information
-  `ports`           | An object mapping the device's port names to associated bus numbers or signal IDs
+  `ports`           | An object mapping the device's port names to electrical bus numbers, signal IDs, or gas pressure-device IDs
   `id`              | A string disambiguating the device from others of the same `class`. It must be unique per `class` across the whole hierarchy, since lookups and events (e.g. branch outages) find devices by `class` and `id`. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`          | An object mapping initialization parameters to Boolean or numerical values
   `mon`             | Optional field, which is an array specifying variables to record in an output channel
@@ -142,6 +144,11 @@ are specified:
 
   Device class | Description
   -------------|------------
+  [Junction](../Gas/Junction/README.md) | Gas junction with a nodal mass balance
+  [Reservoir](../Gas/Reservoir/README.md) | Constant-pressure gas boundary
+  [Compressor](../Gas/Compressor/README.md) | Fixed discharge-to-suction pressure ratio
+  [Pipe](../Gas/Pipe/README.md) | Isothermal gas transmission pipe
+  [Injection](../Gas/Injection/README.md) | Pressure-dependent gas delivery
   [Branch](Branch/README.md) | algebraic pi model for a line or off-nominal transformer branch
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model

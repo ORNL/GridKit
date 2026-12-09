@@ -63,6 +63,9 @@ namespace GridKit
       params.at("freq_base").get_to(sm.freq_base);
       params.at("va_base").get_to(sm.va_base);
 
+      sm.pressure_base  = params.value("pressure_base", RealT{});
+      sm.mass_flow_base = params.value("mass_flow_base", RealT{});
+
       // TODO: REMOVE. Case files should not configure output; the solver file
       // sets it with `output_file` and `output_layout`.
       if (j.contains("monitors"))
@@ -111,6 +114,38 @@ namespace GridKit
           typename SystemModelData<RealT, IdxT>::BranchDataT branch;
           raw_component.get_to(branch);
           sm.branch.push_back(branch);
+        }
+        else if (kind == "Junction")
+        {
+          raw_component.get_to(sm.junction.emplace_back());
+        }
+        else if (kind == "Reservoir")
+        {
+          raw_component.get_to(sm.reservoir.emplace_back());
+        }
+        else if (kind == "Compressor")
+        {
+          raw_component.get_to(sm.compressor.emplace_back());
+        }
+        else if (kind == "Pipe" || kind == "Injection")
+        {
+          // All gas parameters are real. Preserve negative integers for range validation.
+          auto input = raw_component;
+          for (auto& value : input.at("params"))
+          {
+            if (value.is_number_integer())
+            {
+              value = value.template get<RealT>();
+            }
+          }
+          if (kind == "Pipe")
+          {
+            input.get_to(sm.pipe.emplace_back());
+          }
+          else
+          {
+            input.get_to(sm.injection.emplace_back());
+          }
         }
         else if (kind == "Genrou")
         {
@@ -236,9 +271,11 @@ namespace GridKit
         for (auto& raw_subsystem : j.at("subsystems"))
         {
           SystemModelData<RealT, IdxT> subsystem;
-          subsystem.freq_base = sm.freq_base;
-          subsystem.va_base   = sm.va_base;
-          subsystem.level     = sm.level + 1;
+          subsystem.freq_base      = sm.freq_base;
+          subsystem.va_base        = sm.va_base;
+          subsystem.pressure_base  = sm.pressure_base;
+          subsystem.mass_flow_base = sm.mass_flow_base;
+          subsystem.level          = sm.level + 1;
 
           if (!raw_subsystem.contains("id") || !raw_subsystem.at("id").is_string()
               || raw_subsystem.at("id").template get<std::string>().empty())
@@ -308,6 +345,9 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
+      applyDeviceState(devices, sm.junction);
+      applyDeviceState(devices, sm.reservoir);
+      applyDeviceState(devices, sm.compressor);
       applyDeviceState(devices, sm.branch);
       applyDeviceState(devices, sm.regca);
       applyDeviceState(devices, sm.reecb);

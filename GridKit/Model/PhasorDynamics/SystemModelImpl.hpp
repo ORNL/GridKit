@@ -95,6 +95,77 @@ namespace GridKit
       const auto lookup_bus = [this](IdxT bus_id)
       { return getBus(bus_id); };
 
+      using PressureNode = Gas::PressureNode<ScalarT, IdxT>;
+      std::map<std::string, PressureNode*> pressure_nodes;
+      if (data.hasGas() && !(std::isfinite(data.pressure_base) && data.pressure_base > 0 && std::isfinite(data.mass_flow_base) && data.mass_flow_base > 0))
+      {
+        throw std::invalid_argument("Gas requires positive pressure_base (Pa) and mass_flow_base (kg/s)");
+      }
+      auto add_node = [&](const auto& spec, auto node)
+      {
+        if (!pressure_nodes.emplace(spec.disambiguation_string, node.get()).second)
+        {
+          throw std::invalid_argument("Duplicate gas pressure device ID: " + spec.disambiguation_string);
+        }
+        node->getPorts().connect(spec, signal_nodes_);
+        addComponent(node.get(), spec.label());
+        node.release();
+      };
+      auto lookup_pressure = [&](const std::string& id) -> PressureNode*
+      {
+        if (const auto it = pressure_nodes.find(id); it != pressure_nodes.end())
+        {
+          return it->second;
+        }
+        throw std::invalid_argument("Unknown gas pressure device: " + id);
+      };
+      for (const auto& spec : data.junction)
+      {
+        add_node(spec, std::make_unique<Gas::Junction<ScalarT, IdxT>>(spec));
+      }
+      for (const auto& spec : data.reservoir)
+      {
+        add_node(spec, std::make_unique<Gas::Reservoir<ScalarT, IdxT>>(spec));
+      }
+      // Initialize compressor chains from suction to discharge, independent of case order.
+      auto              remaining = data.compressor.size();
+      std::vector<bool> connected(remaining, false);
+      while (remaining)
+      {
+        const auto previous = remaining;
+        for (std::size_t i = 0; i < data.compressor.size(); ++i)
+        {
+          const auto& spec    = data.compressor[i];
+          const auto  suction = spec.buses.find(Gas::CompressorBuses::junction);
+          if (suction == spec.buses.end())
+          {
+            throw std::invalid_argument(spec.label() + ": junction port is required");
+          }
+          if (connected[i] || !pressure_nodes.contains(suction->second))
+          {
+            continue;
+          }
+          auto compressor = std::make_unique<Gas::Compressor<ScalarT, IdxT>>(spec);
+          compressor->getPressurePorts().connect(spec, lookup_pressure);
+          add_node(spec, std::move(compressor));
+          connected[i] = true;
+          --remaining;
+        }
+        if (remaining == previous)
+        {
+          const auto  i    = std::find(connected.begin(), connected.end(), false) - connected.begin();
+          const auto& spec = data.compressor[static_cast<std::size_t>(i)];
+          throw std::invalid_argument(spec.label() + ": missing or cyclic suction " + spec.buses.at(Gas::CompressorBuses::junction));
+        }
+      }
+      for (const auto& spec : data.pipe)
+      {
+        auto pipe = std::make_unique<Gas::Pipe<ScalarT, IdxT>>(data.pressure_base, data.mass_flow_base, spec);
+        pipe->getPressurePorts().connect(spec, lookup_pressure);
+        addComponent(pipe.get(), spec.label());
+        pipe.release();
+      }
+
       // Add REGCA converters
       for (const auto& regcadata : data.regca)
       {
@@ -257,6 +328,15 @@ namespace GridKit
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
         source->getPorts().connect(srcdata, signal_nodes_);
+      }
+
+      for (const auto& spec : data.injection)
+      {
+        auto injection = std::make_unique<Gas::Injection<ScalarT, IdxT>>(spec);
+        injection->getPressurePorts().connect(spec, lookup_pressure);
+        injection->getPorts().connect(spec, signal_nodes_);
+        addComponent(injection.get(), spec.label());
+        injection.release();
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -491,6 +571,14 @@ namespace GridKit
         offset += bus->size();
       }
 
+      for (auto* component : components_)
+      {
+        if (auto* node = dynamic_cast<Gas::PressureNode<ScalarT, IdxT>*>(component))
+        {
+          node->clearTerminals();
+        }
+      }
+
       for (const auto& component : components_)
       {
         const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
@@ -643,6 +731,15 @@ namespace GridKit
       for (const auto& component : components_)
       {
         status += component->initialize();
+      }
+
+      // The junction balance needs the initialized pipe and injection flows.
+      for (auto* component : components_)
+      {
+        if (auto* junction = dynamic_cast<Gas::Junction<ScalarT, IdxT>*>(component))
+        {
+          status += junction->initializePressureRate();
+        }
       }
 
       // Subsystem devices need the external buses initialized above.
@@ -1018,6 +1115,17 @@ namespace GridKit
       {
         subsystem->setSystemBase(freq_system_base, va_system_base);
       }
+    }
+
+    template <typename scalar_type, typename index_type>
+    Gas::Junction<scalar_type, index_type>* SystemModel<scalar_type, index_type>::getJunction(const std::string& id)
+    {
+      auto* junction = dynamic_cast<Gas::Junction<ScalarT, IdxT>*>(findComponent("Junction_" + id));
+      if (!junction)
+      {
+        throw std::invalid_argument("Unknown gas junction: " + id);
+      }
+      return junction;
     }
 
     /**

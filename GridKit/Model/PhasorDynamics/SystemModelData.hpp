@@ -6,6 +6,11 @@
 #include <string>
 #include <vector>
 
+#include <GridKit/Model/Gas/Compressor/CompressorData.hpp>
+#include <GridKit/Model/Gas/Injection/InjectionData.hpp>
+#include <GridKit/Model/Gas/Junction/JunctionData.hpp>
+#include <GridKit/Model/Gas/Pipe/PipeData.hpp>
+#include <GridKit/Model/Gas/Reservoir/ReservoirData.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
@@ -95,6 +100,21 @@ namespace GridKit
 
       RealT freq_base{60.0};  ///< System frequency base in Hz
       RealT va_base{100.0e6}; ///< System power base in VA
+
+      RealT pressure_base{};  ///< Gas pressure base in Pa
+      RealT mass_flow_base{}; ///< Gas mass-flow base in kg/s
+
+      std::vector<Gas::JunctionData<RealT, IdxT>>   junction;
+      std::vector<Gas::ReservoirData<RealT, IdxT>>  reservoir;
+      std::vector<Gas::CompressorData<RealT, IdxT>> compressor;
+      std::vector<Gas::PipeData<RealT, IdxT>>       pipe;
+      std::vector<Gas::InjectionData<RealT, IdxT>>  injection;
+
+      bool hasGas() const
+      {
+        return !junction.empty() || !reservoir.empty() || !compressor.empty()
+               || !pipe.empty() || !injection.empty();
+      }
 
       /// @todo Create an enum identifying all available component models and
       /// consolidate components in a single container.

@@ -28,6 +28,10 @@ namespace GridKit
         throw std::runtime_error("PartitionPlacement::apply failed");
       }
 
+      if (data.hasGas())
+      {
+        throw std::invalid_argument("Partition-file placement requires electrical bus terminals; place the gas network in a case subsystem");
+      }
       PartitionPlacement placement(data);
       return placement.place(partition);
     }
