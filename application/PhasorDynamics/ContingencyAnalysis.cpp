@@ -7,6 +7,7 @@
 #include <omp.h>
 #endif
 
+#include <GridKit/Model/Gas/Junction/Junction.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
@@ -73,11 +74,14 @@ TestStatus runStudy(StudyData study_data)
     case EventType::OUT_OF_SERVICE:
       sys.getBranch(event.device)->setInService(false);
       break;
+    case EventType::WITHDRAWAL:
+      ret = sys.getJunction(event.device)->setWithdrawal(event.w);
+      break;
     }
 
     if (ret != 0)
     {
-      Log::error() << "Fault event failed for bus " << event.bus
+      Log::error() << "Event failed for " << (event.device.empty() ? std::to_string(event.bus) : event.device)
                    << " at time " << event.time << '\n';
       return {false};
     }

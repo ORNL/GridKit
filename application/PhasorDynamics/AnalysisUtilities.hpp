@@ -40,7 +40,8 @@ namespace GridKit
         FAULT_ON,
         FAULT_OFF,
         IN_SERVICE,
-        OUT_OF_SERVICE
+        OUT_OF_SERVICE,
+        WITHDRAWAL
       };
 
       /// Time event takes place
@@ -53,7 +54,9 @@ namespace GridKit
       double      R{0.0};
       /// Fault reactance [p.u.]
       double      X{0.0};
-      /// Case-file `id` of the branch to put in or out of service
+      /// Withdrawal from the junction [p.u.]
+      double      w{0.0};
+      /// Case-file `id` of the branch or gas junction
       std::string device;
     };
 
@@ -171,6 +174,11 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
+        }
+        else if (event.type == EventType::WITHDRAWAL)
+        {
+          raw_event.at("device").get_to(event.device);
+          raw_event.at("w").get_to(event.w);
         }
       }
 
