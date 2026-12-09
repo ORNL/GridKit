@@ -1,0 +1,132 @@
+--- a/include/arkode/arkode_pdaestep.h
++++ b/include/arkode/arkode_pdaestep.h
+@@ -74,6 +74,11 @@
+                                                 N_Vector Jv, void* user_data,
+                                                 N_Vector tmp);
+ 
++/* Advances every partition over the outer step with w held at w_n, for
++ * example by calling PDAEStepAdvancePartition for each partition */
++typedef int (*PDAEStepAdvancePartitionsFn)(void* arkode_mem, int partitions,
++                                           N_Vector w, void* user_data);
++
+ // y0 and yp0 are manyvectors with 2*n_partitions+1 subvectors
+ SUNDIALS_EXPORT void* PDAEStepCreate(PDAEStepComponentResFn component_res_fn,
+                                      PDAEStepAlgebraicResFn algebraic_res_fn,
+@@ -89,6 +94,11 @@
+ SUNDIALS_EXPORT int PDAEStepGetPartitionIntegrator(void* arkode_mem,
+                                                    int partition, void** ida_mem);
+ 
++SUNDIALS_EXPORT int PDAEStepAdvancePartition(void* arkode_mem, int partition);
++
++SUNDIALS_EXPORT int PDAEStepSetAdvancePartitionsFn(
++  void* arkode_mem, PDAEStepAdvancePartitionsFn advance_partitions);
++
+ SUNDIALS_EXPORT int PDAEStepSetPartitionJacobian(void* arkode_mem,
+                                                  PDAEStepLsComponentJacFn jac);
+ 
+--- a/src/arkode/arkode_pdaestep.c
++++ b/src/arkode/arkode_pdaestep.c
+@@ -196,22 +196,28 @@
+ 
+   //TODO(SBR): extend to more stages
+ 
+-  for (int i = 0; i < step_mem->partitions; i++)
++  if (step_mem->advance_partitions != NULL)
+   {
+-    void* ida_mem    = step_mem->ida_mems[i];
+-    sunrealtype tout = ark_mem->tn + ark_mem->h;
+-    IDASetStopTime(ida_mem, tout);
+-    retval = IDASolve(ida_mem, tout, &tout, step_mem->user_datas[i].y,
+-                      step_mem->user_datas[i].yp, IDA_NORMAL);
+-
+-    if (retval < IDA_SUCCESS)
++    retval = step_mem->advance_partitions(ark_mem, step_mem->partitions,
++                                          PDAEStepGetCouplingSubvector(
++                                            ark_mem->yn),
++                                          ark_mem->user_data);
++  }
++  else
++  {
++    for (int i = 0; (i < step_mem->partitions) && (retval >= IDA_SUCCESS); i++)
+     {
+-      arkProcessError(ark_mem, ARK_INNERSTEP_FAIL, __LINE__, __func__, __FILE__,
+-                      MSG_ARK_INNERSTEP_FAILED, ark_mem->tcur);
+-      return ARK_INNERSTEP_FAIL;
++      retval = PDAEStepAdvancePartition(ark_mem, i);
+     }
+   }
+ 
++  if (retval < IDA_SUCCESS)
++  {
++    arkProcessError(ark_mem, ARK_INNERSTEP_FAIL, __LINE__, __func__, __FILE__,
++                    MSG_ARK_INNERSTEP_FAILED, ark_mem->tcur);
++    return ARK_INNERSTEP_FAIL;
++  }
++
+   ark_mem->tcur = ark_mem->tn + ark_mem->h;
+ 
+   *nflagPtr = pdaeStep_Nls(ark_mem, *nflagPtr);
+@@ -424,6 +430,7 @@
+   step_mem->algebraic_res_fn     = algebraic_res_fn;
+   step_mem->algebraic_res_jac    = NULL;
+   step_mem->algebraic_res_jtimes = NULL;
++  step_mem->advance_partitions   = NULL;
+   step_mem->yp                   = N_VClone(yp0);
+   if (step_mem->yp == NULL)
+   {
+@@ -681,6 +688,45 @@
+ 
+   return ARK_SUCCESS;
+ }
++
++/* Advances one partition over the outer step with w held at w_n. Partitions
++ * share no data, so they may be advanced concurrently. */
++int PDAEStepAdvancePartition(void* arkode_mem, int partition)
++{
++  ARKodeMem ark_mem          = NULL;
++  ARKodePDAEStepMem step_mem = NULL;
++  int retval = pdaeStep_AccessARKODEStepMem(arkode_mem, __func__, &ark_mem,
++                                            &step_mem);
++  if (retval != ARK_SUCCESS) { return retval; }
++
++  if (partition < 0 || partition >= step_mem->partitions)
++  {
++    arkProcessError(ark_mem, ARK_ILL_INPUT, __LINE__, __func__, __FILE__,
++                    "The partition index is %i but must be between 0 and %i",
++                    partition, step_mem->partitions - 1);
++    return ARK_ILL_INPUT;
++  }
++
++  void* ida_mem    = step_mem->ida_mems[partition];
++  sunrealtype tout = ark_mem->tn + ark_mem->h;
++  IDASetStopTime(ida_mem, tout);
++  return IDASolve(ida_mem, tout, &tout, step_mem->user_datas[partition].y,
++                  step_mem->user_datas[partition].yp, IDA_NORMAL);
++}
++
++int PDAEStepSetAdvancePartitionsFn(void* arkode_mem,
++                                   PDAEStepAdvancePartitionsFn advance_partitions)
++{
++  ARKodeMem ark_mem          = NULL;
++  ARKodePDAEStepMem step_mem = NULL;
++  int retval = pdaeStep_AccessARKODEStepMem(arkode_mem, __func__, &ark_mem,
++                                            &step_mem);
++  if (retval != ARK_SUCCESS) { return retval; }
++
++  step_mem->advance_partitions = advance_partitions;
++
++  return ARK_SUCCESS;
++}
+ 
+ int PDAEStepSetPartitionJacobian(void* arkode_mem, PDAEStepLsComponentJacFn jac)
+ {
+--- a/src/arkode/arkode_pdaestep_impl.h
++++ b/src/arkode/arkode_pdaestep_impl.h
+@@ -53,6 +53,7 @@
+   PDAEStepAlgebraicResFn algebraic_res_fn;
+   PDAEStepLsAlgebraicJacFn algebraic_res_jac;
+   PDAEStepLsAlgebraicJacTimesVecFn algebraic_res_jtimes;
++  PDAEStepAdvancePartitionsFn advance_partitions;
+   N_Vector yp;
+   N_Vector alg;
+   N_Vector alg_pred;

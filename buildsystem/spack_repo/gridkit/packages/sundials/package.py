@@ -15,6 +15,10 @@ class Sundials(BuiltinSundials):
     # Remove once the branch adds an lsetup frequency to PDAEStep.
     patch("pdaestep-lsetup-frequency.patch", when="@partitioned-dae")
 
+    # Let the user advance the partitions, for example in parallel, instead of one after another.
+    # Remove once the branch can advance partitions concurrently.
+    patch("pdaestep-advance-partitions.patch", when="@partitioned-dae")
+
     # The branch registers ark_partitioned_dae.c without its .out file, which breaks install.
     # Remove once the branch includes examples/arkode/C_serial/ark_partitioned_dae.out.
     @when("@partitioned-dae")
