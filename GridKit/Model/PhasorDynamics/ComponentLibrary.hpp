@@ -3,6 +3,11 @@
 #include <cstddef>
 #include <type_traits>
 
+#include <GridKit/Model/Gas/Compressor/Compressor.hpp>
+#include <GridKit/Model/Gas/Injection/Injection.hpp>
+#include <GridKit/Model/Gas/Junction/Junction.hpp>
+#include <GridKit/Model/Gas/Pipe/Pipe.hpp>
+#include <GridKit/Model/Gas/Reservoir/Reservoir.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
@@ -44,6 +49,21 @@ namespace GridKit
         using IdxT    = index_type;
         using RealT   = typename ScalarTraits<ScalarT>::RealT;
 
+        visit(std::type_identity<Gas::Junction<ScalarT, IdxT>>{},
+              std::type_identity<Gas::JunctionData<RealT, IdxT>>{},
+              Gas::JUNCTION_MANIFEST);
+        visit(std::type_identity<Gas::Reservoir<ScalarT, IdxT>>{},
+              std::type_identity<Gas::ReservoirData<RealT, IdxT>>{},
+              Gas::RESERVOIR_MANIFEST);
+        visit(std::type_identity<Gas::Compressor<ScalarT, IdxT>>{},
+              std::type_identity<Gas::CompressorData<RealT, IdxT>>{},
+              Gas::COMPRESSOR_MANIFEST);
+        visit(std::type_identity<Gas::Injection<ScalarT, IdxT>>{},
+              std::type_identity<Gas::InjectionData<RealT, IdxT>>{},
+              Gas::INJECTION_MANIFEST);
+        visit(std::type_identity<Gas::Pipe<ScalarT, IdxT>>{},
+              std::type_identity<Gas::PipeData<RealT, IdxT>>{},
+              Gas::PIPE_MANIFEST);
         visit(std::type_identity<Converter::Regca<ScalarT, IdxT>>{},
               std::type_identity<Converter::RegcaData<RealT, IdxT>>{},
               Converter::REGCA_MANIFEST);
