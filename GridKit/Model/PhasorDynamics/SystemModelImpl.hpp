@@ -4,6 +4,7 @@
 #include <set>
 
 #include <GridKit/Definitions.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusExternal.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusFactory.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
@@ -83,13 +84,23 @@ namespace GridKit
         addBus(bus);
       }
 
-      // A repeated ID keeps the first bus. verify() reports the duplicate.
+      // Devices read a parent bus through a copy, so subsystems can be
+      // evaluated at different times. Buses without variables are used directly.
       for (auto* bus : external_buses)
       {
-        if (external_buses_.emplace(bus->busID(), bus).second)
+        // A repeated ID keeps the first bus. verify() reports the duplicate.
+        if (external_buses_.contains(bus->busID()))
         {
-          ordered_external_buses_.push_back(bus);
+          continue;
         }
+        BusT* external = bus;
+        if (bus->size() > 0)
+        {
+          external_copies_.push_back(std::make_unique<BusExternalT>(bus));
+          external = external_copies_.back().get();
+        }
+        external_buses_.emplace(bus->busID(), external);
+        ordered_external_buses_.push_back(bus);
       }
 
       const auto lookup_bus = [this](IdxT bus_id)
@@ -263,7 +274,11 @@ namespace GridKit
       // buses. Added after devices, so devices above cannot use subsystem buses.
       if (!data.subsystems.empty())
       {
-        std::vector<BusT*> visible_buses(external_buses);
+        std::vector<BusT*> visible_buses;
+        for (auto* bus : ordered_external_buses_)
+        {
+          visible_buses.push_back(external_buses_.at(bus->busID()));
+        }
         visible_buses.insert(visible_buses.end(), buses_.begin(), buses_.end());
         for (const auto& subsystem_data : data.subsystems)
         {
@@ -479,6 +494,31 @@ namespace GridKit
         this->setResidualIndex(j, global_offset + j);
       }
 
+      // The parent bound its buses before this subsystem
+      IdxT external_size = 0;
+      for (const auto& copy : external_copies_)
+      {
+        external_size += copy->size();
+      }
+      if (external_y_.resize(external_size) != 0)
+      {
+        Log::error() << "Failed to allocate external bus copies\n";
+        throw std::runtime_error("SystemModel allocation failed");
+      }
+      external_indices_.clear();
+      IdxT external_offset = 0;
+      for (const auto& copy : external_copies_)
+      {
+        if (copy->bindCopy(external_y_, external_offset) != 0)
+        {
+          Log::error() << "Failed to bind external bus copy\n";
+          throw std::runtime_error("SystemModel allocation failed");
+        }
+        const auto& indices = copy->getVariableIndices();
+        external_indices_.insert(external_indices_.end(), indices.begin(), indices.end());
+        external_offset += copy->size();
+      }
+
       IdxT offset = 0;
 
       for (const auto& bus : buses_)
@@ -667,6 +707,7 @@ namespace GridKit
       // Subsystem devices need the external buses initialized above.
       for (const auto& subsystem : subsystems_)
       {
+        subsystem->copyExternalBuses();
         status += subsystem->initialize();
       }
 
@@ -742,9 +783,18 @@ namespace GridKit
       return !monitor_->empty();
     }
 
+    /**
+     * @brief Print monitored variables
+     *
+     * Subsystem monitors read the external bus copies, so these are copied first.
+     */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
+    void SystemModel<scalar_type, index_type>::printMonitoredVariables()
     {
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->copyExternalBuses();
+      }
       monitor_->print();
     }
 
@@ -839,6 +889,7 @@ namespace GridKit
 #endif
       for (std::size_t i = 0; i < num_subsystems; ++i)
       {
+        subsystems_[i]->copyExternalBuses();
         subsystems_[i]->evaluateResidual();
       }
 
@@ -882,6 +933,41 @@ namespace GridKit
       for (const auto& subsystem : subsystems_)
       {
         subsystem->updateTime(t, a);
+      }
+    }
+
+    /**
+     * @brief Global indices of the external bus voltages, in external_y_ order
+     */
+    template <typename scalar_type, typename index_type>
+    const std::vector<index_type>* SystemModel<scalar_type, index_type>::getExternalIndices() const
+    {
+      return &external_indices_;
+    }
+
+    /**
+     * @brief Voltages of the external bus copies that devices read
+     */
+    template <typename scalar_type, typename index_type>
+    typename SystemModel<scalar_type, index_type>::VectorT*
+    SystemModel<scalar_type, index_type>::externalVariables()
+    {
+      return &external_y_;
+    }
+
+    /**
+     * @brief Copy the parent's bus voltages into this subsystem and its subsystems
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::copyExternalBuses()
+    {
+      for (const auto& copy : external_copies_)
+      {
+        copy->copy();
+      }
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->copyExternalBuses();
       }
     }
 

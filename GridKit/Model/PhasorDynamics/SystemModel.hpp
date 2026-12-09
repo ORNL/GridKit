@@ -25,6 +25,9 @@ namespace GridKit
     class BusBase;
 
     template <typename scalar_type, typename index_type>
+    class BusExternal;
+
+    template <typename scalar_type, typename index_type>
     class Branch;
 
     template <typename scalar_type, typename index_type>
@@ -38,8 +41,10 @@ namespace GridKit
      * progress and code is not optimized.
      *
      * Subsystems own their buses and devices and may connect to the parent's
-     * buses (external buses). A system with subsystems contains only buses
-     * and subsystems. Only the top-level system allocates storage.
+     * buses (external buses). Subsystem devices read an external bus from the
+     * subsystem's copy of it, which the parent fills before it initializes,
+     * evaluates or prints the subsystem. A system with subsystems contains only
+     * buses and subsystems. Only the top-level system allocates storage.
      *
      * evaluateJacobian() on the top-level system assembles the system Jacobian.
      * On a subsystem, it assembles the contributions of the subsystem's buses
@@ -77,6 +82,7 @@ namespace GridKit
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using BusT           = BusBase<ScalarT, IdxT>;
+      using BusExternalT   = BusExternal<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using ComponentT     = Component<ScalarT, IdxT>;
@@ -107,12 +113,15 @@ namespace GridKit
       void startMonitor() override;
       void stopMonitor() override;
       bool monitoring() const override;
-      void printMonitoredVariables() const override;
+      void printMonitoredVariables() override;
 
       int tagDifferentiable() override;
       int setAbsoluteTolerance(RealT rel_tol) override;
       int evaluateResidual() override;
       int evaluateJacobian() override;
+
+      const std::vector<IdxT>* getExternalIndices() const override;
+      VectorT*                 externalVariables() override;
 
       void updateTime(RealT t, RealT a) override;
 
@@ -147,6 +156,7 @@ namespace GridKit
       void         bindChildren(IdxT global_offset, VectorT& h, IdxT current_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
+      void         copyExternalBuses();
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
@@ -160,8 +170,13 @@ namespace GridKit
       std::map<std::string, IdxT> gridkit_component_indices_;
 
       std::map<IdxT, IdxT>  gridkit_bus_indices_;    ///< Map between gridkit_bus_id and bus_id
-      std::map<IdxT, BusT*> external_buses_;         ///< Parent's buses by bus_id, not owned
-      std::vector<BusT*>    ordered_external_buses_; ///< External buses in construction order, not owned
+      std::map<IdxT, BusT*> external_buses_;         ///< Buses that devices use for external bus_ids
+      std::vector<BusT*>    ordered_external_buses_; ///< Parent's buses in construction order, not owned
+
+      /// Copies of the parent's buses that have variables
+      std::vector<std::unique_ptr<BusExternalT>> external_copies_;
+      VectorT                                    external_y_;       ///< Voltages of the copies
+      std::vector<IdxT>                          external_indices_; ///< Parent's indices of external_y_
 
       std::string id_;                  ///< Subsystem ID from the input data, empty if none
       IdxT        offset_{0};           ///< Global index of this system's first variable

@@ -165,11 +165,12 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::componentJacobian(
-        int partition, RealT t, RealT cj, N_Vector y, N_Vector yp, SUNMatrix jacobian)
+        int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, SUNMatrix jacobian)
     {
       const auto  part      = static_cast<size_t>(partition);
       EvaluatorT* evaluator = partition_models_[part];
       scatterComponentState(partition, y, yp);
+      scatterCoupling(partition, w);
       evaluator->updateTime(t, cj);
       const int retval = evaluator->evaluateJacobian();
       if (retval == 0)
@@ -667,6 +668,34 @@ namespace AnalysisManager
                                     coupling_indices_.begin(),
                                     coupling_indices_.end());
 
+      // Each partition model reads w from its own external variables
+      std::vector<size_t> coupling_positions(size, size);
+      for (size_t position = 0; position < coupling_indices_.size(); position++)
+      {
+        coupling_positions[static_cast<size_t>(coupling_indices_[position])] = position;
+      }
+      external_positions_.assign(partition_models_.size(), {});
+      partition_externals_ = true;
+      for (size_t partition = 0; partition < partition_models_.size(); partition++)
+      {
+        EvaluatorT*              partition_model = partition_models_[partition];
+        const std::vector<IdxT>* external        = partition_model->getExternalIndices();
+        if (partition_model == model_ || external == nullptr)
+        {
+          partition_externals_ = false;
+          continue;
+        }
+        for (const IdxT index : *external)
+        {
+          const size_t position = coupling_positions[static_cast<size_t>(index)];
+          if (position == size)
+          {
+            throw PartitionedException("Partition models may read only coupling variables from outside");
+          }
+          external_positions_[partition].push_back(position);
+        }
+      }
+
       // One block per partition plus one for all algebraic variables
       algebraic_block_ = component_masks_.size();
       block_pointers_.assign(algebraic_block_ + 1, {});
@@ -858,12 +887,12 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::ComponentResidual(
-        int partition, RealT t, N_Vector y, N_Vector, N_Vector yp, N_Vector residual, void* user_data)
+        int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector residual, void* user_data)
     {
       try
       {
         return static_cast<Partitioned*>(user_data)->componentResidual(
-            partition, t, y, yp, residual);
+            partition, t, y, w, yp, residual);
       }
       catch (...)
       {
@@ -873,12 +902,12 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::ComponentJacTimes(
-        int partition, RealT t, N_Vector y, N_Vector, N_Vector yp, N_Vector, N_Vector v, N_Vector Jv, RealT cj, void* user_data, N_Vector, N_Vector)
+        int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector, N_Vector v, N_Vector Jv, RealT cj, void* user_data, N_Vector, N_Vector)
     {
       try
       {
         return static_cast<Partitioned*>(user_data)->componentJacTimes(
-            partition, t, cj, y, yp, v, Jv);
+            partition, t, cj, y, w, yp, v, Jv);
       }
       catch (...)
       {
@@ -889,20 +918,20 @@ namespace AnalysisManager
     /**
      * @brief Advances every partition over one outer step.
      *
-     * Partitions read w and write only their own rows, so w is set once here
-     * and the partitions advance in parallel. Matrix-free products share the
-     * full model Jacobian, so without the direct solver they advance in order.
+     * Each partition reads w(t) from its own storage and writes only its own
+     * rows, so the partitions advance in parallel. Otherwise, or when
+     * matrix-free products share the full model Jacobian, they advance in order.
      */
     template <class ScalarT, typename IdxT>
-    int Partitioned<ScalarT, IdxT>::AdvancePartitions(void* arkode_mem, int partitions, N_Vector w, void* user_data)
+    int Partitioned<ScalarT, IdxT>::AdvancePartitions(void* arkode_mem, int partitions, void* user_data)
     {
       auto* solver = static_cast<Partitioned*>(user_data);
-      solver->scatter(w, solver->coupling_indices_, solver->model_->y());
+      solver->model_->y().setDataUpdated();
       solver->model_->yp().setDataUpdated();
 
       std::vector<int> status(static_cast<size_t>(partitions), 0);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 1) if (solver->use_direct_)
+#pragma omp parallel for schedule(dynamic, 1) if (solver->use_direct_ && solver->partition_externals_)
 #endif
       for (int partition = 0; partition < partitions; partition++)
       {
@@ -927,12 +956,12 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::ComponentJacobian(
-        int partition, RealT t, RealT cj, N_Vector y, N_Vector, N_Vector yp, N_Vector, SUNMatrix jacobian, void* user_data)
+        int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, N_Vector, SUNMatrix jacobian, void* user_data)
     {
       try
       {
         return static_cast<Partitioned*>(user_data)->componentJacobian(
-            partition, t, cj, y, yp, jacobian);
+            partition, t, cj, y, w, yp, jacobian);
       }
       catch (...)
       {
@@ -1001,12 +1030,13 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::componentResidual(
-        int partition, RealT t, N_Vector y, N_Vector yp, N_Vector residual)
+        int partition, RealT t, N_Vector y, N_Vector w, N_Vector yp, N_Vector residual)
     {
       const auto  part      = static_cast<size_t>(partition);
       EvaluatorT* evaluator = partition_models_[part];
       // TODO: remove scattering
       scatterComponentState(partition, y, yp);
+      scatterCoupling(partition, w);
       evaluator->updateTime(t, 0.0);
       const int retval = evaluator->evaluateResidual();
       if (retval != 0)
@@ -1021,11 +1051,13 @@ namespace AnalysisManager
 
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::componentJacTimes(
-        int partition, RealT t, RealT cj, N_Vector y, N_Vector yp, N_Vector v, N_Vector Jv)
+        int partition, RealT t, RealT cj, N_Vector y, N_Vector w, N_Vector yp, N_Vector v, N_Vector Jv)
     {
       const auto part = static_cast<size_t>(partition);
       // TODO: remove scattering
       scatterComponentState(partition, y, yp);
+      // The full model copies w into the partition models
+      scatterValues(w, coupling_indices_, model_->y().getData());
       model_->updateTime(t, cj);
       const int retval = evaluateJacobianIfChanged(t, cj);
       if (retval != 0)
@@ -1109,7 +1141,7 @@ namespace AnalysisManager
      * @brief Writes one partition's state into the model.
      *
      * Partitions advance in parallel, so this writes values only.
-     * AdvancePartitions sets w and marks the model vectors updated.
+     * AdvancePartitions marks the model vectors updated.
      */
     template <class ScalarT, typename IdxT>
     void Partitioned<ScalarT, IdxT>::scatterComponentState(int partition, N_Vector y, N_Vector yp)
@@ -1121,6 +1153,31 @@ namespace AnalysisManager
       scatterValues(N_VGetSubvector_ManyVector(y, 1), algebraic_indices_[part], y_data);
       scatterValues(N_VGetSubvector_ManyVector(yp, 0), differential_indices_[part], yp_data);
       scatterValues(N_VGetSubvector_ManyVector(yp, 1), algebraic_indices_[part], yp_data);
+    }
+
+    /**
+     * @brief Writes w where one partition model reads it.
+     *
+     * Partitions at different times read w from their own storage.
+     */
+    template <class ScalarT, typename IdxT>
+    void Partitioned<ScalarT, IdxT>::scatterCoupling(int partition, N_Vector w)
+    {
+      if (!partition_externals_)
+      {
+        scatterValues(w, coupling_indices_, model_->y().getData());
+        return;
+      }
+      const auto   part      = static_cast<size_t>(partition);
+      const auto&  positions = external_positions_[part];
+      const RealT* w_data    = N_VGetArrayPointer(w);
+      VectorT*     external  = partition_models_[part]->externalVariables();
+      ScalarT*     data      = external->getData();
+      for (size_t local = 0; local < positions.size(); local++)
+      {
+        data[local] = w_data[positions[local]];
+      }
+      external->setDataUpdated();
     }
 
     template <class ScalarT, typename IdxT>

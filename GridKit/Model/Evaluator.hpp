@@ -107,7 +107,7 @@ namespace GridKit
       /**
        * @brief Print variables at current state
        */
-      virtual void printMonitoredVariables() const
+      virtual void printMonitoredVariables()
       {
       }
 
@@ -139,6 +139,22 @@ namespace GridKit
        * @pre \ref allocate() must have been called.
        */
       virtual CsrMatrixT* getCsrJacobian() const
+      {
+        return nullptr;
+      }
+
+      /**
+       * @brief Global indices of variables this model reads from outside its storage
+       */
+      virtual const std::vector<IdxT>* getExternalIndices() const
+      {
+        return nullptr;
+      }
+
+      /**
+       * @brief Storage this model reads its external variables from
+       */
+      virtual VectorT* externalVariables()
       {
         return nullptr;
       }

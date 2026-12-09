@@ -77,7 +77,7 @@ namespace GridKit
         SystemT top(data[0]);
         auto*   a = new SystemT(data[1], {top.getBus(1)});
         auto*   b = new SystemT(data[2], {top.getBus(1)});
-        auto*   c = new SystemT(data[3], {top.getBus(1), b->getBus(3)});
+        auto*   c = new SystemT(data[3], {b->getBus(1), b->getBus(3)});
         b->addSubsystem(c);
         top.addSubsystem(a);
         top.addSubsystem(b);
@@ -826,12 +826,12 @@ namespace GridKit
           return;
         }
 
-        // External buses
+        // External buses; C reads bus 1 through B's copy
         BusT* bus1  = top.getBus(1);
         BusT* bus3  = b->getBus(3);
         success    *= a->getExternalBuses() == std::vector<BusT*>{bus1};
         success    *= b->getExternalBuses() == std::vector<BusT*>{bus1};
-        success    *= c->getExternalBuses() == std::vector<BusT*>{bus1, bus3};
+        success    *= c->getExternalBuses() == std::vector<BusT*>{b->getBus(1), bus3};
 
         // The top system finds subsystem buses.
         success *= top.getBus(3) == bus3;

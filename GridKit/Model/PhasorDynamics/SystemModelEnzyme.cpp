@@ -73,6 +73,7 @@ namespace GridKit
 #endif
       for (std::size_t i = 0; i < num_subsystems; ++i)
       {
+        subsystems_[i]->copyExternalBuses();
         subsystems_[i]->evaluateCooJacobians();
       }
     }

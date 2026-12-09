@@ -122,20 +122,21 @@ namespace AnalysisManager
                                    N_Vector Jv,
                                    void*    user_data,
                                    N_Vector tmp);
-      static int AdvancePartitions(void*    arkode_mem,
-                                   int      partitions,
-                                   N_Vector w,
-                                   void*    user_data);
+      static int AdvancePartitions(void* arkode_mem,
+                                   int   partitions,
+                                   void* user_data);
 
       int componentResidual(int      partition,
                             RealT    t,
                             N_Vector y,
+                            N_Vector w,
                             N_Vector yp,
                             N_Vector residual);
       int componentJacTimes(int      partition,
                             RealT    t,
                             RealT    cj,
                             N_Vector y,
+                            N_Vector w,
                             N_Vector yp,
                             N_Vector v,
                             N_Vector Jv);
@@ -152,6 +153,7 @@ namespace AnalysisManager
                             RealT     t,
                             RealT     cj,
                             N_Vector  y,
+                            N_Vector  w,
                             N_Vector  yp,
                             SUNMatrix jacobian);
       int algebraicJacobian(RealT     t,
@@ -200,6 +202,7 @@ namespace AnalysisManager
       void scatterFullState(N_Vector y);
       void scatterAlgebraicState(N_Vector y, N_Vector w);
       void scatterComponentState(int partition, N_Vector y, N_Vector yp);
+      void scatterCoupling(int partition, N_Vector w);
       void multiplyMaskedJacobian(const std::vector<IdxT>& indices,
                                   N_Vector                 v,
                                   N_Vector                 Jv);
@@ -230,8 +233,11 @@ namespace AnalysisManager
       std::vector<std::vector<IdxT>>         component_indices_;
       std::vector<IdxT>                      coupling_indices_;
       std::vector<IdxT>                      all_algebraic_indices_;
-      size_t                                 algebraic_block_{}; ///< Jacobian block of all algebraic variables
-      bool                                   use_direct_{false}; ///< KLU solvers and consistent restarts
+      // Positions in w of each partition model's external variables
+      std::vector<std::vector<size_t>>       external_positions_;
+      bool                                   partition_externals_{false}; ///< Each partition model reads w from its own storage
+      size_t                                 algebraic_block_{};          ///< Jacobian block of all algebraic variables
+      bool                                   use_direct_{false};          ///< KLU solvers and consistent restarts
       RealT                                  consistent_time_{};
       // Point of the cached Jacobian for Jacobian-vector products. The direct
       // solvers bypass the cache, which is safe because a run never mixes the two.

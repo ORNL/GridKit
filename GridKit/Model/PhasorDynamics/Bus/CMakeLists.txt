@@ -7,6 +7,7 @@
 set(_install_headers
     Bus.hpp
     BusData.hpp
+    BusExternal.hpp
     BusFactory.hpp
     BusInfinite.hpp)
 
@@ -17,12 +18,14 @@ set(_bus_signal_voltage_in_headers BusSignalVoltageIn/BusSignalVoltageIn.hpp)
 if(GRIDKIT_ENABLE_ENZYME)
   set(_bus_sources
       BusEnzyme.cpp
+      BusExternal.cpp
       BusInfinite.cpp
       BusSignalVoltageOut/BusSignalVoltageOutEnzyme.cpp
       BusSignalVoltageIn/BusSignalVoltageIn.cpp)
 else()
   set(_bus_sources
       Bus.cpp
+      BusExternal.cpp
       BusInfinite.cpp
       BusSignalVoltageOut/BusSignalVoltageOut.cpp
       BusSignalVoltageIn/BusSignalVoltageIn.cpp)
@@ -41,6 +44,7 @@ gridkit_add_library(
 gridkit_add_library(
   phasor_dynamics_bus_dependency_tracking
   SOURCES BusDependencyTracking.cpp
+          BusExternalDependencyTracking.cpp
           BusInfiniteDependencyTracking.cpp
           BusSignalVoltageOut/BusSignalVoltageOutDependencyTracking.cpp
           BusSignalVoltageIn/BusSignalVoltageInDependencyTracking.cpp

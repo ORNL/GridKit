@@ -272,7 +272,7 @@ namespace GridKit
       }
 
       /// Connect the device current h[index] + j h[index + 1] to this bus.
-      void connectCurrent(IdxT index)
+      virtual void connectCurrent(IdxT index)
       {
         current_indices_.push_back(index);
       }
