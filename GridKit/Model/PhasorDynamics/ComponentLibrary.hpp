@@ -20,6 +20,7 @@
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/GGOV1/Ggov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
@@ -94,6 +95,9 @@ namespace GridKit
         visit(std::type_identity<Governor::GastPti<ScalarT, IdxT>>{},
               std::type_identity<Governor::GastPtiData<RealT, IdxT>>{},
               Governor::GASTPTI_MANIFEST);
+        visit(std::type_identity<Governor::Ggov1<ScalarT, IdxT>>{},
+              std::type_identity<Governor::Ggov1Data<RealT, IdxT>>{},
+              Governor::GGOV1_MANIFEST);
         visit(std::type_identity<Governor::Hygov<ScalarT, IdxT>>{},
               std::type_identity<Governor::HygovData<RealT, IdxT>>{},
               Governor::HYGOV_MANIFEST);

@@ -258,6 +258,15 @@ namespace GridKit
         gastpti->getPorts().connect(gastptidata, signal_nodes_);
       }
 
+      // Add GGOV1 governors
+      for (const auto& ggov1data : data.ggov1)
+      {
+        auto* ggov1 = new Ggov1<ScalarT, IdxT>(ggov1data);
+        addComponent(ggov1, ggov1data.label());
+
+        ggov1->getPorts().connect(ggov1data, signal_nodes_);
+      }
+
       // Add HYGOV governors
       for (const auto& hygovdata : data.hygov)
       {

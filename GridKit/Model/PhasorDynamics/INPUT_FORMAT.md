@@ -159,6 +159,7 @@ are specified:
   [Reecb](Controller/REECB/README.md) | WECC REECB renewable electrical-control model
   [Repca](Controller/REPCA/README.md) | the REPCA renewable plant-control model
   [GastPti](Governor/GASTPTI/README.md) | the GASTPTI gas turbine-governor model
+  [Ggov1](Governor/GGOV1/README.md) | the GGOV1 general turbine-governor model
   [Tgov1](Governor/Tgov1/README.md) | the TGOV1 governor model
   [Hygov](Governor/HYGOV/README.md) | the HYGOV hydro turbine-governor model
   [Ieeet1](Exciter/IEEET1/README.md) | the IEEET1 exciter model
