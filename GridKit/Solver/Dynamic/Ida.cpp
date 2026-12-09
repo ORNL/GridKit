@@ -20,6 +20,27 @@ namespace AnalysisManager
   namespace Sundials
   {
 
+#ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
+    namespace
+    {
+      // Refactorization reuses pivots; a zero pivot need not mean J is singular.
+      int setupKlu(SUNLinearSolver solver, SUNMatrix matrix)
+      {
+        int retval = SUNLinSolSetup_KLU(solver, matrix);
+        if (retval == SUNLS_PACKAGE_FAIL_REC
+            && SUNLinSol_KLUGetCommon(solver)->status == KLU_SINGULAR)
+        {
+          retval = SUNLinSol_KLUReInit(solver, matrix, 0, SUNKLU_REINIT_PARTIAL);
+          if (retval == 0)
+          {
+            retval = SUNLinSolSetup_KLU(solver, matrix);
+          }
+        }
+        return retval;
+      }
+    } // namespace
+#endif
+
     template <class ScalarT, typename IdxT>
     Ida<ScalarT, IdxT>::Ida(GridKit::Model::Evaluator<ScalarT, IdxT>* model)
       : DynamicSolver<ScalarT, IdxT>(model)
@@ -64,6 +85,9 @@ namespace AnalysisManager
       // Allocate solution vectors
       yy_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yy_, "N_VNew_Serial");
+      // Clones, including IDA's internal vectors, inherit fused multi-vector operations.
+      retval = N_VEnableFusedOps_Serial(yy_, SUNTRUE);
+      checkOutput(retval, "N_VEnableFusedOps_Serial");
       yp_ = N_VClone(yy_);
       checkAllocation((void*) yp_, "N_VClone");
 
@@ -165,6 +189,7 @@ namespace AnalysisManager
 
       linearSolver_ = SUNLinSol_KLU(yy_, JacobianMat_, context_);
       checkAllocation((void*) linearSolver_, "SUNLinSol_KLU");
+      linearSolver_->ops->setup = setupKlu;
 
       // Set the ordering in KLU to approximate minimum degree (AMD) approach.
       retval = SUNLinSol_KLUSetOrdering(linearSolver_, 0);
@@ -244,6 +269,16 @@ namespace AnalysisManager
       {
         const int consistentICType = getIDAConsistentICType();
         retval                     = IDACalcIC(solver_, consistentICType, t0 + 0.1);
+        if (retval == IDA_CONV_FAIL || retval == IDA_LINESEARCH_FAIL)
+        {
+          // At a limiter's corner the line search can reject every Newton step
+          // that would converge; retry from the same start without it.
+          retval = IDAReInit(solver_, t0, yy_, yp_);
+          checkOutput(retval, "IDAReInit");
+          IDASetLineSearchOffIC(solver_, SUNTRUE);
+          retval = IDACalcIC(solver_, consistentICType, t0 + 0.1);
+          IDASetLineSearchOffIC(solver_, SUNFALSE);
+        }
         checkOutput(retval, "IDACalcIC");
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
@@ -773,8 +808,6 @@ namespace AnalysisManager
 
       using CsrMatrixT = GridKit::LinearAlgebra::CsrMatrix<RealT, IdxT>;
       CsrMatrixT* Jac  = model->getCsrJacobian();
-
-      SUNMatZero(J);
 
       sunindextype* sun_row_ptrs = SUNSparseMatrix_IndexPointers(J);
       sunindextype* sun_cols     = SUNSparseMatrix_IndexValues(J);

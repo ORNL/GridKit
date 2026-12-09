@@ -43,6 +43,9 @@ namespace GridKit
       PartitionTests()  = default;
       ~PartitionTests() = default;
 
+      /// WECC240 bus rows sum large branch currents in another order: measured 9.3e3 eps
+      static constexpr RealT kWecc240Tol = 2.0e4 * std::numeric_limits<RealT>::epsilon();
+
       /**
        * @brief Split ThreeBusBasic in two and compare with the flat system.
        *
@@ -399,7 +402,7 @@ namespace GridKit
 
           SystemT flat(flat_data);
           SystemT top(top_data);
-          compareSystems(flat_data, flat, top, success);
+          compareSystems(flat_data, flat, top, success, kWecc240Tol);
         }
 
         return success.report(__func__);
@@ -433,7 +436,8 @@ namespace GridKit
       static void compareSystems(const DataT& flat_data,
                                  SystemT&     flat,
                                  SystemT&     top,
-                                 TestStatus&  success)
+                                 TestStatus&  success,
+                                 RealT        bus_tol = 100 * std::numeric_limits<RealT>::epsilon())
       {
         // External buses may sum device contributions in a different order.
         const RealT tol = 100 * std::numeric_limits<RealT>::epsilon();
@@ -464,7 +468,7 @@ namespace GridKit
               const IdxT f_index      = bus->getResidualIndex(variable);
 
               success *= isEqual(y[y_index], y_flat[y_flat_index], tol);
-              success *= isEqual(f[f_index], f_flat[f_flat_index], tol);
+              success *= isEqual(f[f_index], f_flat[f_flat_index], bus_tol);
             }
           }
 

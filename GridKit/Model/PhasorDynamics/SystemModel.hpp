@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/NetworkAdmittance.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 
 namespace GridKit
@@ -157,11 +159,27 @@ namespace GridKit
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
       void         copyExternalBuses();
+      void         assembleNetworkAdmittance();
+      bool         ensureNetworkCurrent();
+      bool         jacobianSnapshotCurrent();
+      void         snapshotConstantJacobian();
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
+
+      NetworkAdmittance<ScalarT, IdxT> network_;
+      std::vector<ComponentT*>         evaluated_components_;
+      std::uint64_t                    network_epoch_{0};   ///< Bumped by every admittance change
+      std::uint64_t                    assembled_epoch_{0}; ///< Epoch represented by network_
+      bool                             network_usable_{false};
+
+      std::vector<RealT>        constant_jacobian_values_;   ///< CSR values of stamped components
+      std::vector<IdxT>         varying_jacobian_to_csr_;    ///< CSR slot of each varying entry
+      std::vector<const RealT*> varying_jacobian_sources_;   ///< COO value of each varying entry
+      std::uint64_t             jacobian_snapshot_epoch_{0}; ///< Epoch of the snapshot
+      bool                      jacobian_snapshot_ready_{false};
 
       /// Component labels (device class and case-file ID), by gridkit_component_id
       std::vector<std::string> component_labels_;

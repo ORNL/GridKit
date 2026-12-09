@@ -1,15 +1,6 @@
 --- a/src/arkode/arkode_pdaestep.c
 +++ b/src/arkode/arkode_pdaestep.c
-@@ -36,6 +36,8 @@
- static int pdaeStep_JacTimes(sunrealtype t, N_Vector y, N_Vector yp, N_Vector r,
-                              N_Vector v, N_Vector Jv, sunrealtype c_j,
-                              void* user_data, N_Vector tmp1, N_Vector tmp2);
-+static int pdaeStep_RestartPartitions(ARKodeMem ark_mem,
-+                                      ARKodePDAEStepMem step_mem);
- 
- static N_Vector pdaeStep_CreateAlgebraicVector(N_Vector y, int partitions,
-                                                SUNContext sunctx)
-@@ -132,13 +134,9 @@
+@@ -132,13 +132,9 @@
    int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
    if (retval != ARK_SUCCESS) { return retval; }
  
@@ -26,13 +17,14 @@
  
    if (ark_mem->interp_type == ARK_INTERP_HERMITE)
    {
-@@ -194,8 +192,27 @@
+@@ -194,8 +190,22 @@
    int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
    if (retval != ARK_SUCCESS) { return retval; }
  
 +  N_Vector w_n = PDAEStepGetCouplingSubvector(ark_mem->yn);
 +
-+  if (*nflagPtr == FIRST_CALL)
++  step_mem->retry = (*nflagPtr != FIRST_CALL);
++  if (!step_mem->retry)
 +  {
 +    /* The rate comes from accepted steps only */
 +    if (ark_mem->nst > 0)
@@ -41,12 +33,6 @@
 +                   step_mem->w_last, step_mem->w_rate);
 +    }
 +    N_VScale(ONE, w_n, step_mem->w_last);
-+    N_VScale(ONE, step_mem->yp, step_mem->yp_n);
-+  }
-+  else
-+  {
-+    retval = pdaeStep_RestartPartitions(ark_mem, step_mem);
-+    if (retval != ARK_SUCCESS) { return retval; }
 +  }
 +
    *nflagPtr = ARK_SUCCESS;
@@ -55,7 +41,7 @@
  
    //TODO(SBR): extend to more stages
  
-@@ -222,20 +239,40 @@
+@@ -222,21 +232,55 @@
    ark_mem->tcur = ark_mem->tn + ark_mem->h;
  
    /* The coupled solve starts where the partitions ended */
@@ -77,40 +63,73 @@
    return ARK_SUCCESS;
  }
  
-+/* A retried step starts again at t_n. IDA cannot step back, so each partition
-+ * restarts there. */
-+static int pdaeStep_RestartPartitions(ARKodeMem ark_mem,
-+                                      ARKodePDAEStepMem step_mem)
+ /*------------------------------------------------------------------------------
++  This routine chooses the first outer step as IDA chooses its first step: a
++  fraction of the distance to tout, limited so that the differential variables
++  change by at most half their tolerance.
++  ----------------------------------------------------------------------------*/
++static int pdaeStep_H0(ARKodeMem ark_mem, sunrealtype tout, sunrealtype* h0)
 +{
-+  N_VScale(ONE, ark_mem->yn, ark_mem->ycur);
-+  N_VScale(ONE, step_mem->yp_n, step_mem->yp);
++  ARKodePDAEStepMem step_mem = NULL;
++  int retval = pdaeStep_AccessStepMem(ark_mem, __func__, &step_mem);
++  if (retval != ARK_SUCCESS) { return retval; }
++
++  sunrealtype h     = H0_FRACTION * (tout - ark_mem->tcur);
++  sunrealtype sum   = ZERO;
++  sunindextype size = 0;
 +  for (int i = 0; i < step_mem->partitions; i++)
 +  {
-+    int retval = IDAReInit(step_mem->ida_mems[i], ark_mem->tn,
-+                           step_mem->user_datas[i].y, step_mem->user_datas[i].yp);
-+    if (retval != IDA_SUCCESS)
-+    {
-+      arkProcessError(ark_mem, ARK_INNERSTEP_FAIL, __LINE__, __func__, __FILE__,
-+                      "Unable to restart partition %i", i);
-+      return ARK_INNERSTEP_FAIL;
-+    }
++    N_Vector xp    = PDAEStepGetDifferentialSubvector(step_mem->yp, i);
++    sunindextype n = N_VGetLength(xp);
++    if (n == 0) { continue; }
++    sunrealtype norm =
++      N_VWrmsNorm(xp, PDAEStepGetDifferentialSubvector(ark_mem->ewt, i));
++    sum += norm * norm * n;
++    size += n;
 +  }
++
++  if (size > 0)
++  {
++    sunrealtype ypnorm = SUNRsqrt(sum / size);
++    if (ypnorm * SUNRabs(h) > HALF) { h = SUNRcopysign(HALF / ypnorm, h); }
++  }
++
++  *h0 = h;
 +  return ARK_SUCCESS;
 +}
 +
- /*------------------------------------------------------------------------------
++/*------------------------------------------------------------------------------
    Prints integrator statistics
    ----------------------------------------------------------------------------*/
-@@ -269,6 +306,8 @@
+ static int pdaeStep_PrintAllStats(ARKodeMem ark_mem,
+@@ -269,6 +313,7 @@
      N_VDestroy(step_mem->alg_ewt);
      N_VDestroy(step_mem->alg);
      N_VDestroy(step_mem->w_rate);
 +    N_VDestroy(step_mem->w_last);
-+    N_VDestroy(step_mem->yp_n);
      N_VDestroy(step_mem->yp);
      if (step_mem->ida_mems != NULL)
      {
-@@ -430,7 +469,7 @@
+@@ -284,6 +329,10 @@
+         N_VDestroy(step_mem->user_datas[i].y);
+         N_VDestroy(step_mem->user_datas[i].yp);
+         N_VDestroy(step_mem->user_datas[i].w);
++        for (int j = 0; j < MXORDP1; j++)
++        {
++          N_VDestroy(step_mem->user_datas[i].history.phi[j]);
++        }
+       }
+     }
+     free(step_mem->ida_mems);
+@@ -414,6 +463,7 @@
+   // ark_mem->step_attachlinsol              = pdaeStep_AttachLinsol;
+   ark_mem->step_init = pdaeStep_Init;
+   ark_mem->step      = pdaeStep_TakeStep;
++  ark_mem->step_H0   = pdaeStep_H0;
+   // ark_mem->step_setuserdata               = pdaeStep_SetUserData;
+   ark_mem->step_printallstats = pdaeStep_PrintAllStats;
+   // ark_mem->step_writeparameters           = pdaeStep_WriteParameters;
+@@ -430,7 +480,7 @@
    // ark_mem->step_getnumnonlinsolviters     = pdaeStep_GetNumNonlinSolvIters;
    // ark_mem->step_getnumnonlinsolvconvfails = pdaeStep_GetNumNonlinSolvConvFails;
    // ark_mem->step_getnonlinsolvstats        = pdaeStep_GetNonlinSolvStats;
@@ -119,7 +138,7 @@
    /* The existing implicit infrastructure does not map very well to the
     * algebraic solve for PDAE methods. The dimension of the nonlinear system is
     * smaller than the overall problem, and there is effectively a 0 mass matrix.
-@@ -455,13 +494,22 @@
+@@ -455,7 +505,8 @@
    }
    N_VScale(1, yp0, step_mem->yp);
    step_mem->w_rate = N_VClone(PDAEStepGetCouplingSubvector(y0));
@@ -129,21 +148,7 @@
    {
      arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
                      "Unable to clone coupling vector");
-     ARKodeFree((void**)&ark_mem);
-     return NULL;
-   }
-+  step_mem->yp_n = N_VClone(yp0);
-+  if (step_mem->yp_n == NULL)
-+  {
-+    arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
-+                    "Unable to clone yp vector");
-+    ARKodeFree((void**)&ark_mem);
-+    return NULL;
-+  }
-   step_mem->partitions = partitions;
-   step_mem->order      = DEFAULT_ORDER;
-   step_mem->maxcor     = DEFAULT_MAX_COR;
-@@ -487,6 +535,14 @@
+@@ -487,6 +538,14 @@
  
    ARKodeSetInterpolantType(ark_mem, ARK_INTERP_LAGRANGE);
  
@@ -158,16 +163,186 @@
    /* Initialize main ARKODE infrastructure */
    retval = arkInit(ark_mem, t0, y0, FIRST_INIT);
    if (retval != ARK_SUCCESS)
+@@ -592,6 +651,19 @@
+       return NULL;
+     }
+ 
++    for (int j = 0; j < MXORDP1; j++)
++    {
++      step_mem->user_datas[i].history.phi[j] =
++        N_VClone(step_mem->user_datas[i].y);
++      if (step_mem->user_datas[i].history.phi[j] == NULL)
++      {
++        arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
++                        "Unable to create the IDA history for partition %i", i);
++        ARKodeFree((void**)&ark_mem);
++        return NULL;
++      }
++    }
++
+     step_mem->user_datas[i].ark_mem              = ark_mem;
+     step_mem->user_datas[i].partition            = i;
+     step_mem->user_datas[i].component_res_fn     = component_res_fn;
+@@ -720,8 +792,72 @@
+   return ARK_SUCCESS;
+ }
+ 
++/* Saves the partition's IDA history at t_n */
++static void pdaeStep_SaveHistory(IDAMem ida_mem, IDAHistory* history)
++{
++  for (int j = 0; j <= ida_mem->ida_maxord; j++)
++  {
++    N_VScale(ONE, ida_mem->ida_phi[j], history->phi[j]);
++  }
++  memcpy(history->psi, ida_mem->ida_psi, sizeof(history->psi));
++  memcpy(history->alpha, ida_mem->ida_alpha, sizeof(history->alpha));
++  memcpy(history->beta, ida_mem->ida_beta, sizeof(history->beta));
++  memcpy(history->sigma, ida_mem->ida_sigma, sizeof(history->sigma));
++  memcpy(history->gamma, ida_mem->ida_gamma, sizeof(history->gamma));
++  history->tn       = ida_mem->ida_tn;
++  history->tretlast = ida_mem->ida_tretlast;
++  history->hh       = ida_mem->ida_hh;
++  history->hused    = ida_mem->ida_hused;
++  history->eta      = ida_mem->ida_eta;
++  history->cj       = ida_mem->ida_cj;
++  history->cjlast   = ida_mem->ida_cjlast;
++  history->ss       = ida_mem->ida_ss;
++  history->kk       = ida_mem->ida_kk;
++  history->kused    = ida_mem->ida_kused;
++  history->knew     = ida_mem->ida_knew;
++  history->phase    = ida_mem->ida_phase;
++  history->ns       = ida_mem->ida_ns;
++  history->nst      = ida_mem->ida_nst;
++}
++
++/* Restores the partition's IDA history at t_n. Counters and the linear solver
++ * keep their current state, so cjold still matches the last setup. Before its
++ * first step, IDA holds only the initial y and y'. */
++static int pdaeStep_RestoreHistory(IDAMem ida_mem, IDAHistory* history)
++{
++  if (history->nst == 0)
++  {
++    return IDAReInit(ida_mem, history->tn, history->phi[0], history->phi[1]);
++  }
++
++  for (int j = 0; j <= ida_mem->ida_maxord; j++)
++  {
++    N_VScale(ONE, history->phi[j], ida_mem->ida_phi[j]);
++  }
++  memcpy(ida_mem->ida_psi, history->psi, sizeof(history->psi));
++  memcpy(ida_mem->ida_alpha, history->alpha, sizeof(history->alpha));
++  memcpy(ida_mem->ida_beta, history->beta, sizeof(history->beta));
++  memcpy(ida_mem->ida_sigma, history->sigma, sizeof(history->sigma));
++  memcpy(ida_mem->ida_gamma, history->gamma, sizeof(history->gamma));
++  ida_mem->ida_tn       = history->tn;
++  ida_mem->ida_tretlast = history->tretlast;
++  ida_mem->ida_hh       = history->hh;
++  ida_mem->ida_hused    = history->hused;
++  ida_mem->ida_eta      = history->eta;
++  ida_mem->ida_cj       = history->cj;
++  ida_mem->ida_cjlast   = history->cjlast;
++  ida_mem->ida_ss       = history->ss;
++  ida_mem->ida_kk       = history->kk;
++  ida_mem->ida_kused    = history->kused;
++  ida_mem->ida_knew     = history->knew;
++  ida_mem->ida_phase    = history->phase;
++  ida_mem->ida_ns       = history->ns;
++  return IDA_SUCCESS;
++}
++
+ /* Advances one partition over the outer step. Partitions share no data, so
+- * they may be advanced concurrently. */
++ * they may be advanced concurrently. Every attempt starts from t_n, so a
++ * retried step restores the history saved by the first attempt. */
+ int PDAEStepAdvancePartition(void* arkode_mem, int partition)
+ {
+   ARKodeMem ark_mem          = NULL;
+@@ -738,7 +874,15 @@
+     return ARK_ILL_INPUT;
+   }
+ 
+-  void* ida_mem    = step_mem->ida_mems[partition];
++  void* ida_mem       = step_mem->ida_mems[partition];
++  IDAHistory* history = &step_mem->user_datas[partition].history;
++  if (step_mem->retry)
++  {
++    retval = pdaeStep_RestoreHistory((IDAMem)ida_mem, history);
++    if (retval != IDA_SUCCESS) { return retval; }
++  }
++  else { pdaeStep_SaveHistory((IDAMem)ida_mem, history); }
++
+   sunrealtype tout = ark_mem->tn + ark_mem->h;
+   IDASetStopTime(ida_mem, tout);
+   return IDASolve(ida_mem, tout, &tout, step_mem->user_datas[partition].y,
 --- a/src/arkode/arkode_pdaestep_impl.h
 +++ b/src/arkode/arkode_pdaestep_impl.h
-@@ -64,7 +64,9 @@
+@@ -22,6 +22,7 @@
+ 
+ #include "arkode/arkode_pdaestep.h"
+ #include "arkode_impl.h"
++#include "../ida/ida_impl.h"
+ 
+ #define DEFAULT_MAX_COR 5
+ #define DEFAULT_ORDER   1
+@@ -30,6 +31,35 @@
+ #define DEFAULT_RDIV    SUN_RCONST(2.3)
+ #define DEFAULT_MSBP    20
+ 
++/* The first outer step is this fraction of the distance to tout, as in IDA */
++#define H0_FRACTION SUN_RCONST(0.001)
++
++/* IDA integration history of a partition at t_n, to restart a retried outer
++ * step from t_n */
++typedef struct
++{
++  N_Vector phi[MXORDP1];
++  sunrealtype psi[MXORDP1];
++  sunrealtype alpha[MXORDP1];
++  sunrealtype beta[MXORDP1];
++  sunrealtype sigma[MXORDP1];
++  sunrealtype gamma[MXORDP1];
++  sunrealtype tn;
++  sunrealtype tretlast;
++  sunrealtype hh;
++  sunrealtype hused;
++  sunrealtype eta;
++  sunrealtype cj;
++  sunrealtype cjlast;
++  sunrealtype ss;
++  int kk;
++  int kused;
++  int knew;
++  int phase;
++  int ns;
++  long int nst;
++} IDAHistory;
++
+ /* This struct wraps user data provided to the overall PDAEStep integrator and
+  * includes additional members needed by an IDA instance
+  */
+@@ -47,6 +77,7 @@
+   N_Vector y;
+   N_Vector yp;
+   N_Vector w; /* coupling variables at this partition's time */
++  IDAHistory history;
+ } IDAUserData;
+ 
+ typedef struct
+@@ -64,7 +95,8 @@
    N_Vector alg_tmp;
    N_Vector alg_linsol_x;
    N_Vector alg_ewt;
 -  N_Vector w_rate; /* coupling variable rate over the last outer step */
 +  N_Vector w_rate; /* coupling variable rate over the last accepted outer step */
 +  N_Vector w_last; /* coupling variables at the start of the last accepted outer step */
-+  N_Vector yp_n;   /* derivatives at t_n, to restart the partitions for a retried step */
    void** ida_mems;
    IDAUserData* user_datas;
    SUNNonlinearSolver NLS;
+@@ -93,6 +125,7 @@
+ 
+   sunbooleantype jcur;
+   sunbooleantype ownNLS;
++  sunbooleantype retry; /* the attempt repeats a rejected outer step */
+ }* ARKodePDAEStepMem;
+ 
+ /* Interface routines supplied to ARKODE */

@@ -13,9 +13,9 @@ namespace GridKit
     /**
      * @brief Constructor for a zip load
      *
-     * System sizes:
-     * - Number of equations = 2
-     * - Number of independent variables = 2
+     * Model size:
+     * - Number of equations = 0
+     * - Number of internal variables = 0
      */
     template <typename scalar_type, typename index_type>
     LoadZIP<scalar_type, index_type>::LoadZIP(const ModelDataT& data)
@@ -23,7 +23,7 @@ namespace GridKit
     {
       initializeParameters(data);
       initializeMonitor();
-      size_         = 2;
+      size_         = 0;
       current_size_ = bus_ports_.sizeCurrents();
     }
 
@@ -72,19 +72,9 @@ namespace GridKit
 
       auto size = static_cast<size_t>(size_); // avoid compiler warnings
 
-      tag_.resize(size);
-
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      // Resize coupling data
       wb_.resize(2);
       bus_ports_.connectCurrents(current_offset_);
 
@@ -111,22 +101,7 @@ namespace GridKit
 
       G_ = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (Vnom_ * Vnom_);
       B_ = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (Vnom_ * Vnom_);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir_;
-      y[1]  = ii_;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-      {
-        this->initializeDependencyTrackingVariableNumbers();
-      }
+      this->markAdmittanceChanged();
 
       return 0;
     }
@@ -137,27 +112,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::tagDifferentiable()
     {
-      tag_[0] = false;
-      tag_[1] = false;
       return 0;
     }
 
     /**
-     * @brief Compute the absolute tolerance for each variable in the model
-     *
-     * @param rel_tol The relative tolerance which can be used to pick the
-     *        absolute tolerance.
-     * @tparam scalar_type Scalar data type
-     * @tparam index_type Index data type
-     * @return int 0 if successful, non-zero otherwise.
-     *
-     * This represents a "noise" level close to zero for which pure relative
-     * error cannot be used.
+     * @brief The load has no variables, so no tolerances.
      */
     template <typename scalar_type, typename index_type>
-    int LoadZIP<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int LoadZIP<scalar_type, index_type>::setAbsoluteTolerance(RealT)
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
     }
 
@@ -167,15 +130,20 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) int LoadZIP<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
+        [[maybe_unused]] const ScalarT* y,
         [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
+        const ScalarT*                  wb,
         ScalarT*                        h)
     {
-      const ScalarT Ir = y[0];
-      const ScalarT Ii = y[1];
-      h[0]             = Ir;
-      h[1]             = Ii;
+      const ScalarT Vr    = wb[0];
+      const ScalarT Vi    = wb[1];
+      const RealT   Vnom2 = Vnom_ * Vnom_;
+      const ScalarT V2    = Vr * Vr + Vi * Vi;
+      const ScalarT V     = std::sqrt(V2);
+      const ScalarT zip   = alphaZ_ + alphaI_ * Vnom_ / V + alphaP_ * Vnom2 / V2;
+
+      h[0] = -(G_ * Vr - B_ * Vi) * zip;
+      h[1] = -(G_ * Vi + B_ * Vr) * zip;
 
       return 0;
     }
@@ -191,41 +159,36 @@ namespace GridKit
       wb[0]    = Vr();
       wb[1]    = Vi();
 
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-      auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, f);
-      evaluateBusResidual(y, yp, wb, h);
-      f_.setDataUpdated();
+      evaluateBusResidual(y_.getData(), yp_.getData(), wb, h_.getData());
 
       return 0;
     }
 
-    /**
-     * @brief Internal residual
-     *
-     */
+    /// Current into the bus at the present bus voltage.
     template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int LoadZIP<scalar_type, index_type>::evaluateInternalResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        const ScalarT*                  wb,
-        ScalarT*                        f)
+    void LoadZIP<scalar_type, index_type>::terminalCurrent(ScalarT& Ir, ScalarT& Ii)
     {
-      const ScalarT Vr    = wb[0];
-      const ScalarT Vi    = wb[1];
-      const ScalarT Ir    = y[0];
-      const ScalarT Ii    = y[1];
-      const RealT   Vnom2 = Vnom_ * Vnom_;
-      const ScalarT V2    = Vr * Vr + Vi * Vi;
-      const ScalarT V     = std::sqrt(V2);
-      const ScalarT zip   = alphaZ_ + alphaI_ * Vnom_ / V + alphaP_ * Vnom2 / V2;
+      const ScalarT wb[2] = {Vr(), Vi()};
+      ScalarT       h[2];
+      evaluateBusResidual(y_.getData(), yp_.getData(), wb, h);
+      Ir = h[0];
+      Ii = h[1];
+    }
 
-      f[0] = Ir + (G_ * Vr - B_ * Vi) * zip;
-      f[1] = Ii + (G_ * Vi + B_ * Vr) * zip;
+    /// A pure constant-impedance ZIP load drawing current from a bus with a residual row.
+    template <typename scalar_type, typename index_type>
+    bool LoadZIP<scalar_type, index_type>::admittanceStamps(
+        std::vector<typename Component<ScalarT, IdxT>::StampT>& stamps)
+    {
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
 
-      return 0;
+      if (alphaI_ != ZERO<RealT> || alphaP_ != ZERO<RealT> || bus->size() == 0)
+      {
+        return false;
+      }
+
+      stamps.push_back({bus->getResidualIndices()[0], bus->getVariableIndices()[0], -G_, -B_});
+      return true;
     }
 
     /**
@@ -236,6 +199,7 @@ namespace GridKit
     void LoadZIP<scalar_type, index_type>::setDerivedParams()
     {
       alphaZ_ = ONE<RealT> - alphaI_ - alphaP_;
+      this->markAdmittanceChanged();
     }
 
     template <typename scalar_type, typename index_type>
@@ -250,15 +214,35 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::ir, [this]
-                    { return y_.getData()[0]; });
+                    {
+                      ScalarT Ir;
+                      ScalarT Ii;
+                      terminalCurrent(Ir, Ii);
+                      return Ir; });
       monitor_->set(Variable::ii, [this]
-                    { return y_.getData()[1]; });
+                    {
+                      ScalarT Ir;
+                      ScalarT Ii;
+                      terminalCurrent(Ir, Ii);
+                      return Ii; });
       monitor_->set(Variable::im, [this]
-                    { return std::sqrt(y_.getData()[0] * y_.getData()[0] + y_.getData()[1] * y_.getData()[1]); });
+                    {
+                      ScalarT Ir;
+                      ScalarT Ii;
+                      terminalCurrent(Ir, Ii);
+                      return std::sqrt(Ir * Ir + Ii * Ii); });
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[0] + Vi() * y_.getData()[1]; });
+                    {
+                      ScalarT Ir;
+                      ScalarT Ii;
+                      terminalCurrent(Ir, Ii);
+                      return Vr() * Ir + Vi() * Ii; });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[0] - Vr() * y_.getData()[1]; });
+                    {
+                      ScalarT Ir;
+                      ScalarT Ii;
+                      terminalCurrent(Ir, Ii);
+                      return Vi() * Ir - Vr() * Ii; });
     }
 
   } // namespace PhasorDynamics

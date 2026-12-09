@@ -91,10 +91,6 @@ $x_7$  | [p.u.]    | Washout state      | Algebraic when $T_6=0$
 
 Symbol            | Units  | Description                              | Note
 ------------------|--------|------------------------------------------|-----
-$v_4$             | [p.u.] | Notch filter output                      |
-$v_5$             | [p.u.] | Lead–lag 1 output                        |
-$v_6$             | [p.u.] | Lead–lag 2 output                        |
-$v_7$             | [p.u.] | Unlimited stabilizer signal              |
 $V_{\mathrm{ss}}$ | [p.u.] | Limited stabilizer signal (model output) |
 
 ### External Variables
@@ -112,6 +108,29 @@ $u$    | [p.u.] | Stabilizer input signal |
 ## Model Equations
 
 Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../CommonMath.md#lead-lag).
+
+The notch and lead–lag outputs and the unlimited signal are explicit functions of the states and input:
+
+```math
+\begin{aligned}
+v_4 &:= \begin{cases}
+x_1+A_5x_2+A_6\dot{x}_2 & n>0 \\
+u & n=0
+\end{cases} \\
+v_5 &:= \begin{cases}
+\text{leadlag}(v_4,x_5;T_1,T_2) & T_2\ne0 \\
+v_4 & T_2=0
+\end{cases} \\
+v_6 &:= \begin{cases}
+\text{leadlag}(v_5,x_6;T_3,T_4) & T_4\ne0 \\
+v_5 & T_4=0
+\end{cases} \\
+v_7 &:= \begin{cases}
+K_\mathrm{s}T_5(v_6-x_7)/T_6 & T_6\ne0 \\
+K_\mathrm{s}v_6 & T_6=0
+\end{cases}
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -138,22 +157,6 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../C
 
 ```math
 \begin{aligned}
-0 &= -v_4+\begin{cases}
-x_1+A_5x_2+A_6\dot{x}_2 & n>0 \\
-u & n=0
-\end{cases} \\
-0 &= \begin{cases}
--v_5+\text{leadlag}(v_4,x_5;T_1,T_2) & T_2\ne0 \\
--v_5+v_4 & T_2=0
-\end{cases} \\
-0 &= \begin{cases}
--v_6+\text{leadlag}(v_5,x_6;T_3,T_4) & T_4\ne0 \\
--v_6+v_5 & T_4=0
-\end{cases} \\
-0 &= \begin{cases}
--T_6v_7+K_\mathrm{s}T_5(v_6-x_7) & T_6\ne0 \\
--v_7+K_\mathrm{s}v_6 & T_6=0
-\end{cases} \\
 0 &= -V_{\mathrm{ss}}+\text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
 \end{aligned}
 ```
@@ -170,8 +173,7 @@ The initial input determines the steady state; all derivatives initialize to zer
 \begin{aligned}
 x_1 &\leftarrow \begin{cases}u & n>0 \\ 0 & n=0\end{cases} \\
 x_2,x_3,x_4 &\leftarrow 0 \\
-x_5,x_6,x_7,v_4,v_5,v_6 &\leftarrow u \\
-v_7 &\leftarrow \begin{cases}0 & T_6\ne0 \\ K_\mathrm{s}u & T_6=0\end{cases} \\
+x_5,x_6,x_7 &\leftarrow u \\
 V_{\mathrm{ss}} &\leftarrow \text{clamp}(v_7;L_\mathrm{s}^{\min},L_\mathrm{s}^{\max})
 \end{aligned}
 ```

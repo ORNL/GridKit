@@ -24,13 +24,10 @@ namespace GridKit
       using Component<scalar_type, index_type>::alpha_;
       using Component<scalar_type, index_type>::y_;
       using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::current_size_;
       using Component<scalar_type, index_type>::current_offset_;
-      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -69,6 +66,8 @@ namespace GridKit
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
 
+      bool admittanceStamps(std::vector<typename Component<ScalarT, IdxT>::StampT>& stamps) override final;
+
       Model::ConfigurationChecks verify() const override final
       {
         Model::ConfigurationChecks checks("LoadZIP");
@@ -93,6 +92,7 @@ namespace GridKit
       void initializeParameters(const ModelDataT& data);
       void initializeMonitor();
       void setDerivedParams();
+      void terminalCurrent(ScalarT& Ir, ScalarT& Ii);
 
       ScalarT& Vr()
       {
@@ -108,8 +108,6 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

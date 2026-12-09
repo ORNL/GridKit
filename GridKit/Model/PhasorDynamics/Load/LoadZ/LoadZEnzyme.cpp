@@ -24,12 +24,10 @@ namespace GridKit
 
       if (J_rows_buffer_ == nullptr)
       {
-        // Reserve space for the dense blocks.
-        // The size of the buffer is the sum of maximum capacities of the blocks.
+        // Reserve space for the dense block.
         // Enzyme will compute the appropriate nnz from sparsification.
-        auto size        = static_cast<size_t>(size_);
         auto bus_size    = static_cast<size_t>(bus->size());
-        auto buffer_size = size * size + 2 * size * bus_size;
+        auto buffer_size = bus_size * bus_size;
         J_rows_buffer_   = new IdxT[buffer_size];
         J_cols_buffer_   = new IdxT[buffer_size];
         J_vals_buffer_   = new RealT[buffer_size];
@@ -37,47 +35,19 @@ namespace GridKit
 
       nnz_ = 0;
 
-      GridKit::Enzyme::Sparse::DfDy<GridKit::PhasorDynamics::LoadZ<ScalarT, IdxT>,
-                                    GridKit::Enzyme::Sparse::MemberFunctions::InternalResidual>::eval(this,
-                                                                                                      static_cast<size_t>(f_.getSize()),
-                                                                                                      static_cast<size_t>(y_.getSize()),
-                                                                                                      (this->getResidualIndices()).data(),
-                                                                                                      (this->getVariableIndices()).data(),
-                                                                                                      y_.getData(),
-                                                                                                      yp_.getData(),
-                                                                                                      wb_.getData(),
-                                                                                                      J_rows_buffer_,
-                                                                                                      J_cols_buffer_,
-                                                                                                      J_vals_buffer_,
-                                                                                                      nnz_);
-
-      GridKit::Enzyme::Sparse::DfDwb<GridKit::PhasorDynamics::LoadZ<ScalarT, IdxT>,
-                                     GridKit::Enzyme::Sparse::MemberFunctions::InternalResidual>::eval(this,
-                                                                                                       static_cast<size_t>(f_.getSize()),
-                                                                                                       static_cast<size_t>(bus->size()),
-                                                                                                       (this->getResidualIndices()).data(),
-                                                                                                       (bus->getVariableIndices()).data(),
-                                                                                                       y_.getData(),
-                                                                                                       yp_.getData(),
-                                                                                                       bus->y().getData(),
-                                                                                                       J_rows_buffer_,
-                                                                                                       J_cols_buffer_,
-                                                                                                       J_vals_buffer_,
-                                                                                                       nnz_);
-
-      GridKit::Enzyme::Sparse::DhDy<GridKit::PhasorDynamics::LoadZ<ScalarT, IdxT>,
-                                    GridKit::Enzyme::Sparse::MemberFunctions::BusResidual>::eval(this,
-                                                                                                 static_cast<size_t>(bus->size()),
-                                                                                                 static_cast<size_t>(y_.getSize()),
-                                                                                                 (bus->getResidualIndices()).data(),
-                                                                                                 (this->getVariableIndices()).data(),
-                                                                                                 y_.getData(),
-                                                                                                 yp_.getData(),
-                                                                                                 wb_.getData(),
-                                                                                                 J_rows_buffer_,
-                                                                                                 J_cols_buffer_,
-                                                                                                 J_vals_buffer_,
-                                                                                                 nnz_);
+      GridKit::Enzyme::Sparse::DhDwb<GridKit::PhasorDynamics::LoadZ<ScalarT, IdxT>,
+                                     GridKit::Enzyme::Sparse::MemberFunctions::BusResidual>::eval(this,
+                                                                                                  static_cast<size_t>(bus->size()),
+                                                                                                  static_cast<size_t>((bus->y()).getSize()),
+                                                                                                  (bus->getResidualIndices()).data(),
+                                                                                                  (bus->getVariableIndices()).data(),
+                                                                                                  y_.getData(),
+                                                                                                  yp_.getData(),
+                                                                                                  bus->y().getData(),
+                                                                                                  J_rows_buffer_,
+                                                                                                  J_cols_buffer_,
+                                                                                                  J_vals_buffer_,
+                                                                                                  nnz_);
 
       this->constructCoo();
 

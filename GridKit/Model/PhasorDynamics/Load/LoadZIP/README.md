@@ -1,8 +1,8 @@
 # LoadZIP
 
 Static ZIP load model with constant impedance, constant current, and constant
-power fractions. `LoadZIP` owns terminal current states and adds their current
-contribution to the connected bus residual.
+power fractions. `LoadZIP` adds its terminal current to the connected bus
+residual.
 
 ## Model Parameters
 
@@ -17,7 +17,8 @@ None.
 
 ### Model Derived Parameters
 
-$V_\mathrm{nom}$ is the initial voltage magnitude of the respective bus.
+$V_\mathrm{nom}$ is the initial voltage magnitude of the respective bus, and
+$I_r$, $I_i$ are the state terminal current.
 
 ```math
 \begin{aligned}
@@ -43,10 +44,7 @@ None.
 
 #### Algebraic
 
-Symbol | Units  | Description                              | Note
--------|--------|------------------------------------------|------
-$I_r$  | [p.u.] | Terminal current, real component         | Added to connected bus residual
-$I_i$  | [p.u.] | Terminal current, imaginary component    | Added to connected bus residual
+None.
 
 ### External Variables
 
@@ -73,15 +71,19 @@ None.
 
 #### Algebraic
 
+None.
+
+### External Equations
+
 ```math
 \begin{aligned}
-0 &= I_r + (G V_r - B V_i)
+I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} - (G V_r - B V_i)
 \left[
 \alpha_Z
 + \alpha_I \dfrac{V_\mathrm{nom}}{V}
 + \alpha_P \dfrac{V_\mathrm{nom}^2}{V^2}
 \right] \\
-0 &= I_i + (G V_i + B V_r)
+I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} - (G V_i + B V_r)
 \left[
 \alpha_Z
 + \alpha_I \dfrac{V_\mathrm{nom}}{V}
@@ -90,26 +92,10 @@ None.
 \end{aligned}
 ```
 
-### External Equations
-
-```math
-\begin{aligned}
-I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} + I_r \\
-I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
-\end{aligned}
-```
-
 ## Initialization
 
-```math
-\begin{aligned}
-    I_r, I_i &\leftarrow \text{state terminal current on system base}
-\end{aligned}
-```
-
-The state `ir` and `ii` default to zero.
-
-The derivative vector entries initialize to zero.
+The state terminal current, on system base, sets $G$ and $B$ at the initial bus
+voltage. The state `ir` and `ii` default to zero.
 
 ## Monitors
 

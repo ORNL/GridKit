@@ -92,7 +92,7 @@ namespace GridKit
 
         // Verify output signal is linked and reads the correct value
         success *= vss_node.linked();
-        success *= (vss_node.getVariableIndex() == 11);
+        success *= (vss_node.getVariableIndex() == 7);
         success *= isEqual(vss_node.read(), static_cast<ScalarT>(0.0), tol);
 
         return success.report(__func__);
@@ -133,30 +133,28 @@ namespace GridKit
         setStatePoint(stab);
         stab.evaluateResidual();
 
-        // Hand-computed answer key (see plan for full derivation)
+        // Hand-computed answer key. The notch and lead-lag outputs are evaluated
+        // inline: v4 = x1 + A5*x2 + A6*x3 = 0.38, v5 = x5 + T1/T2*(v4 - x5) = 0.47,
+        // v6 = x6 + T3/T4*(v5 - x6) = 0.522, v7 = Ks*T5/T6*(v6 - x7) = 0.05.
         const std::vector<ScalarT> res_answer = {
-            0.19,   // f[0]:  -x1_dot + x2
-            0.28,   // f[1]:  -x2_dot + x3
-            0.37,   // f[2]:  -x3_dot + x4
-            1.0975, // f[3]:  -x4_dot + (-a0*x1 - a1*x2 - a2*x3 - a3*x4 + u) / a4
-            0.10,   // f[4]:  -x5_dot + (v4 - x5) / T2
-            0.54,   // f[5]:  -x6_dot + (v5 - x6) / T4
-            -0.05,  // f[6]:  -T6*x7_dot - x7 + v6
-            -0.42,  // f[7]:  -v4 + x1 + A5*x2 + A6*x3
-            -0.325, // f[8]:  -v5 + leadlag(v4, x5, T1, T2)
-            -0.22,  // f[9]:  -v6 + leadlag(v5, x6, T3, T4)
-            5.75,   // f[10]: -T6*v7 + Ks*T5*(v6 - x7)
-            0.0,    // f[11]: limiter (v7=0.05 within [-0.1, 0.1])
+            0.19,    // f[0]: -x1_dot + x2
+            0.28,    // f[1]: -x2_dot + x3
+            0.37,    // f[2]: -x3_dot + x4
+            1.0975,  // f[3]: -x4_dot + (-a0*x1 - a1*x2 - a2*x3 - a3*x4 + u) / a4
+            -0.11,   // f[4]: -x5_dot + (v4 - x5) / T2
+            -0.32,   // f[5]: -x6_dot + (v5 - x6) / T4
+            -0.3375, // f[6]: -T6*x7_dot - x7 + v6
+            0.0,     // f[7]: limiter (v7=0.05 within [-0.1, 0.1])
         };
 
-        // Looser tolerance for f[11] — Math::clamp is a smooth ramp approximation.
+        // Looser tolerance for f[7] — Math::clamp is a smooth ramp approximation.
         const auto  loose_tol     = static_cast<RealT>(1.0e-4);
         auto&       residual      = stab.getResidual();
         const auto* residual_data = residual.getData();
 
         for (size_t i = 0; i < res_answer.size(); ++i)
         {
-          auto test_tol = (i == 11) ? loose_tol : static_cast<RealT>(10 * std::numeric_limits<ScalarT>::epsilon());
+          auto test_tol = (i == 7) ? loose_tol : static_cast<RealT>(10 * std::numeric_limits<ScalarT>::epsilon());
           if (!isEqual(residual_data[i], res_answer[i], test_tol))
           {
             std::cout << "Incorrect result for residual " << i << ": "
@@ -182,10 +180,9 @@ namespace GridKit
         const auto* f  = bypass.getResidual().getData();
         success       *= !bypass.tag()[4];
         success       *= !bypass.tag()[5];
-        success       *= isEqual(f[4], 0.3, tol_);
-        success       *= isEqual(f[5], 0.3, tol_);
-        success       *= isEqual(f[8], -0.1, tol_);
-        success       *= isEqual(f[9], -0.1, tol_);
+        success       *= isEqual(f[4], -0.12, tol_);
+        success       *= isEqual(f[5], -0.22, tol_);
+        success       *= isEqual(f[6], -0.4795, tol_);
 
         return success.report(__func__);
       }
@@ -226,7 +223,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<DepVar, IdxT> u_node;
         PhasorDynamics::SignalNode<DepVar, IdxT> vss_node;
         DepVar                                   u_value{0.5};
-        IdxT                                     u_index = 12;
+        IdxT                                     u_index = 8;
         DepVar                                   vss_value{0.0};
         IdxT                                     vss_index = INVALID_INDEX<IdxT>;
 
@@ -264,7 +261,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> u_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT> vss_node;
         ScalarT                                   u_value{0.5};
-        IdxT                                      u_index = 12;
+        IdxT                                      u_index = 8;
         ScalarT                                   vss_value{0.0};
         IdxT                                      vss_index = INVALID_INDEX<IdxT>;
 
@@ -343,18 +340,14 @@ namespace GridKit
         auto* y  = stab.y().getData();
         auto* yp = stab.yp().getData();
 
-        y[0]  = 0.1;  // x1
-        y[1]  = 0.2;  // x2
-        y[2]  = 0.3;  // x3
-        y[3]  = 0.4;  // x4
-        y[4]  = 0.5;  // x5
-        y[5]  = 0.6;  // x6
-        y[6]  = 0.7;  // x7
-        y[7]  = 0.8;  // v4
-        y[8]  = 0.9;  // v5
-        y[9]  = 1.0;  // v6
-        y[10] = 0.05; // v7  (within limiter range)
-        y[11] = 0.05; // Vss (model output)
+        y[0] = 0.1;    // x1
+        y[1] = 0.2;    // x2
+        y[2] = 0.3;    // x3
+        y[3] = 0.4;    // x4
+        y[4] = 0.5;    // x5
+        y[5] = 0.6;    // x6
+        y[6] = 0.5095; // x7  (puts v7 = 0.05 within limiter range)
+        y[7] = 0.05;   // Vss (model output)
 
         yp[0] = 0.01; // x1_dot
         yp[1] = 0.02; // x2_dot
@@ -383,12 +376,8 @@ namespace GridKit
         y[3].setValue(0.4);
         y[4].setValue(0.5);
         y[5].setValue(0.6);
-        y[6].setValue(0.7);
-        y[7].setValue(0.8);
-        y[8].setValue(0.9);
-        y[9].setValue(1.0);
-        y[10].setValue(0.05);
-        y[11].setValue(0.05);
+        y[6].setValue(0.5095);
+        y[7].setValue(0.05);
 
         yp[0].setValue(0.01);
         yp[1].setValue(0.02);

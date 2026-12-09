@@ -33,6 +33,71 @@ namespace GridKit
       GovernorTgov1Tests()  = default;
       ~GovernorTgov1Tests() = default;
 
+      TestOutcome genrouDispatchAtValveLimit()
+      {
+        using namespace PhasorDynamics;
+        using namespace PhasorDynamics::Governor;
+        using GP           = typename GenrouData<RealT, IdxT>::Parameters;
+        using GI           = typename GenrouData<RealT, IdxT>::InitialValues;
+        using TP           = typename Tgov1Data<RealT, IdxT>::Parameters;
+        TestStatus success = true;
+
+        // ACTIVSg70k generator 845_1: dispatch is exactly at the valve maximum.
+        const RealT             vr{-0.531432062311304}, vi{-0.8577067386940612};
+        const RealT             p{1.8680000305175781}, q{0.40263137221336365};
+        const RealT             v2 = vr * vr + vi * vi;
+        GenrouData<RealT, IdxT> data;
+        data.initial_values[GI::ir] = (p * vr + q * vi) / v2;
+        data.initial_values[GI::ii] = (p * vi - q * vr) / v2;
+        data.parameters             = {
+            {GP::H, RealT{3.7997589111328125}},
+            {GP::D, RealT{0.0}},
+            {GP::Ra, RealT{0.0}},
+            {GP::Tdop, RealT{6.444900035858154}},
+            {GP::Tdopp, RealT{0.044599998742341995}},
+            {GP::Tqop, RealT{1.0247999429702759}},
+            {GP::Tqopp, RealT{0.07909999787807465}},
+            {GP::Xd, RealT{2.164400100708008}},
+            {GP::Xdp, RealT{0.3156000077724457}},
+            {GP::Xdpp, RealT{0.19990000128746033}},
+            {GP::Xq, RealT{2.017899990081787}},
+            {GP::Xqp, RealT{0.4607999920845032}},
+            {GP::Xqpp, RealT{0.19990000128746033}},
+            {GP::Xl, RealT{0.15489999949932098}},
+            {GP::S10, RealT{0.14949999749660492}},
+            {GP::S12, RealT{0.4968999922275543}},
+            {GP::mva, RealT{224.16000366210938}},
+        };
+        Tgov1Data<RealT, IdxT> limits;
+        limits.parameters = {
+            {TP::Trate, RealT{224.16000366210938}}, {TP::Pvmax, RealT{0.8333333333333334}}, {TP::Pvmin, RealT{0.16069890327029962}}};
+        Bus<ScalarT, IdxT>        bus(vr, vi);
+        SignalNode<ScalarT, IdxT> pmech;
+        SignalNode<ScalarT, IdxT> omega;
+        Genrou<ScalarT, IdxT>     gen(data);
+        gen.getBusPorts().template get<GenrouBuses::bus>().connect(&bus);
+        gen.getPorts().in.template get<GenrouSignalInputs::pmech>().connect(&pmech);
+        gen.getPorts().out.template get<GenrouSignalOutputs::speed>().connect(&omega);
+        Tgov1<ScalarT, IdxT> gov(limits);
+        gov.getPorts().out.template get<Tgov1SignalOutputs::pmech>().connect(&pmech);
+        gov.getPorts().in.template get<Tgov1SignalInputs::speed>().connect(&omega);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
+        success       *= bus.allocate() == 0;
+        success       *= gen.allocate() == 0;
+        success       *= gov.allocate() == 0;
+        success       *= bus.initialize() == 0;
+        success       *= gen.initialize() == 0;
+        success       *= gov.initialize() == 0;
+        const auto pv  = static_cast<std::size_t>(Tgov1InternalVariables::PV);
+        success       *= isEqual(gov.y().getData()[pv], ScalarT{0.8333333333333334}, RealT{4.0} * std::numeric_limits<RealT>::epsilon());
+        return success.report(__func__);
+      }
+
       TestOutcome constructor()
       {
         TestStatus success = true;

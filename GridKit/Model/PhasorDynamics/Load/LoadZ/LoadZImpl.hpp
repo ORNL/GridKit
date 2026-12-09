@@ -16,9 +16,9 @@ namespace GridKit
     /**
      * @brief Constructor for a constant-impedance load
      *
-     * System sizes:
-     * - Number of equations = 2
-     * - Number of independent variables = 2
+     * Model size:
+     * - Number of equations = 0
+     * - Number of internal variables = 0
      */
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
@@ -31,7 +31,7 @@ namespace GridKit
       R_ = reader.readReal(Parameter::R).value_or(R_);
       X_ = reader.readReal(Parameter::X).value_or(X_);
 
-      size_         = 2;
+      size_         = 0;
       current_size_ = bus_ports_.sizeCurrents();
       setDerivedParams();
       initializeMonitor();
@@ -65,19 +65,9 @@ namespace GridKit
 
       auto size = static_cast<size_t>(size_); // avoid compiler warnings
 
-      tag_.resize(size);
-
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      // Default variable and residual index mapping to local index
-      for (IdxT j = 0; j < size_; ++j)
-      {
-        this->setVariableIndex(j, j);
-        this->setResidualIndex(j, j);
-      }
-
-      // Resize coupling data
       wb_.resize(2);
       bus_ports_.connectCurrents(current_offset_);
 
@@ -92,28 +82,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = -(g_ * vr - b_ * vi);
-      ScalarT ii = -(b_ * vr + g_ * vi);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir;
-      y[1]  = ii;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-      {
-        this->initializeDependencyTrackingVariableNumbers();
-      }
-
       return 0;
     }
 
@@ -123,28 +91,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::tagDifferentiable()
     {
-      tag_[0] = false;
-      tag_[1] = false;
-
       return 0;
     }
 
     /**
-     * @brief Compute the absolute tolerance for each variable in the model
-     *
-     * @param rel_tol The relative tolerance which can be used to pick the
-     *        absolute tolerance.
-     * @tparam scalar_type Scalar data type
-     * @tparam index_type Index data type
-     * @return int 0 if successful, non-zero otherwise.
-     *
-     * This represents a "noise" level close to zero for which pure relative
-     * error cannot be used.
+     * @brief The load has no variables, so no tolerances.
      */
     template <typename scalar_type, typename index_type>
-    int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+    int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT)
     {
-      abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
       return 0;
     }
 
@@ -154,36 +109,15 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateBusResidual(
-        const ScalarT*                  y,
-        [[maybe_unused]] const ScalarT* yp,
-        [[maybe_unused]] const ScalarT* wb,
-        ScalarT*                        h)
-    {
-      const ScalarT Ir = y[0];
-      const ScalarT Ii = y[1];
-      h[0]             = Ir;
-      h[1]             = Ii;
-
-      return 0;
-    }
-
-    /**
-     * @brief Internal residual
-     *
-     */
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) int LoadZ<scalar_type, index_type>::evaluateInternalResidual(
-        const ScalarT*                  y,
+        [[maybe_unused]] const ScalarT* y,
         [[maybe_unused]] const ScalarT* yp,
         const ScalarT*                  wb,
-        ScalarT*                        f)
+        ScalarT*                        h)
     {
       const ScalarT Vr = wb[0];
       const ScalarT Vi = wb[1];
-      const ScalarT Ir = y[0];
-      const ScalarT Ii = y[1];
-      f[0]             = Ir + g_ * Vr - b_ * Vi;
-      f[1]             = Ii + b_ * Vr + g_ * Vi;
+      h[0]             = -(g_ * Vr - b_ * Vi);
+      h[1]             = -(b_ * Vr + g_ * Vi);
 
       return 0;
     }
@@ -199,15 +133,25 @@ namespace GridKit
       wb[0]    = Vr();
       wb[1]    = Vi();
 
-      const auto* y  = y_.getData();
-      const auto* yp = yp_.getData();
-      auto*       f  = f_.getData();
-      auto*       h  = h_.getData();
-      evaluateInternalResidual(y, yp, wb, f);
-      evaluateBusResidual(y, yp, wb, h);
-      f_.setDataUpdated();
+      evaluateBusResidual(y_.getData(), yp_.getData(), wb, h_.getData());
 
       return 0;
+    }
+
+    /// A constant-impedance load drawing current from a bus with a residual row.
+    template <typename scalar_type, typename index_type>
+    bool LoadZ<scalar_type, index_type>::admittanceStamps(
+        std::vector<typename Component<ScalarT, IdxT>::StampT>& stamps)
+    {
+      const auto& bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+
+      if (bus->size() == 0)
+      {
+        return false;
+      }
+
+      stamps.push_back({bus->getResidualIndices()[0], bus->getVariableIndices()[0], -g_, -b_});
+      return true;
     }
 
     /**
@@ -217,6 +161,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void LoadZ<scalar_type, index_type>::setDerivedParams()
     {
+      this->markAdmittanceChanged();
+
       b_ = -X_ / (R_ * R_ + X_ * X_);
       g_ = R_ / (R_ * R_ + X_ * X_);
     }
@@ -233,9 +179,9 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
 
       monitor_->set(Variable::p, [this]
-                    { return Vr() * y_.getData()[0] + Vi() * y_.getData()[1]; });
+                    { return -g_ * (Vr() * Vr() + Vi() * Vi()); });
       monitor_->set(Variable::q, [this]
-                    { return Vi() * y_.getData()[0] - Vr() * y_.getData()[1]; });
+                    { return b_ * (Vr() * Vr() + Vi() * Vi()); });
     }
 
   } // namespace PhasorDynamics

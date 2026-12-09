@@ -80,7 +80,6 @@ namespace AnalysisManager
       int deleteSimulation();
 
       void setFixedStep(ScalarT time_step);
-      void setInitialStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
       void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
       void setMaxSteps(IdxT max_steps) override;
@@ -267,8 +266,7 @@ namespace AnalysisManager
       std::vector<SUNMatrix>       component_matrices_;
 
       RealT t_init_{};
-      RealT time_step_{};    ///< Fixed outer step, or 0 for adaptive outer steps
-      RealT initial_step_{}; ///< First adaptive outer step after each restart
+      RealT time_step_{}; ///< Fixed outer step, or 0 for adaptive outer steps
       RealT rel_tol_{1.0e-5};
       RealT abs_tol_override_{};
       IdxT  max_steps_{};

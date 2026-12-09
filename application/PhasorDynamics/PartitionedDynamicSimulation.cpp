@@ -103,7 +103,6 @@ int runApplication(int argc, const char* argv[])
     Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask, partition_models);
     solver.setTolerance(study.rel_tol, study.abs_tol);
     solver.setFixedStep(study.dt_fixed);
-    solver.setInitialStep(study.dt_monitor);
     solver.setMaxSteps(study.max_steps);
     solver.configureSimulation();
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <format>
 #include <iostream>
@@ -357,6 +358,8 @@ namespace GridKit
         throw std::runtime_error("SystemModel allocation failed");
       }
 
+      network_usable_ = false;
+
       computeSize();
 
       // Allocate global vectors
@@ -368,6 +371,8 @@ namespace GridKit
 
         delete[] map_to_csr_;
         map_to_csr_ = nullptr;
+
+        jacobian_snapshot_ready_ = false;
 
         nnz_ = 0;
         this->allocateVectors(size_);
@@ -549,6 +554,8 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
+        component->setAdmittanceEpoch(&network_epoch_);
+
         const int bind_status    = component->bind(y_, yp_, f_, abs_tol_, offset);
         const int current_status = component->bindCurrents(h, current_offset);
         if (bind_status != 0 || current_status != 0)
@@ -692,6 +699,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      network_usable_ = false;
+
       int status = 0;
 
       for (const auto& bus : buses_)
@@ -723,7 +732,73 @@ namespace GridKit
         }
       }
 
+      // Hierarchical systems keep the recursive sweep and its global indexing.
+      if (status == 0 && !is_subsystem_ && subsystems_.empty())
+      {
+        ++network_epoch_;
+        assembleNetworkAdmittance();
+        network_usable_ = true;
+      }
+
       return status;
+    }
+
+    /**
+     * @brief Move constant components into one sparse network matrix.
+     *
+     * Whatever cannot report stamps stays in the evaluation sweep. A stamped
+     * component no longer writes its bus currents, so its slice is set to zero;
+     * the slices follow components_ order, as bindChildren() lays them out.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::assembleNetworkAdmittance()
+    {
+      std::vector<typename ComponentT::StampT> stamps;
+      std::vector<IdxT>                        row_offsets;
+
+      for (auto* bus : buses_)
+      {
+        if (bus->size() != 0)
+        {
+          row_offsets.push_back(bus->getResidualIndices()[0]);
+        }
+      }
+
+      auto* h              = this->h_.getData();
+      IdxT  current_offset = 0;
+
+      evaluated_components_.clear();
+      for (auto* component : components_)
+      {
+        if (component->admittanceStamps(stamps))
+        {
+          std::fill(h + current_offset, h + current_offset + component->sizeCurrents(), ScalarT{0.0});
+        }
+        else
+        {
+          evaluated_components_.push_back(component);
+        }
+        current_offset += component->sizeCurrents();
+      }
+      this->h_.setDataUpdated();
+
+      network_.assemble(stamps, std::move(row_offsets));
+      assembled_epoch_ = network_epoch_;
+    }
+
+    /**
+     * @brief Reassemble the network after an admittance change.
+     *
+     * @return true if residual and Jacobian evaluation may use the network.
+     */
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::ensureNetworkCurrent()
+    {
+      if (network_usable_ && assembled_epoch_ != network_epoch_)
+      {
+        assembleNetworkAdmittance();
+      }
+      return network_usable_;
     }
 
     /**
@@ -780,7 +855,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     bool SystemModel<scalar_type, index_type>::monitoring() const
     {
-      return !monitor_->empty();
+      return monitor_->hasSinks() && !monitor_->empty();
     }
 
     /**
@@ -883,6 +958,33 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
+      // Buses sum the evaluated devices' currents, then the network adds its own.
+      if (ensureNetworkCurrent())
+      {
+        const auto num_components = evaluated_components_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+        for (std::size_t i = 0; i < num_components; ++i)
+        {
+          evaluated_components_[i]->evaluateResidual();
+        }
+
+        const auto num_buses = buses_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+        for (std::size_t i = 0; i < num_buses; ++i)
+        {
+          buses_[i]->evaluateResidual();
+        }
+
+        network_.addCurrents(y_.getData(), f_.getData());
+        f_.setDataUpdated();
+
+        return 0;
+      }
+
       const auto num_subsystems = subsystems_.size();
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic, 1) if (num_subsystems > 1)

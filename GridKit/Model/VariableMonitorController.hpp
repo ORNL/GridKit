@@ -85,6 +85,11 @@ namespace GridKit
         }
       }
 
+      bool hasSinks() const
+      {
+        return !sinks_.empty();
+      }
+
       bool empty() const override
       {
         return (!time_) || entries_.empty();

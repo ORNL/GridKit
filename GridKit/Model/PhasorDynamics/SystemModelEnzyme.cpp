@@ -58,13 +58,20 @@ namespace GridKit
         buses_[i]->evaluateJacobian();
       }
 
-      const auto num_components = components_.size();
+      // Stamped components keep the Jacobians in the snapshot
+      const std::vector<ComponentT*>* components = &components_;
+      if (jacobianSnapshotCurrent())
+      {
+        components = &evaluated_components_;
+      }
+
+      const auto num_components = components->size();
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
       for (std::size_t i = 0; i < num_components; ++i)
       {
-        components_[i]->evaluateJacobian();
+        (*components)[i]->evaluateJacobian();
       }
 
       const auto num_subsystems = subsystems_.size();
@@ -76,6 +83,82 @@ namespace GridKit
         subsystems_[i]->copyExternalBuses();
         subsystems_[i]->evaluateCooJacobians();
       }
+    }
+
+    /**
+     * @brief True if the constant Jacobian values are still valid
+     */
+    template <typename scalar_type, typename index_type>
+    bool SystemModel<scalar_type, index_type>::jacobianSnapshotCurrent()
+    {
+      return ensureNetworkCurrent()
+             && csr_jac_ != nullptr
+             && jacobian_snapshot_ready_
+             && jacobian_snapshot_epoch_ == network_epoch_;
+    }
+
+    /**
+     * @brief Sum stamped components once and record where varying entries go.
+     *
+     * @pre All COO Jacobians are current. Components and buses are visited in
+     * the order that map_to_csr_ was built.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::snapshotConstantJacobian()
+    {
+      constant_jacobian_values_.assign(static_cast<size_t>(nnz_), RealT{0});
+      varying_jacobian_to_csr_.clear();
+      varying_jacobian_sources_.clear();
+
+      IdxT counter = 0;
+      auto next    = evaluated_components_.begin();
+      for (auto* component : components_)
+      {
+        const bool varies = next != evaluated_components_.end() && *next == component;
+        if (varies)
+        {
+          ++next;
+        }
+
+        auto* jacobian = component->getCooJacobian();
+        if (jacobian == nullptr)
+        {
+          continue;
+        }
+
+        const RealT* values = jacobian->getValues();
+        for (IdxT i = 0; i < jacobian->getNnz(); ++i, ++counter)
+        {
+          if (varies)
+          {
+            varying_jacobian_to_csr_.push_back(map_to_csr_[counter]);
+            varying_jacobian_sources_.push_back(values + i);
+          }
+          else
+          {
+            constant_jacobian_values_[static_cast<size_t>(map_to_csr_[counter])] += values[i];
+          }
+        }
+      }
+
+      for (auto* bus : buses_)
+      {
+        auto* jacobian = bus->getCooJacobian();
+        if (jacobian == nullptr)
+        {
+          continue;
+        }
+
+        const RealT* values = jacobian->getValues();
+        for (IdxT i = 0; i < jacobian->getNnz(); ++i, ++counter)
+        {
+          varying_jacobian_to_csr_.push_back(map_to_csr_[counter]);
+          varying_jacobian_sources_.push_back(values + i);
+        }
+      }
+
+      jacobian_snapshot_epoch_ = network_epoch_;
+      jacobian_snapshot_ready_ = true;
     }
 
     /**
@@ -98,7 +181,20 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
+      const bool snapshot_current = jacobianSnapshotCurrent();
+
       evaluateCooJacobians();
+
+      if (snapshot_current)
+      {
+        RealT* vals = csr_jac_->getValues();
+        std::copy(constant_jacobian_values_.begin(), constant_jacobian_values_.end(), vals);
+        for (size_t i = 0; i < varying_jacobian_to_csr_.size(); ++i)
+        {
+          vals[varying_jacobian_to_csr_[i]] += *varying_jacobian_sources_[i];
+        }
+        return 0;
+      }
 
       // Build or update system CSR Jacobian. All passes must visit systems in
       // the same order.
@@ -280,6 +376,11 @@ namespace GridKit
             }
           }
         }
+      }
+
+      if (network_usable_)
+      {
+        snapshotConstantJacobian();
       }
 
       // Log::misc() << "System Enzyme Jacobian\n";

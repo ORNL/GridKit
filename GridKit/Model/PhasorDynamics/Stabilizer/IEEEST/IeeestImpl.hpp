@@ -30,7 +30,7 @@ namespace GridKit
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = 12;
+        size_ = 8;
       }
 
       template <typename scalar_type, typename index_type>
@@ -124,7 +124,7 @@ namespace GridKit
 
         if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
         {
-          output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));
+          output_port.link(&y_.getData()[7], &(this->getVariableIndex(7)));
         }
 
         allocated_ = true;
@@ -181,13 +181,9 @@ namespace GridKit
         y[4] = u;
         y[5] = u;
         y[6] = u;
-        y[7] = u;
-        y[8] = u;
-        y[9] = u;
 
         // Preserve the current T6 = 0 bypass behavior.
-        y[10] = bypass_T6_block_ * Ks_ * u;
-        y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
+        y[7] = Math::clamp(bypass_T6_block_ * Ks_ * u, Lsmin_, Lsmax_);
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
@@ -204,18 +200,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0]  = true;
-        tag_[1]  = true;
-        tag_[2]  = true;
-        tag_[3]  = true;
-        tag_[4]  = (T2_ != 0.0);
-        tag_[5]  = (T4_ != 0.0);
-        tag_[6]  = (T6_ != 0.0);
-        tag_[7]  = false;
-        tag_[8]  = false;
-        tag_[9]  = false;
-        tag_[10] = false;
-        tag_[11] = false;
+        tag_[0] = true;
+        tag_[1] = true;
+        tag_[2] = true;
+        tag_[3] = true;
+        tag_[4] = (T2_ != 0.0);
+        tag_[5] = (T4_ != 0.0);
+        tag_[6] = (T6_ != 0.0);
+        tag_[7] = false;
 
         return 0;
       }
@@ -254,11 +246,7 @@ namespace GridKit
         ScalarT x5  = y[4];
         ScalarT x6  = y[5];
         ScalarT x7  = y[6];
-        ScalarT v4  = y[7];
-        ScalarT v5  = y[8];
-        ScalarT v6  = y[9];
-        ScalarT v7  = y[10];
-        ScalarT vss = y[11];
+        ScalarT vss = y[7];
 
         ScalarT x1_dot = yp[0];
         ScalarT x2_dot = yp[1];
@@ -275,20 +263,23 @@ namespace GridKit
 
         const RealT t2 = T2_ + bypass_T2_block_;
         const RealT t4 = T4_ + bypass_T4_block_;
+        const RealT t6 = T6_ + bypass_T6_block_;
+
+        // Notch and lead-lag outputs and the unlimited signal
+        const ScalarT v4 = bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
+        const ScalarT v5 = use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
+        const ScalarT v6 = use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
+        const ScalarT v7 = use_T6_block_ * Ks_ * T5_ * (v6 - x7) / t6 + bypass_T6_block_ * Ks_ * v6;
 
         f[0] = -x1_dot + use_notch_ * x2;
         f[1] = -x2_dot + x2_rhs;
         f[2] = -x3_dot + use_4th_order_ * x4
                + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
-        f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
-        f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
-        f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
-        f[6]  = -T6_ * x7_dot - x7 + v6;
-        f[7]  = -v4 + bypass_notch_ * u + use_notch_ * (x1 + A5_ * x2 + A6_ * x2_rhs);
-        f[8]  = -v5 + use_T2_block_ * Math::leadlag(v4, x5, T1_, t2) + bypass_T2_block_ * v4;
-        f[9]  = -v6 + use_T4_block_ * Math::leadlag(v5, x6, T3_, t4) + bypass_T4_block_ * v5;
-        f[10] = use_T6_block_ * (-T6_ * v7 + Ks_ * T5_ * (v6 - x7)) + bypass_T6_block_ * (Ks_ * v6 - v7);
-        f[11] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
+        f[3] = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
+        f[4] = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
+        f[5] = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
+        f[6] = -T6_ * x7_dot - x7 + v6;
+        f[7] = -vss + Math::clamp(v7, Lsmin_, Lsmax_);
 
         return 0;
       }
@@ -339,7 +330,7 @@ namespace GridKit
       {
         using Variable = typename ModelDataT::MonitorableVariables;
         monitor_->set(Variable::vss, [this]
-                      { return y_.getData()[11]; });
+                      { return y_.getData()[7]; });
       }
 
     } // namespace Stabilizer

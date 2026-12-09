@@ -15,6 +15,8 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/PhasorDynamics/NetworkAdmittance.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -360,14 +362,14 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT>      branch(PhasorDynamics::BranchData<RealT, IdxT>{});
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
-        PhasorDynamics::LoadZ<ScalarT, IdxT> load(loadZData(1.0, 1.0));
-        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus2);
+        PhasorDynamics::GenClassical<ScalarT, IdxT> generator(PhasorDynamics::GenClassicalData<RealT, IdxT>{});
+        generator.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus2);
 
         system.addBus(&bus1);
         system.addBus(&infinite_bus);
         system.addBus(&bus2);
         system.addComponent(&branch);
-        system.addComponent(&load);
+        system.addComponent(&generator);
 
         if (system.allocate() != 0
             || system.setAbsoluteTolerance(1e-4) != 0)
@@ -406,9 +408,9 @@ namespace GridKit
           checkAlias(system.absoluteTolerance(), model.absoluteTolerance(), offset);
         };
 
-        const IdxT bus2_offset = bus1.size();
-        const IdxT load_offset = bus1.size() + bus2.size();
-        const auto bus2_first  = static_cast<std::size_t>(bus2_offset);
+        const IdxT bus2_offset      = bus1.size();
+        const IdxT generator_offset = bus1.size() + bus2.size();
+        const auto bus2_first       = static_cast<std::size_t>(bus2_offset);
 
         auto rebind = [&](auto& model, IdxT offset)
         {
@@ -421,10 +423,10 @@ namespace GridKit
 
         // Rebinding the same slices is a no-op.
         success *= rebind(bus2, bus2_offset) == 0;
-        success *= rebind(load, load_offset) == 0;
+        success *= rebind(generator, generator_offset) == 0;
 
         checkModel(bus2, bus2_offset);
-        checkModel(load, load_offset);
+        checkModel(generator, generator_offset);
 
         // Tags remain model-owned and are collected separately.
         system.tag()[bus2_first]  = true;
@@ -457,6 +459,77 @@ namespace GridKit
         Log::setVerbosity(previous_verbosity);
 
         return status.report(__func__);
+      }
+
+      TestOutcome networkAdmittanceTracksChanges()
+      {
+        using namespace PhasorDynamics;
+
+        TestStatus success = true;
+
+        // Duplicate stamps merge, and a row without stamps is unchanged.
+        NetworkAdmittance<ScalarT, IdxT>          network;
+        std::vector<AdmittanceStamp<RealT, IdxT>> stamps{{0, 0, 1.0, 2.0}, {0, 0, 3.0, 4.0}, {0, 2, -1.0, 0.5}};
+        network.assemble(stamps, {0, 2});
+        const ScalarT y[4] = {1.0, 2.0, 3.0, 4.0};
+        ScalarT       f[4] = {9.0, 9.0, 9.0, 9.0};
+        network.addCurrents(y, f);
+        success *= isEqual(f[0], ScalarT{-4.0});
+        success *= isEqual(f[1], ScalarT{20.5});
+        success *= isEqual(f[2], ScalarT{9.0});
+        success *= isEqual(f[3], ScalarT{9.0});
+
+        // Parameter changes and fault events reach the bus residual.
+        SystemModel<ScalarT, IdxT> system;
+        Bus<ScalarT, IdxT>         bus(ScalarT{1.0}, ScalarT{0.0});
+        LoadZ<ScalarT, IdxT>       load(loadZData(1.0, 0.0));
+        load.getBusPorts().template get<LoadZBuses::bus>().connect(&bus);
+        system.addBus(&bus);
+        system.addComponent(&load);
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        const auto expectIr = [&](RealT expected)
+        {
+          success *= system.evaluateResidual() == 0;
+          success *= isEqual(bus.Ir(), ScalarT{expected});
+        };
+
+        expectIr(-1.0);
+        load.setR(2.0);
+        expectIr(-0.5);
+        success *= bus.setFault(true, 1.0, 0.0) == 0;
+        expectIr(-1.5);
+        success *= bus.clearFault() == 0;
+        expectIr(-0.5);
+
+        return success.report(__func__);
+      }
+
+      TestOutcome monitoringRequiresSink()
+      {
+        TestStatus success = true;
+
+        const auto monitoring = [](bool add_sink)
+        {
+          PhasorDynamics::SystemModelData<RealT, IdxT> data;
+          data.bus.resize(1);
+          data.bus[0].bus_id   = 0;
+          data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
+          data.bus[0].monitored_variables.insert(PhasorDynamics::BusData<RealT, IdxT>::MonitorableVariables::Vr);
+          if (add_sink)
+          {
+            data.monitor_sink.push_back({Model::VariableMonitorFormat::CSV});
+          }
+          PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+          system.initializeMonitor();
+          return system.monitoring();
+        };
+
+        success *= !monitoring(false);
+        success *= monitoring(true);
+
+        return success.report(__func__);
       }
 
       /**
@@ -514,6 +587,48 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome jacobianCacheTracksChanges()
+      {
+        using namespace PhasorDynamics;
+
+        TestStatus success = true;
+
+        SystemModel<ScalarT, IdxT> system;
+        Bus<ScalarT, IdxT>         bus(ScalarT{1.0}, ScalarT{0.0});
+        LoadZ<ScalarT, IdxT>       load(loadZData(1.0, 0.0));
+        load.getBusPorts().template get<LoadZBuses::bus>().connect(&bus);
+        system.addBus(&bus);
+        system.addComponent(&load);
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        const auto expectDiagonal = [&](RealT expected)
+        {
+          success             *= system.evaluateJacobian() == 0;
+          auto*      jacobian  = system.getCsrJacobian();
+          const IdxT row       = bus.getResidualIndex(0);
+          const IdxT col       = bus.getVariableIndex(0);
+          for (IdxT i = jacobian->getRowData()[row]; i < jacobian->getRowData()[row + 1]; ++i)
+          {
+            if (jacobian->getColData()[i] == col)
+            {
+              success *= isEqual(jacobian->getValues()[i], expected);
+            }
+          }
+        };
+
+        expectDiagonal(-1.0);
+        expectDiagonal(-1.0); // from the snapshot
+        success *= bus.setFault(true, 1.0, 0.0) == 0;
+        expectDiagonal(-2.0);
+        load.setR(2.0);
+        expectDiagonal(-1.5);
+        success *= bus.clearFault() == 0;
+        expectDiagonal(-0.5);
+
+        return success.report(__func__);
+      }
+
       TestOutcome jacobian()
       {
         TestStatus success = true;

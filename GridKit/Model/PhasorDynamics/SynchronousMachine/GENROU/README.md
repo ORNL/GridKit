@@ -87,19 +87,8 @@ $\psi'_q$ | [p.u.] | Quadrature axis subtransient flux |
 $E'_d$    | [p.u.] | Direct axis transient flux        |
 
 #### Algebraic
-Symbol             | Units  | Description                                                      | Note
--------------------|--------|------------------------------------------------------------------|----------------------------------------------------------------
-$\psi''_q$         | [p.u.] | Total q-axis subtransient flux                                   |
-$\psi''_d$         | [p.u.] | Total d-axis subtransient flux                                   |
-$\psi''$           | [p.u.] | Machine total subtransient flux                                  |
-$k_{\mathrm{sat}}$ | [p.u.] | Saturation coefficient                                           |
-$V_d$              | [p.u.] | Machine internal voltage, d-axis                                 |
-$V_q$              | [p.u.] | Machine internal voltage, q-axis                                 |
-$T_\mathrm{e}$              | [p.u.] | Electrical torque                                                |
-$I_d$              | [p.u.] | Terminal current, d-axis                                         |
-$I_q$              | [p.u.] | Terminal current, q-axis                                         |
-$I_r$              | [p.u.] | Terminal current, real component on network reference frame      | Machine base
-$I_i$              | [p.u.] | Terminal current, imaginary component on network reference frame | Machine base
+
+None.
 
 ### External Variables
 
@@ -117,6 +106,24 @@ $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage from the excitation system   
 ## Model Equations
 
 Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
+
+The subtransient fluxes, saturation, internal voltage, terminal current, and electrical torque are explicit functions of the states and terminal voltage:
+
+```math
+\begin{aligned}
+  \psi''_{q} &:= -E'_{d}X_{q5} - \psi'_{q}X_{q4} \\
+  \psi''_{d} &:= E'_{q}X_{d5} + \psi'_{d}X_{d4} \\
+  \psi'' &:= \sqrt{(\psi''_{d})^2+(\psi''_{q})^2} \\
+  k_{\mathrm{sat}} &:= S_B q(\psi''-S_A) \\
+  V_d &:= -\psi''_{q}(1+\omega) \\
+  V_q &:= \psi''_{d}(1+\omega) \\
+  I_r &:= G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
+  I_i &:= B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
+  I_d &:= I_r \sin(\delta) - I_i \cos(\delta) \\
+  I_q &:= I_r \cos(\delta) + I_i \sin(\delta) \\
+  T_\mathrm{e} &:= (\psi''_{d} - I_dX''_d)I_q-(\psi''_{q} - I_qX''_d)I_d
+\end{aligned}
+```
 
 ### Internal Equations
 
@@ -145,21 +152,7 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
 
 #### Algebraic
 
-```math
-\begin{aligned}
-  0 &= -\psi''_{q} -E'_{d}X_{q5} - \psi'_{q}X_{q4} \\
-  0 &= -\psi''_{d} +E'_{q}X_{d5} + \psi'_{d}X_{d4}\\
-  0 &= -\psi'' +\sqrt{(\psi''_{d})^2+(\psi''_{q})^2} \\
-  0 &= -k_{\mathrm{sat}} + S_B q(\psi''-S_A) \\
-  0 &= -V_d -\psi''_{q}(1+\omega)\\
-  0 &= -V_q  +\psi''_{d}(1+\omega)\\
-  0 &= -T_\mathrm{e} +(\psi''_{d} - I_dX''_d)I_q-(\psi''_{q} - I_qX''_d)I_d \\
-  0 &= -I_d + I_r \sin(\delta) - I_i \cos(\delta) \\
-  0 &= -I_q + I_r \cos(\delta) + I_i \sin(\delta) \\
-  0 &= -I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
-  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
-\end{aligned}
-```
+None.
 
 ### External Equations
 

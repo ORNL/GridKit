@@ -49,6 +49,9 @@ namespace GridKit
       SubsystemModelTests()  = default;
       ~SubsystemModelTests() = default;
 
+      /// The flat network sums bus currents in another order: measured 1.6 eps
+      static constexpr RealT kResidualTol = 2.0 * std::numeric_limits<RealT>::epsilon();
+
       /**
        * @brief Compare a flat system with the same system split into
        * hierarchical subsystems built programmatically.
@@ -853,7 +856,7 @@ namespace GridKit
           const auto* f_top  = top.getResidual().getData();
           for (IdxT variable = 0; variable < flat.size(); ++variable)
           {
-            success *= isEqual(f_top[variable], f_flat[variable]);
+            success *= isEqual(f_top[variable], f_flat[variable], kResidualTol);
           }
         }
       }

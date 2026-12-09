@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -16,6 +17,21 @@ namespace GridKit
     using Log = ::GridKit::Utilities::Logger;
 
     /**
+     * @brief One constant entry of the network admittance matrix.
+     *
+     * The row bus draws (g + jb) times the voltage of the column bus. Indices
+     * are global indices of the real parts.
+     */
+    template <typename real_type, typename index_type>
+    struct AdmittanceStamp
+    {
+      index_type row;
+      index_type col;
+      real_type  g;
+      real_type  b;
+    };
+
+    /**
      * @brief Component model implementation base class.
      */
     template <class scalar_type, typename index_type>
@@ -28,6 +44,7 @@ namespace GridKit
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
+      using StampT     = AdmittanceStamp<RealT, IdxT>;
 
       Component() = default;
 
@@ -64,6 +81,17 @@ namespace GridKit
 
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
+
+      /**
+       * @brief Append this component's constant admittance stamps.
+       *
+       * @return true if the stamps are the component's complete bus current
+       * and Jacobian, which removes it from the evaluation sweeps.
+       */
+      virtual bool admittanceStamps(std::vector<StampT>& /* stamps */)
+      {
+        return false;
+      }
 
       /**
        * @brief Set the system variable indices of the connected signal inputs.
@@ -290,6 +318,12 @@ namespace GridKit
         return true;
       }
 
+      /// Share the system's admittance change counter with this component.
+      void setAdmittanceEpoch(std::uint64_t* epoch)
+      {
+        admittance_epoch_ = epoch;
+      }
+
       void updateTime(RealT t, RealT a) override
       {
         time_  = t;
@@ -334,6 +368,15 @@ namespace GridKit
       }
 
     protected:
+      /// Tell the system that this component's admittance changed.
+      void markAdmittanceChanged()
+      {
+        if (admittance_epoch_ != nullptr)
+        {
+          ++*admittance_epoch_;
+        }
+      }
+
       /**
        * @brief Log every problem verify() reports.
        *
@@ -652,6 +695,8 @@ namespace GridKit
       VectorT           ws_;
       /// Global indices of attached external signals
       std::vector<IdxT> ws_indices_;
+
+      std::uint64_t* admittance_epoch_{nullptr};
 
       RealT time_{0};
       RealT alpha_{0};

@@ -537,12 +537,6 @@ namespace AnalysisManager
     }
 
     template <class ScalarT, typename IdxT>
-    void Partitioned<ScalarT, IdxT>::setInitialStep(ScalarT time_step)
-    {
-      initial_step_ = static_cast<RealT>(time_step);
-    }
-
-    template <class ScalarT, typename IdxT>
     void Partitioned<ScalarT, IdxT>::setTolerance(ScalarT rel_tol,
                                                   ScalarT abs_tol_override)
     {
@@ -757,15 +751,7 @@ namespace AnalysisManager
       solver_ = PDAEStepCreate(ComponentResidual, AlgebraicResidual, t0, y_, yp_, static_cast<int>(component_masks_.size()), context_);
       checkAllocation(solver_, "PartitionedCreate");
       checkOutput(ARKodeSetUserData(solver_, this), "ARKodeSetUserData");
-      if (time_step_ == 0)
-      {
-        // PDAEStep has no initial step estimate
-        checkOutput(ARKodeSetInitStep(solver_, initial_step_), "ARKodeSetInitStep");
-      }
-      else
-      {
-        checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
-      }
+      checkOutput(ARKodeSetFixedStep(solver_, time_step_), "ARKodeSetFixedStep");
       checkOutput(ARKodeSetMaxNumSteps(solver_, static_cast<long int>(max_steps_)),
                   "ARKodeSetMaxNumSteps");
       checkOutput(PDAEStepSetMaxNonlinIters(solver_, max_coupling_iterations_),

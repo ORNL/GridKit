@@ -258,6 +258,35 @@ namespace GridKit
       return 0;
     }
 
+    /**
+     * @brief The pi-model is four constant stamps unless a terminal has no
+     * residual row, such as an infinite bus.
+     */
+    template <typename scalar_type, typename index_type>
+    bool Branch<scalar_type, index_type>::admittanceStamps(
+        std::vector<typename Component<ScalarT, IdxT>::StampT>& stamps)
+    {
+      const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
+
+      if (bus1->size() == 0 || bus2->size() == 0)
+      {
+        return false;
+      }
+
+      const IdxT row1 = bus1->getResidualIndices()[0];
+      const IdxT row2 = bus2->getResidualIndices()[0];
+      const IdxT col1 = bus1->getVariableIndices()[0];
+      const IdxT col2 = bus2->getVariableIndices()[0];
+
+      stamps.push_back({row1, col1, g11_, b11_});
+      stamps.push_back({row1, col2, g12_, b12_});
+      stamps.push_back({row2, col1, g21_, b21_});
+      stamps.push_back({row2, col2, g22_, b22_});
+
+      return true;
+    }
+
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
     {
@@ -387,6 +416,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
+      this->markAdmittanceChanged();
+
       g11_ = RealT{0.0};
       b11_ = RealT{0.0};
       g12_ = RealT{0.0};

@@ -43,6 +43,7 @@ namespace GridKit
 
         if (load)
         {
+          success *= (load->size() == 0);
           delete load;
         }
 
@@ -76,12 +77,10 @@ namespace GridKit
         bus.initialize();
         load.initialize();
 
-        const auto* y   = load.y().getData();
-        const auto* yp  = load.yp().getData();
-        success        *= isEqual(y[0], static_cast<ScalarT>(-3.2), tol_);
-        success        *= isEqual(y[1], static_cast<ScalarT>(-2.6), tol_);
-        success        *= isEqual(yp[0], static_cast<ScalarT>(0.0), tol_);
-        success        *= isEqual(yp[1], static_cast<ScalarT>(0.0), tol_);
+        success *= (load.size() == 0);
+        success *= (load.y().getSize() == 0);
+        success *= (load.yp().getSize() == 0);
+        success *= (load.getResidual().getSize() == 0);
 
         return success.report(__func__);
       }
@@ -109,15 +108,11 @@ namespace GridKit
 
         bus.initialize();
         success *= load.initialize() == 0;
-        bus.evaluateResidual();
         load.evaluateResidual();
+        bus.evaluateResidual();
 
-        const auto* y  = load.y().getData();
-        const auto* f  = load.getResidual().getData();
-        success       *= isEqual(y[0], static_cast<ScalarT>(ir), tol_);
-        success       *= isEqual(y[1], static_cast<ScalarT>(ii), tol_);
-        success       *= isEqual(f[0], static_cast<ScalarT>(0.0), tol_);
-        success       *= isEqual(f[1], static_cast<ScalarT>(0.0), tol_);
+        success *= isEqual(bus.Ir(), static_cast<ScalarT>(ir), tol_);
+        success *= isEqual(bus.Ii(), static_cast<ScalarT>(ii), tol_);
 
         // Reinitializing at a different voltage anchors the same current
         // there.
@@ -125,13 +120,11 @@ namespace GridKit
         bus.Vi() = 0.8;
         bus.y().setDataUpdated();
         success *= load.initialize() == 0;
-        bus.evaluateResidual();
         load.evaluateResidual();
+        bus.evaluateResidual();
 
-        success *= isEqual(y[0], static_cast<ScalarT>(ir), tol_);
-        success *= isEqual(y[1], static_cast<ScalarT>(ii), tol_);
-        success *= isEqual(f[0], static_cast<ScalarT>(0.0), tol_);
-        success *= isEqual(f[1], static_cast<ScalarT>(0.0), tol_);
+        success *= isEqual(bus.Ir(), static_cast<ScalarT>(ir), tol_);
+        success *= isEqual(bus.Ii(), static_cast<ScalarT>(ii), tol_);
 
         // A zero initialization voltage has no anchor and must fail.
         bus.Vr() = 0.0;
@@ -168,11 +161,40 @@ namespace GridKit
         load.evaluateResidual();
         bus.evaluateResidual();
 
-        const auto* f  = load.getResidual().getData();
-        success       *= isEqual(f[0], static_cast<ScalarT>(128.0 / 75.0), tol_);
-        success       *= isEqual(f[1], static_cast<ScalarT>(104.0 / 75.0), tol_);
-        success       *= isEqual(bus.Ir(), static_cast<ScalarT>(-3.2), tol_);
-        success       *= isEqual(bus.Ii(), static_cast<ScalarT>(-2.6), tol_);
+        success *= isEqual(bus.Ir(), static_cast<ScalarT>(-368.0 / 75.0), tol_);
+        success *= isEqual(bus.Ii(), static_cast<ScalarT>(-299.0 / 75.0), tol_);
+
+        return success.report(__func__);
+      }
+
+      TestOutcome pureZResidual()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(0.3, 0.4);
+        PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(-3.2, -2.6, 0.0, 0.0));
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
+
+        bus.allocate();
+        load.allocate();
+
+        bus.initialize();
+        load.initialize();
+
+        bus.Vr() = 0.9;
+        bus.Vi() = 1.2;
+        bus.y().setDataUpdated();
+
+        load.evaluateResidual();
+        bus.evaluateResidual();
+
+        success *= isEqual(bus.Ir(), static_cast<ScalarT>(-9.6), tol_);
+        success *= isEqual(bus.Ii(), static_cast<ScalarT>(-7.8), tol_);
 
         return success.report(__func__);
       }
@@ -236,9 +258,14 @@ namespace GridKit
         auto dependency_tracking_jacobian = DependencyTrackingJacobian(ir, ii, alphaI, alphaP);
         auto enzyme_jacobian              = EnzymeJacobian(ir, ii, alphaI, alphaP);
 
+        auto pure_z_dependency_tracking_jacobian = DependencyTrackingJacobian(ir, ii, ZERO<RealT>, ZERO<RealT>);
+        auto pure_z_enzyme_jacobian              = EnzymeJacobian(ir, ii, ZERO<RealT>, ZERO<RealT>);
+
+        success *= (dependency_tracking_jacobian.size() == 2);
         for (size_t i = 0; i < dependency_tracking_jacobian.size(); ++i)
         {
           success *= GridKit::Testing::isEqual(dependency_tracking_jacobian[i], enzyme_jacobian[i]);
+          success *= GridKit::Testing::isEqual(pure_z_dependency_tracking_jacobian[i], pure_z_enzyme_jacobian[i]);
         }
 
         return success.report(__func__);
@@ -265,24 +292,30 @@ namespace GridKit
 
         for (size_t i = 0; i < bus.size(); ++i)
         {
-          bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
-          bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
+          bus.setVariableIndex(i, i);
+          bus.setResidualIndex(i, i);
         }
 
-        bus.initialize();
+        bus.initialize(); //< Numbers the bus variables (even for y, odd for yp)
         load.initialize();
 
         load.updateTime(0.0, 1.0);
 
-        bus.evaluateResidual();
-        load.evaluateResidual(); //< Tracks dependencies
-        load.evaluateJacobian(); //< Converts dependencies to CSR
-        auto* model_jacobian = load.getCsrJacobian();
-        auto& output_stream  = Log::misc();
-        output_stream << "Sparse Csr Matrix: LoadZIP DependencyTracking Jacobian\n";
-        model_jacobian->print(output_stream);
+        load.evaluateResidual(); //< Tracks the current's dependence on the bus voltage
 
-        return GridKit::Testing::MapFromCsr(model_jacobian);
+        // The load has no variables, so its Jacobian is its current's
+        // dependence on the bus voltage. Fold the even (y) variable numbers
+        // back to variable indices.
+        std::vector<DependencyTracking::Variable::DependencyMap> dependencies(static_cast<size_t>(h.getSize()));
+        for (IdxT i = 0; i < h.getSize(); ++i)
+        {
+          for (const auto& [number, value] : h.getData()[i].getDependencies())
+          {
+            dependencies[static_cast<size_t>(i)][number / 2] += value;
+          }
+        }
+
+        return dependencies;
       }
 
       std::vector<DependencyTracking::Variable::DependencyMap> EnzymeJacobian(
@@ -305,8 +338,8 @@ namespace GridKit
 
         for (size_t i = 0; i < bus.size(); ++i)
         {
-          bus.setVariableIndex(i, i + load.size()); // Reset bus variable indices
-          bus.setResidualIndex(i, i + load.size()); // Reset bus residual indices
+          bus.setVariableIndex(i, i);
+          bus.setResidualIndex(i, i);
         }
 
         bus.initialize();

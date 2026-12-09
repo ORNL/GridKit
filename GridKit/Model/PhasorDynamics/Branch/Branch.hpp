@@ -83,6 +83,8 @@ namespace GridKit
 
       int setInService(bool in_service);
 
+      bool admittanceStamps(std::vector<typename Component<ScalarT, IdxT>::StampT>& stamps) override final;
+
       void setR(RealT R)
       {
         R_ = R;

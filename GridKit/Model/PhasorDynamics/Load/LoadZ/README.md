@@ -1,7 +1,7 @@
 # LoadZ
 
-Static constant-impedance load model. `LoadZ` owns terminal current states and
-adds their current contribution to the connected bus residual.
+Static constant-impedance load model. `LoadZ` adds its terminal current to the
+connected bus residual.
 
 ## Model Parameters
 
@@ -39,10 +39,7 @@ None.
 
 #### Algebraic
 
-Symbol | Units  | Description                           | Note
--------|--------|---------------------------------------|------
-$I_r$  | [p.u.] | Terminal current, real component      | Added to connected bus residual
-$I_i$  | [p.u.] | Terminal current, imaginary component | Added to connected bus residual
+None.
 
 ### External Variables
 
@@ -67,34 +64,20 @@ None.
 
 #### Algebraic
 
-```math
-\begin{aligned}
-0 &= I_r + G V_r - B V_i \\
-0 &= I_i + B V_r + G V_i
-\end{aligned}
-```
+None.
 
 ### External Equations
 
 ```math
 \begin{aligned}
-I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} + I_r \\
-I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
+I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} - (G V_r - B V_i) \\
+I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} - (B V_r + G V_i)
 \end{aligned}
 ```
 
 ## Initialization
 
-The initial bus voltage determines the terminal currents:
-
-```math
-\begin{aligned}
-I_r &\leftarrow -G V_r + B V_i \\
-I_i &\leftarrow -B V_r - G V_i
-\end{aligned}
-```
-
-The derivative vector entries initialize to zero.
+The LoadZ model has no internal state to initialize.
 
 ## Monitors
 
