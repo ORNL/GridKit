@@ -19,6 +19,10 @@ class Sundials(BuiltinSundials):
     # Remove once the branch can advance partitions concurrently.
     patch("pdaestep-advance-partitions.patch", when="@partitioned-dae")
 
+    # Extrapolate the coupling variables over the outer step instead of holding them.
+    # Remove once the branch generalizes w to a polynomial.
+    patch("pdaestep-coupling-extrapolation.patch", when="@partitioned-dae")
+
     # The branch registers ark_partitioned_dae.c without its .out file, which breaks install.
     # Remove once the branch includes examples/arkode/C_serial/ark_partitioned_dae.out.
     @when("@partitioned-dae")

@@ -1,0 +1,145 @@
+--- a/src/arkode/arkode_pdaestep.c
++++ b/src/arkode/arkode_pdaestep.c
+@@ -149,6 +149,9 @@
+ 
+   //TODO(SBR): Check if anything else needed here, e.g., checking init_type
+ 
++  /* A restart has no rate, so the first outer step holds w */
++  N_VConst(ZERO, step_mem->w_rate);
++
+   for (int i = 0; i < step_mem->partitions; i++)
+   {
+     if (step_mem->user_datas[i].component_res_jac != NULL)
+@@ -218,10 +221,18 @@
+ 
+   ark_mem->tcur = ark_mem->tn + ark_mem->h;
+ 
++  /* The coupled solve starts where the partitions ended */
++  N_VLinearSum(ONE, PDAEStepGetCouplingSubvector(ark_mem->yn), ark_mem->h,
++               step_mem->w_rate, PDAEStepGetCouplingSubvector(ark_mem->ycur));
++
+   *nflagPtr = pdaeStep_Nls(ark_mem, *nflagPtr);
+   if (*nflagPtr < 0) { return *nflagPtr; }
+   if (*nflagPtr > 0) { return TRY_AGAIN; }
+ 
++  N_VLinearSum(ONE / ark_mem->h, PDAEStepGetCouplingSubvector(ark_mem->ycur),
++               -ONE / ark_mem->h, PDAEStepGetCouplingSubvector(ark_mem->yn),
++               step_mem->w_rate);
++
+   return ARK_SUCCESS;
+ }
+ 
+@@ -257,6 +268,7 @@
+     N_VDestroy(step_mem->alg_pred);
+     N_VDestroy(step_mem->alg_ewt);
+     N_VDestroy(step_mem->alg);
++    N_VDestroy(step_mem->w_rate);
+     N_VDestroy(step_mem->yp);
+     if (step_mem->ida_mems != NULL)
+     {
+@@ -271,6 +283,7 @@
+       {
+         N_VDestroy(step_mem->user_datas[i].y);
+         N_VDestroy(step_mem->user_datas[i].yp);
++        N_VDestroy(step_mem->user_datas[i].w);
+       }
+     }
+     free(step_mem->ida_mems);
+@@ -295,15 +308,22 @@
+   // TODO(SBR): Print stats and other props
+ }
+ 
++/* Coupling variables over the outer step, w(t) = w_n + (t - t_n) w_rate */
++static N_Vector pdaeStep_Coupling(IDAUserData* ida_user_data, sunrealtype t)
++{
++  ARKodeMem ark_mem          = (ARKodeMem)ida_user_data->ark_mem;
++  ARKodePDAEStepMem step_mem = (ARKodePDAEStepMem)ark_mem->step_mem;
++  N_VLinearSum(ONE, PDAEStepGetCouplingSubvector(ark_mem->yn), t - ark_mem->tn,
++               step_mem->w_rate, ida_user_data->w);
++  return ida_user_data->w;
++}
++
+ static int pdaeStep_Residual(sunrealtype t, N_Vector y, N_Vector yp,
+                              N_Vector res, void* user_data)
+ {
+   IDAUserData* ida_user_data = (IDAUserData*)user_data;
+   void* arkode_user_data     = ((ARKodeMem)ida_user_data->ark_mem)->user_data;
+-
+-  // TODO(SBR): generalize w to polynomial. This is using w=w_n for now
+-  N_Vector w =
+-    PDAEStepGetCouplingSubvector(((ARKodeMem)ida_user_data->ark_mem)->yn);
++  N_Vector w                 = pdaeStep_Coupling(ida_user_data, t);
+ 
+   return ida_user_data->component_res_fn(ida_user_data->partition, t, y, w, yp,
+                                          res, arkode_user_data);
+@@ -317,9 +337,7 @@
+ {
+   IDAUserData* ida_user_data = (IDAUserData*)user_data;
+   void* arkode_user_data     = ((ARKodeMem)ida_user_data->ark_mem)->user_data;
+-  // TODO(SBR): generalize w to polynomial. This is using w=w_n for now
+-  N_Vector w =
+-    PDAEStepGetCouplingSubvector(((ARKodeMem)ida_user_data->ark_mem)->yn);
++  N_Vector w                 = pdaeStep_Coupling(ida_user_data, t);
+ 
+   return ida_user_data->component_res_jac(ida_user_data->partition, t, c_j, y,
+                                           w, yp, r, Jac, arkode_user_data);
+@@ -331,9 +349,7 @@
+ {
+   IDAUserData* ida_user_data = (IDAUserData*)user_data;
+   void* arkode_user_data     = ((ARKodeMem)ida_user_data->ark_mem)->user_data;
+-  // TODO(SBR): generalize w to polynomial. This is using w=w_n for now
+-  N_Vector w =
+-    PDAEStepGetCouplingSubvector(((ARKodeMem)ida_user_data->ark_mem)->yn);
++  N_Vector w                 = pdaeStep_Coupling(ida_user_data, t);
+ 
+   return ida_user_data->component_res_jtimes(ida_user_data->partition, t, y, w,
+                                              yp, r, v, Jv, c_j,
+@@ -438,6 +454,14 @@
+     return NULL;
+   }
+   N_VScale(1, yp0, step_mem->yp);
++  step_mem->w_rate = N_VClone(PDAEStepGetCouplingSubvector(y0));
++  if (step_mem->w_rate == NULL)
++  {
++    arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
++                    "Unable to clone coupling vector");
++    ARKodeFree((void**)&ark_mem);
++    return NULL;
++  }
+   step_mem->partitions = partitions;
+   step_mem->order      = DEFAULT_ORDER;
+   step_mem->maxcor     = DEFAULT_MAX_COR;
+@@ -559,6 +583,15 @@
+       step_mem->user_datas[i].yp = ypi;
+     }
+ 
++    step_mem->user_datas[i].w = N_VClone(PDAEStepGetCouplingSubvector(y0));
++    if (step_mem->user_datas[i].w == NULL)
++    {
++      arkProcessError(ark_mem, ARK_MEM_FAIL, __LINE__, __func__, __FILE__,
++                      "Unable to create w N_Vector for partition %i", i);
++      ARKodeFree((void**)&ark_mem);
++      return NULL;
++    }
++
+     step_mem->user_datas[i].ark_mem              = ark_mem;
+     step_mem->user_datas[i].partition            = i;
+     step_mem->user_datas[i].component_res_fn     = component_res_fn;
+--- a/src/arkode/arkode_pdaestep_impl.h
++++ b/src/arkode/arkode_pdaestep_impl.h
+@@ -46,6 +46,7 @@
+    */
+   N_Vector y;
+   N_Vector yp;
++  N_Vector w; /* coupling variables at this partition's time */
+ } IDAUserData;
+ 
+ typedef struct
+@@ -63,6 +64,7 @@
+   N_Vector alg_tmp;
+   N_Vector alg_linsol_x;
+   N_Vector alg_ewt;
++  N_Vector w_rate; /* coupling variable rate over the last outer step */
+   void** ida_mems;
+   IDAUserData* user_datas;
+   SUNNonlinearSolver NLS;
