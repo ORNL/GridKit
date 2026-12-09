@@ -1,0 +1,16 @@
+{
+  "system_model_file": "Texas7k.case.json",
+  "state_file": "Texas7k.state.json",
+  "output_file": "Texas7k.csv",
+  "dt_monitor": 0.25,
+  "tmax": 300.0,
+  "max_order": 2,
+  "events": [
+    {
+      "time": 6.0,
+      "type": "withdrawal",
+      "w": 0.05,
+      "device": "119"
+    }
+  ]
+}
