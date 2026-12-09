@@ -112,6 +112,11 @@ namespace GridKit
         // Test answer keys
         const std::vector<ScalarT> res_answer = {-0.15, -2.0, 0.25};
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gen.allocate();
         gov.allocate();
@@ -120,9 +125,9 @@ namespace GridKit
         gen.initialize();
         gov.initialize();
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
         gov.evaluateResidual();
+        bus.evaluateResidual();
 
         // Set variable values matching the answer key
         auto* y  = gov.y().getData();
@@ -220,6 +225,11 @@ namespace GridKit
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gov.allocate();
         gen.allocate();
@@ -228,9 +238,9 @@ namespace GridKit
         gen.initialize();
         gov.initialize();
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
         gov.evaluateResidual();
+        bus.evaluateResidual();
 
         // Require results to be within machine precision
         auto tol = 10 * std::numeric_limits<RealT>::epsilon();
@@ -331,6 +341,11 @@ namespace GridKit
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gov.allocate();
         gen.allocate();
@@ -343,9 +358,9 @@ namespace GridKit
 
         gov.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
         gov.evaluateResidual();
+        bus.evaluateResidual();
 
         gov.evaluateJacobian();
         auto* model_jacobian = gov.getCsrJacobian();
@@ -372,6 +387,11 @@ namespace GridKit
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         gov.getPorts().in.template get<PhasorDynamics::Governor::Tgov1SignalInputs::speed>().connect(&omega);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gov.allocate();
         gen.allocate();
@@ -384,9 +404,9 @@ namespace GridKit
 
         gov.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
         gov.evaluateResidual();
+        bus.evaluateResidual();
 
         gov.setSignalIndices();
         gov.evaluateJacobian();

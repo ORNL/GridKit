@@ -31,6 +31,7 @@ namespace GridKit
       using SignalT   = PhasorDynamics::SignalNode<ScalarT, IdxT>;
       using SignalIn  = PhasorDynamics::BusSignalInputs;
       using SignalOut = PhasorDynamics::BusSignalOutputs;
+      using VectorT   = typename BusT::VectorT;
 
       BusSignalVoltageInTests()  = default;
       ~BusSignalVoltageInTests() = default;
@@ -175,18 +176,24 @@ namespace GridKit
         success *= isEqual(ir_node.read(), 0.0);
         success *= isEqual(ii_node.read(), 0.0);
 
-        // Two attached components add their injections
-        bus.Ir() += -3.7;
-        bus.Ii() += 2.4;
-        bus.Ir() += 1.3;
-        bus.Ii() += -0.8;
-        success  *= isEqual(ir_node.read(), -2.4);
-        success  *= isEqual(ii_node.read(), 1.6);
-
-        // Re-evaluating resets the sums
+        // Two attached components connect their injections
+        VectorT h;
+        h.resize(4);
+        h.getData()[0] = -3.7;
+        h.getData()[1] = 2.4;
+        h.getData()[2] = 1.3;
+        h.getData()[3] = -0.8;
+        bus.bindCurrents(h);
+        bus.connectCurrent(0);
+        bus.connectCurrent(2);
         bus.evaluateResidual();
-        success *= isEqual(ir_node.read(), 0.0);
-        success *= isEqual(ii_node.read(), 0.0);
+        success *= isEqual(ir_node.read(), -2.4);
+        success *= isEqual(ii_node.read(), 1.6);
+
+        // Re-evaluating recomputes the sums
+        bus.evaluateResidual();
+        success *= isEqual(ir_node.read(), -2.4);
+        success *= isEqual(ii_node.read(), 1.6);
 
         return success.report(__func__);
       }
@@ -270,7 +277,12 @@ namespace GridKit
         success *= isEqual(bus.Vi().getDependencies(), expected_vi);
 
         // A component injection depending on the bus voltage propagates
-        bus.Ir() += 2.0 * bus.Vr();
+        typename DtBusT::VectorT h;
+        h.resize(2);
+        h.getData()[0] = 2.0 * bus.Vr();
+        bus.bindCurrents(h);
+        bus.connectCurrent(0);
+        bus.evaluateResidual();
         VariableT::DependencyMap expected_ir{{vr_var_number, 2.0}};
         success *= isEqual(bus.Ir().getDependencies(), expected_ir);
 

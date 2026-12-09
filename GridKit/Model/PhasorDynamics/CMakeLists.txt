@@ -72,6 +72,10 @@ gridkit_add_library(
     GridKit::phasor_dynamics_components
   INCLUDE_DIRECTORIES PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+if(GRIDKIT_ENABLE_OPENMP)
+  target_link_libraries(phasor_dynamics_systemmodel PUBLIC OpenMP::OpenMP_CXX)
+endif()
+
 gridkit_add_library(
   phasor_dynamics_systemmodel_dependency_tracking
   SOURCES SystemModelDependencyTracking.cpp

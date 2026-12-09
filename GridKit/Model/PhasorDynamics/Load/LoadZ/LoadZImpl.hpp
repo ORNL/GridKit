@@ -31,7 +31,8 @@ namespace GridKit
       R_ = reader.readReal(Parameter::R).value_or(R_);
       X_ = reader.readReal(Parameter::X).value_or(X_);
 
-      size_ = 2;
+      size_         = 2;
+      current_size_ = bus_ports_.sizeCurrents();
       setDerivedParams();
       initializeMonitor();
     }
@@ -78,7 +79,7 @@ namespace GridKit
 
       // Resize coupling data
       wb_.resize(2);
-      h_.resize(2);
+      bus_ports_.connectCurrents(current_offset_);
 
       allocated_ = true;
       return 0;
@@ -188,7 +189,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Residual contribution of the load is pushed to the bus.
+     * @brief Residual contribution of the load to the bus.
      *
      */
     template <typename scalar_type, typename index_type>
@@ -204,12 +205,6 @@ namespace GridKit
       auto*       h  = h_.getData();
       evaluateInternalResidual(y, yp, wb, f);
       evaluateBusResidual(y, yp, wb, h);
-      Ir() += h[0];
-      Ii() += h[1];
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
       f_.setDataUpdated();
 
       return 0;

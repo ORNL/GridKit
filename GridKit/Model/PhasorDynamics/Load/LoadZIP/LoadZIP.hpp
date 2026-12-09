@@ -28,6 +28,8 @@ namespace GridKit
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::current_size_;
+      using Component<scalar_type, index_type>::current_offset_;
       using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
@@ -100,16 +102,6 @@ namespace GridKit
       ScalarT& Vi()
       {
         return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      ScalarT& Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      ScalarT& Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       const Model::VariableMonitorBase* getMonitor() const override;

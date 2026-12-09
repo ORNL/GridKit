@@ -41,7 +41,8 @@ namespace GridKit
       {
         initializeParameters(data);
         initializeMonitor();
-        size_ = static_cast<IdxT>(Utilities::enum_size<RegcaInternalVariables>());
+        size_         = static_cast<IdxT>(Utilities::enum_size<RegcaInternalVariables>());
+        current_size_ = bus_ports_.sizeCurrents();
       }
 
       template <typename scalar_type, typename index_type>
@@ -110,24 +111,6 @@ namespace GridKit
       scalar_type& Regca<scalar_type, index_type>::Vi()
       {
         return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
-      }
-
-      /**
-       * @brief Access the terminal-bus real-current accumulation target.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Ir()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
-      }
-
-      /**
-       * @brief Access the terminal-bus imaginary-current accumulation target.
-       */
-      template <typename scalar_type, typename index_type>
-      scalar_type& Regca<scalar_type, index_type>::Ii()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       /**
@@ -257,8 +240,7 @@ namespace GridKit
 
         wb_.resize(2);
         wb_.setToZero();
-        h_.resize(2);
-        h_.setToZero();
+        bus_ports_.connectCurrents(current_offset_);
 
         auto signal_size = Utilities::enum_size<RegcaExternalVariables>();
         ws_.resize(static_cast<IdxT>(signal_size));
@@ -637,13 +619,11 @@ namespace GridKit
       }
 
       /**
-       * @brief Evaluate model residuals and accumulate the branch current.
+       * @brief Evaluate model residuals and the converter current.
        *
-       * Refreshes the bus and signal interface buffers, evaluates the internal
-       * and bus residuals, and accumulates the converter current into the terminal
-       * bus. Unattached command ports use the setpoints latched by initialize().
-       *
-       * @pre The terminal-bus residual has been zeroed for this evaluation.
+       * Refreshes the bus and signal interface buffers and evaluates the
+       * internal and bus residuals. Unattached command ports use the
+       * setpoints latched by initialize().
        */
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::evaluateResidual()
@@ -678,10 +658,6 @@ namespace GridKit
         evaluateInternalResidual(y, yp, wb, ws, f);
         evaluateBusResidual(y, yp, wb, h);
         f_.setDataUpdated();
-
-        Ir() += h[0];
-        Ii() += h[1];
-        bus_ports_.template get<ModelDataT::Buses::bus>()->getResidual().setDataUpdated();
 
         return 0;
       }

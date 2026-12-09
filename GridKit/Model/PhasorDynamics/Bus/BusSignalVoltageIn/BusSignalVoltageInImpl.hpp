@@ -190,20 +190,19 @@ namespace GridKit
     }
 
     /*!
-     * @brief Reset current sums to zero.
+     * @brief Sum the connected device currents.
      *
-     * Components attached to the bus accumulate their injections into Ir()
-     * and Ii() afterwards. The voltage needs no update here: Vr() and Vi()
-     * read the input signals directly.
+     * The voltage needs no update here: Vr() and Vi() read the input
+     * signals directly.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
+     * @pre Connected devices have evaluated their residuals.
      */
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageIn<scalar_type, index_type>::evaluateResidual()
     {
       Ir_ = 0.0;
       Ii_ = 0.0;
+      this->addCurrents(Ir_, Ii_);
       return 0;
     }
 

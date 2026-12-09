@@ -72,6 +72,8 @@ namespace GridKit
         using Component<scalar_type, index_type>::abs_tol_;
         using Component<scalar_type, index_type>::f_;
         using Component<scalar_type, index_type>::h_;
+        using Component<scalar_type, index_type>::current_size_;
+        using Component<scalar_type, index_type>::current_offset_;
         using Component<scalar_type, index_type>::J_cols_buffer_;
         using Component<scalar_type, index_type>::J_rows_buffer_;
         using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -205,8 +207,6 @@ namespace GridKit
 
         ScalarT& Vr();
         ScalarT& Vi();
-        ScalarT& Ir();
-        ScalarT& Ii();
 
         static RealT iramp(RealT value);
 

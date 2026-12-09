@@ -225,11 +225,9 @@ namespace GridKit
     }
 
     /*!
-     * @brief Reset the current balance to the fault current.
+     * @brief Sum the fault current and the connected device currents.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     *
+     * @pre Connected devices have evaluated their residuals.
      */
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::evaluateResidual()
@@ -238,6 +236,7 @@ namespace GridKit
 
       f[0] = -(fault_g_ * Vr() - fault_b_ * Vi());
       f[1] = -(fault_b_ * Vr() + fault_g_ * Vi());
+      this->addCurrents(f[0], f[1]);
       f_.setDataUpdated();
       return 0;
     }

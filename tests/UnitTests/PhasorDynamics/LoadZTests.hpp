@@ -75,14 +75,19 @@ namespace GridKit
         PhasorDynamics::LoadZ<ScalarT, IdxT>       load(loadZData(R, X));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
+
         bus.allocate();
         load.allocate();
 
         bus.initialize();
         load.initialize();
 
-        bus.evaluateResidual();
         load.evaluateResidual();
+        bus.evaluateResidual();
 
         success *= isEqual(bus.Ir(), Ir);
         success *= isEqual(bus.Ii(), Ii);
@@ -103,6 +108,11 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>   bus(Vr, Vi);
         PhasorDynamics::LoadZ<DependencyTracking::Variable, IdxT> load(loadZData(R, X));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();
@@ -143,6 +153,11 @@ namespace GridKit
         auto                                       data = makeData();
         PhasorDynamics::LoadZ<ScalarT, IdxT>       load(data);
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();
@@ -187,6 +202,11 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>   bus(Vr, Vi);
         PhasorDynamics::LoadZ<ScalarT, IdxT> load(loadZData(R, X));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();

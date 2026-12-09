@@ -726,9 +726,9 @@ namespace GridKit
       using Data   = PhasorDynamics::Converter::RegcaData<RealT, IdxT>;
       using Ext    = typename Data::SignalInputs;
 
-      /// Owns a terminal bus, the model under test, and its two command
-      /// signals. Copying would dangle the bus pointer regca holds, so the
-      /// fixture is pinned.
+      /// Owns a terminal bus, the model under test, its bus currents, and its
+      /// two command signals. Copying would dangle the bus pointer regca holds,
+      /// so the fixture is pinned.
       template <typename T>
       struct Fixture
       {
@@ -739,6 +739,10 @@ namespace GridKit
             iqcmd_index(ipcmd_index + 1)
         {
           regca.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
+
+          h.resize(regca.sizeCurrents());
+          bus.bindCurrents(h);
+          regca.bindCurrents(h, 0);
         }
 
         Fixture(const Fixture&)            = delete;
@@ -786,20 +790,21 @@ namespace GridKit
           return true;
         }
 
-        /// Zeroes the bus injection, then accumulates regca into it. The
+        /// Evaluates regca, then the bus that sums its injection. The
         /// ordering the models require.
         int evaluate()
         {
-          const int bus_status = bus.evaluateResidual();
-          if (bus_status != 0)
+          const int regca_status = regca.evaluateResidual();
+          if (regca_status != 0)
           {
-            return bus_status;
+            return regca_status;
           }
-          return regca.evaluateResidual();
+          return bus.evaluateResidual();
         }
 
         PhasorDynamics::Bus<T, IdxT>              bus;
         PhasorDynamics::Converter::Regca<T, IdxT> regca;
+        LinearAlgebra::Vector<T, IdxT>            h;
 
         T    ipcmd{};
         T    iqcmd{};

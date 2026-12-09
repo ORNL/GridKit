@@ -159,22 +159,20 @@ namespace GridKit
     }
 
     /*!
-     * @brief Reset slack currents to zero.
+     * @brief Sum the slack currents.
      *
-     * Infinite bus does not compute residuals, so here we just reset
-     * current values to zero. Components connected to the infinite bus
-     * will add their currents to Ir_ and Ii_. The resultant will be slack
-     * current that the infinite bus has to pick up.
+     * Infinite bus does not compute residuals, so here we just sum the
+     * currents of the connected devices into Ir_ and Ii_. The resultant
+     * is the slack current that the infinite bus has to pick up.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
-     *
+     * @pre Connected devices have evaluated their residuals.
      */
     template <typename scalar_type, typename index_type>
     int BusInfinite<scalar_type, index_type>::evaluateResidual()
     {
       Ir_ = 0.0;
       Ii_ = 0.0;
+      this->addCurrents(Ir_, Ii_);
       return 0;
     }
 

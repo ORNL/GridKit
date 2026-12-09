@@ -103,9 +103,13 @@ namespace GridKit
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(makeGenrouData());
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.allocate();
         gen.initialize();
@@ -144,9 +148,13 @@ namespace GridKit
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
@@ -246,6 +254,11 @@ namespace GridKit
             1.2,
             -static_cast<ScalarT>(13.) / static_cast<ScalarT>(130.),
             -static_cast<ScalarT>(143.) / static_cast<ScalarT>(52.)};
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
 
         bus.allocate();
         bus.initialize();
@@ -350,6 +363,11 @@ namespace GridKit
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT> gen(makeGenrouData());
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gen.allocate();
 
@@ -364,8 +382,8 @@ namespace GridKit
 
         gen.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
+        bus.evaluateResidual();
 
         bus.evaluateJacobian();
         gen.evaluateJacobian();
@@ -385,6 +403,11 @@ namespace GridKit
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(makeGenrouData());
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gen.allocate();
 
@@ -399,8 +422,8 @@ namespace GridKit
 
         gen.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
+        bus.evaluateResidual();
 
         bus.evaluateJacobian();
         gen.evaluateJacobian();

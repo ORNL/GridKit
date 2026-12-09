@@ -356,18 +356,20 @@ namespace GridKit
 
         nnz_ = 0;
         this->allocateVectors(size_);
+        h_.resize(current_size_);
       }
 
       if (y_.getSize() != size_
           || yp_.getSize() != size_
           || f_.getSize() != size_
-          || abs_tol_.getSize() != size_)
+          || abs_tol_.getSize() != size_
+          || h_.getSize() != current_size_)
       {
         Log::error() << "SystemModel vector sizes do not match the system size\n";
         throw std::runtime_error("SystemModel allocation failed");
       }
 
-      bindChildren(0);
+      bindChildren(0, h_, 0);
 
       // Verify component configuration
       if (!this->verifyAndLog())
@@ -408,12 +410,15 @@ namespace GridKit
 
     /**
      * @brief Set and return the size of this system, including subsystems
+     *
+     * Also sets the number of bus current entries of this system.
      */
     template <typename scalar_type, typename index_type>
     typename SystemModel<scalar_type, index_type>::IdxT
     SystemModel<scalar_type, index_type>::computeSize()
     {
-      size_ = 0;
+      size_         = 0;
+      current_size_ = 0;
 
       for (const auto& bus : buses_)
       {
@@ -422,12 +427,14 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        size_ += component->size();
+        size_         += component->size();
+        current_size_ += component->sizeCurrents();
       }
 
       for (const auto& subsystem : subsystems_)
       {
-        size_ += subsystem->computeSize();
+        size_         += subsystem->computeSize();
+        current_size_ += subsystem->sizeCurrents();
       }
 
       return size_;
@@ -436,10 +443,17 @@ namespace GridKit
     /**
      * @brief Bind buses, components and subsystems to this system's vectors
      *
-     * @param[in] global_offset - Global index of this system's first variable
+     * Buses and components at every level bind to the top-level bus current
+     * vector, since a device may connect to a bus of a parent system.
+     *
+     * @param[in] global_offset  - Global index of this system's first variable
+     * @param[in] h              - Top-level bus current vector
+     * @param[in] current_offset - Position of this system's first current in h
      */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset)
+    void SystemModel<scalar_type, index_type>::bindChildren(IdxT     global_offset,
+                                                            VectorT& h,
+                                                            IdxT     current_offset)
     {
       offset_ = global_offset;
 
@@ -469,8 +483,10 @@ namespace GridKit
 
       for (const auto& bus : buses_)
       {
-        const int bind_status = bus->bind(y_, yp_, f_, abs_tol_, offset);
-        if (bind_status != 0)
+        bus->clearCurrents();
+        const int bind_status    = bus->bind(y_, yp_, f_, abs_tol_, offset);
+        const int current_status = bus->bindCurrents(h);
+        if (bind_status != 0 || current_status != 0)
         {
           Log::error() << "Failed to bind bus vectors to system storage\n";
           throw std::runtime_error("SystemModel allocation failed");
@@ -493,8 +509,9 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
-        const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
-        if (bind_status != 0)
+        const int bind_status    = component->bind(y_, yp_, f_, abs_tol_, offset);
+        const int current_status = component->bindCurrents(h, current_offset);
+        if (bind_status != 0 || current_status != 0)
         {
           Log::error() << "Failed to bind component vectors to system storage\n";
           throw std::runtime_error("SystemModel allocation failed");
@@ -512,7 +529,8 @@ namespace GridKit
           component->setResidualIndex(j, global_offset + offset + j);
         }
 
-        offset += component->size();
+        offset         += component->size();
+        current_offset += component->sizeCurrents();
       }
 
       for (const auto& subsystem : subsystems_)
@@ -524,9 +542,10 @@ namespace GridKit
           throw std::runtime_error("SystemModel allocation failed");
         }
 
-        subsystem->bindChildren(global_offset + offset);
+        subsystem->bindChildren(global_offset + offset, h, current_offset);
 
-        offset += subsystem->size();
+        offset         += subsystem->size();
+        current_offset += subsystem->sizeCurrents();
       }
 
       if (offset != size_)
@@ -807,32 +826,34 @@ namespace GridKit
      * @brief Compute system residual vector
      *
      * Buses and components read and write their bound system-vector slices
-     * directly.
-     *
-     * @warning Residuals must be computed for buses, before component
-     * residuals are computed. Buses own residuals for currents
-     * Ir and Ii, but the contributions to these residuals come
-     * from components. Buses assign their residual values, while components
-     * add to those values by in-place addition. This is why (for now) bus
-     * residuals need to be computed first.
-     * For the same reason, external buses are evaluated before subsystems.
+     * directly. Components write only their own residuals and bus currents,
+     * so they are evaluated in parallel. Buses then sum the currents of their
+     * connected components, including those in subsystems.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
-      for (const auto& bus : buses_)
-      {
-        bus->evaluateResidual();
-      }
-
-      for (const auto& component : components_)
-      {
-        component->evaluateResidual();
-      }
-
       for (const auto& subsystem : subsystems_)
       {
         subsystem->evaluateResidual();
+      }
+
+      const auto num_components = components_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+      for (std::size_t i = 0; i < num_components; ++i)
+      {
+        components_[i]->evaluateResidual();
+      }
+
+      const auto num_buses = buses_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+      for (std::size_t i = 0; i < num_buses; ++i)
+      {
+        buses_[i]->evaluateResidual();
       }
 
       f_.setDataUpdated();

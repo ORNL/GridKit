@@ -39,6 +39,8 @@ namespace GridKit
       using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::wb_;
       using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::current_size_;
+      using Component<scalar_type, index_type>::current_offset_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -148,16 +150,6 @@ namespace GridKit
         return bus_ports_.template get<ModelDataT::Buses::bus1>()->Vi();
       }
 
-      ScalarT& Ir1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Ir();
-      }
-
-      ScalarT& Ii1()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus1>()->Ii();
-      }
-
       ScalarT& Vr2()
       {
         return bus_ports_.template get<ModelDataT::Buses::bus2>()->Vr();
@@ -166,16 +158,6 @@ namespace GridKit
       ScalarT& Vi2()
       {
         return bus_ports_.template get<ModelDataT::Buses::bus2>()->Vi();
-      }
-
-      ScalarT& Ir2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ir();
-      }
-
-      ScalarT& Ii2()
-      {
-        return bus_ports_.template get<ModelDataT::Buses::bus2>()->Ii();
       }
 
     public:

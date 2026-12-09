@@ -28,16 +28,16 @@ namespace GridKit
      * connected to a linked signal, and reading the voltage through an
      * unlinked inlet throws. No default voltage is ever used. The bus has
      * no unknowns and no equations (size() == 0, like @ref BusInfinite).
-     * Components attached to the bus add their current injections to Ir()
+     * The bus sums the current injections of attached components in Ir()
      * and Ii(); the resulting sums are published on signal outlets `ir`
      * and `ii`.
      *
      * @note Signal ports have to be connected before allocate() is called, since
      *       the output signals are linked there.
      *
-     * @warning The current sums are complete only after all attached
-     *          components have evaluated their residuals. A consumer of the
-     *          `ir` and `ii` signals must be evaluated after them.
+     * @warning The current sums are complete only after this bus has
+     *          evaluated its residual. A consumer of the `ir` and `ii`
+     *          signals must be evaluated after it.
      */
     template <typename scalar_type, typename index_type>
     class BusSignalVoltageIn : public BusBase<scalar_type, index_type>

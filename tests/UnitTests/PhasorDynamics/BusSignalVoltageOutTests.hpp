@@ -32,6 +32,7 @@ namespace GridKit
       using SignalT   = PhasorDynamics::SignalNode<ScalarT, IdxT>;
       using SignalIn  = PhasorDynamics::BusSignalInputs;
       using SignalOut = PhasorDynamics::BusSignalOutputs;
+      using VectorT   = typename BusT::VectorT;
 
       BusSignalVoltageOutTests()  = default;
       ~BusSignalVoltageOutTests() = default;
@@ -163,18 +164,23 @@ namespace GridKit
         success *= isEqual(bus.getResidual().getData()[0], Ir);
         success *= isEqual(bus.getResidual().getData()[1], Ii);
 
-        // A device attached to the bus adds its current after the bus residual
-        bus.Ir() += 1.3;
-        bus.Ii() += -0.8;
-        success  *= isEqual(bus.Ir(), Ir + 1.3);
-        success  *= isEqual(bus.Ii(), Ii - 0.8);
+        // A device attached to the bus adds its current to the signal current
+        VectorT h;
+        h.resize(2);
+        h.getData()[0] = 1.3;
+        h.getData()[1] = -0.8;
+        bus.bindCurrents(h);
+        bus.connectCurrent(0);
+        bus.evaluateResidual();
+        success *= isEqual(bus.Ir(), Ir + 1.3);
+        success *= isEqual(bus.Ii(), Ii - 0.8);
 
-        // Re-evaluating resets and re-reads the signals
+        // Re-evaluating re-reads the signals
         Ir = 0.55;
         Ii = -1.25;
         bus.evaluateResidual();
-        success *= isEqual(bus.Ir(), Ir);
-        success *= isEqual(bus.Ii(), Ii);
+        success *= isEqual(bus.Ir(), Ir + 1.3);
+        success *= isEqual(bus.Ii(), Ii - 0.8);
 
         return success.report(__func__);
       }

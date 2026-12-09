@@ -77,16 +77,21 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
 
         PhasorDynamics::Branch<ScalarT, IdxT> branch(branchData(R, X, G, B));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(branch.sizeCurrents());
+        bus1.bindCurrents(h);
+        bus2.bindCurrents(h);
+        branch.bindCurrents(h, 0);
         branch.allocate();
         branch.evaluateResidual();
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
 
         success *= isEqual(bus1.Ir(), Ir1);
         success *= isEqual(bus1.Ii(), Ii1);
@@ -124,10 +129,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
 
         using Data         = PhasorDynamics::BranchData<RealT, IdxT>;
         using Parameter    = typename Data::Parameters;
@@ -147,8 +150,15 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> branch(data);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(branch.sizeCurrents());
+        bus1.bindCurrents(h);
+        bus2.bindCurrents(h);
+        branch.bindCurrents(h, 0);
         branch.allocate();
         branch.evaluateResidual();
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
 
         success *= isEqual(bus1.Ir(), Ir1);
         success *= isEqual(bus1.Ii(), Ii1);
@@ -177,10 +187,8 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT> bus2(Vr2, Vi2);
         bus1.allocate();
         bus1.initialize();
-        bus1.evaluateResidual();
         bus2.allocate();
         bus2.initialize();
-        bus2.evaluateResidual();
         bus1.Vr().setVariableNumber(0);
         bus1.Vi().setVariableNumber(1);
         bus2.Vr().setVariableNumber(2);
@@ -189,9 +197,16 @@ namespace GridKit
         PhasorDynamics::Branch<DependencyTracking::Variable, IdxT> branch(branchData(R, X, G, B));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(branch.sizeCurrents());
+        bus1.bindCurrents(h);
+        bus2.bindCurrents(h);
+        branch.bindCurrents(h, 0);
         branch.allocate();
         branch.evaluateResidual(); ///< Computes the residual and the Jacobian values by tracking
                                    ///< the dependencies
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
 
         std::vector<DependencyTracking::Variable>                residuals{bus1.Ir(), bus1.Ii(), bus2.Ir(), bus2.Ii()};
         std::vector<DependencyTracking::Variable::DependencyMap> ref = analyticalJacobian(R, X, G, B);
@@ -234,8 +249,15 @@ namespace GridKit
         PhasorDynamics::Branch<DependencyTracking::Variable, IdxT> branch(branchData(R, X, G, B, tap, phase));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(branch.sizeCurrents());
+        bus1.bindCurrents(h);
+        bus2.bindCurrents(h);
+        branch.bindCurrents(h, 0);
         branch.allocate();
         branch.evaluateResidual();
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
 
         std::vector<DependencyTracking::Variable>                residuals{bus1.Ir(), bus1.Ii(), bus2.Ir(), bus2.Ii()};
         std::vector<DependencyTracking::Variable::DependencyMap> ref = analyticalJacobian(R, X, G, B, tap, phase);
@@ -273,6 +295,11 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> branch(branchData(2.0, 4.0, 0.2, 1.2));
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(branch.sizeCurrents());
+        bus1.bindCurrents(h);
+        bus2.bindCurrents(h);
+        branch.bindCurrents(h, 0);
         branch.allocate();
         branch.evaluateJacobian();
         const IdxT nnz                     = branch.nnz();
@@ -283,9 +310,9 @@ namespace GridKit
         const std::vector<RealT> values(jacobian->getValues(), jacobian->getValues() + nnz);
 
         success *= branch.setInService(false) == 0;
+        branch.evaluateResidual();
         bus1.evaluateResidual();
         bus2.evaluateResidual();
-        branch.evaluateResidual();
         success *= isEqual(bus1.Ir(), ScalarT{0.0});
         success *= isEqual(bus1.Ii(), ScalarT{0.0});
         success *= isEqual(bus2.Ir(), ScalarT{0.0});
@@ -337,25 +364,33 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus2(Vr2, Vi2);
         ref_bus1.allocate();
         ref_bus1.initialize();
-        ref_bus1.evaluateResidual();
         ref_bus2.allocate();
         ref_bus2.initialize();
-        ref_bus2.evaluateResidual();
         PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B, tap, phase));
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> ref_h;
+        ref_h.resize(ref_branch.sizeCurrents());
+        ref_bus1.bindCurrents(ref_h);
+        ref_bus2.bindCurrents(ref_h);
+        ref_branch.bindCurrents(ref_h, 0);
+        ref_branch.allocate();
 
         PhasorDynamics::Bus<ScalarT, IdxT> test_bus1(Vr1, Vi1);
         PhasorDynamics::Bus<ScalarT, IdxT> test_bus2(Vr2, Vi2);
         test_bus1.allocate();
         test_bus1.initialize();
-        test_bus1.evaluateResidual();
         test_bus2.allocate();
         test_bus2.initialize();
-        test_bus2.evaluateResidual();
         PhasorDynamics::Branch<ScalarT, IdxT> test_branch(branchData(1.0, 1.0, 0.0, 0.0));
         test_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&test_bus1);
         test_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&test_bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> test_h;
+        test_h.resize(test_branch.sizeCurrents());
+        test_bus1.bindCurrents(test_h);
+        test_bus2.bindCurrents(test_h);
+        test_branch.bindCurrents(test_h, 0);
+        test_branch.allocate();
 
         test_branch.setR(R);
         test_branch.setX(X);
@@ -366,6 +401,10 @@ namespace GridKit
 
         ref_branch.evaluateResidual();
         test_branch.evaluateResidual();
+        ref_bus1.evaluateResidual();
+        ref_bus2.evaluateResidual();
+        test_bus1.evaluateResidual();
+        test_bus2.evaluateResidual();
 
         success *= isEqual(test_bus1.Ir(), ref_bus1.Ir());
         success *= isEqual(test_bus1.Ii(), ref_bus1.Ii());
@@ -457,19 +496,15 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> data_bus2(Vr2, Vi2);
         data_bus1.allocate();
         data_bus1.initialize();
-        data_bus1.evaluateResidual();
         data_bus2.allocate();
         data_bus2.initialize();
-        data_bus2.evaluateResidual();
 
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus1(Vr1, Vi1);
         PhasorDynamics::Bus<ScalarT, IdxT> ref_bus2(Vr2, Vi2);
         ref_bus1.allocate();
         ref_bus1.initialize();
-        ref_bus1.evaluateResidual();
         ref_bus2.allocate();
         ref_bus2.initialize();
-        ref_bus2.evaluateResidual();
 
         PhasorDynamics::Branch<ScalarT, IdxT> data_branch(data);
         data_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&data_bus1);
@@ -477,9 +512,25 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> ref_branch(branchData(R, X, G, B, 1.0, 0.0));
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&ref_bus1);
         ref_branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&ref_bus2);
+        LinearAlgebra::Vector<ScalarT, IdxT> data_h;
+        data_h.resize(data_branch.sizeCurrents());
+        data_bus1.bindCurrents(data_h);
+        data_bus2.bindCurrents(data_h);
+        data_branch.bindCurrents(data_h, 0);
+        data_branch.allocate();
+        LinearAlgebra::Vector<ScalarT, IdxT> ref_h;
+        ref_h.resize(ref_branch.sizeCurrents());
+        ref_bus1.bindCurrents(ref_h);
+        ref_bus2.bindCurrents(ref_h);
+        ref_branch.bindCurrents(ref_h, 0);
+        ref_branch.allocate();
 
         data_branch.evaluateResidual();
         ref_branch.evaluateResidual();
+        data_bus1.evaluateResidual();
+        data_bus2.evaluateResidual();
+        ref_bus1.evaluateResidual();
+        ref_bus2.evaluateResidual();
 
         success *= isEqual(data_bus1.Ir(), ref_bus1.Ir());
         success *= isEqual(data_bus1.Ii(), ref_bus1.Ii());

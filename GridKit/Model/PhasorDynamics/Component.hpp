@@ -86,6 +86,12 @@ namespace GridKit
         return nnz_;
       }
 
+      /// Number of bus current entries, two per bus port
+      IdxT sizeCurrents() const
+      {
+        return current_size_;
+      }
+
       VectorT& y() override
       {
         return y_;
@@ -199,6 +205,41 @@ namespace GridKit
 
         allocated_ = true;
         return 0;
+      }
+
+      /**
+       * @brief Bind this component's bus currents to the slice
+       * [offset, offset + sizeCurrents()) of the system bus current vector.
+       *
+       * Port k of the component writes its current to h[offset + 2k] and
+       * h[offset + 2k + 1].
+       *
+       * @param[in] h      - System bus current vector
+       * @param[in] offset - Position of this component's slice in h
+       *
+       * @pre h holds current HOST data of at least offset + sizeCurrents()
+       * elements. Call before allocate(), which connects the currents to the buses.
+       *
+       * @return 0 if successful, non-zero otherwise.
+       */
+      int bindCurrents(VectorT& h, IdxT offset)
+      {
+        if (h.getSize() < offset + current_size_)
+        {
+          Log::error() << "Component::bindCurrents - system current vector is smaller than "
+                       << "offset + size = " << offset + current_size_ << "\n";
+          return 1;
+        }
+
+        auto* h_data = h.getData(memory::HOST);
+        if (h_data == nullptr)
+        {
+          Log::error() << "Component::bindCurrents - system current data is null or stale\n";
+          return 1;
+        }
+
+        current_offset_ = offset;
+        return h_.setData(h_data + offset, current_size_, memory::HOST);
       }
 
       int setVariableIndex(IdxT local_index, IdxT global_index)
@@ -603,6 +644,10 @@ namespace GridKit
       VectorT           wb_;
       /// External residual equations vector
       VectorT           h_;
+      /// Number of bus current entries, two per bus port
+      IdxT              current_size_{0};
+      /// Position of the bus currents in the system bus current vector
+      IdxT              current_offset_{0};
       /// External signal values seen by the internal residual
       VectorT           ws_;
       /// Global indices of attached external signals

@@ -112,6 +112,11 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
         gen.allocate();
@@ -153,9 +158,13 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.allocate();
         gen.initialize();
@@ -198,9 +207,13 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.allocate();
         gen.initialize();
@@ -231,6 +244,11 @@ namespace GridKit
         auto                                        data = makeGenClassicalData();
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
 
         bus.allocate();
         bus.initialize();
@@ -272,9 +290,13 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
@@ -334,9 +356,13 @@ namespace GridKit
         gen.getPorts().in.template get<Inputs::pmech>().connect(&pmech);
         gen.getPorts().in.template get<Inputs::efd>().connect(&efd);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         bus.initialize();
-        bus.evaluateResidual();
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
@@ -398,6 +424,11 @@ namespace GridKit
             -6.0,
             2.0,
             -6.0};
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
 
         bus.allocate();
         bus.initialize();
@@ -469,6 +500,11 @@ namespace GridKit
         PhasorDynamics::GenClassical<DependencyTracking::Variable, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gen.allocate();
 
@@ -483,8 +519,8 @@ namespace GridKit
 
         gen.updateTime(0.0, 1.0);
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
+        bus.evaluateResidual();
 
         gen.evaluateJacobian();
         auto* model_jacobian = gen.getCsrJacobian();
@@ -504,6 +540,11 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(gen.sizeCurrents());
+        bus.bindCurrents(h);
+        gen.bindCurrents(h, 0);
+
         bus.allocate();
         gen.allocate();
 
@@ -518,8 +559,8 @@ namespace GridKit
 
         gen.updateTime(0.0, 1.0);
 
-        bus.evaluateResidual();
         gen.evaluateResidual();
+        bus.evaluateResidual();
 
         bus.evaluateJacobian();
         gen.evaluateJacobian();

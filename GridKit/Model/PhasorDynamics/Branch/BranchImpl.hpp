@@ -33,7 +33,8 @@ namespace GridKit
       initializeParameters(data);
       initializeMonitor();
 
-      size_ = 0;
+      size_         = 0;
+      current_size_ = bus_ports_.sizeCurrents();
       setDerivedParams();
     }
 
@@ -72,7 +73,7 @@ namespace GridKit
       residual_indices_.resize(size);
 
       wb_.resize(2);
-      h_.resize(2);
+      bus_ports_.connectCurrents(current_offset_);
 
       allocated_ = true;
       return 0;
@@ -241,7 +242,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Residual contribution of the branch is computed and pushed to the terminal buses.
+     * @brief Residual contribution of the branch to the terminal buses.
      *
      * Out-of-service branches retain bus voltages but contribute no current.
      * Empty isolated buses and floating series-only islands can make the
@@ -250,27 +251,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
-
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
-
-      Ir1() += ir1;
-      Ii1() += ii1;
-      Ir2() += ir2;
-      Ii2() += ii2;
-
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus2>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
+      auto* h = h_.getData();
+      terminalCurrent1(h[0], h[1]);
+      terminalCurrent2(h[2], h[3]);
 
       return 0;
     }

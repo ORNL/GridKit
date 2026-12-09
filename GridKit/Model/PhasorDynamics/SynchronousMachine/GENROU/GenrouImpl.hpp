@@ -27,7 +27,8 @@ namespace GridKit
       initializeParameters(data);
       initializeMonitor();
 
-      size_ = 17;
+      size_         = 17;
+      current_size_ = bus_ports_.sizeCurrents();
       setDerivedParams();
     }
 
@@ -134,7 +135,7 @@ namespace GridKit
 
       // Resize bus data
       wb_.resize(2);
-      h_.resize(2);
+      bus_ports_.connectCurrents(current_offset_);
 
       // Resize signal variable data
       ws_.resize(2);
@@ -453,15 +454,6 @@ namespace GridKit
       auto*       h  = h_.getData();
       evaluateInternalResidual(y, yp, wb, ws, f);
       evaluateBusResidual(y, yp, wb, h);
-
-      // Genrou contribution to bus algebraic equations
-      Ir() += h[0];
-      Ii() += h[1];
-
-      if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus>(); bus->size() > 0)
-      {
-        bus->getResidual().setDataUpdated();
-      }
       f_.setDataUpdated();
 
       return 0;

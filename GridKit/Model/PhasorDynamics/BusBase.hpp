@@ -259,6 +259,30 @@ namespace GridKit
         return bus_id_;
       }
 
+      /**
+       * @brief Bind the system bus current vector.
+       *
+       * @pre h holds current HOST data.
+       *
+       * @return 0 if successful, non-zero otherwise.
+       */
+      int bindCurrents(VectorT& h)
+      {
+        return currents_.setData(h.getData(memory::HOST), h.getSize(), memory::HOST);
+      }
+
+      /// Connect the device current h[index] + j h[index + 1] to this bus.
+      void connectCurrent(IdxT index)
+      {
+        current_indices_.push_back(index);
+      }
+
+      /// Disconnect all device currents.
+      void clearCurrents()
+      {
+        current_indices_.clear();
+      }
+
       const Model::VariableMonitorBase* getMonitor() const override;
 
     protected:
@@ -272,6 +296,27 @@ namespace GridKit
         f_.resize(n);
         abs_tol_.resize(n);
       }
+
+      /// Add the connected device currents to ir and ii in connection order.
+      void addCurrents(ScalarT& ir, ScalarT& ii) const
+      {
+        if (current_indices_.empty())
+        {
+          return;
+        }
+
+        const auto* h = currents_.getData();
+        for (const auto index : current_indices_)
+        {
+          ir += h[index];
+          ii += h[index + 1];
+        }
+      }
+
+      /// System bus current vector
+      VectorT           currents_;
+      /// Positions of the connected device currents in currents_
+      std::vector<IdxT> current_indices_;
 
       IdxT              size_{0};
       IdxT              nnz_{0};

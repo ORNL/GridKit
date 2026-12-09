@@ -320,8 +320,8 @@ namespace GridKit
 
         exciter.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         exciter.evaluateResidual();
+        bus.evaluateResidual();
 
         bus.evaluateJacobian();
         exciter.evaluateJacobian();
@@ -355,8 +355,8 @@ namespace GridKit
 
         exciter.updateTime(0.0, 1.0); // Set alpha to 1.0 to verify d/dy' term
 
-        bus.evaluateResidual();
         exciter.evaluateResidual();
+        bus.evaluateResidual();
 
         bus.evaluateJacobian();
         exciter.evaluateJacobian();

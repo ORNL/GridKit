@@ -242,11 +242,10 @@ namespace GridKit
      * Residuals f[0] and f[1] are set to the values read from the `ir` and
      * `ii` signal inlets, respectively. Both inlets are mandatory; verify()
      * reports an error if either is not connected to a linked signal, and no default
-     * value is used here. Components attached to the bus add their currents
-     * afterwards.
+     * value is used here. The currents of devices connected to the bus are
+     * added to them.
      *
-     * @warning This implementation assumes bus residuals are always evaluated
-     * _before_ component model residuals.
+     * @pre Connected devices have evaluated their residuals.
      */
     template <typename scalar_type, typename index_type>
     int BusSignalVoltageOut<scalar_type, index_type>::evaluateResidual()
@@ -255,6 +254,7 @@ namespace GridKit
 
       f[0] = ports_.in.template get<BusSignalInputs::ir>().readSignal();
       f[1] = ports_.in.template get<BusSignalInputs::ii>().readSignal();
+      this->addCurrents(f[0], f[1]);
 
       f_.setDataUpdated();
       return 0;

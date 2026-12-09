@@ -65,6 +65,11 @@ namespace GridKit
         PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(-3.2, -2.6, 0.2, 0.4));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
+
         bus.allocate();
         load.allocate();
 
@@ -93,6 +98,11 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.2, 0.9);
         PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(ir, ii, 0.2, 0.4));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();
@@ -140,6 +150,11 @@ namespace GridKit
         PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(loadZIPData(-3.2, -2.6, 0.2, 0.4));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
+
         bus.allocate();
         load.allocate();
 
@@ -150,8 +165,8 @@ namespace GridKit
         bus.Vi() = 1.2;
         bus.y().setDataUpdated();
 
-        bus.evaluateResidual();
         load.evaluateResidual();
+        bus.evaluateResidual();
 
         const auto* f  = load.getResidual().getData();
         success       *= isEqual(f[0], static_cast<ScalarT>(128.0 / 75.0), tol_);
@@ -170,6 +185,11 @@ namespace GridKit
         auto                                       data = makeData();
         PhasorDynamics::LoadZIP<ScalarT, IdxT>     load(data);
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();
@@ -235,6 +255,11 @@ namespace GridKit
         PhasorDynamics::LoadZIP<DependencyTracking::Variable, IdxT> load(loadZIPData(ir, ii, alphaI, alphaP));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
 
+        LinearAlgebra::Vector<DependencyTracking::Variable, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
+
         bus.allocate();
         load.allocate();
 
@@ -269,6 +294,11 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>     bus(Vr, Vi);
         PhasorDynamics::LoadZIP<ScalarT, IdxT> load(loadZIPData(ir, ii, alphaI, alphaP));
         load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
+
+        LinearAlgebra::Vector<ScalarT, IdxT> h;
+        h.resize(load.sizeCurrents());
+        bus.bindCurrents(h);
+        load.bindCurrents(h, 0);
 
         bus.allocate();
         load.allocate();

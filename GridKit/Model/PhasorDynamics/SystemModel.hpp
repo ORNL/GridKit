@@ -61,6 +61,8 @@ namespace GridKit
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::abs_tol_;
       using Component<scalar_type, index_type>::f_;
+      using Component<scalar_type, index_type>::h_;
+      using Component<scalar_type, index_type>::current_size_;
       using Component<scalar_type, index_type>::variable_indices_;
       using Component<scalar_type, index_type>::residual_indices_;
       using Component<scalar_type, index_type>::csr_jac_;
@@ -71,6 +73,7 @@ namespace GridKit
       using ScalarT        = scalar_type;
       using IdxT           = index_type;
       using RealT          = typename Model::Evaluator<ScalarT, IdxT>::RealT;
+      using VectorT        = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using BusT           = BusBase<ScalarT, IdxT>;
@@ -141,7 +144,7 @@ namespace GridKit
       ComponentT*  findComponent(const std::string& label);
       void         checkUniqueIds(Model::ConfigurationChecks& checks) const;
       IdxT         computeSize();
-      void         bindChildren(IdxT global_offset);
+      void         bindChildren(IdxT global_offset, VectorT& h, IdxT current_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
 
