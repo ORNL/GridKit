@@ -1,0 +1,55 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "OnePipeFast",
+    "case_description": "Single pipe with fast transients from GasTranSim",
+    "case_comments": "Ideal gas at 239.11 K with specific gravity 0.6. The speed of sound uses GasTranSim's R = 8.314 J/(mol K) and air molar mass 0.02896 kg/mol. dxmax gives GasTranSim's 53 segments."
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0,
+    "pressure_base": 1000000.0,
+    "mass_flow_base": 100.0
+  },
+  "buses": [],
+  "signals": [],
+  "devices": [
+    {
+      "class": "Reservoir",
+      "id": "reservoir_1",
+      "ports": {},
+      "params": {},
+      "mon": []
+    },
+    {
+      "class": "Junction",
+      "id": "2",
+      "ports": {},
+      "params": {},
+      "mon": [
+        "p"
+      ]
+    },
+    {
+      "class": "Pipe",
+      "ports": {
+        "junction1": "reservoir_1",
+        "junction2": "2"
+      },
+      "id": "GP_1_2",
+      "params": {
+        "L": 20000.0,
+        "D": 0.9144,
+        "lambda": 0.01,
+        "a": 338.24312328737307,
+        "b1": 1.0,
+        "b2": 0.0,
+        "dxmax": 380.0
+      },
+      "mon": [
+        "m1"
+      ]
+    }
+  ]
+}

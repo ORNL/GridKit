@@ -1,0 +1,28 @@
+{
+  "system_model_file": "OnePipeFast.case.json",
+  "state_file": "OnePipeFast.state.json",
+  "output_file": "OnePipeFast.csv",
+  "dt_monitor": 1.0,
+  "tmax": 3600.0,
+  "rel_tol": 0.001,
+  "events": [
+    {
+      "time": 600.0,
+      "type": "withdrawal",
+      "w": 7.8763,
+      "device": "2"
+    },
+    {
+      "time": 1800.0,
+      "type": "withdrawal",
+      "w": 0.7876,
+      "device": "2"
+    }
+  ],
+  "reference_file": "reference/OnePipeFast.ref.csv",
+  "error_type": "relative",
+  "error_tolerance": [
+    0.03,
+    0.05
+  ]
+}
