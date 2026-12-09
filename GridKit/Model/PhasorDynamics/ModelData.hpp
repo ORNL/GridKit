@@ -36,7 +36,8 @@ namespace GridKit
                                            typename T::SignalInputs,
                                            typename T::SignalOutputs,
                                            typename T::MonitorableVariables,
-                                           typename T::InitialValues>>
+                                           typename T::InitialValues,
+                                           typename T::TerminalId>>
         && Utilities::SizedEnum<typename T::Parameters>
         && Utilities::SizedEnum<typename T::Buses>
         && Utilities::SizedEnum<typename T::SignalInputs>

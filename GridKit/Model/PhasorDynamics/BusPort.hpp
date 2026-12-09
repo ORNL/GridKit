@@ -8,13 +8,11 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
-    /// Representation of a connection to a @ref BusBase.
-    template <typename scalar_type, typename index_type>
+    /// Connection to a typed terminal (an electrical bus by default).
+    template <typename scalar_type, typename index_type, typename terminal_type = BusBase<scalar_type, index_type>>
     class BusPort
     {
-      using ScalarT = scalar_type;
-      using IdxT    = index_type;
-      using BusT    = BusBase<ScalarT, IdxT>;
+      using BusT = terminal_type;
 
     public:
       void connect(BusT* bus) noexcept

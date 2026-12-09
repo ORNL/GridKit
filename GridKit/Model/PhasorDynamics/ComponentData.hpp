@@ -158,7 +158,8 @@ namespace GridKit
               typename signal_inputs_enum,
               typename signal_outputs_enum,
               typename monitorable_variables_enum,
-              typename initial_values_enum>
+              typename initial_values_enum,
+              typename terminal_id_type = index_type>
       requires std::is_enum_v<parameters_enum>
                && std::is_enum_v<buses_enum>
                && std::is_enum_v<signal_inputs_enum>
@@ -197,8 +198,10 @@ namespace GridKit
       /// Mapping of parameters to parameter values
       std::map<Parameters, std::variant<std::string, bool, RealT, IdxT>> parameters;
 
-      /// Mapping of terminal attachments to bus identifiers
-      std::map<Buses, IdxT> buses;
+      using TerminalId = terminal_id_type;
+
+      /// Terminal attachments keyed by port
+      std::map<Buses, TerminalId> buses;
 
       /// Mapping of signal inputs to signal identifiers
       std::map<SignalInputs, IdxT> signal_inputs;

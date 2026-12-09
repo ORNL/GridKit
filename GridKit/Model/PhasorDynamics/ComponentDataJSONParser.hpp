@@ -28,14 +28,15 @@ namespace GridKit
               typename SignalInputs,
               typename SignalOutputs,
               typename MonitorableVariables,
-              typename InitialValues>
+              typename InitialValues,
+              typename TerminalId>
       requires std::is_enum_v<Parameters>
                && std::is_enum_v<Buses>
                && std::is_enum_v<SignalInputs>
                && std::is_enum_v<SignalOutputs>
                && std::is_enum_v<MonitorableVariables>
                && std::is_enum_v<InitialValues>
-    void from_json(const json&                   j,
+    void from_json(const json&                j,
                    ComponentData<RealT,
                                  IdxT,
                                  Parameters,
@@ -43,7 +44,8 @@ namespace GridKit
                                  SignalInputs,
                                  SignalOutputs,
                                  MonitorableVariables,
-                                 InitialValues>& c)
+                                 InitialValues,
+                                 TerminalId>& c)
     {
       j.at("class").get_to(c.device_class);
 
