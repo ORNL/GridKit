@@ -122,18 +122,20 @@ namespace AnalysisManager
                                    N_Vector Jv,
                                    void*    user_data,
                                    N_Vector tmp);
+      static int AdvancePartitions(void*    arkode_mem,
+                                   int      partitions,
+                                   N_Vector w,
+                                   void*    user_data);
 
       int componentResidual(int      partition,
                             RealT    t,
                             N_Vector y,
-                            N_Vector w,
                             N_Vector yp,
                             N_Vector residual);
       int componentJacTimes(int      partition,
                             RealT    t,
                             RealT    cj,
                             N_Vector y,
-                            N_Vector w,
                             N_Vector yp,
                             N_Vector v,
                             N_Vector Jv);
@@ -150,7 +152,6 @@ namespace AnalysisManager
                             RealT     t,
                             RealT     cj,
                             N_Vector  y,
-                            N_Vector  w,
                             N_Vector  yp,
                             SUNMatrix jacobian);
       int algebraicJacobian(RealT     t,
@@ -198,10 +199,7 @@ namespace AnalysisManager
       void updateModelState(RealT t);
       void scatterFullState(N_Vector y);
       void scatterAlgebraicState(N_Vector y, N_Vector w);
-      void scatterComponentState(int      partition,
-                                 N_Vector y,
-                                 N_Vector w,
-                                 N_Vector yp);
+      void scatterComponentState(int partition, N_Vector y, N_Vector yp);
       void multiplyMaskedJacobian(const std::vector<IdxT>& indices,
                                   N_Vector                 v,
                                   N_Vector                 Jv);
@@ -212,6 +210,9 @@ namespace AnalysisManager
       void        scatter(N_Vector                 source,
                           const std::vector<IdxT>& indices,
                           VectorT&                 destination) const;
+      void        scatterValues(N_Vector                 source,
+                                const std::vector<IdxT>& indices,
+                                ScalarT*                 destination) const;
       static void checkOutput(int retval, const char* function_name);
       static void checkAllocation(const void* pointer, const char* function_name);
       int         getMonitorStepCount(RealT tf, RealT dt_monitor) const;

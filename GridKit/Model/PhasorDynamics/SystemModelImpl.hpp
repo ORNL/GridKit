@@ -826,16 +826,20 @@ namespace GridKit
      * @brief Compute system residual vector
      *
      * Buses and components read and write their bound system-vector slices
-     * directly. Components write only their own residuals and bus currents,
-     * so they are evaluated in parallel. Buses then sum the currents of their
-     * connected components, including those in subsystems.
+     * directly. Subsystems and components write only their own residuals and
+     * bus currents, so they are evaluated in parallel. Buses then sum the
+     * currents of their connected components, including those in subsystems.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
-      for (const auto& subsystem : subsystems_)
+      const auto num_subsystems = subsystems_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (num_subsystems > 1)
+#endif
+      for (std::size_t i = 0; i < num_subsystems; ++i)
       {
-        subsystem->evaluateResidual();
+        subsystems_[i]->evaluateResidual();
       }
 
       const auto num_components = components_.size();

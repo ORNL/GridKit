@@ -43,8 +43,8 @@ namespace GridKit
      * @brief Evaluate the COO Jacobians of buses and devices, including
      * subsystems'
      *
-     * Buses and components write only their own COO Jacobians, so they are
-     * evaluated in parallel.
+     * Buses, components and subsystems write only their own COO Jacobians,
+     * so they are evaluated in parallel.
      */
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::evaluateCooJacobians()
@@ -67,9 +67,13 @@ namespace GridKit
         components_[i]->evaluateJacobian();
       }
 
-      for (const auto& subsystem : subsystems_)
+      const auto num_subsystems = subsystems_.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (num_subsystems > 1)
+#endif
+      for (std::size_t i = 0; i < num_subsystems; ++i)
       {
-        subsystem->evaluateCooJacobians();
+        subsystems_[i]->evaluateCooJacobians();
       }
     }
 

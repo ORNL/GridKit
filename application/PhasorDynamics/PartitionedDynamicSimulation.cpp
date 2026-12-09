@@ -1,4 +1,4 @@
-#include <ctime>
+#include <chrono>
 #include <exception>
 #include <iomanip>
 #include <vector>
@@ -107,7 +107,7 @@ int runApplication(int argc, const char* argv[])
     solver.configureSimulation();
 
     // Start timer
-    real_type start = static_cast<real_type>(clock());
+    const auto start = std::chrono::steady_clock::now();
 
     // Initialize simulation for first run
     auto      dt_monitor = study.dt_monitor;
@@ -154,7 +154,7 @@ int runApplication(int argc, const char* argv[])
       // Run to final time
       solver.runSimulation(final_time, dt_monitor);
 
-      real_type stop = static_cast<real_type>(clock());
+      const auto stop = std::chrono::steady_clock::now();
 
       // Stop the variable monitor
       sys.stopMonitor();
@@ -162,8 +162,8 @@ int runApplication(int argc, const char* argv[])
       // Generate aggregate errors comparing variable output to reference solution
       TestStatus status = checkErrors(study);
 
-      // Report run time
-      Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
+      // Report wall time
+      Log::summary() << "Complete in " << std::chrono::duration<double>(stop - start).count() << " seconds\n";
 
       // Report the outcome of the integration
       PartitionedStats stats = solver.getStats();
@@ -177,6 +177,12 @@ int runApplication(int argc, const char* argv[])
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
       Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
+      Log::summary() << std::setw(label_width) << "Partition residual evaluations" << " : "
+                     << std::setw(stat_width) << stats.num_component_residual_evals_ << '\n';
+      Log::summary() << std::setw(label_width) << "Partition linear setups" << " : "
+                     << std::setw(stat_width) << stats.num_component_linear_setups_ << '\n';
+      Log::summary() << std::setw(label_width) << "Partition nonlinear iterations" << " : "
+                     << std::setw(stat_width) << stats.num_component_nonlinear_iters_ << '\n';
       if (!study.events.empty())
       {
         Log::summary() << "Each event restarts the integrator,"
