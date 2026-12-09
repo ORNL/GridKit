@@ -26,6 +26,9 @@ namespace AnalysisManager
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
     namespace
     {
+      /// KLU passes over its factors once per four right-hand sides
+      constexpr size_t panel_width = 4;
+
       /// Partition block and its border with the coupling block
       struct SchurBlock
       {
@@ -54,6 +57,8 @@ namespace AnalysisManager
         std::vector<sunindextype> coupling_columns;
         std::vector<sunindextype> coupling_entries;
 
+        /// Border columns of B_r, then A_r^{-1} B_r, panel_width at a time
+        std::vector<sunrealtype>  panel;
         /// C_r y_r for each coupling row of C_r
         std::vector<sunrealtype>  coupling_product;
         /// C_r A_r^{-1} B_r by coupling row of C_r, then border column
@@ -193,6 +198,7 @@ namespace AnalysisManager
         for (SchurBlock& block : content->blocks)
         {
           block.coupling_pointers.push_back(block.coupling_columns.size());
+          block.panel.assign(panel_width * static_cast<size_t>(block.size), 0.0);
           block.coupling_product.assign(block.coupling_rows.size(), 0.0);
           block.schur_values.assign(block.coupling_rows.size() * block.border_columns.size(), 0.0);
           for (const sunindextype row : block.coupling_rows)
@@ -253,7 +259,7 @@ namespace AnalysisManager
       }
 
       /**
-       * @brief Factors A_r and forms C_r A_r^{-1} B_r one border column at a time.
+       * @brief Factors A_r and forms C_r A_r^{-1} B_r, panel_width border columns at a time.
        */
       int factorBlock(SchurBlock& block, const sunrealtype* values)
       {
@@ -262,35 +268,44 @@ namespace AnalysisManager
         {
           matrix_values[stored] = values[block.matrix_entries[stored]];
         }
-        int retval = SUNLinSolSetup(block.klu, block.matrix);
+        const int retval = SUNLinSolSetup(block.klu, block.matrix);
         if (retval != 0)
         {
           return retval;
         }
 
-        sunrealtype*       rhs      = N_VGetArrayPointer(block.rhs);
-        const sunrealtype* solution = N_VGetArrayPointer(block.solution);
-        const size_t       columns  = block.border_columns.size();
-        for (size_t column = 0; column < columns; column++)
+        auto*        klu     = static_cast<SUNLinearSolverContent_KLU>(block.klu->content);
+        const size_t size    = static_cast<size_t>(block.size);
+        const size_t columns = block.border_columns.size();
+        for (size_t first = 0; first < columns; first += panel_width)
         {
-          N_VConst(0.0, block.rhs);
-          for (size_t entry = block.border_pointers[column]; entry < block.border_pointers[column + 1]; entry++)
+          const size_t width = std::min(panel_width, columns - first);
+          std::fill(block.panel.begin(), block.panel.end(), 0.0);
+          for (size_t offset = 0; offset < width; offset++)
           {
-            rhs[block.border_rows[entry]] = values[block.border_entries[entry]];
-          }
-          retval = SUNLinSolSolve(block.klu, block.matrix, block.solution, block.rhs, 0.0);
-          if (retval != 0)
-          {
-            return retval;
-          }
-          for (size_t row = 0; row < block.coupling_rows.size(); row++)
-          {
-            sunrealtype product = 0.0;
-            for (size_t entry = block.coupling_pointers[row]; entry < block.coupling_pointers[row + 1]; entry++)
+            sunrealtype* panel_column = block.panel.data() + offset * size;
+            for (size_t entry = block.border_pointers[first + offset]; entry < block.border_pointers[first + offset + 1]; entry++)
             {
-              product += values[block.coupling_entries[entry]] * solution[block.coupling_columns[entry]];
+              panel_column[block.border_rows[entry]] = values[block.border_entries[entry]];
             }
-            block.schur_values[row * columns + column] = product;
+          }
+          if (klu->klu_solver(klu->symbolic, klu->numeric, block.size, static_cast<sunindextype>(width), block.panel.data(), &klu->common)
+              == 0)
+          {
+            return SUNLS_PACKAGE_FAIL_REC;
+          }
+          for (size_t offset = 0; offset < width; offset++)
+          {
+            const sunrealtype* panel_column = block.panel.data() + offset * size;
+            for (size_t row = 0; row < block.coupling_rows.size(); row++)
+            {
+              sunrealtype product = 0.0;
+              for (size_t entry = block.coupling_pointers[row]; entry < block.coupling_pointers[row + 1]; entry++)
+              {
+                product += values[block.coupling_entries[entry]] * panel_column[block.coupling_columns[entry]];
+              }
+              block.schur_values[row * columns + first + offset] = product;
+            }
           }
         }
         return 0;
