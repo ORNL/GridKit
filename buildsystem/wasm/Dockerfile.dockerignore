@@ -1,0 +1,14 @@
+*
+!CMakeLists.txt
+!GridKit
+!LICENSE
+!application
+!buildsystem/wasm/example.mjs
+!buildsystem/wasm/package.json
+!cases
+!cmake
+!docs
+!examples
+!tests
+!third-party/magic-enum
+!third-party/nlohmann-json
