@@ -1,9 +1,0 @@
-{
-  "name": "gridkit-wasm",
-  "version": "0.2.0",
-  "private": true,
-  "description": "GridKit DynamicSimulation compiled to WebAssembly",
-  "license": "SEE LICENSE IN LICENSE",
-  "type": "module",
-  "exports": "./DynamicSimulation.mjs"
-}

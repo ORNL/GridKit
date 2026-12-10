@@ -3,11 +3,9 @@
 !GridKit
 !LICENSE
 !application
-!buildsystem/wasm/example.mjs
-!buildsystem/wasm/package.json
 !cases
 !cmake
-!docs
+!docs/CMakeLists.txt
 !examples
 !tests
 !third-party/magic-enum
