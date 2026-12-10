@@ -24,10 +24,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Signal<scalar_type, index_type>::Signal(const ModelDataT& data)
-      : N_(data.N),
+      : num_signals_(data.N),
         constant_(data.constant)
     {
-      this->setLayout({N_}, {}, {}, {});
+      this->setLayout({num_signals_}, {}, {}, {});
+      s_offset_ = this->offset(SignalInternalVariables::s);
     }
 
     /**
@@ -39,7 +40,7 @@ namespace GridKit
     Model::ConfigurationChecks Signal<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("Signal");
-      checks.check(N_ > 0, "N must be positive");
+      checks.check(num_signals_ > 0, "N must be positive");
       return checks;
     }
 
@@ -51,16 +52,14 @@ namespace GridKit
     template <typename T>
     void Signal<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T*, const T*, T* f) const
     {
-      const IdxT S = this->local(SignalInternalVariables::s);
-
       const T* s = y;
       if (constant_)
       {
         s = yp;
       }
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT signal = 0; signal < num_signals_; ++signal)
       {
-        f[S + n] = -s[S + n];
+        f[s_offset_ + signal] = -s[s_offset_ + signal];
       }
     }
   } // namespace EMT

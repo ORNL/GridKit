@@ -51,15 +51,15 @@ namespace GridKit
       explicit VectorFit(const ModelDataT& data);
 
       /// Output dimension N
-      IdxT outputs() const
+      IdxT numOutputs() const
       {
-        return N_;
+        return num_outputs_;
       }
 
       /// Input dimension K
-      IdxT inputs() const
+      IdxT numInputs() const
       {
-        return K_;
+        return num_inputs_;
       }
 
       Model::ConfigurationChecks verify() const override;
@@ -79,8 +79,11 @@ namespace GridKit
 
       void setDerivedParameters(const ModelDataT& data);
 
-      IdxT N_{0};
-      IdxT K_{0};
+      IdxT num_outputs_{0};
+      IdxT num_inputs_{0};
+      IdxT w_offset_{0}; ///< First local index of `w`
+      IdxT v_offset_{0}; ///< First local index of `v`
+      IdxT u_offset_{0}; ///< First external value of `u`
 
       std::vector<RealT> D_; ///< N by K
       std::vector<RealT> E_; ///< N by K

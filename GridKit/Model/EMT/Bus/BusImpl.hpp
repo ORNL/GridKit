@@ -26,10 +26,10 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
-      : N_(data.N),
+      : num_phases_(data.N),
         kv_(data.kv)
     {
-      this->setLayout({N_}, {}, {}, {});
+      this->setLayout({num_phases_}, {}, {}, {});
     }
 
     /**
@@ -41,7 +41,7 @@ namespace GridKit
     Model::ConfigurationChecks Bus<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("Bus");
-      checks.check(N_ > 0, "N must be positive");
+      checks.check(num_phases_ > 0, "N must be positive");
       checks.check(kv_ > ZERO<RealT>, "kv must be positive");
       return checks;
     }

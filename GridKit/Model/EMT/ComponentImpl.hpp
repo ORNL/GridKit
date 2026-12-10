@@ -4,7 +4,7 @@
  * @brief Definition of the EMT component base class.
  *
  * Local values of a component, in order:
- * - internal variables, `size_` entries, variable `v` starting at `local(v)`
+ * - internal variables, `size_` entries, variable `v` starting at `offset(v)`
  * - external values: those of each bus, then those of each input
  *
  * Local residuals of a component, in order:
@@ -15,9 +15,12 @@
  * `residual_indices_` each local residual to its system residual.
  *
  * Kernels of a model take `(y, yp, w, wp, f)`:
- * - `y`, `yp`: internal values and derivatives, indexed by `local(v)`
+ * - `y`, `yp`: internal values and derivatives, indexed by `offset(v)`
  * - `w`, `wp`: external values and derivatives, indexed by
  *   `busOffset(t) + k` or `inputOffset(i) + k`
+ *
+ * A model stores these offsets in its constructor, after `setLayout`, and
+ * its kernels index with them.
  * - `f`: the block the kernel writes. `internalResidual` writes the internal
  *   residuals. `externalResidual`, of a model with buses, writes what the
  *   model adds at its buses, indexed by `busOffset(t) + k`.
