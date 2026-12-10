@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include <GridKit/Constants.hpp>
@@ -29,6 +30,11 @@ namespace GridKit
        */
       template <typename T>
       extern T __enzyme_todense(void*...) noexcept;
+
+      /**
+       * @brief Byte offset Enzyme passes to the loaders and storers, 64-bit on every target
+       */
+      using OffsetT = std::int64_t;
 
       /**
        * @brief Enzyme sparse accumulation for float and size_t
@@ -195,7 +201,7 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        *
        * @param[in] val - value to be stored
-       * @param[in] row - row to be stored
+       * @param[in] offset - byte offset of the value; its row is offset / sizeof(ScalarT)
        * @param[in] col - column to be stored
        * @param[in] scaling - scaling factor for values
        * @param[in] res_indices - Global residual indices
@@ -208,8 +214,8 @@ namespace GridKit
       template <typename ScalarT, typename IdxT>
       __attribute__((always_inline)) static void sparse_store(
           ScalarT     val,
-          IdxT        row,
-          IdxT        col,
+          OffsetT     offset,
+          size_t      col,
           ScalarT     scaling,
           const IdxT* row_indices,
           const IdxT* col_indices,
@@ -221,22 +227,22 @@ namespace GridKit
         if (val == 0.0)
           return;
 
-        row /= sizeof(ScalarT);
+        const auto row = static_cast<IdxT>(offset / static_cast<OffsetT>(sizeof(ScalarT)));
 
         // this template nightmare is because __attribute__((enzyme_sparse_accumulate)) does not support templates yet
         if constexpr (std::is_same<IdxT, size_t>::value)
         {
           if constexpr (std::is_same<ScalarT, float>::value)
-            inner_store_float_size_t(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_float_size_t(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
           else
-            inner_store_double_size_t(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_double_size_t(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
         }
         else if constexpr (std::is_same<IdxT, long int>::value)
         {
           if constexpr (std::is_same<ScalarT, float>::value)
-            inner_store_float_long_int(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_float_long_int(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
           else
-            inner_store_double_long_int(row, col, val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
+            inner_store_double_long_int(row, static_cast<IdxT>(col), val, scaling, row_indices, col_indices, rows, cols, vals, *nnz);
         }
         else
         {
@@ -253,7 +259,7 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      [[gnu::always_inline]] static ScalarT sparse_load(IdxT, IdxT, ScalarT, const IdxT*, const IdxT*, IdxT*, IdxT*, ScalarT*, IdxT*)
+      [[gnu::always_inline]] static ScalarT sparse_load(OffsetT, size_t, ScalarT, const IdxT*, const IdxT*, IdxT*, IdxT*, ScalarT*, IdxT*)
       {
         return 0.0;
       }
@@ -265,7 +271,7 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static void ident_store(ScalarT, IdxT, IdxT)
+      __attribute__((always_inline)) static void ident_store(ScalarT, OffsetT, size_t)
       {
         assert(0 && "should never store");
       }
@@ -277,10 +283,9 @@ namespace GridKit
        * @tparam IdxT - matrix index data type
        */
       template <typename ScalarT, typename IdxT>
-      __attribute__((always_inline)) static ScalarT ident_load(IdxT row, IdxT col)
+      __attribute__((always_inline)) static ScalarT ident_load(OffsetT offset, size_t col)
       {
-        row /= sizeof(ScalarT);
-        return (ScalarT) (row == col);
+        return (ScalarT) (offset / static_cast<OffsetT>(sizeof(ScalarT)) == static_cast<OffsetT>(col));
       }
     } // namespace Sparse
   } // namespace Enzyme
