@@ -17,6 +17,7 @@ int main()
   result += test.invalidVectorFit();
   result += test.invalidInput();
   result += test.absoluteTolerances();
+  result += test.differentialVariables();
   result += test.monitors();
   result += test.operatorDevice();
   result += test.unconnectedInput();

@@ -284,6 +284,44 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A variable is differential when the residual of any model depends on its derivative
+      TestOutcome differentialVariables()
+      {
+        TestStatus success = true;
+
+        // Load with a capacitor of 0.25 F at its bus, an operator of the bus voltage
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
+                       "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}},
+                      {"class": "VectorFit", "id": "C1", "inputs": {"u": 1}, "outputs": {"y": 1}, "params": {"E": [[0.25]]}}]
+        })";
+
+        const auto system = makeSystem(CASE, "{}");
+
+        success *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        // Tag of the first entry of a variable, at its index in the system vector
+        const auto tagged = [&system](std::span<RealT> values) -> bool
+        {
+          return system->tag()[static_cast<size_t>(values.data() - system->y().getData())];
+        };
+
+        auto& load = system->device<LoadZT>("LD1");
+
+        success *= system->tagDifferentiable() == 0;
+        success *= tagged(system->bus("1").y(EMT::BusInternalVariables::v));
+        success *= !tagged(load.y(EMT::LoadZInternalVariables::i));
+        success *= tagged(load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::w));
+
+        return success.report(__func__);
+      }
+
       /// A monitor is an internal variable or an output, of a device or of one of its submodels
       TestOutcome monitors()
       {
