@@ -39,6 +39,10 @@ namespace GridKit
      * is a value that the model computes, added to the residuals of the
      * variables it is connected to. Each output is evaluated with the
      * residual only when it is connected, and otherwise only for a monitor.
+     *
+     * Values, tolerances and parameters are `LinearAlgebra::Vector`, read
+     * through `getData()`. Indices and connections are `std::vector`, as in
+     * PhasorDynamics.
      */
     template <typename scalar_type, typename index_type>
     class Component : public Model::Evaluator<scalar_type, index_type>
@@ -150,7 +154,7 @@ namespace GridKit
       template <Utilities::SizedEnum OutputT>
       std::span<const ScalarT> getOutput(OutputT output) const
       {
-        return {output_values_.data() + outputOffset(output), outputSize(output)};
+        return {output_values_.getData() + outputOffset(output), outputSize(output)};
       }
 
       /// Evaluate every output at the current values, whether or not it is connected
@@ -165,7 +169,7 @@ namespace GridKit
         return id_;
       }
 
-      /// The system binds each component to its blocks
+      /// A model without kernels has no derivative entries
       int allocate() override
       {
         return 0;
@@ -176,6 +180,7 @@ namespace GridKit
         return 0;
       }
 
+      /// The system tags the variables, from the partials of every component
       int tagDifferentiable() override
       {
         return 0;
@@ -439,9 +444,9 @@ namespace GridKit
 
       std::pair<const ScalarT*, const ScalarT*> gather();
 
-      /// Partials of a model whose parameters size its layout
+      /// Derivative entries and partials of a model whose parameters size its layout
       template <typename ModelT>
-      int tagDifferentiable(const ModelT& model);
+      int allocate(const ModelT& model);
 
       /// Partials at the current values, then dF/dy + alpha dF/dy', of such a model that is not linear
       template <typename ModelT>
@@ -453,7 +458,7 @@ namespace GridKit
       template <Utilities::SizedEnum OutputT>
       std::span<ScalarT> outputTolerance(OutputT output)
       {
-        return {output_tol_.data() + outputOffset(output), outputSize(output)};
+        return {output_tol_.getData() + outputOffset(output), outputSize(output)};
       }
 
       /// Simulation time [s], shared with the monitor and time-dependent models.
@@ -478,6 +483,9 @@ namespace GridKit
         return {vector.getData() + offset(variable), size(variable)};
       }
 
+      template <typename ModelT>
+      int evaluatePartials(const ModelT& model);
+
       int  connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit);
       void scatter(const ScalarT* f);
       void setIndices();
@@ -501,18 +509,18 @@ namespace GridKit
         IdxT residual;
       };
 
-      IndexVectorT         variable_indices_; ///< System variable of each local value: internal, buses, inputs
-      std::vector<IdxT>    residual_indices_; ///< System residual of each local residual: internal, buses, outputs
-      std::vector<IdxT>    external_indices_; ///< System variable of each external value
-      std::vector<Added>   added_;            ///< Residuals of the buses and of the outputs that are connected
-      std::vector<ScalarT> output_values_;    ///< Entries of each output, as evaluated last
-      std::vector<ScalarT> output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
-      VectorT              local_y_;
-      VectorT              local_yp_;
-      VectorT              local_f_;
-      CooBuffer            jacobian_entries_;
-      RealVectorT          dfdy_;
-      RealVectorT          dfdyp_;
+      std::vector<IdxT>  variable_indices_; ///< System variable of each local value: internal, buses, inputs
+      std::vector<IdxT>  residual_indices_; ///< System residual of each local residual: internal, buses, outputs
+      std::vector<IdxT>  external_indices_; ///< System variable of each external value
+      std::vector<Added> added_;            ///< Residuals of the buses and of the outputs that are connected
+      VectorT            output_values_;    ///< Entries of each output, as evaluated last
+      VectorT            output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
+      VectorT            local_y_;
+      VectorT            local_yp_;
+      VectorT            local_f_;
+      CooBuffer          jacobian_entries_;
+      RealVectorT        dfdy_;
+      RealVectorT        dfdyp_;
 
       ScalarT* system_y_{nullptr};
       ScalarT* system_yp_{nullptr};

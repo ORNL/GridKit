@@ -8,10 +8,10 @@
  * does not change. An output that is not connected is not tracked and has no
  * entries.
  *
- * A linear model forwards `tagDifferentiable`, which stores its partials. A
- * model that is not linear also forwards `evaluateJacobian`, which stores
- * them again at every Jacobian evaluation, without allocating the entries
- * again.
+ * A model forwards `allocate`, which allocates its entries and stores its
+ * partials. A model that is not linear also forwards `evaluateJacobian`,
+ * which stores them again at every Jacobian evaluation, without allocating
+ * the entries again.
  */
 
 #pragma once
@@ -28,6 +28,25 @@ namespace GridKit
   namespace EMT
   {
     /**
+     * @brief Allocate the derivative entries of `model` and store its
+     *        partials at the current values.
+     *
+     * @tparam ModelT Model providing the kernels.
+     * @param[in] model This component as its derived type.
+     * @return 0.
+     *
+     * @throws std::bad_alloc if the entries cannot be allocated.
+     *
+     * @pre The system has bound this component and resolved its indices.
+     */
+    template <typename scalar_type, typename index_type>
+    template <typename ModelT>
+    int Component<scalar_type, index_type>::allocate(const ModelT& model)
+    {
+      return evaluatePartials(model);
+    }
+
+    /**
      * @brief Store the entries and the partials dF/dy and dF/dy' of `model` at
      *        the current values.
      *
@@ -41,11 +60,11 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     template <typename ModelT>
-    int Component<scalar_type, index_type>::tagDifferentiable(const ModelT& model)
+    int Component<scalar_type, index_type>::evaluatePartials(const ModelT& model)
     {
       using Variable = DependencyTracking::Variable;
 
-      const IdxT n = variable_indices_.getSize();
+      const IdxT n = variable_indices_.size();
       const IdxT m = residual_indices_.size();
 
       // A model that is not linear tracks at every Jacobian evaluation, so the components of a model share these
@@ -132,16 +151,15 @@ namespace GridKit
         }
       }
 
-      const IdxT* indices = variable_indices_.getData();
-      IdxT*       rows    = jacobian_entries_.rows.getData();
-      IdxT*       cols    = jacobian_entries_.cols.getData();
-      RealT*      dfdy    = dfdy_.getData();
-      RealT*      dfdyp   = dfdyp_.getData();
-      IdxT        k       = 0;
+      IdxT*  rows  = jacobian_entries_.rows.getData();
+      IdxT*  cols  = jacobian_entries_.cols.getData();
+      RealT* dfdy  = dfdy_.getData();
+      RealT* dfdyp = dfdyp_.getData();
+      IdxT   k     = 0;
       partials([&](IdxT row, IdxT local, RealT value, RealT derivative)
                {
                  rows[k]  = residual_indices_[row];
-                 cols[k]  = indices[local];
+                 cols[k]  = variable_indices_[local];
                  dfdy[k]  = value;
                  dfdyp[k] = derivative;
                  ++k; });
@@ -157,7 +175,7 @@ namespace GridKit
      *
      * @tparam ModelT Model providing the kernels.
      * @param[in] model This component as its derived type.
-     * @return 0 on success, or the status of `tagDifferentiable`.
+     * @return 0 on success, or the status of `evaluatePartials`.
      *
      * @pre The system has bound this component and resolved its indices.
      */
@@ -165,7 +183,7 @@ namespace GridKit
     template <typename ModelT>
     int Component<scalar_type, index_type>::evaluateJacobian(const ModelT& model)
     {
-      const int status = tagDifferentiable(model);
+      const int status = evaluatePartials(model);
       if (status != 0)
       {
         return status;

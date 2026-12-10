@@ -18,24 +18,23 @@
  * - `y`, `yp`: internal values and derivatives, indexed by `offset(v)`
  * - `w`, `wp`: external values and derivatives, indexed by
  *   `busOffset(t) + k` or `inputOffset(i) + k`
- *
- * A model stores these offsets in its constructor, after `setLayout`, and
- * its kernels index with them.
  * - `f`: the block the kernel writes. `internalResidual` writes the internal
  *   residuals. `externalResidual`, of a model with buses, writes what the
  *   model adds at its buses, indexed by `busOffset(t) + k`.
+ *
+ * A model stores these offsets in its constructor, after `setLayout`, and
+ * its kernels index with them.
  *
  * A model with outputs provides `output(o, y, yp, w, wp, g)`, which writes the
  * entries of output `o` to `g`, from its first. An output is evaluated with
  * the residual only when it is connected, and otherwise only by
  * `evaluateOutputs`, for a monitor.
  *
- * A model forwards `tagDifferentiable`, `evaluateOutputs` if it has outputs,
- * and `evaluateResidual` and `evaluateJacobian` if it is not linear, to this
- * class from the file that instantiates it. A linear model forwards neither,
- * since this class evaluates both from the partials that `tagDifferentiable`
- * stores. A model that is linear but for a term in time forwards
- * `evaluateResidual` only.
+ * A model forwards `allocate`, `evaluateOutputs` if it has outputs, and
+ * `evaluateResidual` and `evaluateJacobian` if it is not linear, to this class
+ * from the file that instantiates it. A linear model forwards neither, since
+ * this class evaluates both from the partials that `allocate` stores. A model
+ * that is linear but for a term in time forwards `evaluateResidual` only.
  *
  * The scalar type `T` of a kernel is `ScalarT` for the residual and a
  * dependency-tracking variable for the partials.
@@ -93,7 +92,7 @@ namespace GridKit
     template <Utilities::SizedEnum InputT>
     int Component<scalar_type, index_type>::connectInput(InputT input, Component& component, std::vector<IdxT> indices)
     {
-      return connect(inputs_[static_cast<IdxT>(input)], component, std::move(indices), component.variable_indices_.getSize());
+      return connect(inputs_[static_cast<IdxT>(input)], component, std::move(indices), component.variable_indices_.size());
     }
 
     /**
@@ -165,7 +164,7 @@ namespace GridKit
      *
      * @return 0.
      *
-     * @pre `tagDifferentiable` has stored the partials.
+     * @pre `allocate` has stored the partials.
      */
     template <typename scalar_type, typename index_type>
     int Component<scalar_type, index_type>::evaluateResidual()
@@ -186,7 +185,7 @@ namespace GridKit
      *
      * @return 0.
      *
-     * @pre `tagDifferentiable` has stored the partials of the entries.
+     * @pre `allocate` has stored the partials of the entries.
      */
     template <typename scalar_type, typename index_type>
     int Component<scalar_type, index_type>::evaluateJacobian()
@@ -250,10 +249,10 @@ namespace GridKit
       const IdxT outputs_size  = size(outputs, outputs_, output_offsets_, 0);
       const IdxT external_size = buses_size_ + inputs_size;
 
+      variable_indices_.assign(size_ + external_size, INVALID_INDEX<IdxT>);
       residual_indices_.assign(size_ + buses_size_ + outputs_size, INVALID_INDEX<IdxT>);
-      output_tol_.assign(outputs_size, ZERO<ScalarT>);
-      output_values_.assign(outputs_size, ZERO<ScalarT>);
-      if (variable_indices_.resize(size_ + external_size) != 0
+      if (output_values_.resize(outputs_size) != 0
+          || output_tol_.resize(outputs_size) != 0
           || local_y_.resize(external_size) != 0
           || local_yp_.resize(external_size) != 0
           || local_f_.resize(residual_indices_.size()) != 0)
@@ -419,10 +418,12 @@ namespace GridKit
     int Component<scalar_type, index_type>::evaluateOutputs(const ModelT& model)
     {
       const auto [w, wp] = gather();
-      std::ranges::fill(output_values_, ZERO<ScalarT>);
+      ScalarT* g         = output_values_.getData();
+
+      output_values_.setToZero();
       for (const auto output : Utilities::enum_values<typename ModelT::OutputsT>())
       {
-        model.output(output, y_.getData(), yp_.getData(), w, wp, output_values_.data() + outputOffset(output));
+        model.output(output, y_.getData(), yp_.getData(), w, wp, g + outputOffset(output));
       }
       return 0;
     }
@@ -490,8 +491,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::setIndices()
     {
-      IdxT* variables = variable_indices_.getData();
-
       external_indices_.clear();
       added_.clear();
       IdxT value    = size_;
@@ -500,9 +499,9 @@ namespace GridKit
       {
         for (const IdxT i : bus.indices)
         {
-          variables[value]            = bus.component->variable_indices_.getData()[i];
+          variable_indices_[value]    = bus.component->variable_indices_[i];
           residual_indices_[residual] = bus.component->residual_indices_[i];
-          external_indices_.push_back(variables[value]);
+          external_indices_.push_back(variable_indices_[value]);
           added_.push_back({residual - size_, residual_indices_[residual]});
           ++value;
           ++residual;
@@ -512,8 +511,8 @@ namespace GridKit
       {
         for (const IdxT i : input.indices)
         {
-          variables[value] = input.component->variable_indices_.getData()[i];
-          external_indices_.push_back(variables[value]);
+          variable_indices_[value] = input.component->variable_indices_[i];
+          external_indices_.push_back(variable_indices_[value]);
           ++value;
         }
       }

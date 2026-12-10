@@ -31,19 +31,13 @@ namespace GridKit
       return refill(*jacobian_, jacobian_assembly_);
     }
 
-    /// A variable is differential when a residual depends on its derivative
+    /// A variable is differential when a residual depends on its derivative, by the partials that `allocate` stored
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::tagDifferentiable()
     {
       tag_.assign(y_.getSize(), false);
-      for (ComponentT* component : blocks_)
+      for (const ComponentT* component : blocks_)
       {
-        const int status = component->tagDifferentiable();
-        if (status != 0)
-        {
-          return status;
-        }
-
         const IdxT*  cols  = component->jacobian_entries_.cols.getData();
         const RealT* dfdyp = component->dfdyp_.getData();
         for (IdxT k = 0; k < component->dfdyp_.getSize(); ++k)
@@ -64,7 +58,7 @@ namespace GridKit
       jacobian_assembly_.entries.clear();
       for (ComponentT* component : blocks_)
       {
-        if (component->tagDifferentiable() != 0 || component->evaluateJacobian() != 0)
+        if (component->allocate() != 0 || component->evaluateJacobian() != 0)
         {
           return 1;
         }

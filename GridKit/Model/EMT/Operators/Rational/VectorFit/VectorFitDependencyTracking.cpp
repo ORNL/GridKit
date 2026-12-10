@@ -19,9 +19,9 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    int VectorFit<scalar_type, index_type>::tagDifferentiable()
+    int VectorFit<scalar_type, index_type>::allocate()
     {
-      return ComponentT::tagDifferentiable(*this);
+      return ComponentT::allocate(*this);
     }
 
     // Available template instantiations

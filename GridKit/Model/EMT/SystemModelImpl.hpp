@@ -580,7 +580,10 @@ namespace GridKit
       }
       for (ComponentT* component : blocks_)
       {
-        std::ranges::fill(component->output_tol_, static_cast<ScalarT>(rel_tol));
+        if (component->output_tol_.setToConst(static_cast<ScalarT>(rel_tol)) != 0)
+        {
+          return 1;
+        }
         const int status = component->setAbsoluteTolerance(rel_tol);
         if (status != 0)
         {
@@ -591,7 +594,8 @@ namespace GridKit
       // A signal takes the tolerance of the output it follows
       for (const ComponentT* component : blocks_)
       {
-        IdxT entry = 0;
+        const ScalarT* output_tol = component->output_tol_.getData();
+        IdxT           entry      = 0;
         for (const Connection& output : component->outputs_)
         {
           if (signals_ != nullptr && output.component == signals_)
@@ -599,7 +603,7 @@ namespace GridKit
             ScalarT* tolerance = signals_->abs_tol_.getData();
             for (IdxT k = 0; k < output.indices.size(); ++k)
             {
-              tolerance[output.indices[k]] = component->output_tol_[entry + k];
+              tolerance[output.indices[k]] = output_tol[entry + k];
             }
           }
           entry += output.indices.size();
@@ -812,8 +816,7 @@ namespace GridKit
       }
 
       // A connection to an internal variable of a later component resolves once every component is bound
-      IdxT* indices = component.variable_indices_.getData();
-      std::iota(indices, indices + size, offset);
+      std::iota(component.variable_indices_.data(), component.variable_indices_.data() + size, offset);
       std::iota(component.residual_indices_.data(), component.residual_indices_.data() + size, offset);
 
       component.system_y_       = y_.getData();
