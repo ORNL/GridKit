@@ -13,7 +13,9 @@ and reusable operators in instantaneous phase coordinates.
   $M$ a mode count, and $Q$ a pole count.
 - Corresponding calligraphic symbols denote index sets, such as
   $\mathcal{M}$ for modal indices and $\mathcal{Q}$ for pole indices.
-- Equations use SI units unless a model states otherwise.
+- Equations use SI units unless a model states otherwise. Per-unit power
+  and current commands use the system power base. Convert to equipment base
+  inside the model. Machine `efd` and `ifd` use the exciter base.
 - Time derivatives are written explicitly as $\mathrm{d}(\cdot)/\mathrm{d}t$.
 - Current injection terms are written as positive into buses.
 - $\mathrm{j}$ denotes the imaginary unit and is not used as an index.
@@ -65,7 +67,14 @@ that require additional history document that requirement locally.
 
 ## Modeling checklist
 
-Each model is implemented in four files:
+[LoadZ](Component/Load/LoadZ/README.md) illustrates a device with a submodel
+and [VectorFit](Operators/Rational/VectorFit/README.md) a parameter-sized
+operator. [Controllers](Component/Controller/README.md) share their EMT
+adapter and keep each model's ratings and manifest in its own header.
+
+A standalone model uses four files. Use standard containers for case data,
+`LinearAlgebra::Vector` for runtime arrays and `std::array` for fixed sizes.
+
 - `MyModel.hpp`: declaration, with its submodels if it has any.
 - `MyModelData.hpp`: parameters, buses, inputs, outputs and internal
   variables, and its `MYMODEL_MANIFEST` holding their units, symbols and
@@ -81,15 +90,20 @@ To add a model:
    each offset the kernels use. A fixed-layout model instead declares
    `NUM_INTERNAL_VARIABLES`, `NUM_BUS_VARIABLES`, `NUM_INPUT_VARIABLES` and
    `NUM_OUTPUT_VARIABLES`, and constructs `Component` from
-   `std::type_identity<MyModel>`.
+   `std::type_identity<MyModel>`. Derive offsets from the group widths.
+   An enum ordinal is an offset only when all preceding groups are scalar.
 3. Write `internalResidual`, `externalResidual` for a model with buses, and
    `output` for a model with outputs, with the arguments defined in
-   `ComponentImpl.hpp`. Kernels index only with the stored offsets.
+   `ComponentImpl.hpp`. A bus phase has index `busOffset(bus) + phase` in
+   `w` and `local(bus, phase)` when wiring a submodel to its parent's bus.
 4. Override `tagDifferentiable` if a residual uses a derivative, and
    `setAbsoluteTolerance` if a variable is not on the scale of the relative
    tolerance. Set `uses_input_tolerances_` when the state tolerances depend
-   on input tolerances.
-5. Add the model and its manifest to `ComponentLibrary::forEach`.
+   on input tolerances. Use `tag_` for owned variables and `external_tag_`
+   for bus or input derivatives used in a residual. A frozen integrator
+   remains differential when its derivative appears in the residual.
+5. Add the model and its manifest to `ComponentLibrary::forEach`. Guard
+   an Enzyme-only model, its registration and its tests together.
 6. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
    the residual at a state without zeros and ones, and
    `jacobianMatchesResidual`.
