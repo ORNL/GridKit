@@ -63,7 +63,9 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT N_{0};
+      IdxT num_phases_{0};
+      IdxT i_offset_{0};   ///< First local index of `i`
+      IdxT bus_offset_{0}; ///< First external value of `bus`
     };
   } // namespace EMT
 } // namespace GridKit
