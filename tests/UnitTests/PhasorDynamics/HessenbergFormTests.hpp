@@ -42,7 +42,9 @@ namespace GridKit
         system->addBus(&bus1);
         system->addBus(&bus2);
 
-        PhasorDynamics::Branch<ScalarT, IdxT> branch(&bus1, &bus2, PhasorDynamics::BranchData<RealT, IdxT>{});
+        PhasorDynamics::Branch<ScalarT, IdxT> branch(PhasorDynamics::BranchData<RealT, IdxT>{});
+        branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
+        branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
         system->addComponent(&branch);
 
         success *= system->allocate() == 0;
@@ -89,7 +91,8 @@ namespace GridKit
         // Suppress the expected time-constant-floor warning from the default parameters.
         // Use EVERYTHING to inspect the diagnostic.
         Log::setVerbosity(Log::Verbosity::NONE);
-        PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(&bus, PhasorDynamics::Exciter::Ieeet1Data<RealT, IdxT>{});
+        PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(PhasorDynamics::Exciter::Ieeet1Data<RealT, IdxT>{});
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
         Log::setVerbosity(previous_verbosity);
         system->addComponent(&exciter);
 
@@ -158,7 +161,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus;
         system->addBus(&bus);
 
-        PhasorDynamics::LoadZ<ScalarT, IdxT> load(&bus, PhasorDynamics::LoadZData<RealT, IdxT>{});
+        PhasorDynamics::LoadZ<ScalarT, IdxT> load(PhasorDynamics::LoadZData<RealT, IdxT>{});
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZBuses::bus>().connect(&bus);
         system->addComponent(&load);
 
         success *= system->allocate() == 0;
@@ -181,7 +185,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
-        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(&bus, PhasorDynamics::LoadZIPData<RealT, IdxT>{});
+        PhasorDynamics::LoadZIP<ScalarT, IdxT> load(PhasorDynamics::LoadZIPData<RealT, IdxT>{});
+        load.getBusPorts().template get<GridKit::PhasorDynamics::LoadZIPBuses::bus>().connect(&bus);
         system->addComponent(&load);
 
         success *= system->allocate() == 0;
@@ -338,7 +343,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
-        PhasorDynamics::Genrou<ScalarT, IdxT> gen(&bus, PhasorDynamics::GenrouData<RealT, IdxT>{});
+        PhasorDynamics::Genrou<ScalarT, IdxT> gen(PhasorDynamics::GenrouData<RealT, IdxT>{});
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         system->addComponent(&gen);
 
         success *= system->allocate() == 0;
@@ -361,7 +367,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
-        PhasorDynamics::Gensal<ScalarT, IdxT> gen(&bus, PhasorDynamics::GensalData<RealT, IdxT>{});
+        PhasorDynamics::Gensal<ScalarT, IdxT> gen(PhasorDynamics::GensalData<RealT, IdxT>{});
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GensalBuses::bus>().connect(&bus);
         system->addComponent(&gen);
 
         success *= system->allocate() == 0;
@@ -384,7 +391,8 @@ namespace GridKit
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
         system->addBus(&bus);
 
-        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(&bus, PhasorDynamics::GenClassicalData<RealT, IdxT>{});
+        PhasorDynamics::GenClassical<ScalarT, IdxT> gen(PhasorDynamics::GenClassicalData<RealT, IdxT>{});
+        gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
         system->addComponent(&gen);
 
         success *= system->allocate() == 0;
@@ -406,7 +414,7 @@ namespace GridKit
 
         PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
         PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> tgov1(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
-        tgov1.getPorts().out.template port<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
+        tgov1.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
         system->addComponent(&tgov1);
 
         success *= system->allocate() == 0;
@@ -466,8 +474,9 @@ namespace GridKit
         system->addBus(&bus);
 
         PhasorDynamics::SignalNode<ScalarT, IdxT>       efd;
-        PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(&bus, makeSexsPtiData());
-        exciter.getPorts().out.template port<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd);
+        PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(makeSexsPtiData());
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::SexsPtiBuses::bus>().connect(&bus);
+        exciter.getPorts().out.template get<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd);
         system->addComponent(&exciter);
 
         success *= system->allocate() == 0;
@@ -505,8 +514,8 @@ namespace GridKit
         data.parameters[Params::T6] = static_cast<RealT>(2.5);
 
         PhasorDynamics::Stabilizer::Ieeest<ScalarT, IdxT> stabilizer(data);
-        stabilizer.getPorts().in.template port<PhasorDynamics::Stabilizer::IeeestSignalInputs::input>().connect(&input);
-        stabilizer.getPorts().out.template port<PhasorDynamics::Stabilizer::IeeestSignalOutputs::output>().connect(&output);
+        stabilizer.getPorts().in.template get<PhasorDynamics::Stabilizer::IeeestSignalInputs::input>().connect(&input);
+        stabilizer.getPorts().out.template get<PhasorDynamics::Stabilizer::IeeestSignalOutputs::output>().connect(&output);
         system->addComponent(&stabilizer);
 
         success *= system->allocate() == 0;

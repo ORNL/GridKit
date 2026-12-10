@@ -517,8 +517,9 @@ namespace GridKit
         system->addBus(&bus);
 
         PhasorDynamics::SignalNode<ScalarT, IdxT>       efd;
-        PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(&bus, makeSexsPtiData());
-        exciter.getPorts().out.template port<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd);
+        PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(makeSexsPtiData());
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::SexsPtiBuses::bus>().connect(&bus);
+        exciter.getPorts().out.template get<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd);
         system->addComponent(&exciter);
 
         success *= system->allocate() == 0;
@@ -546,8 +547,8 @@ namespace GridKit
         input.link(&input_value, &input_index);
 
         PhasorDynamics::Stabilizer::Ieeest<ScalarT, IdxT> stabilizer(PhasorDynamics::Stabilizer::IeeestData<RealT, IdxT>{});
-        stabilizer.getPorts().in.template port<PhasorDynamics::Stabilizer::IeeestSignalInputs::input>().connect(&input);
-        stabilizer.getPorts().out.template port<PhasorDynamics::Stabilizer::IeeestSignalOutputs::output>().connect(&output);
+        stabilizer.getPorts().in.template get<PhasorDynamics::Stabilizer::IeeestSignalInputs::input>().connect(&input);
+        stabilizer.getPorts().out.template get<PhasorDynamics::Stabilizer::IeeestSignalOutputs::output>().connect(&output);
         system->addComponent(&stabilizer);
 
         success *= system->allocate() == 0;
