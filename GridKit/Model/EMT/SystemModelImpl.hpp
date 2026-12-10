@@ -326,7 +326,7 @@ namespace GridKit
             }
 
             const auto variable = Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "variable", target.id());
-            status              = variables(target, target.local(variable), model.size(variable));
+            status              = variables(target, target.offset(variable), model.size(variable));
           });
       return status;
     }

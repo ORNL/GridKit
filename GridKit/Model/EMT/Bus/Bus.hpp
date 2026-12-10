@@ -45,7 +45,7 @@ namespace GridKit
       int                        setAbsoluteTolerance(RealT rel_tol) override;
 
     private:
-      IdxT  N_{0};
+      IdxT  num_phases_{0};
       RealT kv_{ZERO<RealT>};
     };
   } // namespace EMT

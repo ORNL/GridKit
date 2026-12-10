@@ -28,12 +28,14 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
-      : N_(data.N)
+      : num_phases_(data.N)
     {
-      this->setLayout({N_}, {N_}, {}, {});
+      this->setLayout({num_phases_}, {num_phases_}, {}, {});
+      i_offset_   = this->offset(LoadZInternalVariables::i);
+      bus_offset_ = this->busOffset(LoadZBuses::bus);
 
-      std::vector<IdxT> current(N_);
-      std::iota(current.begin(), current.end(), this->local(LoadZInternalVariables::i));
+      std::vector<IdxT> current(num_phases_);
+      std::iota(current.begin(), current.end(), i_offset_);
 
       // An impedance that is not N by N does not connect, which `verify` reports
       auto& z = this->template addSubmodel<VectorFitT>(LoadZSubmodels::z, data.Z);
@@ -59,10 +61,10 @@ namespace GridKit
     Model::ConfigurationChecks LoadZ<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("LoadZ");
-      checks.check(N_ > 0, "N must be positive");
+      checks.check(num_phases_ > 0, "N must be positive");
 
       const auto& z = ComponentT::template submodel<VectorFitT>(LoadZSubmodels::z);
-      checks.check(z.outputs() == N_ && z.inputs() == N_, "Z must be N by N");
+      checks.check(z.numOutputs() == num_phases_ && z.numInputs() == num_phases_, "Z must be N by N");
       return checks;
     }
 
@@ -78,12 +80,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      const auto i   = this->absoluteTolerance(LoadZInternalVariables::i);
-      const IdxT BUS = this->busOffset(LoadZBuses::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      const auto i = this->absoluteTolerance(LoadZInternalVariables::i);
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        const RealT v_base = this->externalTolerance(BUS + n) / rel_tol;
-        i[n]               = rel_tol * this->va_system_base_ / v_base;
+        const RealT v_base = this->externalTolerance(bus_offset_ + phase) / rel_tol;
+        i[phase]           = rel_tol * this->va_system_base_ / v_base;
       }
       return 0;
     }
@@ -97,11 +98,9 @@ namespace GridKit
     template <typename T>
     void LoadZ<scalar_type, index_type>::internalResidual(const T*, const T*, const T* w, const T*, T* f) const
     {
-      const IdxT I   = this->local(LoadZInternalVariables::i);
-      const IdxT BUS = this->busOffset(LoadZBuses::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        f[I + n] = w[BUS + n];
+        f[i_offset_ + phase] = w[bus_offset_ + phase];
       }
     }
 
@@ -112,11 +111,9 @@ namespace GridKit
     template <typename T>
     void LoadZ<scalar_type, index_type>::externalResidual(const T* y, const T*, const T*, const T*, T* f) const
     {
-      const IdxT I   = this->local(LoadZInternalVariables::i);
-      const IdxT BUS = this->busOffset(LoadZBuses::bus);
-      for (IdxT n = 0; n < N_; ++n)
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
       {
-        f[BUS + n] = y[I + n];
+        f[bus_offset_ + phase] = y[i_offset_ + phase];
       }
     }
   } // namespace EMT

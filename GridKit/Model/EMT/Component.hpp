@@ -383,7 +383,7 @@ namespace GridKit
 
       /// Local index of the first entry of internal variable `variable`
       template <Utilities::SizedEnum VariableT>
-      IdxT local(VariableT variable) const
+      IdxT offset(VariableT variable) const
       {
         return offsets_[static_cast<IdxT>(variable)];
       }
@@ -475,7 +475,7 @@ namespace GridKit
       template <Utilities::SizedEnum VariableT>
       std::span<ScalarT> internal(VectorT& vector, VariableT variable)
       {
-        return {vector.getData() + local(variable), size(variable)};
+        return {vector.getData() + offset(variable), size(variable)};
       }
 
       int  connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit);
