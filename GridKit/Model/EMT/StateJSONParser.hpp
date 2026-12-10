@@ -95,13 +95,13 @@ namespace GridKit
           throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), name, y.size()));
         }
 
-        for (IdxT k = 0; k < y.size(); ++k)
+        for (IdxT entry = 0; entry < y.size(); ++entry)
         {
-          const json& entry = value[k];
-          if (entry.is_number())
+          const json& element = value[entry];
+          if (element.is_number())
           {
-            y[k]  = entry.template get<RealT>();
-            yp[k] = ZERO<RealT>;
+            y[entry]  = element.template get<RealT>();
+            yp[entry] = ZERO<RealT>;
             continue;
           }
 
@@ -109,14 +109,14 @@ namespace GridKit
           {
             throw std::invalid_argument(std::format("{}: '{}' needs the frequency of the state", model.id(), name));
           }
-          if (entry.size() != 2)
+          if (element.size() != 2)
           {
             throw std::invalid_argument(std::format("{}: '{}' needs numbers or complex values", model.id(), name));
           }
 
-          const auto phasor = entry.template get<Pair<RealT>>();
-          y[k]              = phasor[0];
-          yp[k]             = -omega.value() * phasor[1];
+          const auto phasor = element.template get<Pair<RealT>>();
+          y[entry]          = phasor[0];
+          yp[entry]         = -omega.value() * phasor[1];
         }
       }
     }

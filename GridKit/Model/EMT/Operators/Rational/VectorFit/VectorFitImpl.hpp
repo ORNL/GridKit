@@ -37,21 +37,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     VectorFit<scalar_type, index_type>::VectorFit(const ModelDataT& data)
     {
-      const auto shape = [this](const auto& matrix)
-      {
-        if (num_outputs_ == 0 && !matrix.empty())
-        {
-          num_outputs_ = static_cast<IdxT>(matrix.size());
-          num_inputs_  = static_cast<IdxT>(matrix.front().size());
-        }
-      };
-      shape(data.D);
-      shape(data.E);
-      shape(data.residues);
-
-      coefficients(data.D, D_);
-      coefficients(data.E, E_);
-      setDerivedParameters(data);
+      initializeParameters(data);
 
       this->setLayout({num_inputs_ * (num_real_poles_ + num_conjugate_pairs_), num_inputs_ * num_conjugate_pairs_}, {}, {num_inputs_}, {num_outputs_});
       w_offset_ = this->offset(VectorFitInternalVariables::w);
@@ -75,6 +61,35 @@ namespace GridKit
       checks.check(real_residues_, "real poles must have real residues");
       checks.check(conjugate_pairs_, "complex poles and their residues must come in conjugate pairs");
       return checks;
+    }
+
+    /**
+     * @brief Tag the pole states and each input whose derivative enters a connected output through E.
+     *
+     * @return 0.
+     *
+     * @pre The system has verified the dimensions of E and resolved the output connection.
+     */
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(this->tag_.begin(), this->tag_.end(), true);
+      std::fill(this->external_tag_.begin(), this->external_tag_.end(), false);
+      if (this->outputConnected(VectorFitOutputs::y))
+      {
+        const RealT* E = E_.getData();
+        for (IdxT row = 0; row < num_outputs_; ++row)
+        {
+          for (IdxT input = 0; input < num_inputs_; ++input)
+          {
+            if (E[row * num_inputs_ + input] != ZERO<RealT>)
+            {
+              this->external_tag_[u_offset_ + input] = true;
+            }
+          }
+        }
+      }
+      return 0;
     }
 
     /**
@@ -123,6 +138,12 @@ namespace GridKit
 
     /**
      * @brief Write the residuals of the memory states `w` and `v`.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
+     * @param[in] yp Internal derivatives, at the same indices.
+     * @param[in] u External values, the input from `u_offset_`.
+     * @param[out] f Internal residuals, at the indices of `y`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
@@ -156,7 +177,13 @@ namespace GridKit
     /**
      * @brief Write the output `y`.
      *
-     * @pre The entries of `y` are zero on entry.
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
+     * @param[in] u External values, the input from `u_offset_`.
+     * @param[in] up External derivatives, at the same indices.
+     * @param[in,out] f Entries of the output.
+     *
+     * @pre The entries of `f` are zero on entry.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
@@ -228,20 +255,35 @@ namespace GridKit
     }
 
     /**
-     * @brief Store the real poles and the first pole of each conjugate pair,
-     *        with their residues.
+     * @brief Read the dimensions and the coefficients, and store the real
+     *        poles and the first pole of each conjugate pair, with their
+     *        residues.
      *
-     * @param[in] data Poles and residues.
+     * @param[in] data Coefficients, poles and residues.
      *
-     * @throws std::bad_alloc if the poles and residues cannot be allocated.
+     * @throws std::bad_alloc if the parameters cannot be allocated.
      *
-     * @pre `num_outputs_` and `num_inputs_` are set.
      * @post The flags that `verify` reports are set. Misshaped residues store
      *       no poles.
      */
     template <typename scalar_type, typename index_type>
-    void VectorFit<scalar_type, index_type>::setDerivedParameters(const ModelDataT& data)
+    void VectorFit<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
+      const auto shape = [this](const auto& matrix)
+      {
+        if (num_outputs_ == 0 && !matrix.empty())
+        {
+          num_outputs_ = static_cast<IdxT>(matrix.size());
+          num_inputs_  = static_cast<IdxT>(matrix.front().size());
+        }
+      };
+      shape(data.D);
+      shape(data.E);
+      shape(data.residues);
+
+      coefficients(data.D, D_);
+      coefficients(data.E, E_);
+
       const auto num_poles   = static_cast<IdxT>(data.poles.size());
       const IdxT num_entries = num_outputs_ * num_inputs_;
 

@@ -19,33 +19,41 @@ namespace GridKit
 {
   namespace Testing
   {
-    /// Central difference of the residual along y_j, with y'_j moving alpha times as fast, or none if an evaluation fails
+    /**
+     * @brief Central difference of the residual along variable `column`, whose
+     *        derivative moves `alpha` times as fast.
+     *
+     * @param[in,out] model Model evaluated, whose values are restored.
+     * @param[in] column Variable to perturb.
+     * @param[in] alpha Coefficient of the derivative.
+     * @return The difference of each residual, or none if an evaluation fails.
+     */
     template <typename ScalarT, typename IdxT>
-    std::vector<ScalarT> residualDifference(Model::Evaluator<ScalarT, IdxT>& model, IdxT j, ScalarT alpha)
+    std::vector<ScalarT> residualDifference(Model::Evaluator<ScalarT, IdxT>& model, IdxT column, ScalarT alpha)
     {
-      ScalarT*      y   = model.y().getData();
-      ScalarT*      yp  = model.yp().getData();
-      const ScalarT y0  = y[j];
-      const ScalarT yp0 = yp[j];
-      const ScalarT h   = std::cbrt(std::numeric_limits<ScalarT>::epsilon()) * (ONE<ScalarT> + std::abs(y0));
+      ScalarT*      y          = model.y().getData();
+      ScalarT*      yp         = model.yp().getData();
+      const ScalarT value      = y[column];
+      const ScalarT derivative = yp[column];
+      const ScalarT h          = std::cbrt(std::numeric_limits<ScalarT>::epsilon()) * (ONE<ScalarT> + std::abs(value));
 
       std::vector<ScalarT> difference(model.size(), ZERO<ScalarT>);
       bool                 evaluated = true;
       for (const ScalarT sign : {ONE<ScalarT>, MINUS_ONE<ScalarT>})
       {
-        y[j]      = y0 + sign * h;
-        yp[j]     = yp0 + sign * alpha * h;
-        evaluated = evaluated && model.evaluateResidual() == 0;
+        y[column]  = value + sign * h;
+        yp[column] = derivative + sign * alpha * h;
+        evaluated  = evaluated && model.evaluateResidual() == 0;
 
         const ScalarT* f = model.getResidual().getData();
-        for (IdxT i = 0; i < model.size(); ++i)
+        for (IdxT row = 0; row < model.size(); ++row)
         {
-          difference[i] += sign * f[i] / (TWO<ScalarT> * h);
+          difference[row] += sign * f[row] / (TWO<ScalarT> * h);
         }
       }
 
-      y[j]  = y0;
-      yp[j] = yp0;
+      y[column]  = value;
+      yp[column] = derivative;
       if (!evaluated)
       {
         difference.clear();
@@ -54,8 +62,14 @@ namespace GridKit
     }
 
     /**
-     * @brief The CSR Jacobian of `model` at time `t` and its current values is
-     * dF/dy + alpha dF/dy', and stores every nonzero difference
+     * @brief Whether the CSR Jacobian of `model` at time `t` and its current
+     *        values is dF/dy + alpha dF/dy', and stores every nonzero difference.
+     *
+     * @param[in,out] model Model evaluated, whose values are restored.
+     * @param[in] t Time.
+     * @param[in] alpha Coefficient of dF/dy'.
+     * @param[in] tol Tolerance of each entry.
+     * @return Whether every entry matches.
      */
     template <typename ScalarT, typename IdxT>
     bool jacobianMatchesResidual(Model::Evaluator<ScalarT, IdxT>& model, ScalarT t, ScalarT alpha, ScalarT tol)
@@ -67,22 +81,22 @@ namespace GridKit
       }
       const auto jacobian = MapFromCsr(model.getCsrJacobian());
 
-      for (IdxT j = 0; j < model.size(); ++j)
+      for (IdxT column = 0; column < model.size(); ++column)
       {
-        const auto difference = residualDifference(model, j, alpha);
+        const auto difference = residualDifference(model, column, alpha);
         if (difference.size() != model.size())
         {
           return false;
         }
 
-        for (IdxT i = 0; i < model.size(); ++i)
+        for (IdxT row = 0; row < model.size(); ++row)
         {
           ScalarT stored = ZERO<ScalarT>;
-          if (jacobian[i].contains(j))
+          if (jacobian[row].contains(column))
           {
-            stored = jacobian[i].at(j);
+            stored = jacobian[row].at(column);
           }
-          if (!isEqual(stored, difference[i], tol))
+          if (!isEqual(stored, difference[row], tol))
           {
             return false;
           }

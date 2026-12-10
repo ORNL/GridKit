@@ -25,6 +25,8 @@ namespace GridKit
      * Layout: internal variable `i` of size `N`, bus `bus` of size `N`.
      * Submodel `z` reads `i` as its input, and its output is added to the
      * residual of `i`.
+     *
+     * @param[in] data Number of phases and impedance.
      */
     template <typename scalar_type, typename index_type>
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
@@ -45,6 +47,9 @@ namespace GridKit
 
     /**
      * @brief Submodel `symbol`, the impedance operator.
+     *
+     * @param[in] symbol Submodel of the load.
+     * @return The impedance operator.
      */
     template <typename scalar_type, typename index_type>
     typename LoadZ<scalar_type, index_type>::VectorFitT& LoadZ<scalar_type, index_type>::submodel(SubmodelsT symbol)
@@ -93,6 +98,10 @@ namespace GridKit
      * @brief Write the bus voltage to the residual of `i`.
      *
      * The output of the impedance submodel is added to the same residual.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] w External values, the bus voltage from `bus_offset_`.
+     * @param[out] f Internal residuals, those of `i` from `i_offset_`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>
@@ -106,6 +115,10 @@ namespace GridKit
 
     /**
      * @brief Write `i` to the residual of the bus voltage.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y Internal values, `i` from `i_offset_`.
+     * @param[out] f External residuals, those of the bus from `bus_offset_`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>

@@ -17,13 +17,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `VectorFit`
-    enum class VectorFitInternalVariables : size_t
-    {
-      w, ///< \f$\mathbf{w}_q\f$ Real memory states [s [u]]
-      v, ///< \f$\mathbf{v}_q\f$ Imaginary memory states [s [u]]
-    };
-
     /**
      * @brief Vector-fitted rational operator
      *
@@ -47,7 +40,7 @@ namespace GridKit
       using InputsT            = VectorFitInputs;
       using OutputsT           = VectorFitOutputs;
 
-      static constexpr std::string_view CLASS_NAME = "VectorFit";
+      static constexpr std::string_view CLASS_NAME = VECTORFIT_MANIFEST.class_name;
 
       explicit VectorFit(const ModelDataT& data);
 
@@ -66,6 +59,7 @@ namespace GridKit
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        allocate() override;
+      int                        tagDifferentiable() override;
 
       int evaluateOutputs() override;
 
@@ -76,12 +70,12 @@ namespace GridKit
       void output(OutputsT output, const T* y, const T* yp, const T* u, const T* up, T* f) const;
 
     private:
+      void initializeParameters(const ModelDataT& data);
+
       void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;
 
-      void setDerivedParameters(const ModelDataT& data);
-
-      IdxT num_outputs_{0};
-      IdxT num_inputs_{0};
+      IdxT num_outputs_{0};         ///< N
+      IdxT num_inputs_{0};          ///< K
       IdxT num_real_poles_{0};      ///< Qr
       IdxT num_conjugate_pairs_{0}; ///< Qc
       IdxT w_offset_{0};            ///< First local index of `w`
@@ -97,9 +91,10 @@ namespace GridKit
       RealVectorT wc_; ///< Its imaginary part
       RealVectorT Ac_; ///< Real part of its residues, Qc by N by K
       RealVectorT Bc_; ///< Imaginary part of its residues, Qc by N by K
-      bool        residues_shaped_{true};
-      bool        real_residues_{true};
-      bool        conjugate_pairs_{true};
+
+      bool residues_shaped_{true}; ///< Whether the residues are N by K by Q
+      bool real_residues_{true};   ///< Whether each real pole has real residues
+      bool conjugate_pairs_{true}; ///< Whether complex poles and residues come in conjugate pairs
     };
   } // namespace EMT
 } // namespace GridKit

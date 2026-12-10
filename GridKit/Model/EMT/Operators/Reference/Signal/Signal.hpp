@@ -17,12 +17,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Signal`, each of size N
-    enum class SignalInternalVariables : size_t
-    {
-      s, ///< \f$\mathbf{s}\f$ Signal
-    };
-
     /// N signals, which are constant or follow the output added to their residuals
     template <typename scalar_type, typename index_type>
     class Signal final : public Component<scalar_type, index_type>
@@ -38,20 +32,21 @@ namespace GridKit
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
 
-      static constexpr std::string_view CLASS_NAME = "Signal";
+      static constexpr std::string_view CLASS_NAME = SIGNAL_MANIFEST.class_name;
 
       explicit Signal(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;
       int                        allocate() override;
+      int                        tagDifferentiable() override;
 
       template <typename T>
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT num_signals_{0};
-      IdxT s_offset_{0}; ///< First local index of `s`
-      bool constant_{false};
+      IdxT num_signals_{0};  ///< N
+      IdxT s_offset_{0};     ///< First local index of `s`
+      bool constant_{false}; ///< Whether the signals are constant
     };
   } // namespace EMT
 } // namespace GridKit

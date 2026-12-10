@@ -54,6 +54,33 @@ Initial differential states, algebraic variables, derivatives, and discrete
 inputs must be consistent with the assembled EMT equations at $t_0$. Models
 that require additional history document that requirement locally.
 
+## Modeling checklist
+
+Each model is implemented in four files:
+- `MyModel.hpp`: declaration, with its submodels if it has any.
+- `MyModelData.hpp`: parameters, buses, inputs, outputs and internal
+  variables, and its `MYMODEL_MANIFEST` holding their units, symbols and
+  descriptions.
+- `MyModelImpl.hpp`: constructor, `verify`, tolerances and kernels.
+- `MyModelDependencyTracking.cpp`: forwards `allocate`, and
+  `evaluateResidual`, `evaluateJacobian` and `evaluateOutputs` where they
+  apply, to `Component`.
+
+To add a model:
+1. Write its README in the PhasorDynamics section order.
+2. In the constructor, read the parameters, call `setLayout` once, then store
+   each offset the kernels use.
+3. Write `internalResidual`, `externalResidual` for a model with buses, and
+   `output` for a model with outputs, with the arguments defined in
+   `ComponentImpl.hpp`. Kernels index only with the stored offsets.
+4. Override `tagDifferentiable` if a residual uses a derivative, and
+   `setAbsoluteTolerance` if a variable is not on the scale of the relative
+   tolerance.
+5. Add the model and its manifest to `ComponentLibrary::forEach`.
+6. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
+   the residual at a state without zeros and ones, and
+   `jacobianMatchesResidual`.
+
 ## Contents
 
 - [Input Format](INPUT_FORMAT.md)
