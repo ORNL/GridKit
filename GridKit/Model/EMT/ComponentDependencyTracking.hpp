@@ -64,44 +64,44 @@ namespace GridKit
     {
       using Variable = DependencyTracking::Variable;
 
-      const IdxT n = variable_indices_.size();
-      const IdxT m = residual_indices_.size();
+      const IdxT num_values    = variable_indices_.size();
+      const IdxT num_residuals = residual_indices_.size();
 
       // A model that is not linear tracks at every Jacobian evaluation, so the components of a model share these
       static thread_local std::vector<Variable> y;
       static thread_local std::vector<Variable> yp;
       static thread_local std::vector<Variable> f;
 
-      const bool numbered = y.size() == n;
+      const bool numbered = y.size() == num_values;
       if (!numbered)
       {
-        y.assign(n, Variable{});
-        yp.assign(n, Variable{});
-        for (IdxT j = 0; j < n; ++j)
+        y.assign(num_values, Variable{});
+        yp.assign(num_values, Variable{});
+        for (IdxT value = 0; value < num_values; ++value)
         {
-          y[j].setVariableNumber(2 * j);
-          yp[j].setVariableNumber(2 * j + 1);
+          y[value].setVariableNumber(2 * value);
+          yp[value].setVariableNumber(2 * value + 1);
         }
       }
-      f.assign(m, Variable{});
+      f.assign(num_residuals, Variable{});
 
       const auto [w, wp] = gather();
-      for (IdxT j = 0; j < size_; ++j)
+      for (IdxT value = 0; value < size_; ++value)
       {
-        y[j].setValue(static_cast<double>(y_.getData()[j]));
-        yp[j].setValue(static_cast<double>(yp_.getData()[j]));
+        y[value].setValue(static_cast<double>(y_.getData()[value]));
+        yp[value].setValue(static_cast<double>(yp_.getData()[value]));
       }
-      for (IdxT j = size_; j < n; ++j)
+      for (IdxT value = size_; value < num_values; ++value)
       {
-        y[j].setValue(static_cast<double>(w[j - size_]));
-        yp[j].setValue(static_cast<double>(wp[j - size_]));
+        y[value].setValue(static_cast<double>(w[value - size_]));
+        yp[value].setValue(static_cast<double>(wp[value - size_]));
       }
       evaluateKernels(model, y.data(), yp.data(), y.data() + size_, yp.data() + size_, f.data());
 
       // The value and derivative of a local variable are adjacent in the dependency map
-      const auto partials = [this, m](auto entry)
+      const auto partials = [this, num_residuals](auto entry)
       {
-        for (IdxT row = 0; row < m; ++row)
+        for (IdxT row = 0; row < num_residuals; ++row)
         {
           if (residual_indices_[row] == INVALID_INDEX<IdxT>)
           {
@@ -155,14 +155,14 @@ namespace GridKit
       IdxT*  cols  = jacobian_entries_.cols.getData();
       RealT* dfdy  = dfdy_.getData();
       RealT* dfdyp = dfdyp_.getData();
-      IdxT   k     = 0;
+      IdxT   entry = 0;
       partials([&](IdxT row, IdxT local, RealT value, RealT derivative)
                {
-                 rows[k]  = residual_indices_[row];
-                 cols[k]  = variable_indices_[local];
-                 dfdy[k]  = value;
-                 dfdyp[k] = derivative;
-                 ++k; });
+                 rows[entry]  = residual_indices_[row];
+                 cols[entry]  = variable_indices_[local];
+                 dfdy[entry]  = value;
+                 dfdyp[entry] = derivative;
+                 ++entry; });
       jacobian_entries_.nnz = nnz;
       return 0;
     }

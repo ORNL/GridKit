@@ -1,25 +1,21 @@
 /**
- * @file runModelTests.cpp
+ * @file runSystemTests.cpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Runs the EMT model tests.
+ * @brief Runs the EMT system tests.
  */
 
-#include "ModelTests.hpp"
+#include "SystemTests.hpp"
 
 int main()
 {
   GridKit::Testing::TestingResults result;
-  GridKit::Testing::ModelTests     test;
+  GridKit::Testing::SystemTests    test;
 
-  result += test.loadZ();
-  result += test.conjugatePoles();
   result += test.sinusoidalState();
-  result += test.invalidVectorFit();
   result += test.invalidInput();
   result += test.absoluteTolerances();
   result += test.differentialVariables();
   result += test.monitors();
-  result += test.operatorDevice();
   result += test.unconnectedInput();
   result += test.variableReference();
   result += test.outputReference();

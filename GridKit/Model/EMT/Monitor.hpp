@@ -31,8 +31,8 @@ namespace GridKit
       template <typename ModelT>
       void add(std::string_view device_class, ModelT& model, typename ModelT::InternalVariablesT variable)
       {
-        add(device_class, model, Utilities::enum_name(variable), model.size(variable), [&model, variable](IdxT k)
-            { return static_cast<double>(model.y(variable)[k]); });
+        add(device_class, model, Utilities::enum_name(variable), model.size(variable), [&model, variable](IdxT entry)
+            { return static_cast<double>(model.y(variable)[entry]); });
       }
 
       /// One column per entry of output `output` of `model`, in a device of class `device_class`
@@ -48,8 +48,8 @@ namespace GridKit
         {
           with_outputs_.push_back(component);
         }
-        add(device_class, model, Utilities::enum_name(output), model.outputSize(output), [&model, output](IdxT k)
-            { return static_cast<double>(model.getOutput(output)[k]); });
+        add(device_class, model, Utilities::enum_name(output), model.outputSize(output), [&model, output](IdxT entry)
+            { return static_cast<double>(model.getOutput(output)[entry]); });
       }
 
       /// Evaluate the outputs of each monitored model once, before their columns are read
@@ -81,18 +81,18 @@ namespace GridKit
       template <typename ValueT>
       void add(std::string_view device_class, const ComponentT& component, std::string_view name, IdxT size, ValueT value)
       {
-        for (IdxT k = 0; k < size; ++k)
+        for (IdxT entry = 0; entry < size; ++entry)
         {
-          std::string entry{name};
+          std::string column_name{name};
           if (size > 1)
           {
-            entry = std::format("{}[{}]", name, k + 1);
+            column_name = std::format("{}[{}]", name, entry + 1);
           }
           columns_.push_back({std::string{device_class},
                               &component,
-                              std::move(entry),
-                              [value, k]
-                              { return value(k); }});
+                              std::move(column_name),
+                              [value, entry]
+                              { return value(entry); }});
         }
       }
 

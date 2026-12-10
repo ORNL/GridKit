@@ -22,8 +22,8 @@
  *   residuals. `externalResidual`, of a model with buses, writes what the
  *   model adds at its buses, indexed by `busOffset(t) + k`.
  *
- * A model stores these offsets in its constructor, after `setLayout`, and
- * its kernels index with them.
+ * A parameter-sized model stores its offsets after `setLayout`. Fixed-layout
+ * kernels use compile-time offsets.
  *
  * A model with outputs provides `output(o, y, yp, w, wp, g)`, which writes the
  * entries of output `o` to `g`, from its first. An output is evaluated with
@@ -129,8 +129,8 @@ namespace GridKit
       {
         return 1;
       }
-      if (std::ranges::any_of(indices, [limit](IdxT i)
-                              { return i >= limit; }))
+      if (std::ranges::any_of(indices, [limit](IdxT local)
+                              { return local >= limit; }))
       {
         return 1;
       }
@@ -140,18 +140,18 @@ namespace GridKit
     }
 
     /**
-     * @brief Absolute tolerance of external value `k`.
+     * @brief Absolute tolerance of external value `external`.
      *
-     * @param[in] k Index among the external values, `busOffset(t) + k` or `inputOffset(i) + k`.
+     * @param[in] external Index among the external values, `busOffset(t) + k` or `inputOffset(i) + k`.
      * @return Tolerance set by the component that owns the variable.
      *
      * @pre The system has resolved the indices of this component, and the
      *      owner has set its tolerance.
      */
     template <typename scalar_type, typename index_type>
-    typename Component<scalar_type, index_type>::ScalarT Component<scalar_type, index_type>::externalTolerance(IdxT k) const
+    typename Component<scalar_type, index_type>::ScalarT Component<scalar_type, index_type>::externalTolerance(IdxT external) const
     {
-      return system_abs_tol_[external_indices_[k]];
+      return system_abs_tol_[variable_indices_[size_ + external]];
     }
 
     /**
@@ -173,9 +173,9 @@ namespace GridKit
       const IdxT*  cols  = jacobian_entries_.cols.getData();
       const RealT* dfdy  = dfdy_.getData();
       const RealT* dfdyp = dfdyp_.getData();
-      for (IdxT k = 0; k < jacobian_entries_.nnz; ++k)
+      for (IdxT entry = 0; entry < jacobian_entries_.nnz; ++entry)
       {
-        system_f_[rows[k]] += dfdy[k] * system_y_[cols[k]] + dfdyp[k] * system_yp_[cols[k]];
+        system_f_[rows[entry]] += dfdy[entry] * system_y_[cols[entry]] + dfdyp[entry] * system_yp_[cols[entry]];
       }
       return 0;
     }
@@ -193,9 +193,9 @@ namespace GridKit
       const RealT* dfdy   = dfdy_.getData();
       const RealT* dfdyp  = dfdyp_.getData();
       RealT*       values = jacobian_entries_.values.getData();
-      for (IdxT k = 0; k < jacobian_entries_.nnz; ++k)
+      for (IdxT entry = 0; entry < jacobian_entries_.nnz; ++entry)
       {
-        values[k] = dfdy[k] + clock_->alpha * dfdyp[k];
+        values[entry] = dfdy[entry] + clock_->alpha * dfdyp[entry];
       }
       return 0;
     }
@@ -249,6 +249,8 @@ namespace GridKit
       const IdxT outputs_size  = size(outputs, outputs_, output_offsets_, 0);
       const IdxT external_size = buses_size_ + inputs_size;
 
+      tag_.assign(size_, false);
+      external_tag_.assign(external_size, false);
       variable_indices_.assign(size_ + external_size, INVALID_INDEX<IdxT>);
       residual_indices_.assign(size_ + buses_size_ + outputs_size, INVALID_INDEX<IdxT>);
       if (output_values_.resize(outputs_size) != 0
@@ -263,16 +265,39 @@ namespace GridKit
     }
 
     /**
-     * @brief Local index of external variable `k` of `bus`.
+     * @brief Bind this component to its block of the system vectors.
      *
-     * @tparam BusT Bus enumeration of the model.
-     * @return Index into the local values and the local residuals.
+     * @param[in] y System values.
+     * @param[in] yp System derivatives.
+     * @param[in] f System residuals.
+     * @param[in] abs_tol System absolute tolerances.
+     * @param[in] offset System index of the first internal variable.
+     * @return 0 on success, 1 if a view cannot be set.
+     *
+     * @pre The system vectors are sized.
+     * @post The component views its block and has the system index of each
+     *       internal variable and residual.
      */
     template <typename scalar_type, typename index_type>
-    template <Utilities::SizedEnum BusT>
-    typename Component<scalar_type, index_type>::IdxT Component<scalar_type, index_type>::local(BusT bus, IdxT k) const
+    int Component<scalar_type, index_type>::bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset)
     {
-      return size_ + busOffset(bus) + k;
+      if (y_.setData(y.getData() + offset, size_) != 0
+          || yp_.setData(yp.getData() + offset, size_) != 0
+          || f_.setData(f.getData() + offset, size_) != 0
+          || abs_tol_.setData(abs_tol.getData() + offset, size_) != 0)
+      {
+        return 1;
+      }
+
+      // A connection to an internal variable of a later component resolves once every component is bound
+      std::iota(variable_indices_.data(), variable_indices_.data() + size_, offset);
+      std::iota(residual_indices_.data(), residual_indices_.data() + size_, offset);
+
+      system_y_       = y.getData();
+      system_yp_      = yp.getData();
+      system_f_       = f.getData();
+      system_abs_tol_ = abs_tol.getData();
+      return 0;
     }
 
     /**
@@ -442,12 +467,13 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     std::pair<const scalar_type*, const scalar_type*> Component<scalar_type, index_type>::gather()
     {
-      ScalarT* w  = local_y_.getData();
-      ScalarT* wp = local_yp_.getData();
-      for (IdxT k = 0; k < external_indices_.size(); ++k)
+      const IdxT* external = variable_indices_.data() + size_;
+      ScalarT*    w        = local_y_.getData();
+      ScalarT*    wp       = local_yp_.getData();
+      for (IdxT value = 0; value < local_y_.getSize(); ++value)
       {
-        w[k]  = system_y_[external_indices_[k]];
-        wp[k] = system_yp_[external_indices_[k]];
+        w[value]  = system_y_[external[value]];
+        wp[value] = system_yp_[external[value]];
       }
       return {w, wp};
     }
@@ -464,14 +490,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::scatter(const ScalarT* f)
     {
-      ScalarT* internal = f_.getData();
-      for (IdxT j = 0; j < size_; ++j)
+      for (IdxT row = 0; row < residual_indices_.size(); ++row)
       {
-        internal[j] += f[j];
-      }
-      for (const Added& added : added_)
-      {
-        system_f_[added.residual] += f[size_ + added.external];
+        if (residual_indices_[row] != INVALID_INDEX<IdxT>)
+        {
+          system_f_[residual_indices_[row]] += f[row];
+        }
       }
     }
 
@@ -491,39 +515,33 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Component<scalar_type, index_type>::setIndices()
     {
-      external_indices_.clear();
-      added_.clear();
       IdxT value    = size_;
       IdxT residual = size_;
       for (const Connection& bus : buses_)
       {
-        for (const IdxT i : bus.indices)
+        for (const IdxT local : bus.indices)
         {
-          variable_indices_[value]    = bus.component->variable_indices_[i];
-          residual_indices_[residual] = bus.component->residual_indices_[i];
-          external_indices_.push_back(variable_indices_[value]);
-          added_.push_back({residual - size_, residual_indices_[residual]});
+          variable_indices_[value]    = bus.component->variable_indices_[local];
+          residual_indices_[residual] = bus.component->residual_indices_[local];
           ++value;
           ++residual;
         }
       }
       for (const Connection& input : inputs_)
       {
-        for (const IdxT i : input.indices)
+        for (const IdxT local : input.indices)
         {
-          variable_indices_[value] = input.component->variable_indices_[i];
-          external_indices_.push_back(variable_indices_[value]);
+          variable_indices_[value] = input.component->variable_indices_[local];
           ++value;
         }
       }
       for (const Connection& output : outputs_)
       {
-        for (const IdxT i : output.indices)
+        for (const IdxT local : output.indices)
         {
           if (output.component != nullptr)
           {
-            residual_indices_[residual] = output.component->residual_indices_[i];
-            added_.push_back({residual - size_, residual_indices_[residual]});
+            residual_indices_[residual] = output.component->residual_indices_[local];
           }
           ++residual;
         }

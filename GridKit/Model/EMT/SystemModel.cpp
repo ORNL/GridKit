@@ -16,6 +16,14 @@ namespace GridKit
 {
   namespace EMT
   {
+    /**
+     * @brief Evaluate the Jacobian entries of every component, then sum them
+     *        into the system Jacobian.
+     *
+     * @return 0 on success, or the status of the first component that fails.
+     *
+     * @pre `allocate` has succeeded.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateJacobian()
     {
@@ -31,27 +39,55 @@ namespace GridKit
       return refill(*jacobian_, jacobian_assembly_);
     }
 
-    /// A variable is differential when a residual depends on its derivative, by the partials that `allocate` stored
+    /**
+     * @brief Tag each system variable whose derivative a residual uses.
+     *
+     * Each component tags its internal variables and the external values
+     * whose derivatives it reads.
+     *
+     * @return 0 on success, or the status of the first component that fails.
+     *
+     * @pre `allocate` has succeeded.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::tagDifferentiable()
     {
       tag_.assign(y_.getSize(), false);
-      for (const ComponentT* component : blocks_)
+      for (ComponentT* component : blocks_)
       {
-        const IdxT*  cols  = component->jacobian_entries_.cols.getData();
-        const RealT* dfdyp = component->dfdyp_.getData();
-        for (IdxT k = 0; k < component->dfdyp_.getSize(); ++k)
+        const int status = component->tagDifferentiable();
+        if (status != 0)
         {
-          if (dfdyp[k] < ZERO<RealT> || dfdyp[k] > ZERO<RealT>)
+          return status;
+        }
+        for (IdxT local = 0; local < component->size_; ++local)
+        {
+          if (component->tag_[local])
           {
-            tag_[cols[k]] = true;
+            tag_[component->variable_indices_[local]] = true;
+          }
+        }
+        for (IdxT external = 0; external < component->external_tag_.size(); ++external)
+        {
+          if (component->external_tag_[external])
+          {
+            tag_[component->variable_indices_[component->size_ + external]] = true;
           }
         }
       }
       return 0;
     }
 
-    /// CSR pattern from the component entries, which are structural
+    /**
+     * @brief Allocate the entries of every component and the system Jacobian.
+     *
+     * The component entries are structural, so their pattern is the CSR
+     * pattern of the system Jacobian.
+     *
+     * @return 0 on success, 1 if a component fails.
+     *
+     * @pre `compose` has succeeded.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::allocateDerivatives()
     {
@@ -69,7 +105,16 @@ namespace GridKit
       return 0;
     }
 
-    /// Sort and deduplicate the entries into a CSR matrix, and map each entry to its CSR value
+    /**
+     * @brief Sort and deduplicate the component entries into a CSR matrix.
+     *
+     * @param[in] rows Number of rows.
+     * @param[in] cols Number of columns.
+     * @param[in,out] assembly Component entries, and on return the CSR value of each.
+     * @return The CSR matrix, its values the sums of the entries.
+     *
+     * @throws std::bad_alloc if the map cannot be allocated.
+     */
     template <typename scalar_type, typename index_type>
     std::unique_ptr<typename SystemModel<scalar_type, index_type>::CsrMatrixT>
     SystemModel<scalar_type, index_type>::assemble(IdxT rows, IdxT cols, Assembly& assembly) const
@@ -91,13 +136,13 @@ namespace GridKit
       IdxT*  cols_dup = new IdxT[nnz_dup];
       RealT* vals_dup = new RealT[nnz_dup];
 
-      IdxT counter = 0;
+      IdxT first = 0;
       for (const CooBufferT* entries : assembly.entries)
       {
-        std::copy_n(entries->rows.getData(), entries->nnz, rows_dup + counter);
-        std::copy_n(entries->cols.getData(), entries->nnz, cols_dup + counter);
-        std::copy_n(entries->values.getData(), entries->nnz, vals_dup + counter);
-        counter += entries->nnz;
+        std::copy_n(entries->rows.getData(), entries->nnz, rows_dup + first);
+        std::copy_n(entries->cols.getData(), entries->nnz, cols_dup + first);
+        std::copy_n(entries->values.getData(), entries->nnz, vals_dup + first);
+        first += entries->nnz;
       }
 
       LinearAlgebra::CooMatrix<RealT, IdxT> coo(rows, cols, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
@@ -114,16 +159,22 @@ namespace GridKit
       const IdxT* map_to_dedup  = coo.getMapToDeduplicated();
 
       IdxT* map = assembly.map_to_csr.getData();
-      for (IdxT i = 0; i < nnz_dup; ++i)
+      for (IdxT sorted = 0; sorted < nnz_dup; ++sorted)
       {
-        map[map_to_sorted[i]] = map_to_dedup[i];
+        map[map_to_sorted[sorted]] = map_to_dedup[sorted];
       }
       assembly.map_to_csr.setDataUpdated();
 
       return std::make_unique<CsrMatrixT>(rows, cols, nnz, &row_ptrs, &csr_cols, &csr_vals);
     }
 
-    /// Sum the component entries into the CSR values
+    /**
+     * @brief Sum the component entries into the values of `matrix`.
+     *
+     * @param[in,out] matrix System Jacobian that `assemble` built.
+     * @param[in] assembly Component entries and the CSR value of each.
+     * @return 0 on success, 1 if the number of entries changed since assembly.
+     */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::refill(CsrMatrixT& matrix, const Assembly& assembly) const
     {
@@ -140,18 +191,18 @@ namespace GridKit
         return 1;
       }
 
-      const IdxT* map    = assembly.map_to_csr.getData();
-      RealT*      values = matrix.getValues();
+      RealT* values = matrix.getValues();
       std::fill_n(values, matrix.getNnz(), ZERO<RealT>);
 
-      IdxT counter = 0;
+      const IdxT* csr = assembly.map_to_csr.getData();
       for (const CooBufferT* entries : assembly.entries)
       {
         const RealT* entry_values = entries->values.getData();
-        for (IdxT k = 0; k < entries->nnz; ++k)
+        for (IdxT entry = 0; entry < entries->nnz; ++entry)
         {
-          values[map[counter++]] += entry_values[k];
+          values[csr[entry]] += entry_values[entry];
         }
+        csr += entries->nnz;
       }
 
       return matrix.setUpdated(memory::HOST);

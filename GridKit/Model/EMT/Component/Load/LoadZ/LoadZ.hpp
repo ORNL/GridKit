@@ -17,12 +17,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `LoadZ`, each of size N
-    enum class LoadZInternalVariables : size_t
-    {
-      i, ///< \f$\mathbf{i}\f$ Current injection into the bus [A]
-    };
-
     /// Submodels of a `LoadZ`
     enum class LoadZSubmodels : size_t
     {
@@ -46,7 +40,7 @@ namespace GridKit
       using OutputsT           = Utilities::EmptyEnum;
       using SubmodelsT         = LoadZSubmodels;
 
-      static constexpr std::string_view CLASS_NAME = "LoadZ";
+      static constexpr std::string_view CLASS_NAME = LOADZ_MANIFEST.class_name;
 
       explicit LoadZ(const ModelDataT& data);
 
@@ -63,7 +57,7 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT num_phases_{0};
+      IdxT num_phases_{0}; ///< N
       IdxT i_offset_{0};   ///< First local index of `i`
       IdxT bus_offset_{0}; ///< First external value of `bus`
     };

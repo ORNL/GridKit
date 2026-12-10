@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Signal/Signal.hpp>
 
@@ -21,6 +23,8 @@ namespace GridKit
      *
      * Layout: internal variable `s` of size `N`, with no bus, input or
      * output.
+     *
+     * @param[in] data Number of signals and whether they are constant.
      */
     template <typename scalar_type, typename index_type>
     Signal<scalar_type, index_type>::Signal(const ModelDataT& data)
@@ -45,8 +49,25 @@ namespace GridKit
     }
 
     /**
+     * @brief Tag `s` as differential if the signals are constant.
+     *
+     * @return 0.
+     */
+    template <typename scalar_type, typename index_type>
+    int Signal<scalar_type, index_type>::tagDifferentiable()
+    {
+      std::fill(this->tag_.begin(), this->tag_.end(), constant_);
+      return 0;
+    }
+
+    /**
      * @brief Write the residual of `s`: minus its derivative if it is constant,
      *        and otherwise minus `s`, to which the output it follows is added.
+     *
+     * @tparam T Scalar type of the kernel.
+     * @param[in] y Internal values, `s` from `s_offset_`.
+     * @param[in] yp Internal derivatives, at the same indices.
+     * @param[out] f Internal residuals, those of `s` from `s_offset_`.
      */
     template <typename scalar_type, typename index_type>
     template <typename T>

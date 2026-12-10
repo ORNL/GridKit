@@ -158,7 +158,6 @@ namespace GridKit
       void        addSignals();
 
       int compose();
-      int bind(ComponentT& component, IdxT offset);
       int allocateDerivatives();
 
       std::unique_ptr<CsrMatrixT> assemble(IdxT rows, IdxT cols, Assembly& assembly) const;

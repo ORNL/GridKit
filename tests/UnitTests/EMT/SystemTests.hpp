@@ -1,111 +1,33 @@
 /**
- * @file ModelTests.hpp
+ * @file SystemTests.hpp
  * @author Luke Lowery (lukel@tamu.edu)
- * @brief Residuals and Jacobians of EMT models on small cases.
+ * @brief EMT system: case input, states, tolerances, tags, monitors and connections.
  */
 
 #pragma once
 
-#include <algorithm>
-#include <cstddef>
-#include <initializer_list>
-#include <memory>
-#include <numbers>
 #include <span>
-#include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
-#include <GridKit/Model/EMT/StateJSONParser.hpp>
-#include <GridKit/Model/EMT/SystemModel.hpp>
-#include <GridKit/Model/EMT/SystemModelData.hpp>
-#include <GridKit/Testing/JacobianCheck.hpp>
-#include <GridKit/Testing/Testing.hpp>
+
+#include "SystemCases.hpp"
 
 namespace GridKit
 {
   namespace Testing
   {
-    /// Residuals by variable name at a state, and the Jacobian against them
-    class ModelTests
+    class SystemTests : private SystemCases
     {
-      using RealT      = double;
-      using IdxT       = size_t;
-      using SystemT    = EMT::SystemModel<RealT, IdxT>;
       using LoadZT     = EMT::LoadZ<RealT, IdxT>;
       using VectorFitT = EMT::VectorFit<RealT, IdxT>;
 
     public:
-      /// Load of impedance 2 + 8/(s + 4) on a single-phase bus
-      TestOutcome loadZ()
-      {
-        TestStatus success = true;
-
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25]}}}
-        })";
-
-        const auto system = makeSystem(LOAD_CASE, STATE);
-
-        success *= system != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        auto& load = system->device<LoadZT>("LD1");
-
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
-        success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {2.0});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {-1.5});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
-
-        return success.report(__func__);
-      }
-
-      /// Load of impedance 2 + (1 + 0.5j)/(s + 1 - 2j) + (1 - 0.5j)/(s + 1 + 2j) on a single-phase bus
-      TestOutcome conjugatePoles()
-      {
-        TestStatus success = true;
-
-        constexpr const char* CASE = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                       "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
-                                                "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}}}]
-        })";
-
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25], "v": [0.125]}}}
-        })";
-
-        const auto system = makeSystem(CASE, STATE);
-
-        success *= system != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        auto& load = system->device<LoadZT>("LD1");
-
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
-        success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {0.375});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {-1.0});
-        success *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::v), {0.375});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
-
-        return success.report(__func__);
-      }
-
       /// Loads of impedance 0.25 s and 4/s on a single-phase bus, which resonate at 4 rad/s
       TestOutcome sinusoidalState()
       {
@@ -157,47 +79,6 @@ namespace GridKit
         // A sinusoid needs the frequency and two parts
         success *= rejected(CASE, R"({"buses": {"1": {"v": [[1.0, -1.0]]}}})");
         success *= rejected(CASE, R"({"frequency": 60.0, "buses": {"1": {"v": [[1.0, -1.0, 0.0]]}}})");
-
-        return success.report(__func__);
-      }
-
-      /// A VectorFit with an unpaired complex pole, a complex residue at a real pole, or dimensions other than its parent's fails verification
-      TestOutcome invalidVectorFit()
-      {
-        TestStatus success = true;
-
-        constexpr const char* UNPAIRED = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                       "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-1.0, 2.0]], "residues": [[[[1.0, 0.5]]]]}}}]
-        })";
-
-        constexpr const char* COMPLEX_RESIDUE = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                       "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 1.0]]]]}}}]
-        })";
-
-        // The data of an operator give its dimensions, which its parent checks
-        constexpr const char* MISSHAPED = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                       "params": {"N": 1, "Z": {"D": [[2.0, 0.0], [0.0, 2.0]]}}}]
-        })";
-
-        constexpr const char* OMITTED = R"({
-          "params": {"freq_base": 60.0, "va_base": 1.0e6},
-          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-          "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}}]
-        })";
-
-        success *= makeSystem(UNPAIRED, "{}") == nullptr;
-        success *= makeSystem(COMPLEX_RESIDUE, "{}") == nullptr;
-        success *= makeSystem(MISSHAPED, "{}") == nullptr;
-        success *= makeSystem(OMITTED, "{}") == nullptr;
 
         return success.report(__func__);
       }
@@ -319,6 +200,24 @@ namespace GridKit
         success *= !tagged(load.y(EMT::LoadZInternalVariables::i));
         success *= tagged(load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::w));
 
+        // C1 injects the first voltage derivative into the second bus row.
+        // M1 reads the second voltage derivative only for a monitor.
+        constexpr const char* PHASE_CASE  = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 1.0}}],
+          "devices": [{"class": "VectorFit", "id": "C1", "inputs": {"u": 1}, "outputs": {"y": 1},
+                       "params": {"E": [[0.0, 0.0], [0.25, 0.0]]}},
+                      {"class": "VectorFit", "id": "M1", "inputs": {"u": 1}, "mon": ["y"],
+                       "params": {"E": [[0.0, 0.5]]}}]
+        })";
+        const auto            phases      = makeSystem(PHASE_CASE, "{}");
+        success                          *= phases != nullptr;
+        if (phases)
+        {
+          success *= phases->tagDifferentiable() == 0;
+          success *= phases->tag() == std::vector<bool>{true, false};
+        }
+
         return success.report(__func__);
       }
 
@@ -372,32 +271,6 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// An operator in a case reads the bus voltage and adds its output to the current balance, here an admittance of 0.5
-      TestOutcome operatorDevice()
-      {
-        TestStatus success = true;
-
-        const auto system = makeSystem(ADMITTANCE_CASE, R"({"buses": {"1": {"v": [2.0]}}})");
-
-        success *= system != nullptr;
-        if (!success)
-        {
-          return success.report(__func__);
-        }
-
-        auto& admittance = system->device<VectorFitT>("Y1");
-
-        // An operator without poles has no variable
-        success *= system->size() == 1;
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {1.0});
-        success *= admittance.evaluateOutputs() == 0;
-        success *= rowsEqual(admittance.getOutput(EMT::VectorFitOutputs::y), {1.0});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
-
-        return success.report(__func__);
-      }
-
       /// An input that the case leaves out reads a constant signal that the state gives
       TestOutcome unconnectedInput()
       {
@@ -419,6 +292,8 @@ namespace GridKit
         auto& admittance  = system->device<VectorFitT>("Y1");
         success          *= system->size() == 2;
         success          *= rowsEqual(system->input(admittance, EMT::VectorFitInputs::u), {0.25});
+        success          *= system->tagDifferentiable() == 0;
+        success          *= system->tag()[SIGNAL];
 
         // The residual of a constant signal is minus its derivative
         system->yp().getData()[SIGNAL]  = 0.5;
@@ -523,6 +398,8 @@ namespace GridKit
         auto& followed  = system->device<VectorFitT>("Y1");
         success        *= rowsEqual(system->output(followed, EMT::VectorFitOutputs::y), {0.5});
         success        *= rowsEqual(system->outputDerivative(followed, EMT::VectorFitOutputs::y), {-1.0});
+        success        *= system->tagDifferentiable() == 0;
+        success        *= !system->tag()[SIGNAL];
 
         // The signal is 0.5 and the output it follows is 1, and the readers add 4 + 1 times the signal to the bus
         success *= system->evaluateResidual() == 0;
@@ -582,65 +459,6 @@ namespace GridKit
                                                  { Probe{}.absentSubmodel(); });
 
         return success.report(__func__);
-      }
-
-    private:
-      /// Operator of gain 0.5 that reads the voltage of a single-phase bus and adds its output to the current balance
-      static constexpr const char* ADMITTANCE_CASE = R"({
-        "params": {"freq_base": 60.0, "va_base": 1.0e6},
-        "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-        "devices": [{"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "outputs": {"y": 1}, "params": {"D": [[0.5]]}}]
-      })";
-
-      /// Load of impedance 2 + 8/(s + 4) on a single-phase bus of base voltage 1 kV, with a power base of 1 MVA
-      static constexpr const char* LOAD_CASE = R"({
-        "params": {"freq_base": 60.0, "va_base": 1.0e6},
-        "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
-        "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1},
-                     "params": {"N": 1, "Z": {"D": [[2.0]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}}]
-      })";
-
-      /// Frequency of 4 rad/s [Hz]
-      static constexpr RealT FREQUENCY = FOUR<RealT> / (TWO<RealT> * std::numbers::pi_v<RealT>);
-
-      static constexpr RealT ALPHA = 0.5;
-      static constexpr RealT kTol  = 1.0e-11;
-
-      /// System of the case at the state, or none if it cannot be allocated
-      static std::unique_ptr<SystemT> makeSystem(const char* case_json, const char* state_json)
-      {
-        std::istringstream input(case_json);
-        auto               system = std::make_unique<SystemT>(EMT::parseSystemModelData(input));
-        if (system->allocate() != 0)
-        {
-          return nullptr;
-        }
-        EMT::applyState(nlohmann::json::parse(state_json), *system);
-        if (system->initialize() != 0)
-        {
-          return nullptr;
-        }
-        return system;
-      }
-
-      /// Building the case at the state throws `std::invalid_argument`
-      static bool rejected(const char* case_json, const char* state_json)
-      {
-        try
-        {
-          makeSystem(case_json, state_json);
-        }
-        catch (const std::invalid_argument&)
-        {
-          return true;
-        }
-        return false;
-      }
-
-      static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected)
-      {
-        return std::ranges::equal(rows, expected, [](RealT row, RealT value)
-                                  { return isEqual(row, value); });
       }
     };
   } // namespace Testing
