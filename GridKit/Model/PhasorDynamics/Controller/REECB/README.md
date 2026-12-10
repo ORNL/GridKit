@@ -233,6 +233,10 @@ None.
 
 REECB reconstructs a steady operating point. Arbitrary-state restart is unsupported.
 
+### Initial Values
+
+None.
+
 ### Input Initialization
 
 ```math
