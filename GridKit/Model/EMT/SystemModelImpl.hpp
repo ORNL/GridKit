@@ -42,9 +42,8 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
       : monitor_(std::make_unique<MonitorT>(this->time()))
     {
-      this->id_               = "SystemModel";
-      this->freq_system_base_ = data.freq_base;
-      this->va_system_base_   = data.va_base;
+      this->id_ = "SystemModel";
+      this->setSystemBase(data.freq_base, data.va_base);
 
       for (const auto& bus : data.buses)
       {
@@ -87,9 +86,9 @@ namespace GridKit
     {
       ComponentT* added = nullptr;
       ComponentLibrary<ScalarT, IdxT>::forEach(
-          [&]<typename ModelT>(std::type_identity<ModelT>)
+          [&]<typename ModelT>(std::type_identity<ModelT>, const auto& manifest)
           {
-            if (ModelT::CLASS_NAME == device.device_class)
+            if (manifest.class_name == device.device_class)
             {
               added = &addDevice<ModelT>(device);
             }
@@ -460,14 +459,14 @@ namespace GridKit
       Model::ConfigurationChecks checks;
 
       std::map<const ComponentT*, IdxT> position;
-      for (IdxT b = 0; b < blocks_.size(); ++b)
+      for (IdxT block = 0; block < blocks_.size(); ++block)
       {
-        position.emplace(blocks_[b], b);
+        position.emplace(blocks_[block], block);
       }
 
-      for (IdxT b = 0; b < blocks_.size(); ++b)
+      for (IdxT block = 0; block < blocks_.size(); ++block)
       {
-        const ComponentT* component        = blocks_[b];
+        const ComponentT* component        = blocks_[block];
         const auto        component_checks = component->verify();
         for (const auto& error : component_checks.errors())
         {
@@ -476,9 +475,9 @@ namespace GridKit
 
         const auto connected = [&](const std::vector<Connection>& connections, std::string_view kind, bool required)
         {
-          for (IdxT c = 0; c < connections.size(); ++c)
+          for (IdxT symbol = 0; symbol < connections.size(); ++symbol)
           {
-            const Connection& connection = connections[c];
+            const Connection& connection = connections[symbol];
             if (connection.component == nullptr && !required)
             {
               continue;
@@ -487,15 +486,15 @@ namespace GridKit
             const auto found = position.find(connection.component);
             if (found == position.end())
             {
-              checks.fail(std::format("{}: {} {} is not connected to this system", component->id(), kind, c));
+              checks.fail(std::format("{}: {} {} is not connected to this system", component->id(), kind, symbol));
               continue;
             }
 
             // An external variable of another component resolves through that component first
-            const bool forwarded = std::ranges::any_of(connection.indices, [&connection](IdxT i)
-                                                       { return i >= connection.component->size_; });
-            checks.check(!forwarded || found->second < b,
-                         std::format("{}: {} {} is connected to a later component", component->id(), kind, c));
+            const bool forwarded = std::ranges::any_of(connection.indices, [&connection](IdxT local)
+                                                       { return local >= connection.component->size_; });
+            checks.check(!forwarded || found->second < block,
+                         std::format("{}: {} {} is connected to a later component", component->id(), kind, symbol));
           }
         };
         connected(component->buses_, "bus", true);
@@ -595,18 +594,18 @@ namespace GridKit
       for (const ComponentT* component : blocks_)
       {
         const ScalarT* output_tol = component->output_tol_.getData();
-        IdxT           entry      = 0;
+        IdxT           first      = 0;
         for (const Connection& output : component->outputs_)
         {
           if (signals_ != nullptr && output.component == signals_)
           {
             ScalarT* tolerance = signals_->abs_tol_.getData();
-            for (IdxT k = 0; k < output.indices.size(); ++k)
+            for (IdxT entry = 0; entry < output.indices.size(); ++entry)
             {
-              tolerance[output.indices[k]] = output_tol[entry + k];
+              tolerance[output.indices[entry]] = output_tol[first + entry];
             }
           }
-          entry += output.indices.size();
+          first += output.indices.size();
         }
       }
       abs_tol_.setDataUpdated();
@@ -773,11 +772,13 @@ namespace GridKit
       IdxT offset = 0;
       for (ComponentT* component : blocks_)
       {
-        if (bind(*component, offset) != 0)
+        if (component->bind(y_, yp_, f_, abs_tol_, offset) != 0)
         {
           return 1;
         }
-        offset += component->size_;
+        component->setSystemBase(this->freq_system_base_, this->va_system_base_);
+        component->clock_  = this->clock_;
+        offset            += component->size_;
       }
 
       // An external variable of a parent resolves through the parent, which comes first
@@ -785,48 +786,6 @@ namespace GridKit
       {
         component->setIndices();
       }
-      return 0;
-    }
-
-    /**
-     * @brief Bind `component` to its block of the system vectors.
-     *
-     * @param[in] component Component that owns the block.
-     * @param[in] offset System index of its first internal variable.
-     * @return 0 on success, 1 if a view cannot be set.
-     *
-     * @pre The system vectors are sized.
-     * @post `component` views its block, has the system index of each
-     *       internal variable and residual, shares the system time, and has
-     *       the system bases.
-     */
-    template <typename scalar_type, typename index_type>
-    int SystemModel<scalar_type, index_type>::bind(ComponentT& component, IdxT offset)
-    {
-      const auto view = [](auto& local, auto& global, IdxT start, IdxT count)
-      { return local.setData(global.getData() + start, count) != 0; };
-
-      const IdxT size = component.size_;
-      if (view(component.y_, y_, offset, size)
-          || view(component.yp_, yp_, offset, size)
-          || view(component.f_, f_, offset, size)
-          || view(component.abs_tol_, abs_tol_, offset, size))
-      {
-        return 1;
-      }
-
-      // A connection to an internal variable of a later component resolves once every component is bound
-      std::iota(component.variable_indices_.data(), component.variable_indices_.data() + size, offset);
-      std::iota(component.residual_indices_.data(), component.residual_indices_.data() + size, offset);
-
-      component.system_y_       = y_.getData();
-      component.system_yp_      = yp_.getData();
-      component.system_f_       = f_.getData();
-      component.system_abs_tol_ = abs_tol_.getData();
-
-      component.clock_            = this->clock_;
-      component.freq_system_base_ = this->freq_system_base_;
-      component.va_system_base_   = this->va_system_base_;
       return 0;
     }
   } // namespace EMT

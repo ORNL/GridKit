@@ -37,6 +37,13 @@ namespace GridKit
       residues, ///< \f$\mathbf{R}\f$ Residues, N by K by Q [[y]/(s [u])]
     };
 
+    /// Internal variables of a `VectorFit`
+    enum class VectorFitInternalVariables : size_t
+    {
+      w, ///< \f$\mathbf{w}_q\f$ Real memory states [s [u]]
+      v, ///< \f$\mathbf{v}_q\f$ Imaginary memory states [s [u]]
+    };
+
     /// Data of a `VectorFit`
     template <typename RealT, typename IdxT>
     struct VectorFitData
@@ -53,5 +60,33 @@ namespace GridKit
                                              Parameter{Parameters::poles, &VectorFitData::poles},
                                              Parameter{Parameters::residues, &VectorFitData::residues}};
     };
+
+    /// Type of the manifest of a `VectorFit`
+    using VectorFitManifest = ComponentManifest<VectorFitParameters, Utilities::EmptyEnum, VectorFitInputs, VectorFitOutputs, VectorFitInternalVariables>;
+
+    /// Units, symbols and descriptions of a `VectorFit`
+    inline constexpr VectorFitManifest VECTORFIT_MANIFEST{
+        .class_name  = "VectorFit",
+        .description = "Vector-fitted rational operator",
+        .parameters  = {{
+            {VectorFitParameters::D, "[y]/[u]", "\\mathbf{D}", "Constant coefficient, N by K"},
+            {VectorFitParameters::E, "\\mathrm{s}[y]/[u]", "\\mathbf{E}", "Linear coefficient, N by K"},
+            {VectorFitParameters::poles, "\\mathrm{s}^{-1}", "\\mathbf{p}", "Poles"},
+            {VectorFitParameters::residues, "[y]/(\\mathrm{s}[u])", "\\mathbf{R}", "Residues, N by K by Q"},
+        }},
+        .buses       = {},
+        .inputs      = {{
+            {VectorFitInputs::u, "Input, of size K"},
+        }},
+        .outputs     = {{
+            {VectorFitOutputs::y, "Output, of size N"},
+        }},
+        .variables   = {{
+            {VectorFitInternalVariables::w, "\\mathrm{s}[u]", "Real memory states"},
+            {VectorFitInternalVariables::v, "\\mathrm{s}[u]", "Imaginary memory states"},
+        }},
+    };
+
+    static_assert(VECTORFIT_MANIFEST.complete());
   } // namespace EMT
 } // namespace GridKit

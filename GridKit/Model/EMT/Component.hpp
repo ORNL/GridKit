@@ -169,6 +169,20 @@ namespace GridKit
         return id_;
       }
 
+      int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset);
+
+      /**
+       * @brief Set system frequency and power bases.
+       *
+       * @param[in] freq_system_base - System frequency base in Hz.
+       * @param[in] va_system_base - System power base in VA.
+       */
+      void setSystemBase(RealT freq_system_base, RealT va_system_base)
+      {
+        freq_system_base_ = freq_system_base;
+        va_system_base_   = va_system_base;
+      }
+
       /// A model without kernels has no derivative entries
       int allocate() override
       {
@@ -180,7 +194,7 @@ namespace GridKit
         return 0;
       }
 
-      /// The system tags the variables, from the partials of every component
+      /// Components with only algebraic equations inherit the layout's all-false tags
       int tagDifferentiable() override
       {
         return 0;
@@ -393,9 +407,6 @@ namespace GridKit
         return offsets_[static_cast<IdxT>(variable)];
       }
 
-      template <Utilities::SizedEnum BusT>
-      IdxT local(BusT bus, IdxT k) const;
-
       /// Index of the first external variable of `bus`, among the external values and the residuals at the buses
       template <Utilities::SizedEnum BusT>
       IdxT busOffset(BusT bus) const
@@ -467,11 +478,12 @@ namespace GridKit
         return clock_->t;
       }
 
-      VectorT           y_;
-      VectorT           yp_;
-      VectorT           f_;
-      VectorT           abs_tol_;
-      std::vector<bool> tag_;
+      VectorT           y_;                             ///< Internal values, a view of the system values once bound
+      VectorT           yp_;                            ///< Internal derivatives, a view of the system derivatives once bound
+      VectorT           f_;                             ///< Internal residuals, a view of the system residuals once bound
+      VectorT           abs_tol_;                       ///< Internal absolute tolerances, a view of the system tolerances once bound
+      std::vector<bool> tag_;                           ///< Internal variables whose derivatives a residual uses
+      std::vector<bool> external_tag_;                  ///< External values whose derivatives a residual uses, in bus and input order
       RealT             freq_system_base_{ZERO<RealT>}; ///< System frequency base [Hz]
       RealT             va_system_base_{ZERO<RealT>};   ///< System power base [VA]
 
@@ -490,42 +502,33 @@ namespace GridKit
       void scatter(const ScalarT* f);
       void setIndices();
 
-      std::string                             id_;
-      IdxT                                    size_{0};
+      std::string                             id_;             ///< Case id, or `id.symbol` for a submodel
+      IdxT                                    size_{0};        ///< Number of internal variables
       std::vector<IdxT>                       offsets_;        ///< First local index of each internal variable, then the internal size
       std::vector<IdxT>                       bus_offsets_;    ///< First external value of each bus
       std::vector<IdxT>                       input_offsets_;  ///< First external value of each input, after those of the buses
       std::vector<IdxT>                       output_offsets_; ///< First entry of each output
-      std::vector<Connection>                 buses_;
-      std::vector<Connection>                 inputs_;
-      std::vector<Connection>                 outputs_;
-      IdxT                                    buses_size_{0}; ///< Number of external variables of the buses
-      std::vector<std::unique_ptr<Component>> submodels_;     ///< In the order of the parent's submodel enumeration
+      std::vector<Connection>                 buses_;          ///< Connection of each bus, in enumeration order
+      std::vector<Connection>                 inputs_;         ///< Connection of each input, in enumeration order
+      std::vector<Connection>                 outputs_;        ///< Connection of each output, in enumeration order
+      IdxT                                    buses_size_{0};  ///< Number of external variables of the buses
+      std::vector<std::unique_ptr<Component>> submodels_;      ///< In the order of the parent's submodel enumeration
 
-      /// External residual and the system residual it is added to
-      struct Added
-      {
-        IdxT external;
-        IdxT residual;
-      };
+      std::vector<IdxT> variable_indices_; ///< System variable of each local value: internal, buses, inputs
+      std::vector<IdxT> residual_indices_; ///< System residual of each local residual: internal, buses, outputs, none for an output that is not connected
+      VectorT           output_values_;    ///< Entries of each output, as evaluated last
+      VectorT           output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
+      VectorT           local_y_;          ///< External values, gathered from the system values
+      VectorT           local_yp_;         ///< External derivatives, gathered from the system derivatives
+      VectorT           local_f_;          ///< Local residuals: internal, buses, outputs
+      CooBuffer         jacobian_entries_; ///< Jacobian entries in system indices
+      RealVectorT       dfdy_;             ///< dF/dy of each entry
+      RealVectorT       dfdyp_;            ///< dF/dy' of each entry
 
-      std::vector<IdxT>  variable_indices_; ///< System variable of each local value: internal, buses, inputs
-      std::vector<IdxT>  residual_indices_; ///< System residual of each local residual: internal, buses, outputs
-      std::vector<IdxT>  external_indices_; ///< System variable of each external value
-      std::vector<Added> added_;            ///< Residuals of the buses and of the outputs that are connected
-      VectorT            output_values_;    ///< Entries of each output, as evaluated last
-      VectorT            output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
-      VectorT            local_y_;
-      VectorT            local_yp_;
-      VectorT            local_f_;
-      CooBuffer          jacobian_entries_;
-      RealVectorT        dfdy_;
-      RealVectorT        dfdyp_;
-
-      ScalarT* system_y_{nullptr};
-      ScalarT* system_yp_{nullptr};
-      ScalarT* system_f_{nullptr};
-      ScalarT* system_abs_tol_{nullptr};
+      ScalarT* system_y_{nullptr};       ///< System values, once bound
+      ScalarT* system_yp_{nullptr};      ///< System derivatives, once bound
+      ScalarT* system_f_{nullptr};       ///< System residuals, once bound
+      ScalarT* system_abs_tol_{nullptr}; ///< System absolute tolerances, once bound
     };
   } // namespace EMT
 } // namespace GridKit

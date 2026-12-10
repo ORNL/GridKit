@@ -23,6 +23,8 @@ namespace GridKit
      * Layout: internal variable `v` of size `N`, with no bus, input or
      * output. The current balance is only what the devices add at their
      * buses.
+     *
+     * @param[in] data Number of phases and base voltage.
      */
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)

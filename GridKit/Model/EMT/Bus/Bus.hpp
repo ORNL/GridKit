@@ -16,12 +16,6 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Internal variables of a `Bus`, each of size N
-    enum class BusInternalVariables : size_t
-    {
-      v, ///< \f$\mathbf{v}\f$ Bus voltage [V]
-    };
-
     /// N-phase bus, whose residuals collect the injected currents
     template <typename scalar_type, typename index_type>
     class Bus final : public Component<scalar_type, index_type>
@@ -37,7 +31,7 @@ namespace GridKit
       using InputsT            = Utilities::EmptyEnum;
       using OutputsT           = Utilities::EmptyEnum;
 
-      static constexpr std::string_view CLASS_NAME = "Bus";
+      static constexpr std::string_view CLASS_NAME = BUS_MANIFEST.class_name;
 
       explicit Bus(const ModelDataT& data);
 
@@ -45,8 +39,8 @@ namespace GridKit
       int                        setAbsoluteTolerance(RealT rel_tol) override;
 
     private:
-      IdxT  num_phases_{0};
-      RealT kv_{ZERO<RealT>};
+      IdxT  num_phases_{0};   ///< N
+      RealT kv_{ZERO<RealT>}; ///< Base voltage [kV]
     };
   } // namespace EMT
 } // namespace GridKit

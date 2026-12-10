@@ -20,13 +20,14 @@ namespace GridKit
     template <typename ScalarT, typename IdxT>
     struct ComponentLibrary
     {
+      /// Calls `visit` with each library model and its manifest
       template <typename VisitorT>
       static void forEach(VisitorT&& visit)
       {
-        visit(std::type_identity<Bus<ScalarT, IdxT>>{});
-        visit(std::type_identity<LoadZ<ScalarT, IdxT>>{});
-        visit(std::type_identity<Signal<ScalarT, IdxT>>{});
-        visit(std::type_identity<VectorFit<ScalarT, IdxT>>{});
+        visit(std::type_identity<Bus<ScalarT, IdxT>>{}, BUS_MANIFEST);
+        visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
+        visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
+        visit(std::type_identity<VectorFit<ScalarT, IdxT>>{}, VECTORFIT_MANIFEST);
       }
 
       /// Calls `visitor` with `component` as its library model
@@ -34,7 +35,7 @@ namespace GridKit
       static void visit(Component<ScalarT, IdxT>& component, VisitorT&& visitor)
       {
         forEach(
-            [&]<typename ModelT>(std::type_identity<ModelT>)
+            [&]<typename ModelT>(std::type_identity<ModelT>, const auto&)
             {
               if (auto* model = dynamic_cast<ModelT*>(&component))
               {

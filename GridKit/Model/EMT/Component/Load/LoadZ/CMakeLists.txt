@@ -1,5 +1,5 @@
 gridkit_add_library(
-  emt_load_z
+  emt_loadz
   SOURCES LoadZDependencyTracking.cpp
   HEADERS LoadZ.hpp LoadZData.hpp
   LINK_LIBRARIES
@@ -10,4 +10,4 @@ gridkit_add_library(
 
 target_link_libraries(
   emt_components
-  INTERFACE GridKit::emt_load_z)
+  INTERFACE GridKit::emt_loadz)
