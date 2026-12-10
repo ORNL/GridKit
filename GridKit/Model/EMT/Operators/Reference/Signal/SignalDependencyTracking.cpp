@@ -13,9 +13,9 @@ namespace GridKit
   namespace EMT
   {
     template <typename scalar_type, typename index_type>
-    int Signal<scalar_type, index_type>::tagDifferentiable()
+    int Signal<scalar_type, index_type>::allocate()
     {
-      return ComponentT::tagDifferentiable(*this);
+      return ComponentT::allocate(*this);
     }
 
     // Available template instantiations

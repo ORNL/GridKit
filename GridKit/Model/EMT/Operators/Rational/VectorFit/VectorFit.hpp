@@ -35,9 +35,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     class VectorFit final : public Component<scalar_type, index_type>
     {
-      using ComponentT = Component<scalar_type, index_type>;
-      using IdxT       = index_type;
-      using RealT      = typename ComponentT::RealT;
+      using ComponentT  = Component<scalar_type, index_type>;
+      using IdxT        = index_type;
+      using RealT       = typename ComponentT::RealT;
+      using RealVectorT = typename ComponentT::RealVectorT;
 
     public:
       using ModelDataT         = VectorFitData<RealT, IdxT>;
@@ -64,7 +65,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
-      int                        tagDifferentiable() override;
+      int                        allocate() override;
 
       int evaluateOutputs() override;
 
@@ -75,28 +76,30 @@ namespace GridKit
       void output(OutputsT output, const T* y, const T* yp, const T* u, const T* up, T* f) const;
 
     private:
-      std::vector<RealT> coefficients(const Matrix<RealT>& matrix) const;
+      void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;
 
       void setDerivedParameters(const ModelDataT& data);
 
       IdxT num_outputs_{0};
       IdxT num_inputs_{0};
-      IdxT w_offset_{0}; ///< First local index of `w`
-      IdxT v_offset_{0}; ///< First local index of `v`
-      IdxT u_offset_{0}; ///< First external value of `u`
+      IdxT num_real_poles_{0};      ///< Qr
+      IdxT num_conjugate_pairs_{0}; ///< Qc
+      IdxT w_offset_{0};            ///< First local index of `w`
+      IdxT v_offset_{0};            ///< First local index of `v`
+      IdxT u_offset_{0};            ///< First external value of `u`
 
-      std::vector<RealT> D_; ///< N by K
-      std::vector<RealT> E_; ///< N by K
+      RealVectorT D_; ///< N by K
+      RealVectorT E_; ///< N by K
 
-      std::vector<RealT> ar_; ///< Real poles
-      std::vector<RealT> Ar_; ///< Their residues, Qr by N by K
-      std::vector<RealT> ac_; ///< Real part of the first pole of each conjugate pair
-      std::vector<RealT> wc_; ///< Its imaginary part
-      std::vector<RealT> Ac_; ///< Real part of its residues, Qc by N by K
-      std::vector<RealT> Bc_; ///< Imaginary part of its residues, Qc by N by K
-      bool               residues_shaped_{true};
-      bool               real_residues_{true};
-      bool               conjugate_pairs_{true};
+      RealVectorT ar_; ///< Real poles
+      RealVectorT Ar_; ///< Their residues, Qr by N by K
+      RealVectorT ac_; ///< Real part of the first pole of each conjugate pair
+      RealVectorT wc_; ///< Its imaginary part
+      RealVectorT Ac_; ///< Real part of its residues, Qc by N by K
+      RealVectorT Bc_; ///< Imaginary part of its residues, Qc by N by K
+      bool        residues_shaped_{true};
+      bool        real_residues_{true};
+      bool        conjugate_pairs_{true};
     };
   } // namespace EMT
 } // namespace GridKit

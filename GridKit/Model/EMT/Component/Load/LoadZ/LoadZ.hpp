@@ -54,7 +54,7 @@ namespace GridKit
 
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
-      int                        tagDifferentiable() override;
+      int                        allocate() override;
 
       template <typename T>
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;

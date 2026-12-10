@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <new>
 #include <vector>
 
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
@@ -30,6 +31,8 @@ namespace GridKit
      * `y` of size `N`. `verify` reports invalid data.
      *
      * @param[in] data Coefficients, poles and residues.
+     *
+     * @throws std::bad_alloc if the parameters cannot be allocated.
      */
     template <typename scalar_type, typename index_type>
     VectorFit<scalar_type, index_type>::VectorFit(const ModelDataT& data)
@@ -46,13 +49,11 @@ namespace GridKit
       shape(data.E);
       shape(data.residues);
 
-      D_ = coefficients(data.D);
-      E_ = coefficients(data.E);
+      coefficients(data.D, D_);
+      coefficients(data.E, E_);
       setDerivedParameters(data);
 
-      const auto num_real_poles      = static_cast<IdxT>(ar_.size());
-      const auto num_conjugate_pairs = static_cast<IdxT>(ac_.size());
-      this->setLayout({num_inputs_ * (num_real_poles + num_conjugate_pairs), num_inputs_ * num_conjugate_pairs}, {}, {num_inputs_}, {num_outputs_});
+      this->setLayout({num_inputs_ * (num_real_poles_ + num_conjugate_pairs_), num_inputs_ * num_conjugate_pairs_}, {}, {num_inputs_}, {num_outputs_});
       w_offset_ = this->offset(VectorFitInternalVariables::w);
       v_offset_ = this->offset(VectorFitInternalVariables::v);
       u_offset_ = this->inputOffset(VectorFitInputs::u);
@@ -69,7 +70,7 @@ namespace GridKit
     {
       Model::ConfigurationChecks checks("VectorFit");
       checks.check(num_outputs_ > 0 && num_inputs_ > 0, "N and K must be positive");
-      checks.check(D_.size() == num_outputs_ * num_inputs_ && E_.size() == num_outputs_ * num_inputs_, "D and E must be N by K");
+      checks.check(D_.getSize() == num_outputs_ * num_inputs_ && E_.getSize() == num_outputs_ * num_inputs_, "D and E must be N by K");
       checks.check(residues_shaped_, "residues must be N by K by Q");
       checks.check(real_residues_, "real poles must have real residues");
       checks.check(conjugate_pairs_, "complex poles and their residues must come in conjugate pairs");
@@ -99,21 +100,22 @@ namespace GridKit
         return tolerance;
       };
 
-      const auto w                   = this->absoluteTolerance(VectorFitInternalVariables::w);
-      const auto v                   = this->absoluteTolerance(VectorFitInternalVariables::v);
-      const auto num_real_poles      = static_cast<IdxT>(ar_.size());
-      const auto num_conjugate_pairs = static_cast<IdxT>(ac_.size());
+      const auto   w  = this->absoluteTolerance(VectorFitInternalVariables::w);
+      const auto   v  = this->absoluteTolerance(VectorFitInternalVariables::v);
+      const RealT* ar = ar_.getData();
+      const RealT* ac = ac_.getData();
+      const RealT* wc = wc_.getData();
       for (IdxT input = 0; input < num_inputs_; ++input)
       {
         const RealT input_tol = this->externalTolerance(u_offset_ + input);
-        for (IdxT pole = 0; pole < num_real_poles; ++pole)
+        for (IdxT pole = 0; pole < num_real_poles_; ++pole)
         {
-          w[pole * num_inputs_ + input] = scale(input_tol, std::abs(ar_[pole]));
+          w[pole * num_inputs_ + input] = scale(input_tol, std::abs(ar[pole]));
         }
-        for (IdxT pair = 0; pair < num_conjugate_pairs; ++pair)
+        for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
         {
-          w[(num_real_poles + pair) * num_inputs_ + input] = scale(input_tol, std::hypot(ac_[pair], wc_[pair]));
-          v[pair * num_inputs_ + input]                    = scale(input_tol, std::hypot(ac_[pair], wc_[pair]));
+          w[(num_real_poles_ + pair) * num_inputs_ + input] = scale(input_tol, std::hypot(ac[pair], wc[pair]));
+          v[pair * num_inputs_ + input]                     = scale(input_tol, std::hypot(ac[pair], wc[pair]));
         }
       }
       return 0;
@@ -126,26 +128,27 @@ namespace GridKit
     template <typename T>
     void VectorFit<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* u, const T*, T* f) const
     {
-      const auto num_real_poles      = static_cast<IdxT>(ar_.size());
-      const auto num_conjugate_pairs = static_cast<IdxT>(ac_.size());
+      const RealT* ar = ar_.getData();
+      const RealT* ac = ac_.getData();
+      const RealT* wc = wc_.getData();
 
-      for (IdxT pole = 0; pole < num_real_poles; ++pole)
+      for (IdxT pole = 0; pole < num_real_poles_; ++pole)
       {
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
           const IdxT real = w_offset_ + pole * num_inputs_ + input;
-          f[real]         = -yp[real] + ar_[pole] * y[real] + u[u_offset_ + input];
+          f[real]         = -yp[real] + ar[pole] * y[real] + u[u_offset_ + input];
         }
       }
 
-      for (IdxT pair = 0; pair < num_conjugate_pairs; ++pair)
+      for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
       {
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
-          const IdxT real = w_offset_ + (num_real_poles + pair) * num_inputs_ + input;
+          const IdxT real = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
           const IdxT imag = v_offset_ + pair * num_inputs_ + input;
-          f[real]         = -yp[real] + ac_[pair] * y[real] - wc_[pair] * y[imag] + u[u_offset_ + input];
-          f[imag]         = -yp[imag] + wc_[pair] * y[real] + ac_[pair] * y[imag];
+          f[real]         = -yp[real] + ac[pair] * y[real] - wc[pair] * y[imag] + u[u_offset_ + input];
+          f[imag]         = -yp[imag] + wc[pair] * y[real] + ac[pair] * y[imag];
         }
       }
     }
@@ -159,65 +162,69 @@ namespace GridKit
     template <typename T>
     void VectorFit<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* u, const T* up, T* f) const
     {
-      const auto num_real_poles      = static_cast<IdxT>(ar_.size());
-      const auto num_conjugate_pairs = static_cast<IdxT>(ac_.size());
-      const IdxT num_entries         = num_outputs_ * num_inputs_;
+      const RealT* D           = D_.getData();
+      const RealT* E           = E_.getData();
+      const RealT* Ar          = Ar_.getData();
+      const RealT* Ac          = Ac_.getData();
+      const RealT* Bc          = Bc_.getData();
+      const IdxT   num_entries = num_outputs_ * num_inputs_;
 
       for (IdxT row = 0; row < num_outputs_; ++row)
       {
         for (IdxT input = 0; input < num_inputs_; ++input)
         {
           const IdxT entry  = row * num_inputs_ + input;
-          f[row]           += D_[entry] * u[u_offset_ + input] + E_[entry] * up[u_offset_ + input];
-          for (IdxT pole = 0; pole < num_real_poles; ++pole)
+          f[row]           += D[entry] * u[u_offset_ + input] + E[entry] * up[u_offset_ + input];
+          for (IdxT pole = 0; pole < num_real_poles_; ++pole)
           {
-            f[row] += Ar_[pole * num_entries + entry] * y[w_offset_ + pole * num_inputs_ + input];
+            f[row] += Ar[pole * num_entries + entry] * y[w_offset_ + pole * num_inputs_ + input];
           }
-          for (IdxT pair = 0; pair < num_conjugate_pairs; ++pair)
+          for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
           {
-            const IdxT real  = w_offset_ + (num_real_poles + pair) * num_inputs_ + input;
+            const IdxT real  = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
             const IdxT imag  = v_offset_ + pair * num_inputs_ + input;
-            f[row]          += TWO<RealT> * (Ac_[pair * num_entries + entry] * y[real] - Bc_[pair * num_entries + entry] * y[imag]);
+            f[row]          += TWO<RealT> * (Ac[pair * num_entries + entry] * y[real] - Bc[pair * num_entries + entry] * y[imag]);
           }
         }
       }
     }
 
     /**
-     * @brief Row-major copy of `matrix`.
+     * @brief Store `matrix` row-major in `values`.
      *
      * @param[in] matrix Coefficient of `N` rows and `K` columns, empty if omitted.
-     * @return `N * K` values, all zero if `matrix` is empty, or no values if
-     *         `matrix` is misshaped.
+     * @param[out] values `N * K` values, all zero if `matrix` is empty, or no
+     *             values if `matrix` is misshaped.
+     *
+     * @throws std::bad_alloc if the values cannot be allocated.
      *
      * @pre `num_outputs_` and `num_inputs_` are set.
      */
     template <typename scalar_type, typename index_type>
-    std::vector<typename VectorFit<scalar_type, index_type>::RealT>
-    VectorFit<scalar_type, index_type>::coefficients(const Matrix<RealT>& matrix) const
+    void VectorFit<scalar_type, index_type>::coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const
     {
-      std::vector<RealT> values;
-      if (matrix.empty())
-      {
-        values.assign(num_outputs_ * num_inputs_, ZERO<RealT>);
-        return values;
-      }
-
       const bool shaped = matrix.size() == num_outputs_ && std::ranges::all_of(matrix, [this](const auto& row)
                                                                                { return row.size() == num_inputs_; });
-      if (!shaped)
+
+      IdxT size = 0;
+      if (matrix.empty() || shaped)
       {
-        return values;
+        size = num_outputs_ * num_inputs_;
+      }
+      if (values.resize(size) != 0 || values.setToZero() != 0)
+      {
+        Log::error() << "EMT::VectorFit: failed to allocate the coefficients\n";
+        throw std::bad_alloc{};
       }
 
-      for (const auto& row : matrix)
+      if (shaped)
       {
-        for (const RealT value : row)
+        RealT* entries = values.getData();
+        for (IdxT row = 0; row < num_outputs_; ++row)
         {
-          values.push_back(value);
+          std::ranges::copy(matrix[row], entries + row * num_inputs_);
         }
       }
-      return values;
     }
 
     /**
@@ -225,6 +232,8 @@ namespace GridKit
      *        with their residues.
      *
      * @param[in] data Poles and residues.
+     *
+     * @throws std::bad_alloc if the poles and residues cannot be allocated.
      *
      * @pre `num_outputs_` and `num_inputs_` are set.
      * @post The flags that `verify` reports are set. Misshaped residues store
@@ -248,10 +257,6 @@ namespace GridKit
         }
       }
       residues_shaped_ = residues_shaped_ && residues.size() == num_entries * num_poles;
-      if (!residues_shaped_)
-      {
-        return;
-      }
 
       // Exact comparison by intent, of the finite values that the case parser gives
       const auto equal = [](RealT x, RealT y)
@@ -259,41 +264,73 @@ namespace GridKit
         return !(x < y) && !(x > y);
       };
 
-      IdxT pole = 0;
-      while (pole < num_poles)
+      // Position in the data of each real pole and of the first pole of each conjugate pair
+      std::vector<IdxT> real_poles;
+      std::vector<IdxT> first_poles;
+      IdxT              position = 0;
+      while (residues_shaped_ && position < num_poles)
       {
-        const RealT a = data.poles[pole][0];
-        const RealT b = data.poles[pole][1];
-        if (equal(b, ZERO<RealT>))
+        if (equal(data.poles[position][1], ZERO<RealT>))
         {
-          ar_.push_back(a);
-          for (IdxT entry = 0; entry < num_entries; ++entry)
-          {
-            const Pair<RealT>& residue = residues[entry * num_poles + pole];
-            Ar_.push_back(residue[0]);
-            real_residues_ = real_residues_ && equal(residue[1], ZERO<RealT>);
-          }
-          pole += 1;
+          real_poles.push_back(position);
+          position += 1;
           continue;
         }
+        first_poles.push_back(position);
+        position += 2;
+      }
+      num_real_poles_      = static_cast<IdxT>(real_poles.size());
+      num_conjugate_pairs_ = static_cast<IdxT>(first_poles.size());
 
-        const IdxT partner = pole + 1;
-        bool       paired  = partner < num_poles && equal(data.poles[partner][0], a) && equal(data.poles[partner][1], -b);
-        ac_.push_back(a);
-        wc_.push_back(b);
+      if (ar_.resize(num_real_poles_) != 0
+          || Ar_.resize(num_real_poles_ * num_entries) != 0
+          || ac_.resize(num_conjugate_pairs_) != 0
+          || wc_.resize(num_conjugate_pairs_) != 0
+          || Ac_.resize(num_conjugate_pairs_ * num_entries) != 0
+          || Bc_.resize(num_conjugate_pairs_ * num_entries) != 0)
+      {
+        Log::error() << "EMT::VectorFit: failed to allocate the poles and residues\n";
+        throw std::bad_alloc{};
+      }
+
+      RealT* ar = ar_.getData();
+      RealT* Ar = Ar_.getData();
+      for (IdxT pole = 0; pole < num_real_poles_; ++pole)
+      {
+        ar[pole] = data.poles[real_poles[pole]][0];
         for (IdxT entry = 0; entry < num_entries; ++entry)
         {
-          const Pair<RealT>& residue = residues[entry * num_poles + pole];
-          Ac_.push_back(residue[0]);
-          Bc_.push_back(residue[1]);
+          const Pair<RealT>& residue     = residues[entry * num_poles + real_poles[pole]];
+          Ar[pole * num_entries + entry] = residue[0];
+          real_residues_                 = real_residues_ && equal(residue[1], ZERO<RealT>);
+        }
+      }
+
+      RealT* ac = ac_.getData();
+      RealT* wc = wc_.getData();
+      RealT* Ac = Ac_.getData();
+      RealT* Bc = Bc_.getData();
+      for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
+      {
+        const IdxT  first   = first_poles[pair];
+        const IdxT  partner = first + 1;
+        const RealT a       = data.poles[first][0];
+        const RealT b       = data.poles[first][1];
+        bool        paired  = partner < num_poles && equal(data.poles[partner][0], a) && equal(data.poles[partner][1], -b);
+        ac[pair]            = a;
+        wc[pair]            = b;
+        for (IdxT entry = 0; entry < num_entries; ++entry)
+        {
+          const Pair<RealT>& residue     = residues[entry * num_poles + first];
+          Ac[pair * num_entries + entry] = residue[0];
+          Bc[pair * num_entries + entry] = residue[1];
           if (paired)
           {
             const Pair<RealT>& conjugate = residues[entry * num_poles + partner];
             paired                       = equal(conjugate[0], residue[0]) && equal(conjugate[1], -residue[1]);
           }
         }
-        conjugate_pairs_  = conjugate_pairs_ && paired;
-        pole             += 2;
+        conjugate_pairs_ = conjugate_pairs_ && paired;
       }
     }
   } // namespace EMT
