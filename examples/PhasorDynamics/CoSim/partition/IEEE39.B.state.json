@@ -1,0 +1,19 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Initial operating point of the IEEE39.B case"
+    },
+    "buses": {
+        "39": {
+            "Vr": 1.014553036142942,
+            "Vi": -0.1777134713972648
+        }
+    },
+    "devices": {
+        "39_1_genrou": {
+            "ir": 9.439840723303279,
+            "ii": -2.379003291887641
+        }
+    }
+}
