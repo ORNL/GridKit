@@ -73,6 +73,7 @@ namespace GridKit
       using RealT          = typename Model::Evaluator<ScalarT, IdxT>::RealT;
       using CsrMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT     = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
+      using VectorT        = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
       using BusT           = BusBase<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
@@ -110,6 +111,7 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override;
       int evaluateResidual() override;
       int evaluateJacobian() override;
+      int setHessenbergForm(bool hessenberg_form) override;
 
       void updateTime(RealT t, RealT a) override;
 
@@ -164,6 +166,9 @@ namespace GridKit
       IdxT        offset_{0};           ///< Global index of this system's first variable
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
+
+      bool    hessenberg_form_{false}; ///< Evaluate f and df/dy, set on the top-level system
+      VectorT zero_yp_;                ///< yp bound to the children in Hessenberg form
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

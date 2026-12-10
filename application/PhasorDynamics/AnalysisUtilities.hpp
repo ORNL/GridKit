@@ -84,6 +84,8 @@ namespace GridKit
       int                                            max_order;
       /// IDA consistent initial condition calculation type
       AnalysisManager::Sundials::IdaConsistentICType consistent_ic_type;
+      /// IDA forms the residual f - M yp from the model's f
+      bool                                           hessenberg_form;
       /// set of system events
       std::vector<SystemEvent>                       events;
       /// path to output file
@@ -151,6 +153,7 @@ namespace GridKit
                        << "must be either \"y\" or \"ya_ydp\"";
         }
       }
+      c.hessenberg_form = j.value("hessenberg_form", false);
 
       for (auto& raw_event : j.at("events"))
       {
