@@ -33,13 +33,11 @@ namespace GridKit
        * Parameters are loaded and the monitor is created. Model-data errors
        * are recorded for verify() rather than thrown.
        *
-       * @param[in] bus Terminal bus the converter injects into.
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
-      Regca<scalar_type, index_type>::Regca(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      Regca<scalar_type, index_type>::Regca(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
@@ -102,7 +100,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Regca<scalar_type, index_type>::Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       /**
@@ -111,7 +109,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Regca<scalar_type, index_type>::Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
       /**
@@ -120,7 +118,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Regca<scalar_type, index_type>::Ir()
       {
-        return bus_->Ir();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ir();
       }
 
       /**
@@ -129,7 +127,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Regca<scalar_type, index_type>::Ii()
       {
-        return bus_->Ii();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
       /**
@@ -275,25 +273,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template port<RegcaSignalOutputs::ir>())
+        if (auto port = ports_.out.template get<RegcaSignalOutputs::ir>())
         {
           port.link(&y[static_cast<size_t>(RegcaInternalVariables::IR)],
                     &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::IR))));
         }
 
-        if (auto port = ports_.out.template port<RegcaSignalOutputs::ii>())
+        if (auto port = ports_.out.template get<RegcaSignalOutputs::ii>())
         {
           port.link(&y[static_cast<size_t>(RegcaInternalVariables::II)],
                     &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::II))));
         }
 
-        if (auto port = ports_.out.template port<RegcaSignalOutputs::pbranch>())
+        if (auto port = ports_.out.template get<RegcaSignalOutputs::pbranch>())
         {
           port.link(&y[static_cast<size_t>(RegcaInternalVariables::PBR)],
                     &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::PBR))));
         }
 
-        if (auto port = ports_.out.template port<RegcaSignalOutputs::qbranch>())
+        if (auto port = ports_.out.template get<RegcaSignalOutputs::qbranch>())
         {
           port.link(&y[static_cast<size_t>(RegcaInternalVariables::QBR)],
                     &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::QBR))));
@@ -317,10 +315,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Regca");
 
-        if (bus_ == nullptr)
-        {
-          checks.fail("bus pointer is null");
-        }
+        bus_ports_.verify(checks);
 
         checks.check(mva_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Rpmax_ >= ZERO<RealT>, "Rpmax must be non-negative");
@@ -329,17 +324,17 @@ namespace GridKit
         checks.check(ZERO<RealT> <= VA0_ && VA0_ < VA1_ && VA1_ < Vhvmax_,
                      "VA0/VA1/Vhvmax must satisfy 0 <= VA0 < VA1 < Vhvmax");
 
-        if (ports_.in.template port<RegcaSignalInputs::ipcmd>())
+        if (ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
-          if (!ports_.in.template port<RegcaSignalInputs::ipcmd>().linked())
+          if (!ports_.in.template get<RegcaSignalInputs::ipcmd>().linked())
           {
             checks.fail("ipcmd signal attached with no linked source");
           }
         }
 
-        if (ports_.in.template port<RegcaSignalInputs::iqcmd>())
+        if (ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
-          if (!ports_.in.template port<RegcaSignalInputs::iqcmd>().linked())
+          if (!ports_.in.template get<RegcaSignalInputs::iqcmd>().linked())
           {
             checks.fail("iqcmd signal attached with no linked source");
           }
@@ -454,11 +449,11 @@ namespace GridKit
         // Publish the resolved system-base commands for downstream controller
         // initialization. Unattached ports retain these values as constant
         // commands.
-        if (auto ipcmd_port = ports_.in.template port<RegcaSignalInputs::ipcmd>())
+        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
           ipcmd_port.writeValue(ipcmd_set_);
         }
-        if (auto iqcmd_port = ports_.in.template port<RegcaSignalInputs::iqcmd>())
+        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
           iqcmd_port.writeValue(iqcmd_set_);
         }
@@ -629,11 +624,11 @@ namespace GridKit
         const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto ipcmd_port = ports_.in.template port<RegcaSignalInputs::ipcmd>())
+        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
           ws_indices_[IPCMD] = ipcmd_port.signalVariableIndex();
         }
-        if (auto iqcmd_port = ports_.in.template port<RegcaSignalInputs::iqcmd>())
+        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
           ws_indices_[IQCMD] = iqcmd_port.signalVariableIndex();
         }
@@ -661,12 +656,12 @@ namespace GridKit
         ws[IPCMD] = ipcmd_set_;
         ws[IQCMD] = iqcmd_set_;
 
-        if (auto ipcmd_port = ports_.in.template port<RegcaSignalInputs::ipcmd>())
+        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {
           ws[IPCMD] = ipcmd_port.readSignal();
         }
 
-        if (auto iqcmd_port = ports_.in.template port<RegcaSignalInputs::iqcmd>())
+        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
         {
           ws[IQCMD] = iqcmd_port.readSignal();
         }
@@ -686,7 +681,7 @@ namespace GridKit
 
         Ir() += h[0];
         Ii() += h[1];
-        bus_->getResidual().setDataUpdated();
+        bus_ports_.template get<ModelDataT::Buses::bus>()->getResidual().setDataUpdated();
 
         return 0;
       }

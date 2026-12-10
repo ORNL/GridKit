@@ -93,11 +93,11 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      if (auto ir_port = ports_.out.template port<BusSignalOutputs::ir>())
+      if (auto ir_port = ports_.out.template get<BusSignalOutputs::ir>())
       {
         ir_port.link(&Ir_, &ir_index_);
       }
-      if (auto ii_port = ports_.out.template port<BusSignalOutputs::ii>())
+      if (auto ii_port = ports_.out.template get<BusSignalOutputs::ii>())
       {
         ii_port.link(&Ii_, &ii_index_);
       }
@@ -122,7 +122,7 @@ namespace GridKit
 
       auto check_input = [&]<BusSignalInputs input>(const char* name)
       {
-        const auto& port = ports_.in.template port<input>();
+        const auto& port = ports_.in.template get<input>();
         if (!port.connected())
         {
           checks.fail(std::format("{} signal inlet is not connected; a default voltage is not allowed", name));
@@ -135,7 +135,7 @@ namespace GridKit
 
       auto check_output = [&]<BusSignalOutputs output>(const char* name)
       {
-        const auto& port = ports_.out.template port<output>();
+        const auto& port = ports_.out.template get<output>();
         if (port.connected() && !port.linked())
         {
           checks.fail(std::format("{} signal attached but not linked; connect signal ports before allocate()", name));

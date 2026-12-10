@@ -32,13 +32,11 @@ namespace GridKit
       /**
        * @brief Construct an ESDC1A exciter from model data
        *
-       * @param[in] bus Terminal bus the exciter measures.
        * @param[in] data Parameters and monitored-variable selections.
        */
       template <typename scalar_type, typename index_type>
-      Esdc1a<scalar_type, index_type>::Esdc1a(BusT* bus, const ModelDataT& data)
-        : bus_(bus),
-          monitor_(std::make_unique<MonitorT>(data))
+      Esdc1a<scalar_type, index_type>::Esdc1a(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
       {
         initializeParameters(data);
         initializeMonitor();
@@ -108,7 +106,7 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template port<Esdc1aSignalOutputs::efd>())
+        if (auto port = ports_.out.template get<Esdc1aSignalOutputs::efd>())
         {
           port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
         }
@@ -132,10 +130,7 @@ namespace GridKit
       {
         Model::ConfigurationChecks checks("Esdc1a");
 
-        if (bus_ == nullptr)
-        {
-          checks.fail("bus pointer is null");
-        }
+        bus_ports_.verify(checks);
 
         checks.check(Ka_ > ZERO<RealT>, "Ka must be positive");
         checks.check(Vrmin_ <= Vrmax_, "Vrmin must be less than or equal to Vrmax");
@@ -158,12 +153,12 @@ namespace GridKit
           checks.check(sat_ordered, "E1/E2 and Se1/Se2 must be ordered consistently");
         }
 
-        if (!ports_.out.template port<Esdc1aSignalOutputs::efd>().connected())
+        if (!ports_.out.template get<Esdc1aSignalOutputs::efd>().connected())
         {
           checks.fail("required efd output signal is not assigned");
         }
 
-        if (Spdmlt_ && !ports_.in.template port<Esdc1aSignalInputs::speed>().connected())
+        if (Spdmlt_ && !ports_.in.template get<Esdc1aSignalInputs::speed>().connected())
         {
           checks.fail("speed signal is required when Spdmlt is enabled");
         }
@@ -173,8 +168,8 @@ namespace GridKit
         auto check_attached_signal =
             [&]<Esdc1aSignalInputs variable>(const char* name)
         {
-          if (ports_.in.template port<variable>().connected()
-              && !ports_.in.template port<variable>().linked())
+          if (ports_.in.template get<variable>().connected()
+              && !ports_.in.template get<variable>().linked())
           {
             checks.fail(std::format("{} signal attached with no linked source", name));
           }
@@ -236,19 +231,19 @@ namespace GridKit
         const ScalarT efd0 = y[EFD];
 
         ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template port<Esdc1aSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
           omega0 = omega_port.readSignal();
         }
 
         ScalarT vs0{ZERO<RealT>};
-        if (auto vs_port = ports_.in.template port<Esdc1aSignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
         {
           vs0 = vs_port.readSignal();
         }
 
         ScalarT vuel0{ZERO<RealT>};
-        if (auto vuel_port = ports_.in.template port<Esdc1aSignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
           vuel0 = vuel_port.readSignal();
         }
@@ -355,7 +350,7 @@ namespace GridKit
         vs_set_    = static_cast<RealT>(vs0);
         vuel_set_  = static_cast<RealT>(vuel0);
 
-        if (auto vref_port = ports_.in.template port<Esdc1aSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
         {
           vref_port.writeValue(vref_set_);
         }
@@ -428,19 +423,19 @@ namespace GridKit
         const auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
 
         std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template port<Esdc1aSignalInputs::speed>())
+        if (auto speed_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
           ws_indices_[OMEGA] = speed_port.signalVariableIndex();
         }
-        if (auto vref_port = ports_.in.template port<Esdc1aSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
         {
           ws_indices_[VREF] = vref_port.signalVariableIndex();
         }
-        if (auto vs_port = ports_.in.template port<Esdc1aSignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
         {
           ws_indices_[VS] = vs_port.signalVariableIndex();
         }
-        if (auto vuel_port = ports_.in.template port<Esdc1aSignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
           ws_indices_[VUEL] = vuel_port.signalVariableIndex();
         }
@@ -473,19 +468,19 @@ namespace GridKit
         ws[VS]    = vs_set_;
         ws[VUEL]  = vuel_set_;
 
-        if (auto omega_port = ports_.in.template port<Esdc1aSignalInputs::speed>())
+        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
         {
           ws[OMEGA] = omega_port.readSignal();
         }
-        if (auto vref_port = ports_.in.template port<Esdc1aSignalInputs::vref>())
+        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
         {
           ws[VREF] = vref_port.readSignal();
         }
-        if (auto vs_port = ports_.in.template port<Esdc1aSignalInputs::vs>())
+        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
         {
           ws[VS] = vs_port.readSignal();
         }
-        if (auto vuel_port = ports_.in.template port<Esdc1aSignalInputs::vuel>())
+        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
           ws[VUEL] = vuel_port.readSignal();
         }
@@ -823,7 +818,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Esdc1a<scalar_type, index_type>::Vr()
       {
-        return bus_->Vr();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vr();
       }
 
       /**
@@ -834,7 +829,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       scalar_type& Esdc1a<scalar_type, index_type>::Vi()
       {
-        return bus_->Vi();
+        return bus_ports_.template get<ModelDataT::Buses::bus>()->Vi();
       }
 
     } // namespace Exciter

@@ -119,7 +119,6 @@ a signal and has the following fields:
 
 All interactions with signals are handled by `devices`, which reference signals via `signal_id`
 
-
 ### Devices
 
 Contained in the `devices` section is an array of objects, each of which
