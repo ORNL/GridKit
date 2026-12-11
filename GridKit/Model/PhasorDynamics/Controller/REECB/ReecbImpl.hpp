@@ -975,8 +975,11 @@ namespace GridKit
         const ScalarT fpord       = (pref - pord) / Tpord_;
         // Select before the factored square to avoid 0 * inf on the inactive path.
         const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
+        const ScalarT capacity    = sqrtramp(circleSquare(Imax_, high));
+        const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
+        const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
         const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
-        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iqmax);
+        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iq_limit);
         const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
         const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
         const ScalarT iqv_target  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
@@ -1000,13 +1003,13 @@ namespace GridKit
         f[VPIQ]   = -vpiq + Math::clamp(q_pi_state, Vmin_, Vmax_);
         f[EPIV]   = -epiv + q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(extref, Vmin_, Vmax_) - q_on_ * vmeas;
         f[RPORD]  = -rpord + aslew(fpord, dPmin_, dPmax_);
-        f[ILCAP]  = -ilcap + sqrtramp(circleSquare(Imax_, high));
-        f[IQMAX]  = -iqmax + pq_on_ * ilcap + pq_off_ * Imax_;
-        f[IPMAX]  = -ipmax + pq_on_ * Imax_ + pq_off_ * ilcap;
-        f[IQBASE] = -iqbase + Math::clamp(v_pi_state, -iqmax, iqmax);
+        f[ILCAP]  = -ilcap + capacity;
+        f[IQMAX]  = -iqmax + iq_limit;
+        f[IPMAX]  = -ipmax + ip_limit;
+        f[IQBASE] = -iqbase + Math::clamp(v_pi_state, -iq_limit, iq_limit);
         f[IQRAW]  = -iqraw + q_on_ * iqbase + q_off_ * qv + iqv;
-        f[IQCMD]  = -iqcmd + Math::clamp(iqraw, -iqmax, iqmax);
-        f[IPCMD]  = -ipcmd + Math::clamp(pord / vsafe, ZERO<RealT>, ipmax);
+        f[IQCMD]  = -iqcmd + Math::clamp(iqraw, -iq_limit, iq_limit);
+        f[IPCMD]  = -ipcmd + Math::clamp(pord / vsafe, ZERO<RealT>, ip_limit);
 
         return 0;
       }
