@@ -1,0 +1,27 @@
+\documentclass[tikz,border=12pt]{standalone}
+\input{../../EMT/diagram-style.tex}
+\input{../diagram-style.tex}
+
+\begin{document}
+\begin{tikzpicture}[emt diagram]
+
+% Connected devices deliver signed flow to the same header.
+\draw[pipe] (0, -1.45) -- (0, 0.95);
+\foreach \y/\flow in {0.6/m_1, 0/m_2, -1.1/m_{|D|}} {
+    \draw[->, pipe] (-2.8, \y) node[left, sig] {$\Delta \flow$} -- (0, \y);
+}
+\node at (-1.6, -0.55) {$\vdots$};
+
+% Pressure transmitter.
+\node[instrument] (meter) at (0, 1.7) {PT};
+\draw[semithick] (0, 0.95) -- (meter.south);
+
+% Junction pressure.
+\node[signal, label={[sig]above:$p$}] (output) at (1.6, 1.7) {};
+\draw[line] (meter.east) -- (output);
+\draw[->, line] (output) -- (2.4, 1.7);
+
+\draw[enclosure] (-0.9, -1.8) rectangle (0.9, 2.3);
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,51 @@
+\documentclass[tikz,border=12pt]{standalone}
+\input{../../EMT/diagram-style.tex}
+\input{../diagram-style.tex}
+
+\begin{document}
+\begin{tikzpicture}[emt diagram]
+
+% Process line from the junction to the supplier or consumer.
+\draw[pipe] (-2.7, 0) -- (-0.45, 0);
+\draw[pipe] (0.45, 0) -- (2.9, 0);
+\draw[->, line] (-2.7, 0) -- (-3.6, 0) node[left, sig] {$\Delta m$};
+\node[signal, label={[sig]above:$p$}] at (-2.7, 0) {};
+
+% Off-sheet connection.
+\draw[semithick, fill=white] (2.9, 0.28) -- (3.6, 0.28) -- (3.9, 0) -- (3.6, -0.28)
+    -- (2.9, -0.28) -- cycle;
+
+% Pressure regulator; its delivered fraction falls with the junction pressure.
+\draw[semithick, fill=white] (-0.45, 0.3) -- (-0.45, -0.3) -- (0, 0) -- cycle;
+\draw[semithick, fill=white] (0.45, 0.3) -- (0.45, -0.3) -- (0, 0) -- cycle;
+\draw[semithick] (0, 0) -- (0, 0.55);
+\draw[semithick, fill=white] (-0.35, 0.55) -- (0.35, 0.55)
+    arc[start angle=0, end angle=180, radius=0.35] -- cycle;
+\node[sig] at (0, -0.6) {$h$};
+
+% Pressure controller sensing junction pressure.
+\node[instrument] (controller) at (0, 1.75) {PC};
+\draw[semithick] (0, 0.9) -- (controller.south);
+\draw[semithick] (controller.west) -- (-0.95, 1.75) -- (-0.95, 0);
+\node[sig, right] at (controller.east) {$p^\mathrm{reg}$};
+
+% Flow meter.
+\draw[semithick] (1.94, -0.24) -- (1.94, 0.24);
+\draw[semithick] (2.06, -0.24) -- (2.06, 0.24);
+\node[instrument] (meter) at (2.0, 1.1) {FT};
+\draw[semithick] (2.0, 0.24) -- (meter.south);
+
+% Delivered mass flow.
+\node[signal, label={[sig]above:$m$}] (output) at (5.1, 1.1) {};
+\draw[line] (meter.east) -- (output);
+\draw[->, line] (output) -- (5.9, 1.1);
+
+% Requested mass flow.
+\node[signal, label={[sig]below:$m^\mathrm{inj}$}] (input) at (5.1, -0.9) {};
+\draw[line] (5.9, -0.9) -- (input);
+\draw[->, line] (input) -- (3.25, -0.9) -- (3.25, -0.28);
+
+\draw[enclosure] (-1.9, -1.4) rectangle (4.3, 2.4);
+
+\end{tikzpicture}
+\end{document}
