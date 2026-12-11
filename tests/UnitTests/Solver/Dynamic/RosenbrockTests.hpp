@@ -430,9 +430,10 @@ namespace GridKit
         // An output callback to populate step_sizes and errors. Each simulation will call this callback
         // at the end of the simulation (final_time). It will then calculate the final error by comparing the
         // solution of the simulation to the true answer.
-        RealT              final_time = 2.0;
-        std::vector<RealT> out_times  = {final_time};
-        auto               out_cb     = [&]([[maybe_unused]] RealT t)
+        RealT              initial_time = 0.5;
+        RealT              final_time   = 2.0;
+        std::vector<RealT> out_times    = {final_time};
+        auto               out_cb       = [&]([[maybe_unused]] RealT t)
         {
           RealT error    = 0.0;
           RealT sol_norm = 0.0;
@@ -457,13 +458,12 @@ namespace GridKit
         {
           // Logarithmically distribute step_size based on step_exponent_lower and step_exponent_upper.
           // Round it to ensure num_steps is integral (do not invoke the dense output, which can add additional errors).
-          RealT step_size = std::pow(10, step_exponent_lower + static_cast<RealT>(i) * (step_exponent_upper - step_exponent_lower) / static_cast<RealT>(num_samples - 1));
-          RealT num_steps = round((final_time - 0.5) / step_size);
-          step_size       = (final_time - 0.5) / num_steps;
+          RealT num_steps = round(std::pow(10, step_exponent_lower + static_cast<RealT>(i) * (step_exponent_upper - step_exponent_lower) / static_cast<RealT>(num_samples - 1)));
+          RealT step_size = (final_time - initial_time) / num_steps;
           step_sizes.push_back(step_size);
 
           model.initialize();
-          if (integrator.initializeSimulation(0.5))
+          if (integrator.initializeSimulation(initial_time))
           {
             success = false;
             return success.report(__func__);
@@ -471,7 +471,7 @@ namespace GridKit
 
           typename Rosenbrock::Parameters params;
           params.starting_step_ = step_size;
-          params.max_steps_     = static_cast<size_t>(ceil((final_time - 0.5) / step_size)) + 10;
+          params.max_steps_     = static_cast<size_t>(ceil((final_time - initial_time) / step_size)) + 10;
           if (integrator.integrate(out_times, step_controller, params, out_cb))
           {
             success = false;
@@ -619,6 +619,178 @@ namespace GridKit
                   << max_error << "\n";
 
         success *= max_error < rtol;
+
+        return success.report(__func__);
+      }
+
+      /**
+       * @brief Test a Rosenbrock tableau's dense output capabilities by checking its order empirically. Empirical order
+       * of the dense output is verified similarly to the actual method itself in \ref test_order, but the error
+       * for each simulation is taken to be an RMSE over the entire simulation. Dense output is invoked by giving a much
+       * finer output mesh than the actual numerical discretization mesh - in this case, the output mesh is static across all
+       * experiments, and contains 10 output points for every numerical discretization point in the finest simulation.
+       * The test succeeds if the empirical order of the dense output is at least 85% of the theoretical order of the method itself.
+       *
+       * @note If a tableau does not pass \ref test_order, there is no point in testing the order of its dense output. The order
+       * of a scheme's dense output is limited by its actual order, so this test will be guaranteed to fail as well.
+       *
+       * @note The time series error information is output into standard output, for the purposes of determining the relationship
+       * between the error of the dense output and the error of the method itself.
+       *
+       * @param tab The tableau to test
+       * @param step_exponent_lower The exponent describing the smallest number of steps to take during a simulation.
+       * @param step_exponent_upper The exponent describing the largest number of steps to take during a simulation.
+       */
+      TestOutcome test_dense_output_order(Rosenbrock::Tableau tab, RealT step_exponent_lower, RealT step_exponent_upper)
+      {
+        TestStatus success = true;
+
+        // Tableaus keep track of their theoretical order. We will attempt to match the empirical order to this.
+        uint8_t expected_order = tab.order_;
+
+        // Setup the model, linear solver, and integrator
+        Model::TrigonometricDaeEvaluator<ScalarT, IdxT> model;
+        model.allocate();
+        model.initialize();
+
+        ReSolve::LinAlgWorkspaceCpu                                linear_workspace;
+        ReSolve::SystemSolver                                      resolve_solver(&linear_workspace, "klu", "klu", "klu");
+        GridKit::LinearAlgebra::VectorHandler<ScalarT, IdxT>       vec_handler;
+        GridKit::LinearAlgebra::ResolveSystemSolver<ScalarT, IdxT> lin_solver(resolve_solver);
+
+        resolve_solver.initialize();
+
+        Rosenbrock integrator(std::move(tab), &model, lin_solver, vec_handler, nullptr);
+        if (integrator.allocate())
+        {
+          success = false;
+          return success.report(__func__);
+        }
+
+        AnalysisManager::NativeDynamicSolver::FixedStep<RealT> step_controller;
+
+        // The number of simulations to run to calculate empirical order. Must be at least 2,
+        // since empirical order is calculated pairwise between simulations.
+        size_t num_samples = 21;
+
+        // Output vectors to keep track of data used to calculate empirical order.
+        // Each simulation will record its step size and final error.
+        std::vector<RealT> step_sizes;
+        std::vector<RealT> errors;
+
+        // Simulation parameters
+        RealT initial_time = 0.5;
+        RealT final_time   = 2.0;
+
+        // Output mesh - will be consistent across all simulations. The finest numerical discretization mesh will
+        // have 10 output points per step.
+        std::vector<RealT> out_times;
+        size_t             num_output_times = static_cast<size_t>(ceil(10.0 * std::pow(10.0, step_exponent_upper)));
+        out_times.reserve(num_output_times);
+        for (size_t i = 0; i < num_output_times; i++)
+        {
+          out_times.push_back(initial_time + static_cast<RealT>(i + 1) * (final_time - initial_time) / static_cast<RealT>(num_output_times));
+        }
+
+        std::vector<RealT> sim_error_sequence;
+        sim_error_sequence.reserve(num_output_times);
+
+        // Perform all of the simulations and populate step_sizes and errors using out_cb
+        for (size_t i = 0; i < num_samples; i++)
+        {
+          sim_error_sequence.clear();
+
+          // Output callback will populate sim_error_sequence with the error at each output time
+          auto out_cb = [&](RealT t)
+          {
+            RealT error    = 0.0;
+            RealT sol_norm = 0.0;
+
+            // The final solution of the simulation
+            const VectorT& state      = model.y();
+            const auto*    state_data = state.getData();
+
+            // The difference from the simulated solution to the true solution
+            error += std::pow(state_data[0] - sinh(t), 2);
+            error += std::pow(state_data[1] - tanh(t), 2);
+
+            sol_norm += std::pow(sinh(t), 2);
+            sol_norm += std::pow(tanh(t), 2);
+
+            // Error relative to the true solution
+            sim_error_sequence.push_back(std::sqrt(error) / std::sqrt(sol_norm));
+          };
+
+          // Logarithmically distribute step_size based on step_exponent_lower and step_exponent_upper.
+          // Round it to ensure num_steps is integral (do not invoke the dense output, which can add additional errors).
+          RealT num_steps = round(std::pow(10, step_exponent_lower + static_cast<RealT>(i) * (step_exponent_upper - step_exponent_lower) / static_cast<RealT>(num_samples - 1)));
+          RealT step_size = (final_time - initial_time) / num_steps;
+          step_sizes.push_back(step_size);
+
+          model.initialize();
+          if (integrator.initializeSimulation(initial_time))
+          {
+            success = false;
+            return success.report(__func__);
+          }
+
+          typename Rosenbrock::Parameters params;
+          params.starting_step_ = step_size;
+          params.max_steps_     = static_cast<size_t>(ceil((final_time - initial_time) / step_size)) + 10;
+          if (integrator.integrate(out_times, step_controller, params, out_cb))
+          {
+            success = false;
+            return success.report(__func__);
+          }
+
+          if (sim_error_sequence.size() != num_output_times)
+          {
+            std::cerr << "Number of output errors differed from what was expected: " << sim_error_sequence.size() << " v.s. " << num_output_times << std::endl;
+            success = false;
+            return success.report(__func__);
+          }
+
+          // At this point, we now have a time series of errors at out_times. We convert this to a single simulation error via RMSE
+          double error = 0.0;
+          for (size_t i = 0; i < num_output_times; i++)
+          {
+            error += sim_error_sequence[i] * sim_error_sequence[i];
+          }
+          error /= static_cast<RealT>(num_output_times);
+          error  = std::sqrt(error);
+          errors.push_back(error);
+
+          // Plot time series of errors for the coarsest simulation
+          if (i == 0)
+          {
+            std::cout << "Sim Times\n";
+            for (RealT sim_time : out_times)
+            {
+              std::cout << std::scientific << sim_time << ' ';
+            }
+            std::cout << "\n\nErrors\n";
+            for (RealT error : sim_error_sequence)
+            {
+              std::cout << std::scientific << error << ' ';
+            }
+            std::cout << "\n\n";
+          }
+        }
+
+        // Calculate empirical order. Each pairwise order is calculated, then averaged.
+        std::vector<RealT> pairwise_orders;
+        RealT              empirical_order = 0.0;
+        for (size_t i = 1; i < num_samples; i++)
+        {
+          pairwise_orders.push_back((log(errors[i]) - log(errors[i - 1])) / (log(step_sizes[i]) - log(step_sizes[i - 1])));
+          empirical_order += pairwise_orders.back();
+        }
+        empirical_order /= static_cast<RealT>(num_samples - 1);
+
+        // Print test result - observed empirical order and the expected order.
+        std::cout << "Empirical order: " << std::fixed << std::setprecision(5) << empirical_order << "\n"
+                  << "Expected order: " << static_cast<unsigned>(expected_order) << "\n";
+        success *= empirical_order > expected_order * 0.85;
 
         return success.report(__func__);
       }
