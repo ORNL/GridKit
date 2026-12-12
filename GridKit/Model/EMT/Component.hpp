@@ -11,6 +11,8 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -110,9 +112,9 @@ namespace GridKit
       template <Utilities::SizedEnum VariableT>
       IdxT size(VariableT variable) const
       {
-        const auto k = static_cast<IdxT>(variable);
-        assert(k + 1 < offsets_.size());
-        return offsets_[k + 1] - offsets_[k];
+        const auto index = static_cast<IdxT>(variable);
+        assert(index + 1 < offsets_.size());
+        return offsets_[index + 1] - offsets_[index];
       }
 
       /// Values of internal variable `variable`, once the system is allocated
@@ -463,7 +465,7 @@ namespace GridKit
       template <typename ModelT>
       int evaluateJacobian(const ModelT& model);
 
-      ScalarT externalTolerance(IdxT k) const;
+      ScalarT externalTolerance(IdxT external) const;
 
       /// Absolute tolerances of output `output`, which a signal that follows it takes
       template <Utilities::SizedEnum OutputT>
@@ -482,6 +484,7 @@ namespace GridKit
       VectorT           yp_;                            ///< Internal derivatives, a view of the system derivatives once bound
       VectorT           f_;                             ///< Internal residuals, a view of the system residuals once bound
       VectorT           abs_tol_;                       ///< Internal absolute tolerances, a view of the system tolerances once bound
+      bool              uses_input_tolerances_{false};  ///< Scale internal variables after input tolerances are known
       std::vector<bool> tag_;                           ///< Internal variables whose derivatives a residual uses
       std::vector<bool> external_tag_;                  ///< External values whose derivatives a residual uses, in bus and input order
       RealT             freq_system_base_{ZERO<RealT>}; ///< System frequency base [Hz]
@@ -530,5 +533,17 @@ namespace GridKit
       ScalarT* system_f_{nullptr};       ///< System residuals, once bound
       ScalarT* system_abs_tol_{nullptr}; ///< System absolute tolerances, once bound
     };
+
+    /// Return the component as its concrete model, or nullptr on a mismatch.
+    template <typename ModelT, typename ScalarT, typename IdxT>
+    ModelT* modelCast(Component<ScalarT, IdxT>* component)
+    {
+      static_assert(std::is_final_v<ModelT>);
+      if (component == nullptr || typeid(*component) != typeid(ModelT))
+      {
+        return nullptr;
+      }
+      return static_cast<ModelT*>(component);
+    }
   } // namespace EMT
 } // namespace GridKit

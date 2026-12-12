@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
+#include <GridKit/Model/EMT/ComponentLibrary.hpp>
 
 #include "SystemCases.hpp"
 
@@ -83,7 +84,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Unknown parameters, buses, monitors and state entries, and a bus that the case leaves out, are rejected
+      /// Reject invalid system bases, indices, model entries and connections
       TestOutcome invalidInput()
       {
         TestStatus success = true;
@@ -117,6 +118,19 @@ namespace GridKit
         success *= rejected(MISSING_BUS, "{}");
         success *= rejected(UNKNOWN_MONITOR, "{}");
         success *= rejected(LOAD_CASE, R"({"devices": {"LD1": {"v": [1.0]}}})");
+
+        for (const auto* path : {"/buses/0/number", "/devices/0/buses/bus", "/devices/0/params/N"})
+        {
+          auto invalid                                 = nlohmann::json::parse(LOAD_CASE);
+          invalid[nlohmann::json::json_pointer{path}]  = 1.9;
+          success                                     *= rejected(invalid.dump().c_str(), "{}");
+        }
+        for (const auto* base : {"freq_base", "va_base"})
+        {
+          auto invalid             = nlohmann::json::parse(LOAD_CASE);
+          invalid["params"][base]  = 0.0;
+          success                 *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
+        }
 
         return success.report(__func__);
       }
@@ -161,6 +175,33 @@ namespace GridKit
 
         success *= operators->setAbsoluteTolerance(REL_TOL) == 0;
         success *= rowsEqual(operators->device<VectorFitT>("Y1").absoluteTolerance(EMT::VectorFitInternalVariables::w), {2.5e-4});
+
+        // LD1.i drives Y1, whose memory state drives Y2, in either device order.
+        auto  data                = nlohmann::json::parse(OPERATOR_CASE);
+        auto& devices             = data["devices"];
+        devices[0]["inputs"]["u"] = "LD1.i";
+        devices.push_back(nlohmann::json::parse(LOAD_CASE)["devices"][0]);
+        auto second           = devices[0];
+        second["id"]          = "Y2";
+        second["inputs"]["u"] = "Y1.w";
+        devices.push_back(second);
+
+        constexpr auto MEMORY = EMT::VectorFitInternalVariables::w;
+        for (int order = 0; order < 2; ++order)
+        {
+          const auto chain  = makeSystem(data.dump().c_str(), "{}");
+          success          *= chain && chain->setAbsoluteTolerance(REL_TOL) == 0
+                     && rowsEqual(chain->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {0.25})
+                     && rowsEqual(chain->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {0.0625});
+          std::swap(devices[0], devices[2]);
+        }
+
+        // A cycle has no independent scale.
+        devices[0]["inputs"]["u"]  = "Y2.w";
+        const auto cycle           = makeSystem(data.dump().c_str(), "{}");
+        success                   *= cycle && cycle->setAbsoluteTolerance(REL_TOL) == 0
+                   && rowsEqual(cycle->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {REL_TOL})
+                   && rowsEqual(cycle->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {REL_TOL});
 
         return success.report(__func__);
       }
@@ -411,6 +452,14 @@ namespace GridKit
         success *= system->setAbsoluteTolerance(REL_TOL) == 0;
         success *= isEqual(system->absoluteTolerance().getData()[SIGNAL], REL_TOL);
 
+        // A reader with nonzero E uses the derivative of the shared signal.
+        auto derivative                          = nlohmann::json::parse(CASE);
+        derivative["devices"][0]["params"]["E"]  = {{0.25}};
+        const auto differentiated                = makeSystem(derivative.dump().c_str(), state.dump().c_str());
+        success                                 *= differentiated && differentiated->tagDifferentiable() == 0
+                   && differentiated->tag()[SIGNAL]
+                   && jacobianMatchesResidual(*differentiated, ZERO<RealT>, ALPHA, kTol);
+
         // The state cannot set an output that no input reads
         success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"y": [1.0]}}})");
 
@@ -457,6 +506,10 @@ namespace GridKit
                                             { Probe{}.setLayoutTwice(); });
         success *= throws<std::invalid_argument>([]
                                                  { Probe{}.absentSubmodel(); });
+        success *= throws<std::logic_error>([]
+                                            {
+                                              Probe probe;
+                                              EMT::ComponentLibrary<RealT, IdxT>::visit(probe, [](auto&) {}); });
 
         return success.report(__func__);
       }

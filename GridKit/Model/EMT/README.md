@@ -40,9 +40,15 @@ and reusable operators in instantaneous phase coordinates.
 Bus voltage is algebraic unless a connected model contributes a voltage
 derivative to the bus current-balance.
 
-An input that the case leaves out and an input that names an output each
-read a [Signal](Operators/Reference/Signal/README.md). The system adds one
-for each kind.
+An input reads an existing variable in place. When an input reads a
+computed output, the system adds one [Signal](Operators/Reference/Signal/README.md)
+variable per output entry, shared by all its readers. An input left out
+of the case reads a constant signal.
+
+PhasorDynamics signal nodes reference variables owned by their producers.
+EMT residuals may also use derivatives of external variables.
+`tagDifferentiable` identifies these variables in the assembled system.
+The DAE index depends on the interconnection.
 
 ## Initialization
 
@@ -75,7 +81,8 @@ To add a model:
    `ComponentImpl.hpp`. Kernels index only with the stored offsets.
 4. Override `tagDifferentiable` if a residual uses a derivative, and
    `setAbsoluteTolerance` if a variable is not on the scale of the relative
-   tolerance.
+   tolerance. Set `uses_input_tolerances_` when the state tolerances depend
+   on input tolerances.
 5. Add the model and its manifest to `ComponentLibrary::forEach`.
 6. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
    the residual at a state without zeros and ones, and

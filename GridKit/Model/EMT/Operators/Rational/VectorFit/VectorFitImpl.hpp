@@ -38,6 +38,7 @@ namespace GridKit
     VectorFit<scalar_type, index_type>::VectorFit(const ModelDataT& data)
     {
       initializeParameters(data);
+      this->uses_input_tolerances_ = true;
 
       this->setLayout({num_inputs_ * (num_real_poles_ + num_conjugate_pairs_), num_inputs_ * num_conjugate_pairs_}, {}, {num_inputs_}, {num_outputs_});
       w_offset_ = this->offset(VectorFitInternalVariables::w);
@@ -100,8 +101,7 @@ namespace GridKit
      *
      * @return 0.
      *
-     * @pre The system has set every tolerance to the relative tolerance, and
-     *      the components before this one have set their own.
+     * @pre The component that owns the input has set its tolerances.
      */
     template <typename scalar_type, typename index_type>
     int VectorFit<scalar_type, index_type>::setAbsoluteTolerance(RealT)
@@ -143,6 +143,7 @@ namespace GridKit
      * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
      * @param[in] yp Internal derivatives, at the same indices.
      * @param[in] u External values, the input from `u_offset_`.
+     * @param[in] up Unused.
      * @param[out] f Internal residuals, at the indices of `y`.
      */
     template <typename scalar_type, typename index_type>
@@ -178,6 +179,7 @@ namespace GridKit
      * @brief Write the output `y`.
      *
      * @tparam T Scalar type of the kernel.
+     * @param[in] output,yp Unused.
      * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
      * @param[in] u External values, the input from `u_offset_`.
      * @param[in] up External derivatives, at the same indices.
