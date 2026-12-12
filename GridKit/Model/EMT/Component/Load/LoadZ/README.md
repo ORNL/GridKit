@@ -29,8 +29,7 @@ None.
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$ | `v` | Input | [V] | Bus voltage at load port | $\mathbf{v} \in \mathbb{R}^N$
-$\mathbf{i}$ | `i` | Output | [A] | Current injection at load port | $\mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the load current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -40,18 +39,13 @@ $\mathbf{z}$ | Impedance | [VectorFit](../../../Operators/Rational/VectorFit/REA
 
 ### Submodel Validation
 
-The current is differential when $\mathbf{E}^{\mathbf{z}}$ is nonsingular and
-algebraic when $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$.
-
-```math
-\mathbf{E}^{\mathbf{z}}=\mathbf{0}
-\qquad \text{or} \qquad
-\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N
-```
+The impedance is $N$ by $N$.
 
 ### Submodel Wiring
 
-None.
+The input of $\mathbf{z}$ reads $\mathbf{i}$, and its output is added to the
+residual of $\mathbf{i}$. The impedance contributes the derivative of $i_k$
+when column $k$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
 
 ## Model Variables
 
@@ -61,13 +55,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in \mathbb{R}^N$, $\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N$
+$i_k$ | [A] | Current injection into the bus | A residual uses $\mathrm{d}i_k/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in \mathbb{R}^N$, $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$
+$i_k$ | [A] | Current injection into the bus | No residual uses $\mathrm{d}i_k/\mathrm{d}t$
 
 ### External Variables
 
@@ -75,31 +69,33 @@ $\mathbf{i}$ | [A] | Current injection from load into EMT bus | $\mathbf{i} \in 
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 
 ### Internal Equations
 
-#### Differential
-
-For $\mathrm{rank}(\mathbf{E}^{\mathbf{z}})=N$,
-
 ```math
 0 = \mathbf{z}[\mathbf{i}] + \mathbf{v}
 ```
 
+#### Differential
+
+Row $n$ is differential when row $n$ of $\mathbf{E}^{\mathbf{z}}$ is nonzero.
+
 #### Algebraic
 
-For $\mathbf{E}^{\mathbf{z}}=\mathbf{0}$, the same residual is algebraic.
+Row $n$ is algebraic when row $n$ of $\mathbf{E}^{\mathbf{z}}$ is zero.
 
 ### External Equations
 
-The load supplies input $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+The load is device $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
 
 ```math
 \mathbf{i}_d \leftarrow \mathbf{i}

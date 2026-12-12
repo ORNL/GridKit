@@ -21,15 +21,36 @@ and reusable operators in instantaneous phase coordinates.
   Each scalar internal variable corresponds to one local residual row;
   external variables are owned elsewhere. Submodel-owned variables are not
   repeated by the parent.
-- Wiring introduces aliases or derived signals, not DAE variables or residual
-  rows. Ports and monitors may expose either without changing ownership.
-- Equation headings follow the assembled DAE row classification; connected
-  models may add derivative terms to a residual that contains none locally.
+- At a bus, a model reads the bus voltage and adds its current to the
+  current balance of the bus.
+- An input reads a variable. An output is a value that a model computes; it
+  is added to the residual of the variable it is connected to.
+- An input that names an output reads a signal that follows it, a variable
+  with residual $0 = -s + y$ to which the model adds its output $y$.
+- An output that no input reads and no case connects is evaluated only for a
+  monitor.
+- An input that the case leaves out reads a constant signal, a variable with
+  residual $0 = -\mathrm{d}s/\mathrm{d}t$, whose value the state gives.
+- A monitor is an internal variable or an output.
+- The system tags a variable as differential if any residual uses its
+  derivative. An equation is differential if its assembled row contains
+  any derivative.
 
 ## Assembly
 
-Bus voltage is algebraic unless a connected model contributes a voltage
-derivative to the bus current-balance.
+A device can contribute the derivative of one phase voltage to the
+current balance of another phase.
+
+An input reads an existing variable in place. When an input reads a
+computed output, the system adds one [Signal](Operators/Reference/Signal/README.md)
+variable per output entry, shared by all its readers. An input left out
+of the case reads a constant signal.
+
+PhasorDynamics signal nodes reference variables owned by their producers.
+EMT permits residuals to depend on derivatives of external variables and
+does not require Hessenberg form. `tagDifferentiable` identifies the
+variables whose derivatives enter the assembled residual. The DAE index
+depends on the interconnection.
 
 ## Initialization
 
@@ -41,8 +62,37 @@ Initial differential states, algebraic variables, derivatives, and discrete
 inputs must be consistent with the assembled EMT equations at $t_0$. Models
 that require additional history document that requirement locally.
 
+## Modeling checklist
+
+Each model is implemented in four files:
+- `MyModel.hpp`: declaration, with its submodels if it has any.
+- `MyModelData.hpp`: parameters, buses, inputs, outputs and internal
+  variables, and its `MYMODEL_MANIFEST` holding their units, symbols and
+  descriptions.
+- `MyModelImpl.hpp`: constructor, `verify`, tolerances and kernels.
+- `MyModelDependencyTracking.cpp`: forwards `allocate`, and
+  `evaluateResidual`, `evaluateJacobian` and `evaluateOutputs` where they
+  apply, to `Component`.
+
+To add a model:
+1. Write its README in the PhasorDynamics section order.
+2. In the constructor, read the parameters, call `setLayout` once, then store
+   each offset the kernels use.
+3. Write `internalResidual`, `externalResidual` for a model with buses, and
+   `output` for a model with outputs, with the arguments defined in
+   `ComponentImpl.hpp`. Kernels index only with the stored offsets.
+4. Override `tagDifferentiable` if a residual uses a derivative, and
+   `setAbsoluteTolerance` if a variable is not on the scale of the relative
+   tolerance. Set `uses_input_tolerances_` when the state tolerances depend
+   on input tolerances.
+5. Add the model and its manifest to `ComponentLibrary::forEach`.
+6. Add `MyModelTests.hpp` and `runMyModelTests.cpp` in `tests/UnitTests/EMT`:
+   the residual at a state without zeros and ones, and
+   `jacobianMatchesResidual`.
+
 ## Contents
 
+- [Input Format](INPUT_FORMAT.md)
 - [Bus](Bus/README.md)
 - [Components](Component/README.md)
 - [Operators](Operators/README.md)
