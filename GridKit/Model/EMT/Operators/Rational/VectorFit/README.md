@@ -17,9 +17,9 @@ pole-index set
 physical constraints.
 
 > [!NOTE]
-> The consuming model classifies the input $\mathbf{u}$ as differential or
-> algebraic.
-> Algebraic input requires $\mathbf{E} = \mathbf{0}$.
+> When the output is connected to a residual, `VectorFit` tags $u_k$ as
+> differential for each nonzero column $k$ of $\mathbf{E}$. An output
+> evaluated only for a monitor contributes no tags.
 
 ## Block Diagram
 
@@ -59,8 +59,6 @@ The sets $\mathcal{Q}_\mathrm{r}$, $\mathcal{Q}_\mathrm{c}$, and $\mathcal{Q}_\m
 N &\in \mathbb{Z}_{>0} \\
 K &\in \mathbb{Z}_{>0} \\
 Q &\in \mathbb{Z}_{\ge 0} \\
-\mathbf{E} &= \mathbf{0},
-  \quad \text{for algebraic input} \\
 \mathcal{Q}_\mathrm{r} \cup \mathcal{Q}_\mathrm{c}
   \cup \mathcal{Q}_\mathrm{c}^{+}
   &= \mathcal{Q} \\
@@ -92,8 +90,8 @@ Symbol | Port | Type | Units | Description | Note
 $\mathbf{u}$ | `u` | Input | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^K$
 $\mathbf{y}$ | `y` | Output | $[y]$ | Output vector | $\mathbf{y} \in \mathbb{R}^N$
 
-As a device of a case, the input reads what the case names, and the output is
-added to the current balance of the bus that the case names.
+As a device, `VectorFit` can add its output to a bus current balance or to
+the residual of a [Signal](../../Reference/Signal/README.md) shared by its readers.
 
 ## Submodels
 
@@ -130,13 +128,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}$ | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^K$
+$u_k$ | $[u]$ | Input | A residual uses $\mathrm{d}u_k/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{u}$ | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^K$, $\mathbf{E} = \mathbf{0}$
+$u_k$ | $[u]$ | Input | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
 
 ## Model Equations
 
