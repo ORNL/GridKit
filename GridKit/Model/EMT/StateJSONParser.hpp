@@ -37,7 +37,7 @@ namespace GridKit
      */
     template <typename ScalarT, typename IdxT, typename ModelT>
     void applyEntries(const json&                                          entries,
-                      const SystemModel<ScalarT, IdxT>&                    system,
+                      SystemModel<ScalarT, IdxT>&                          system,
                       ModelT&                                              model,
                       std::optional<typename ScalarTraits<ScalarT>::RealT> omega)
     {
@@ -50,6 +50,17 @@ namespace GridKit
       static_assert(Utilities::enum_names_distinct<typename ModelT::InputsT, typename ModelT::OutputsT>(),
                     "an input cannot share its name with an output");
 
+      // An object is a submodel, which may share its name with an input
+      const auto input = [](const std::string& name, const json& value)
+      {
+        auto named = Utilities::enum_cast<typename ModelT::InputsT>(name);
+        if (value.is_object())
+        {
+          named.reset();
+        }
+        return named;
+      };
+
       for (const auto& [name, value] : entries.items())
       {
         if constexpr (requires { typename ModelT::SubmodelsT; })
@@ -61,17 +72,8 @@ namespace GridKit
           }
         }
 
-        const auto input = Utilities::enum_cast<typename ModelT::InputsT>(name);
-        if (input.has_value())
+        if (input(name, value).has_value())
         {
-          const auto s       = system.input(model, input.value());
-          const auto numbers = std::ranges::all_of(value, [](const json& entry)
-                                                   { return entry.is_number(); });
-          if (value.size() != s.size() || !numbers)
-          {
-            throw std::invalid_argument(std::format("{}: input '{}' needs {} numbers", model.id(), name, s.size()));
-          }
-          std::ranges::copy(value.template get<std::vector<RealT>>(), s.begin());
           continue;
         }
 
@@ -119,6 +121,24 @@ namespace GridKit
           yp[entry]         = -omega.value() * phasor[1];
         }
       }
+
+      // Setting an input may depend on the variables of the model
+      for (const auto& [name, value] : entries.items())
+      {
+        const auto named = input(name, value);
+        if (!named.has_value())
+        {
+          continue;
+        }
+
+        const auto numbers = std::ranges::all_of(value, [](const json& entry)
+                                                 { return entry.is_number(); });
+        if (!numbers)
+        {
+          throw std::invalid_argument(std::format("{}: input '{}' needs numbers", model.id(), name));
+        }
+        system.set(model, named.value(), value.template get<std::vector<RealT>>());
+      }
     }
 
     /// Buses by number and devices by id; omitted values are unchanged
@@ -145,6 +165,7 @@ namespace GridKit
         ComponentLibrary<ScalarT, IdxT>::visit(system.device(device.key()), [&](auto& model)
                                                { applyEntries(device.value(), system, model, omega); });
       }
+      system.applyCommands();
     }
   } // namespace EMT
 } // namespace GridKit

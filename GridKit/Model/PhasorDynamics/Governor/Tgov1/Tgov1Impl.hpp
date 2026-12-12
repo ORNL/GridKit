@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 
+#include <GridKit/Model/Controller/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
@@ -304,7 +305,7 @@ namespace GridKit
         const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
-        f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
+        f[PV]    = -pv_dot + Model::Controller::Tgov1<RealT>::valveRate(pv, pref, omega, R_, Pvmin_, Pvmax_, T1_);
         f[PM]    = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
 
         return 0;

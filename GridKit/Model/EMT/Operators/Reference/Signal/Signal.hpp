@@ -43,6 +43,12 @@ namespace GridKit
       template <typename T>
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
+      /// Whether the signals are constant
+      bool constant() const
+      {
+        return constant_;
+      }
+
     private:
       IdxT num_signals_{0};  ///< N
       IdxT s_offset_{0};     ///< First local index of `s`

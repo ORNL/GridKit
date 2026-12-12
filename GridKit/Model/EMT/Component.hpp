@@ -48,6 +48,18 @@ namespace GridKit
         && ModelT::NUM_INPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::InputsT>()
         && ModelT::NUM_OUTPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::OutputsT>();
 
+    /// `input` reads constant signals, and the model keeps an entry of `variable` at zero where the same entry of `input` is not.
+    /// A value written to the input, or that of the command the case names for it, takes effect on an entry when that entry of `variable` is zero
+    template <Utilities::SizedEnum InputT, Utilities::SizedEnum VariableT>
+    struct ZeroCrossing
+    {
+      InputT    input;
+      VariableT variable;
+    };
+
+    template <Utilities::SizedEnum InputT, Utilities::SizedEnum VariableT>
+    ZeroCrossing(InputT, VariableT) -> ZeroCrossing<InputT, VariableT>;
+
     /**
      * @brief EMT component, which views its blocks of the system vectors
      *

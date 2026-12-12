@@ -3,7 +3,8 @@
  *
  */
 
-#include "Tgov1Impl.hpp"
+#include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
+#include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Impl.hpp>
 
 namespace GridKit
 {

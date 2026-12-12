@@ -780,11 +780,11 @@ namespace GridKit
         const ScalarT p_pi_rate = p_feedback_gain_ * (ppi - Math::clamp(xppi, Pmin_, Pmax_))
                                   + Math::antiwindup(xppi, p_integral_gain_ * eplim, Pmin_, Pmax_);
 
-        f[VMEAS]      = -vmeas_dot + (vctrl - vmeas) / Tfltr_;
-        f[QMEAS]      = -qmeas_dot + (q - qmeas) / Tfltr_;
+        f[VMEAS]      = -vmeas_dot + ref_on_ * (vctrl - vmeas) / Tfltr_;
+        f[QMEAS]      = -qmeas_dot + ref_off_ * (q - qmeas) / Tfltr_;
         f[XQPI]       = -xqpi_dot + sfrz * q_pi_rate;
         f[XQLAG]      = -xqlag_dot + (qpi - xqlag) / Tfv_;
-        f[PMEAS]      = -pmeas_dot + (p - pmeas) / Tp_;
+        f[PMEAS]      = -pmeas_dot + freq_on_ * (p - pmeas) / Tp_;
         f[XPPI]       = -xppi_dot + p_pi_rate;
         f[PREF_STATE] = -pref_dot + (ppi - pref) / Tlag_;
 
