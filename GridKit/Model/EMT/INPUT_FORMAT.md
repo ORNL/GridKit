@@ -8,14 +8,14 @@ complex values are `[re, im]`, and matrices are arrays of rows.
 
   Name        | Value
   ------------|-------------------------------------------------------
-  `freq_base` | System frequency base [Hz]
-  `va_base`   | System power base [VA]
+  `freq_base` | Finite, positive system frequency base [Hz]
+  `va_base`   | Finite, positive system power base [VA]
 
 ## Buses
 
   Name     | Value
   ---------|-------------------------------------------------------
-  `number` | Bus number
+  `number` | Nonnegative integer bus number
   `class`  | `"Bus"`
   `params` | [Bus](Bus/README.md) parameters
   `mon`    | Monitors by README name (optional)

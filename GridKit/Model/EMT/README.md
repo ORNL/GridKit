@@ -32,13 +32,14 @@ and reusable operators in instantaneous phase coordinates.
 - An input that the case leaves out reads a constant signal, a variable with
   residual $0 = -\mathrm{d}s/\mathrm{d}t$, whose value the state gives.
 - A monitor is an internal variable or an output.
-- Equation headings follow the assembled DAE row classification; connected
-  models may add derivative terms to a residual that contains none locally.
+- The system tags a variable as differential if any residual uses its
+  derivative. An equation is differential if its assembled row contains
+  any derivative.
 
 ## Assembly
 
-Bus voltage is algebraic unless a connected model contributes a voltage
-derivative to the bus current-balance.
+A device can contribute the derivative of one phase voltage to the
+current balance of another phase.
 
 An input reads an existing variable in place. When an input reads a
 computed output, the system adds one [Signal](Operators/Reference/Signal/README.md)
@@ -46,9 +47,10 @@ variable per output entry, shared by all its readers. An input left out
 of the case reads a constant signal.
 
 PhasorDynamics signal nodes reference variables owned by their producers.
-EMT residuals may also use derivatives of external variables.
-`tagDifferentiable` identifies these variables in the assembled system.
-The DAE index depends on the interconnection.
+EMT permits residuals to depend on derivatives of external variables and
+does not require Hessenberg form. `tagDifferentiable` identifies the
+variables whose derivatives enter the assembled residual. The DAE index
+depends on the interconnection.
 
 ## Initialization
 

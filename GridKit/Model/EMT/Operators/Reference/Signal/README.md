@@ -51,13 +51,13 @@ None.
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{s}$ | $[s]$ | Signal | If constant, $\mathbf{s} \in \mathbb{R}^N$
+$s_n$ | $[s]$ | Signal | The signal is constant or a reader uses $\mathrm{d}s_n/\mathrm{d}t$ in a residual
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{s}$ | $[s]$ | Signal | If not constant, $\mathbf{s} \in \mathbb{R}^N$
+$s_n$ | $[s]$ | Signal | Follows an output and no residual uses $\mathrm{d}s_n/\mathrm{d}t$
 
 ### External Variables
 
@@ -73,15 +73,11 @@ None.
 
 ### Internal Equations
 
-#### Differential
-
-If constant,
+For a constant signal,
 
 ```math
 0 = -\dfrac{\mathrm{d}\mathbf{s}}{\mathrm{d}t}
 ```
-
-#### Algebraic
 
 If the signal follows an output $\mathbf{y}$,
 
@@ -89,7 +85,15 @@ If the signal follows an output $\mathbf{y}$,
 0 = -\mathbf{s} + \mathbf{y}
 ```
 
-A connected model may use the derivative of $\mathbf{s}$ in its residual.
+#### Differential
+
+The constant signal equation is differential. For a signal that follows
+an output, row $n$ is differential if $y_n$ contains a derivative.
+
+#### Algebraic
+
+When $y_n$ contains no derivatives, row $n$ is algebraic even if a reader
+uses $\mathrm{d}s_n/\mathrm{d}t$ in another row.
 
 ### External Equations
 
