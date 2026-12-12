@@ -416,6 +416,13 @@ namespace GridKit
         return bus_offsets_[static_cast<IdxT>(bus)];
       }
 
+      /// Local index of entry `entry` of `bus`, after the internal variables, for a submodel connection
+      template <Utilities::SizedEnum BusT>
+      IdxT local(BusT bus, IdxT entry) const
+      {
+        return size_ + busOffset(bus) + entry;
+      }
+
       /// Index of the first external value of `input`, after those of the buses
       template <Utilities::SizedEnum InputT>
       IdxT inputOffset(InputT input) const

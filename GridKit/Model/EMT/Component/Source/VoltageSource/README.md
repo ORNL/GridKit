@@ -16,7 +16,7 @@ Symbol | Units | JSON | Description | Note
 $N$ | [-] | `N` | Number of phases | Required, positive integer
 $\mathbf{E}$ | [V] | `E` | Source voltage magnitudes | $\mathbf{E} \in \mathbb{R}_{\ge 0}^N$, RMS
 $\boldsymbol{\phi}$ | [rad] | `phi` | Source phase offsets | $\boldsymbol{\phi} \in \mathbb{R}^N$
-$\omega$ | [rad/s] | `omega` | Source angular frequency | Required, positive
+$\omega$ | [rad/s] | `omega` | Source angular frequency | Nonnegative, zero for a DC source
 
 ### Parameter Validation
 
@@ -25,7 +25,7 @@ $\omega$ | [rad/s] | `omega` | Source angular frequency | Required, positive
 N &\in \mathbb{Z}_{>0} \\
 \mathbf{E} &\in \mathbb{R}_{\ge 0}^N \\
 \boldsymbol{\phi} &\in \mathbb{R}^N \\
-\omega &> 0
+\omega &\ge 0
 \end{aligned}
 ```
 
@@ -41,8 +41,7 @@ Define the phase-index set
 
 Symbol | Port | Type | Units | Description | Note
 ------ | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$ | `v` | Input | [V] | Bus voltage at source port | $\mathbf{v} \in \mathbb{R}^N$
-$\mathbf{i}$ | `i` | Output | [A] | Current injection at source port | $\mathbf{i} \in \mathbb{R}^N$
+$\mathbf{v}$, $\mathbf{i}$ | `bus` | Bus | [V], [A] | Reads the bus voltage and injects the source current | $\mathbf{v}, \mathbf{i} \in \mathbb{R}^N$
 
 ## Submodels
 
@@ -52,11 +51,13 @@ $\mathbf{y}$ | Terminal admittance | [VectorFit](../../../Operators/Rational/Vec
 
 ### Submodel Validation
 
-None.
+The admittance is $N$ by $N$.
 
 ### Submodel Wiring
 
-None.
+The input of $\mathbf{y}$ reads $\mathbf{u}$, and its output is added to the
+residual of $\mathbf{i}$. The admittance contributes the derivative of $u_k$
+when column $k$ of $\mathbf{E}^{\mathbf{y}}$ is nonzero.
 
 ## Model Variables
 
@@ -64,13 +65,16 @@ None.
 
 #### Differential
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$u_k$ | [V] | Branch voltage | A residual uses $\mathrm{d}u_k/\mathrm{d}t$
 
 #### Algebraic
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{e}$ | [V] | Source voltage vector | $\mathbf{e} \in \mathbb{R}^N$
+$u_k$ | [V] | Branch voltage | No residual uses $\mathrm{d}u_k/\mathrm{d}t$
+$i_k$ | [A] | Current injection from source into EMT bus |
 
 ### External Variables
 
@@ -78,31 +82,45 @@ $\mathbf{e}$ | [V] | Source voltage vector | $\mathbf{e} \in \mathbb{R}^N$
 
 Symbol | Units | Description | Note
 ------ | ----- | ----------- | ----
-$\mathbf{v}$ | [V] | Bus voltage vector owned by EMT bus | $\mathbf{v} \in \mathbb{R}^N$
+$v_n$ | [V] | Bus phase voltage | A residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 #### Algebraic
 
-None.
+Symbol | Units | Description | Note
+------ | ----- | ----------- | ----
+$v_n$ | [V] | Bus phase voltage | No residual uses $\mathrm{d}v_n/\mathrm{d}t$
 
 ## Model Equations
 
+```math
+e_n(t) = \sqrt{2}E_n\cos(\omega t + \phi_n),
+\quad n \in \mathcal{N}
+```
+
 ### Internal Equations
+
+```math
+0 = -\mathbf{i} + \mathbf{y}[\mathbf{u}]
+```
 
 #### Differential
 
-None.
+Current residual $n$ is differential when row $n$ of $\mathbf{E}^{\mathbf{y}}$ is nonzero.
 
 #### Algebraic
 
+Current residual $n$ is algebraic when row $n$ of $\mathbf{E}^{\mathbf{y}}$ is zero.
+
 ```math
-0 = e_n - \sqrt{2}E_n\cos(\omega t + \phi_n),
-\quad n \in \mathcal{N}
+0 = -\mathbf{u} + \mathbf{e}(t) - \mathbf{v}
 ```
 
 ### External Equations
 
+The source is device $d$ of the [bus current balance](../../../Bus/README.md#model-equations):
+
 ```math
-\mathbf{i} \leftarrow \mathbf{y}[\mathbf{e} - \mathbf{v}]
+\mathbf{i}_d \leftarrow \mathbf{i}
 ```
 
 ## Initialization
@@ -113,5 +131,5 @@ None.
 
 Monitor | Units | Description | Note
 ------- | ----- | ----------- | ----
-`e` | [V] | Source voltage | $\mathbf{e} \in \mathbb{R}^N$
+`u` | [V] | Branch voltage | $\mathbf{u} \in \mathbb{R}^N$
 `i` | [A] | Source current injection | $\mathbf{i} \in \mathbb{R}^N$
