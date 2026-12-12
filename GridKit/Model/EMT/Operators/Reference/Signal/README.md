@@ -1,10 +1,10 @@
 # Signal Model
 
 `Signal` owns $N$ signals $\mathbf{s}$ that models read at their inputs. A
-constant signal has the value that the state gives. A signal that is not
-constant follows an output: the model that computes the output adds it to the residual
-of $\mathbf{s}$. The system adds one `Signal` for the inputs that a case
-leaves out, and one for the outputs that inputs read.
+constant signal has the value that the state gives. For a signal that
+follows an output, the producer adds the output to the residual of
+$\mathbf{s}$. The system adds one `Signal` for the inputs that a case leaves
+out and one for the outputs that inputs read.
 
 ## Block Diagram
 
@@ -29,9 +29,7 @@ None.
 
 ## Model Ports
 
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{s}$ | `s` | Output | $[s]$ | Signal | Internal variable, $\mathbf{s} \in \mathbb{R}^N$
+None.
 
 ## Submodels
 
@@ -85,11 +83,13 @@ If constant,
 
 #### Algebraic
 
-If not constant, with $\mathbf{y}$ the output that the signal follows,
+If the signal follows an output $\mathbf{y}$,
 
 ```math
 0 = -\mathbf{s} + \mathbf{y}
 ```
+
+A connected model may use the derivative of $\mathbf{s}$ in its residual.
 
 ### External Equations
 

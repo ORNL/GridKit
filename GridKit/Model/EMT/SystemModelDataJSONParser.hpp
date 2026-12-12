@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/ComponentDataJSONParser.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 
 namespace GridKit
@@ -38,7 +39,7 @@ namespace GridKit
           }
           else
           {
-            named[name] = std::to_string(value.template get<IdxT>());
+            named[name] = std::to_string(readIndex<IdxT>(value, name));
           }
         }
         return named;
@@ -58,7 +59,7 @@ namespace GridKit
       for (const auto& entry : j.at("buses"))
       {
         auto& bus = data.buses.emplace_back(entry.get<DeviceData<IdxT>>());
-        bus.id    = std::to_string(entry.at("number").get<IdxT>());
+        bus.id    = std::to_string(readIndex<IdxT>(entry.at("number"), "bus number"));
       }
       for (const auto& entry : j.at("devices"))
       {
