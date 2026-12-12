@@ -100,6 +100,7 @@ namespace GridKit
      * The output of the impedance submodel is added to the same residual.
      *
      * @tparam T Scalar type of the kernel.
+     * @param[in] y,yp,wp Unused.
      * @param[in] w External values, the bus voltage from `bus_offset_`.
      * @param[out] f Internal residuals, those of `i` from `i_offset_`.
      */
@@ -118,6 +119,7 @@ namespace GridKit
      *
      * @tparam T Scalar type of the kernel.
      * @param[in] y Internal values, `i` from `i_offset_`.
+     * @param[in] yp,w,wp Unused.
      * @param[out] f External residuals, those of the bus from `bus_offset_`.
      */
     template <typename scalar_type, typename index_type>

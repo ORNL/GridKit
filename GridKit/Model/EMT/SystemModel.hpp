@@ -83,7 +83,7 @@ namespace GridKit
       template <typename ModelT>
       ModelT& device(const std::string& id) const
       {
-        auto* model = dynamic_cast<ModelT*>(&device(id));
+        auto* model = modelCast<ModelT>(&device(id));
         if (model == nullptr)
         {
           throw std::invalid_argument(std::format("EMT::SystemModel: device {} is not a {}", id, ModelT::CLASS_NAME));

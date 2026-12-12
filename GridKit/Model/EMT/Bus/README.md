@@ -34,9 +34,7 @@ None.
 
 ## Model Ports
 
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}$ | `v` | Output | [V] | Bus voltage | Internal variable
+None.
 
 ## Submodels
 

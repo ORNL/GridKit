@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <format>
+#include <stdexcept>
 #include <type_traits>
 
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
@@ -34,14 +36,20 @@ namespace GridKit
       template <typename VisitorT>
       static void visit(Component<ScalarT, IdxT>& component, VisitorT&& visitor)
       {
+        bool visited = false;
         forEach(
             [&]<typename ModelT>(std::type_identity<ModelT>, const auto&)
             {
-              if (auto* model = dynamic_cast<ModelT*>(&component))
+              if (auto* model = modelCast<ModelT>(&component))
               {
                 visitor(*model);
+                visited = true;
               }
             });
+        if (!visited)
+        {
+          throw std::logic_error(std::format("{}: unregistered EMT model", component.id()));
+        }
       }
     };
   } // namespace EMT

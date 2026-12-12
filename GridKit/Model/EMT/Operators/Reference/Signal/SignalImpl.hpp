@@ -67,6 +67,7 @@ namespace GridKit
      * @tparam T Scalar type of the kernel.
      * @param[in] y Internal values, `s` from `s_offset_`.
      * @param[in] yp Internal derivatives, at the same indices.
+     * @param[in] w,wp Unused.
      * @param[out] f Internal residuals, those of `s` from `s_offset_`.
      */
     template <typename scalar_type, typename index_type>

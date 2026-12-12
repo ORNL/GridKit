@@ -10,6 +10,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <concepts>
 #include <exception>
 #include <format>
@@ -445,18 +446,20 @@ namespace GridKit
     }
 
     /**
-     * @brief Check every component and its connections within this system.
+     * @brief Check the system bases, components and connections.
      *
      * A bus and an input are connected, and an output may be. A
      * connection to an external variable of another component requires that
      * component earlier in `blocks_`.
      *
-     * @return The failed checks, each naming its component.
+     * @return The failed checks.
      */
     template <typename scalar_type, typename index_type>
     Model::ConfigurationChecks SystemModel<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks;
+      checks.check(std::isfinite(this->freq_system_base_) && this->freq_system_base_ > ZERO<RealT>, "freq_base must be finite and positive");
+      checks.check(std::isfinite(this->va_system_base_) && this->va_system_base_ > ZERO<RealT>, "va_base must be finite and positive");
 
       std::map<const ComponentT*, IdxT> position;
       for (IdxT block = 0; block < blocks_.size(); ++block)
@@ -557,13 +560,10 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the absolute tolerance of every variable, in block order.
+     * @brief Set model and output tolerances, copy output tolerances to the
+     *        signals, then scale input-dependent states in source order.
      *
-     * Every tolerance starts at `rel_tol`. Buses come first and parents
-     * before submodels, so a model reads the tolerances of its buses and of
-     * its parent. An input reads `rel_tol` from a component that follows its
-     * model. A signal takes the tolerance that the model of its output sets,
-     * which defaults to `rel_tol`.
+     * States without an independent scale keep the relative tolerance.
      *
      * @param[in] rel_tol Relative tolerance of the integrator.
      * @return 0 on success, or the status of the first component that fails.
@@ -582,6 +582,10 @@ namespace GridKit
         if (component->output_tol_.setToConst(static_cast<ScalarT>(rel_tol)) != 0)
         {
           return 1;
+        }
+        if (component->uses_input_tolerances_)
+        {
+          continue;
         }
         const int status = component->setAbsoluteTolerance(rel_tol);
         if (status != 0)
@@ -606,6 +610,44 @@ namespace GridKit
             }
           }
           first += output.indices.size();
+        }
+      }
+
+      // A source is marked false while visiting its inputs and stays false on a cycle.
+      std::map<ComponentT*, bool> scaled;
+      const auto                  scale = [&](auto& self, ComponentT* component) -> int
+      {
+        if (!component->uses_input_tolerances_)
+        {
+          return 0;
+        }
+        const auto [entry, inserted] = scaled.try_emplace(component, false);
+        if (!inserted)
+        {
+          return 0;
+        }
+        for (const auto& input : component->inputs_)
+        {
+          const int status = self(self, input.component);
+          if (status != 0)
+          {
+            return status;
+          }
+          if (input.component->uses_input_tolerances_ && !scaled.at(input.component))
+          {
+            Log::warning() << component->id() << ": cyclic tolerance dependency, keeping relative tolerance\n";
+            return 0;
+          }
+        }
+        entry->second = true;
+        return component->setAbsoluteTolerance(rel_tol);
+      };
+      for (ComponentT* component : blocks_)
+      {
+        const int status = scale(scale, component);
+        if (status != 0)
+        {
+          return status;
         }
       }
       abs_tol_.setDataUpdated();
