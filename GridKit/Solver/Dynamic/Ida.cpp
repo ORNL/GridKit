@@ -229,7 +229,28 @@ namespace AnalysisManager
      * @tparam IdxT
      */
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent, bool printInitial)
+    int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
+    {
+      const int retval = restartSimulation(t0, findConsistent);
+      if (model_->monitoring())
+      {
+        updateModelState(t0);
+        model_->printMonitoredVariables();
+      }
+
+      return retval;
+    }
+
+    /**
+     * @brief Restart the simulation.
+     *
+     * @note Primarily used to avoid duplicate monitor outputs.
+     *
+     * @tparam ScalarT
+     * @tparam IdxT
+     */
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::restartSimulation(RealT t0, bool findConsistent)
     {
       int retval = 0;
 
@@ -253,13 +274,16 @@ namespace AnalysisManager
         copyVec(yp_, model_->yp());
       }
 
-      if (printInitial && model_->monitoring())
-      {
-        updateModelState(t0);
-        model_->printMonitoredVariables();
-      }
-
       return retval;
+    }
+
+    /**
+     * @brief Set the stopping time for IDA.
+     */
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setStopTime(RealT time)
+    {
+      checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
     }
 
     /**

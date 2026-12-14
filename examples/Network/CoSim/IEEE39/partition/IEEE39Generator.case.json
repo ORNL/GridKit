@@ -15,10 +15,6 @@
       "number": 39,
       "class": "SignalVoltageOut",
       "name": "39",
-      "init": {
-        "Vr": 1.014553036142942,
-        "Vi": -0.1777134713972648
-      },
       "params": {
         "kv": 1.0
       },
@@ -75,8 +71,6 @@
         "speed": 28
       },
       "params": {
-        "p0": 10.0,
-        "q0": 0.7360381484031677,
         "H": 25.0,
         "D": 0.0,
         "Ra": 0.0,
@@ -156,12 +150,6 @@
         "Vcu": 0.0,
         "Tdelay": 0.0
       }
-    }
-  ],
-  "monitors": [
-    {
-      "file_name": "IEEE39Generator.csv",
-      "format": "csv"
     }
   ]
 }

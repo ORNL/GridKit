@@ -1,0 +1,7 @@
+gridkit_example_add_file(IEEE39Arcade.input.json)
+gridkit_example_add_file(IEEE39Generator.arcade.solver.json)
+gridkit_example_add_file(IEEE39Generator.solver.json)
+gridkit_example_add_file(IEEE39Grid.solver.json)
+add_subdirectory(partition)
+
+add_cosim_test(IEEE39CoSimExample IEEE39Grid IEEE39Generator)

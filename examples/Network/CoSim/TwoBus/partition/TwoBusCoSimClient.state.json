@@ -2,7 +2,7 @@
     "header": {
         "format_version": 0.2,
         "format_revision": 0,
-        "description": "Initial operating point of the TwoBusCoSimServer case"
+        "description": "Initial operating point of the TwoBusCoSimClient case"
     },
     "buses": {
         "1": {

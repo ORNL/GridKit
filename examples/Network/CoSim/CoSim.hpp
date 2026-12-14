@@ -12,10 +12,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
+#include "AnalysisUtilities.hpp"
 #include "CoSimOptions.hpp"
 #include <zmq.hpp>
 #ifdef GRIDKIT_COSIM_ARCADE
@@ -67,26 +68,45 @@ namespace GridKit
       using Log     = Utilities::Logger;
       try
       {
-        auto args = commandLine();
-        args.parseArgs(argc, argv);
-        const auto dt      = args.get<double>("time-step");
-        const auto tf      = args.get<double>("final-time");
-        const auto timeout = args.get<int>("timeout-ms");
+        if (argc != 2)
+        {
+          throw std::invalid_argument(std::string("Usage: ") + argv[0] + " <study.solver.json>");
+        }
+        auto       input      = json::parse(PhasorDynamics::openFile(argv[1]));
+        const auto connection = takeConnection(input);
+        const auto bus_id     = connection.at("bus").get<IdxT>();
+        const auto study      = PhasorDynamics::parseStudyData(argv[1], input);
+        if (!study.partition_file.empty())
+        {
+          throw std::invalid_argument("Supply a separate system model per peer, without partition_file");
+        }
+        const auto dt       = study.dt_monitor;
+        const auto tf       = study.tmax;
+        double     previous = 0.0;
+        for (const auto& event : study.events)
+        {
+          if (!(event.time >= previous && event.time <= tf))
+          {
+            throw std::invalid_argument("Events must be ordered and within [0, tmax]");
+          }
+          previous = event.time;
+        }
+        const auto timeout = connection.value("timeout_ms", 10000);
         if (!std::isfinite(dt) || dt <= 0.0
             || !std::isfinite(tf) || tf <= 0.0
             || timeout <= 0)
         {
           throw std::invalid_argument(
-              "Time step, final time, and timeout must be finite and positive");
+              "dt_monitor, tmax, and timeout must be finite and positive");
         }
         if (tf / dt >= std::numeric_limits<int>::max())
         {
           throw std::invalid_argument("Too many co-simulation steps");
         }
-        const auto transport = args["transport"]();
+        const auto transport = connection.value("transport", "zmq");
         if (transport != "zmq" && transport != "arcade")
         {
-          throw std::invalid_argument("Expected --transport zmq or arcade");
+          throw std::invalid_argument("Expected transport zmq or arcade");
         }
         if (server && transport == "arcade")
         {
@@ -98,8 +118,11 @@ namespace GridKit
           throw std::invalid_argument("ARCADE transport requires Unix");
         }
 #endif
-        const auto [in_real, in_imag]   = tagNames(args, "input-tags", server);
-        const auto [out_real, out_imag] = tagNames(args, "output-tags", !server);
+        const auto prefix               = std::to_string(bus_id) + "_";
+        const auto voltage              = prefix + "vr," + prefix + "vi";
+        const auto current              = prefix + "ir," + prefix + "ii";
+        const auto [in_real, in_imag]   = tagNames(connection.value("inputs", server ? voltage : current));
+        const auto [out_real, out_imag] = tagNames(connection.value("outputs", server ? current : voltage));
         if (in_real.empty() || in_imag.empty() || out_real.empty() || out_imag.empty()
             || in_real == in_imag || out_real == out_imag)
         {
@@ -107,12 +130,16 @@ namespace GridKit
               "Each JSON tag pair must contain distinct, nonempty names");
         }
 
-        const auto                                 data = PhasorDynamics::parseSystemModelData(args["case-file"]());
+        const auto&                                data = study.model_data;
         PhasorDynamics::SystemModel<ScalarT, IdxT> sys(data);
-        auto                                       output = outputReader<ScalarT, IdxT>(sys, args, !server);
-        const auto [real_id, imag_id]                     = inputSignalIds(data, args, server);
-        auto* real_input                                  = sys.getSignalNode(real_id);
-        auto* imag_input                                  = sys.getSignalNode(imag_id);
+        auto*                                      bus    = sys.getBus(bus_id);
+        auto                                       output = [&]() -> std::pair<double, double>
+        {
+          return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
+        };
+        const auto [real_id, imag_id] = inputSignalIds(data, bus_id, server);
+        auto* real_input              = sys.getSignalNode(real_id);
+        auto* imag_input              = sys.getSignalNode(imag_id);
         if (real_input == imag_input)
         {
           throw std::invalid_argument("Input signals must have distinct IDs");
@@ -142,11 +169,11 @@ namespace GridKit
           socket->set(zmq::sockopt::sndtimeo, timeout);
           if (server)
           {
-            socket->bind(args["endpoint"]());
+            socket->bind(connection.at("address").get<std::string>());
           }
           else
           {
-            socket->connect(args["endpoint"]());
+            socket->connect(connection.at("address").get<std::string>());
           }
         }
         auto send = [&](double time)
@@ -188,7 +215,11 @@ namespace GridKit
         }
         sys.allocate();
         AnalysisManager::Sundials::Ida<ScalarT, IdxT> ida(&sys);
-        ida.setTolerance(server ? 1.0e-5 : 1.0e-7, server ? 1.0e-7 : 1.0e-9);
+        ida.setTolerance(study.rel_tol, study.abs_tol);
+        ida.setFixedStep(study.dt_fixed);
+        ida.setMaxSteps(study.max_steps);
+        ida.setMaxOrder(study.max_order);
+        ida.setConsistentICType(study.consistent_ic_type);
         ida.configureSimulation();
         const auto steps = std::max(1, ida.getStepCount(tf, dt));
 
@@ -205,25 +236,43 @@ namespace GridKit
         {
           receive(0.0);
         }
+        auto event = study.events.begin();
         for (int step = 0; step < steps; ++step)
         {
-          const auto t      = step * dt;
+          auto       t      = step * dt;
           const auto target = step + 1 == steps ? tf : (step + 1) * dt;
           if (server)
           {
             receive(target);
           }
-          ida.initializeSimulation(t, true, false);
-          ida.runSimulationStep(target, target - t, 1, 1, [&](double time)
-                                {
-                                 sys.evaluateResidual();
-                                 send(time); });
+          ida.restartSimulation(t);
+          const auto epsilon = std::numeric_limits<double>::epsilon() * std::max(1.0, target);
+          auto       advance = [&](double end)
+          {
+            if (end > t + epsilon)
+            {
+              ida.setStopTime(end);
+              ida.runSimulationStep(end, end - t, 1, 1, [&](double)
+                                    { sys.evaluateResidual(); });
+              t = end;
+            }
+          };
+          while (event != study.events.end() && event->time <= target + epsilon)
+          {
+            advance(std::min(event->time, target));
+            applyEvent(sys, *event++);
+            ida.initializeSimulation(t);
+            sys.evaluateResidual();
+          }
+          advance(target);
+          send(target);
           if (!server)
           {
             receive(target);
           }
         }
-        return 0;
+        sys.stopMonitor();
+        return PhasorDynamics::checkErrors(study).get();
       }
       catch (const std::exception& error)
       {
