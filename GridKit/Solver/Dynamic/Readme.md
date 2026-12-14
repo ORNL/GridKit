@@ -83,7 +83,7 @@ For some simulations, the cost of evaluating and decomposing the Jacobian of the
 
 Some Rosenbrock methods come with the additional property of being able to use Jacobians from previous steps (called time delay Jacobians) without losing order or stability. This property usually comes with the cost of requiring additional stages - meaning fewer Jacobians evaluations but more right-hand-side function evaluations. For that reason, you would only want to use these methods on simulations where the time to construct and decompose Jacobians dominates.
 
-Since the actual matrix being decomposed is $`\left(J - \frac{1}{h\gamma} M\right)`$, using this feature requires that $`h`$ (the step size) stay constant. If $`h`$ would normally decrease, there is nothing we can do about that - we need to decrease $`h`$ to meet accuracy. So the only case where this feature is usable is when $`h`$ would _increase_ - in that case, we can prevent $`h`$ from increasing and over-meet accuracy constraints. But this comes at the cost of taking more steps. For that reason, we only employ this feature when $`h`$ would not increase that much.
+Since the matrix being decomposed is $`\left(J - \frac{1}{h\gamma} M\right)`$, using this feature requires that $`h`$ (the step size) stay constant. We cannot prevent the solver from _decreasing_ $`h`$, because this is needed to meet accuracy constraints. If the solver would _increase_ $`h`$, we could prevent $`h`$ from increasing and over-meet accuracy constraints. But this comes at the cost of taking more steps. Therefore, we only use this feature when $`h`$ would not increase that much.
 
 ### List of available Rosenbrock methods in GridKit
 
