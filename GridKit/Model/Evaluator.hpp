@@ -74,6 +74,9 @@ namespace GridKit
        * where \f(M\f) is the mass matrix. For models which can be modeled in Hessenberg form,
        * \f(M\f) should be a simple indicator function for if the variable is differential
        * (if \f(\dot{y}\f) appears in its equation). This indicator should be given by \ref tag().
+       *
+       * PhasorDynamics models write time derivatives with a negative sign (see
+       * `GridKit/Model/PhasorDynamics/README.md`). The sign of an algebraic equation does not matter.
        */
       virtual int evaluateResidual()  = 0;
       virtual int evaluateJacobian()  = 0;
@@ -86,6 +89,8 @@ namespace GridKit
        * \ref evaluateJacobian() gives \f(\partial f / \partial y\f) of
        * \f(F = f - M \dot{y}\f), ignoring \f(\dot{y}\f) and the alpha passed
        * to \ref updateTime(). The solver applies \f(M\f) from \ref tag().
+       *
+       * @warning For testing only. In normal use, models evaluate the implicit form \f(F\f).
        *
        * @pre Called before \ref allocate().
        *

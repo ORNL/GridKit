@@ -92,6 +92,20 @@ We recommend developers follow these steps when adding new component models:
        basic construction of `MyModel` through `SystemModel`.
 6. Recommended: Create an example in `examples/PhasorDynamics` using the new component.
 
+## Residual sign convention
+
+Component models evaluate their residuals in the implicit form
+
+```math
+F(t, y, \dot{y}) = f(t, y) - M \dot{y} = 0,
+```
+
+where $M$ is the diagonal mass matrix, with ones for the differential
+variables marked by `tag()` and zeros elsewhere. Time derivatives enter with a
+negative sign, so $T \dot{x} = u - x$ is written as
+$0 = -\dot{x} + (u - x)/T$. The sign of an algebraic equation does not matter.
+Model READMEs should write their equations in this form.
+
 ## Input file parser
 
 Aside from all of the modeling aspects, one additional part of

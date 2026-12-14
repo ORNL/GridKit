@@ -813,6 +813,8 @@ namespace AnalysisManager
     /**
      * @brief Residual evaluation F = f - M yp from the model's f
      *
+     * @warning For testing only.
+     *
      * @tparam ScalarT
      * @tparam IdxT
      */
@@ -846,6 +848,8 @@ namespace AnalysisManager
      * @brief Jacobian evaluation df/dy - cj M from the model's df/dy
      *
      * @note The model Jacobian is stored in CSR format.
+     *
+     * @warning For testing only.
      *
      * @tparam ScalarT
      * @tparam IdxT
@@ -1330,9 +1334,14 @@ namespace AnalysisManager
      * df/dy when its residual has the form f - M yp with M the 0/1 diagonal
      * from tag(). Call before configureSimulation(). Forward simulation only.
      *
+     * @warning For testing only. IDA normally solves the model's implicit
+     *          residual F. This option lets tests check that the model
+     *          gives the same solution written as f - M yp. It evaluates
+     *          the full F with yp = 0, so it saves no work.
+     *
      * @todo Call the model's setHessenbergForm() instead of setting yp = 0
-     *       and alpha = 0. It must be called before allocate(), but the
-     *       applications allocate the model before creating Ida.
+     *       and alpha = 0. It must be called before allocate(), but
+     *       callers allocate the model before creating Ida.
      *
      * @param hessenberg_form If true, IDA subtracts M yp and cj M itself
      * @tparam ScalarT Scalar data type
