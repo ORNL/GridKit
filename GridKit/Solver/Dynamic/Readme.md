@@ -16,7 +16,7 @@ F(t, y, \dot{y}) = 0,
 ```
 where $`F`$ is the _residual function_. However, most (if not all) models in GridKit have a residual function of the form
 ```math
-F(t, y, \dot{y}) = \tilde{f}(y) - M \dot{y},
+F(t, y, \dot{y}) \doteq \tilde{f}(y) - M \dot{y},
 ```
 for some model function $`\tilde{f}`$. When solved, a solution to this DAE will also be a solution to the DAE
 ```math
