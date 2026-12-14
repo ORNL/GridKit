@@ -760,7 +760,7 @@ namespace GridKit
           error  = std::sqrt(error);
           errors.push_back(error);
 
-          // Plot time series of errors for the coarsest simulation
+          // Log time series of errors for the coarsest simulation
           if (i == 0)
           {
             std::cout << "Sim Times\n";
