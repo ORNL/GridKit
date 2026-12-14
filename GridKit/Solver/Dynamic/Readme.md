@@ -14,7 +14,7 @@ where $`M`$ is a singular _mass matrix_, and $`f`$ is the _right-hand-side funct
 ```math
 F(t, y, \dot{y}) = 0,
 ```
-where $`F`$ is the _residual function_. However, most (if not all) models in GridKit have a residual function of the form
+where $`F`$ is the _residual function_. However, all current models in GridKit have a residual function of the form
 ```math
 F(t, y, \dot{y}) \doteq \tilde{f}(y) - M \dot{y},
 ```
