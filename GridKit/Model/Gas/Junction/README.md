@@ -1,14 +1,14 @@
 # Junction
 
-A junction connects its terminals at a common pressure $p$, with zero fitting
-volume and no local pressure loss. Gas stored in the adjacent pipes determines
-the pressure dynamics.
+A junction is a three-terminal tee with a common pressure $p$, zero fitting
+volume and no local pressure loss. It operates as a splitter (one inlet,
+two outlets) or a mixer (two inlets, one outlet). Flow can reverse at any terminal.
 
 ## Block Diagram
 
-![Device mass flows entering a junction at pressure p](../../../../docs/Figures/Gas/Junction/diagram.png)
+![A tee splits flow from terminal 1 or mixes flows from terminals 1 and 2](../../../../docs/Figures/Gas/Junction/diagram.png)
 
-Figure 1: Junction model.
+Figure 1: Splitter and mixer operation at steady state.
 
 ## Model Parameters
 
@@ -68,17 +68,18 @@ None.
 
 ## Model Equations
 
-The signed nodal mass balance follows
-[Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
-Here $D$ is the set of connected terminals and $w$ is the applied mass flow
-in per unit, positive for withdrawal and zero by default.
+The common pressure and signed mass balance follow
+[Hossbach et al., Eqs. (3)–(6)](https://arxiv.org/pdf/2010.08614#page=3).
+The pressure dynamics account for gas stored in the adjacent pipe ends
+as in [Gyrya and Zlotnik, §4.3](https://arxiv.org/pdf/1803.00418#page=13).
+An [Injection](../Injection/README.md) uses one of the three terminals.
 
 ### Internal Equations
 
 #### Differential
 
 ```math
-0 = -C_J(p)\,\dot p - w + \sum_{d \in D} \Delta m_d
+0 = -C_J(p)\,\dot p + \sum_{i=1}^{3} \Delta m_i
 ```
 
 #### Algebraic

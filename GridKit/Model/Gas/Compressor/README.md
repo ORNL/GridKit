@@ -1,6 +1,6 @@
 # Compressor
 
-The compressor is a [Junction](../Junction/README.md) held at the pressure ratio $\alpha$ to its suction junction.
+The compressor holds its discharge pressure at a fixed ratio $\alpha$ to the suction pressure.
 
 ## Notes
 
@@ -8,7 +8,7 @@ The compressor is a [Junction](../Junction/README.md) held at the pressure ratio
 
 ## Block Diagram
 
-![Device mass flows entering a compressor at pressure ratio alpha to its suction junction](../../../../docs/Figures/Gas/Compressor/diagram.png)
+![Device mass flows entering a compressor at pressure ratio alpha to its suction node](../../../../docs/Figures/Gas/Compressor/diagram.png)
 
 Figure 1: Compressor model.
 
@@ -28,7 +28,7 @@ None.
 
 Name       | Port     | Description
 -----------|----------|-------------------------------------------------
-`junction` | Junction | Required suction junction terminal
+`junction` | Gas node | Required suction terminal
 `p`        | Output   | Optional output of the discharge pressure [p.u.]
 
 ## Model Variables
@@ -49,9 +49,9 @@ $p$    | [p.u.] | Discharge pressure |
 
 #### Differential or Algebraic
 
-Symbol         | Units  | Description               | Note
----------------|--------|---------------------------|-----
-$p^\mathrm{s}$ | [p.u.] | Suction junction pressure |
+Symbol         | Units  | Description      | Note
+---------------|--------|------------------|-----
+$p^\mathrm{s}$ | [p.u.] | Suction pressure |
 
 ## Model Equations
 
@@ -73,7 +73,7 @@ None.
 
 ### Coupling Terms
 
-The suction junction receives the sum of the contributions from the
+The suction node receives the sum of the contributions from the
 discharge-side terminals $D$.
 
 ```math

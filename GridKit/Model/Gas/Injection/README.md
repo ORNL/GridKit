@@ -4,7 +4,7 @@ A gas turbine governor can request fuel through `m_inj` and read the delivered f
 
 ## Block Diagram
 
-![Mass-flow signal, limited by the junction pressure, driving an injection into the junction](../../../../docs/Figures/Gas/Injection/diagram.png)
+![Mass-flow signal driving an injection limited by the node pressure](../../../../docs/Figures/Gas/Injection/diagram.png)
 
 Figure 1: Injection model.
 
@@ -28,7 +28,7 @@ None.
 
 Name       | Port     | Description
 -----------|----------|-------------------------------------------------
-`junction` | Junction | Required junction terminal
+`junction` | Gas node | Required gas terminal
 `m_inj`    | Input    | Required input of the requested mass flow [p.u.]
 `m`        | Output   | Optional output of the delivered mass flow [p.u.]
 
@@ -44,21 +44,21 @@ None.
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|---------------------------
-$m$    | [p.u.] | Delivered mass flow | Positive means into the junction
+$m$    | [p.u.] | Delivered mass flow | Positive into the node
 
 ### External Variables
 
 #### Differential or Algebraic
 
-Symbol | Units  | Description       | Note
--------|--------|-------------------|-----
-$p$    | [p.u.] | Junction pressure |
+Symbol | Units  | Description   | Note
+-------|--------|---------------|-----
+$p$    | [p.u.] | Node pressure |
 
 #### Algebraic
 
 Symbol              | Units  | Description         | Note
 --------------------|--------|---------------------|---------------------------
-$m^\mathrm{inj}$    | [p.u.] | Requested mass flow | Positive means into the junction
+$m^\mathrm{inj}$    | [p.u.] | Requested mass flow | Positive into the node
 
 ## Model Equations
 
@@ -104,4 +104,4 @@ None.
 
 Monitor | Units  | Description         | Note
 --------|--------|---------------------|---------------------------
-`m`     | [p.u.] | Delivered mass flow | Positive means into the junction
+`m`     | [p.u.] | Delivered mass flow | Positive into the node

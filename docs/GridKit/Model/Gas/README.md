@@ -10,6 +10,7 @@ Injection <Injection/README>
 Junction <Junction/README>
 Pipe <Pipe/README>
 Reservoir <Reservoir/README>
+TradingHub <TradingHub/README>
 ```
 
 ```{include} ../../../../GridKit/Model/Gas/README.md
