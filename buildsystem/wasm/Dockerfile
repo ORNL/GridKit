@@ -6,7 +6,7 @@ ARG LLVM_VERSION=16
 ARG ENZYME_VERSION=v0.0.206
 ARG EMSCRIPTEN_VERSION=3.1.30
 ARG SUITESPARSE_VERSION=v7.6.1
-ARG SUNDIALS_VERSION=v7.8.0
+ARG SUNDIALS_VERSION=v7.9.0
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential ca-certificates cmake git ninja-build python3 xz-utils libzstd-dev \
@@ -75,7 +75,8 @@ RUN --mount=type=bind,target=/src \
     && cmake --build /build --target DynamicSimulation
 
 FROM build AS test
-RUN ctest --test-dir /build -R '^ThreeBusClassical_validation$' --no-tests=error --output-on-failure
+RUN ctest --test-dir /build/examples/PhasorDynamics/Validation \
+    --no-tests=error --output-on-failure
 
 FROM scratch
 COPY --from=test /build/application/PhasorDynamics/DynamicSimulation.js /

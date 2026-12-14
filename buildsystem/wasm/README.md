@@ -1,7 +1,7 @@
 # WebAssembly
 
-Build `DynamicSimulation` with Emscripten and validate ThreeBusClassical
-against its reference solution.
+Build `DynamicSimulation` with Emscripten and run all PhasorDynamics
+validation cases against their reference solutions using Node.js.
 
 From the repository root:
 
