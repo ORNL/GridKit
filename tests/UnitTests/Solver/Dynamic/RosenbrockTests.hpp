@@ -722,7 +722,7 @@ namespace GridKit
           };
 
           // Logarithmically distribute step_size based on step_exponent_lower and step_exponent_upper.
-          // Round it to ensure num_steps is integral (do not invoke the dense output, which can add additional errors).
+          // Round it to ensure num_steps is a positive integer (do not invoke the dense output, which can add additional errors).
           RealT num_steps = round(std::pow(10, step_exponent_lower + static_cast<RealT>(i) * (step_exponent_upper - step_exponent_lower) / static_cast<RealT>(num_samples - 1)));
           RealT step_size = (final_time - initial_time) / num_steps;
           step_sizes.push_back(step_size);
