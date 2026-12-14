@@ -627,7 +627,7 @@ namespace GridKit
        * @brief Test a Rosenbrock tableau's dense output capabilities by checking its order empirically. Empirical order
        * of the dense output is verified similarly to the actual method itself in \ref test_order, but the error
        * for each simulation is taken to be an RMSE over the entire simulation. Dense output is invoked by giving a much
-       * finer output mesh than the actual numerical discretization mesh - in this case, the output mesh is static across all
+       * finer output mesh than the actual numerical discretization mesh. In this case, the output mesh is static across all
        * experiments, and contains 10 output points for every numerical discretization point in the finest simulation.
        * The test succeeds if the empirical order of the dense output is at least 85% of the theoretical order of the method itself.
        *
