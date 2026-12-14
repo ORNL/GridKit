@@ -76,31 +76,7 @@ int runApplication(int argc, const char* argv[])
     // Run to event time
     ida.runSimulation(event.time, dt_monitor);
 
-    // Set up run for event (to start at event time)
-    int ret = 0;
-
-    switch (event.type)
-    {
-    case EventType::FAULT_ON:
-      ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-      break;
-    case EventType::FAULT_OFF:
-      ret = sys.getBus(event.bus)->clearFault();
-      break;
-    case EventType::IN_SERVICE:
-      sys.getBranch(event.device)->setInService(true);
-      break;
-    case EventType::OUT_OF_SERVICE:
-      sys.getBranch(event.device)->setInService(false);
-      break;
-    }
-
-    if (ret != 0)
-    {
-      Log::error() << "Fault event failed for bus " << event.bus
-                   << " at time " << event.time << '\n';
-      return 1;
-    }
+    applyEvent(sys, event);
 
     // Re-initialize simulation at event time
     ida.initializeSimulation(event.time);

@@ -1,0 +1,4 @@
+gridkit_example_add_file(IEEE39Generator.case.json)
+gridkit_example_add_file(IEEE39Generator.state.json)
+gridkit_example_add_file(IEEE39Grid.case.json)
+gridkit_example_add_file(IEEE39Grid.state.json)

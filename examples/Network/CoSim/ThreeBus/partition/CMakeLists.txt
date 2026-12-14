@@ -1,0 +1,4 @@
+gridkit_example_add_file(ThreeBusCoSimClient.case.json)
+gridkit_example_add_file(ThreeBusCoSimClient.state.json)
+gridkit_example_add_file(ThreeBusCoSimServer.case.json)
+gridkit_example_add_file(ThreeBusCoSimServer.state.json)

@@ -1,0 +1,15 @@
+{
+    "system_model_file": "partition/TwoBusCoSimClient.case.json",
+    "state_file": "partition/TwoBusCoSimClient.state.json",
+    "dt_monitor": 0.004166666666666667,
+    "tmax": 0.1,
+    "events": [
+        {
+            "time": 0.0,
+            "type": "connect",
+            "bus": 1,
+            "address": "tcp://127.0.0.1:5554",
+            "inputs": "2_ir,2_ii"
+        }
+    ]
+}
