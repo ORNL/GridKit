@@ -796,7 +796,7 @@ namespace GridKit
             {Vars::EPIV, 0.0},
             {Vars::RPORD, 0.0},
             {Vars::ILCAP, ideal_circle_leg - 1.20},
-            {Vars::IQMAX, 0.0},
+            {Vars::IQMAX, ideal_circle_leg - 1.20},
             {Vars::IPMAX, 0.0},
             {Vars::IQBASE, 0.0},
             {Vars::IQRAW, 0.0},
@@ -819,7 +819,7 @@ namespace GridKit
         for (const auto& [variable, expected] : expected_residuals)
         {
           RealT tolerance = kTol;
-          if (variable == Vars::ILCAP)
+          if (variable == Vars::ILCAP || variable == Vars::IQMAX)
           {
             tolerance = kCircleTol;
           }
@@ -1207,6 +1207,7 @@ namespace GridKit
           data.parameters[Params::Kvp]   = 0.0;
           data.parameters[Params::Kvi]   = 1.0;
 
+          const RealT                         ipcmd_system = std::sqrt(static_cast<RealT>(2.0)) / 2.0;
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
               {1.0, 1.6, 0.0},
               {1.0, 0.4, -0.6},
@@ -1221,11 +1222,16 @@ namespace GridKit
             fixture.input(Ext::qext)  = test_case.reference;
             success                  *= fixture.prepare(0.0, 0.2);
             setControlState(fixture.reecb);
+            setState(fixture.reecb, {{Vars::IPCMD, ipcmd_system}, {Vars::ILCAP, 0.0}});
+            success              *= (fixture.evaluate() == 0);
+            const RealT capacity  = fixture.reecb.getResidual().getData()[index(Vars::ILCAP)];
+            success              *= scalarMatches(capacity, 0.5, "voltage-control reactive capacity", kCircleTol);
+
             setState(fixture.reecb,
                      {{Vars::XPIV, test_case.state},
                       {Vars::EPIV, test_case.reference - 1.0},
-                      {Vars::ILCAP, 0.5},
-                      {Vars::IQMAX, 0.5}});
+                      {Vars::ILCAP, capacity},
+                      {Vars::IQMAX, capacity}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::XPIV, test_case.expected}},
@@ -1244,6 +1250,7 @@ namespace GridKit
           data.parameters[Params::Iql1]  = -1.2;
           data.parameters[Params::Iqh1]  = 1.5;
           data.parameters[Params::Vref0] = 3.0;
+          data.parameters[Params::Imax]  = 3.0;
 
           const std::array<DrivenCase, 5> injection_cases{{
               {5.5, -1.2},
@@ -1261,9 +1268,7 @@ namespace GridKit
                      {{Vars::VMEAS, test_case.input},
                       {Vars::IQV, 0.0},
                       {Vars::IQRAW, 0.0},
-                      {Vars::IQCMD, 0.0},
-                      {Vars::ILCAP, 3.0},
-                      {Vars::IQMAX, 3.0}});
+                      {Vars::IQCMD, 0.0}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::IQV, test_case.expected}},
@@ -1447,7 +1452,6 @@ namespace GridKit
         }
 
         {
-          // P priority leaves the reactive command on the residual capacity.
           const std::array<DrivenCase, 5> reactive_limit_cases{{
               {-3.0, -2.0},
               {-1.0, -1.0},
@@ -1461,21 +1465,20 @@ namespace GridKit
             success *= fixture.prepare(0.0, 0.2);
             setControlState(fixture.reecb);
             setState(fixture.reecb,
-                     {{Vars::ILCAP, 2.0},
-                      {Vars::IQMAX, 2.0},
+                     {{Vars::IPCMD, 0.75},
+                      {Vars::IQMAX, -1.0},
                       {Vars::IQRAW, test_case.input},
                       {Vars::IQCMD, 0.0},
                       {Vars::QV, test_case.input}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::IQCMD, test_case.expected}},
-                                      "reactive-command limit");
+                                      "reactive-command limit",
+                                      kCircleTol);
           }
         }
 
         {
-          // Q priority leaves the active command on the residual capacity, and
-          // the active command is one-sided.
           auto data                       = makeData();
           data.parameters[Params::Pqflag] = false;
 
@@ -1491,14 +1494,15 @@ namespace GridKit
             success *= fixture.prepare(0.2, 0.0);
             setControlState(fixture.reecb);
             setState(fixture.reecb,
-                     {{Vars::ILCAP, 2.0},
-                      {Vars::IPMAX, 2.0},
+                     {{Vars::IQCMD, 0.75},
+                      {Vars::IPMAX, -1.0},
                       {Vars::IPCMD, 0.0},
                       {Vars::PORD, test_case.input}});
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::IPCMD, test_case.expected}},
-                                      "active-command limit");
+                                      "active-command limit",
+                                      kCircleTol);
           }
         }
 
