@@ -67,7 +67,8 @@ None.
 
 ### Coupling Terms
 
-None.
+The reservoir sets $p$ at all connected terminals and reports it on the
+optional `p` output.
 
 ## Initialization
 

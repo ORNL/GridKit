@@ -116,12 +116,13 @@ None.
 
 ### Coupling Terms
 
-```math
-\begin{aligned}
-  \Delta m_1 &\leftarrow -m_1 \\
-  \Delta m_2 &\leftarrow m_N
-\end{aligned}
-```
+Each pipe end stores $m^\mathrm{sys} T_p\rho(p)/2$ kg at its
+[node pressure](../README.md#pressure-nodes) $p$.
+
+Terminal    | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
+------------|-------------------------------|----------------------------------
+`junction1` | $-m_1$                        | $\tfrac{1}{2}T_p\rho'(p_0)$
+`junction2` | $m_N$                         | $\tfrac{1}{2}T_p\rho'(p_N)$
 
 ## Initialization
 
@@ -133,6 +134,8 @@ $\Pi(p_j)$ varying linearly along the pipe.
 None.
 
 ## Monitors
+
+Terminal outflow is $\Delta m_i$ minus the rate of accumulation in the adjacent half segment.
 
 Monitor    | Units  | Description           | Note
 -----------|--------|-----------------------|------------------------------------------------------------------------------------------------------------

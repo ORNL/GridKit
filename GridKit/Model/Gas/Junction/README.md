@@ -20,21 +20,7 @@ None.
 
 ### Model Derived Parameters
 
-Each [Pipe](../Pipe/README.md) end stores $m^\mathrm{sys} T_p\rho(p)/2$ kg,
-giving a storage coefficient $T_p\rho'(p)/2$ in seconds.
-
-Let $E_J$ be the pipe ends at junction $J$ and $K_J$ the
-[compressors](../Compressor/README.md) drawing from it. The total storage
-coefficient is
-
-```math
-C_J(p) = \sum_{e \in E_J} \frac{T_{p,e}}{2}\,\rho'_e(p)
-       + \sum_{c \in K_J} \alpha_c\, C_c(\alpha_c p).
-```
-
-Here $C_c$ is the storage coefficient at compressor $c$'s discharge.
-Its fixed pressure ratio gives $\dot p_c=\alpha_c\dot p$. The junction
-requires $C_J(0)>0$.
+$C_J(p)$ is the sum of the three [terminal storage coefficients](../README.md#pressure-nodes).
 
 ## Model Ports
 
@@ -70,9 +56,7 @@ None.
 
 The common pressure and signed mass balance follow
 [Hossbach et al., Eqs. (3)–(6)](https://arxiv.org/pdf/2010.08614#page=3).
-The pressure dynamics account for gas stored in the adjacent pipe ends
-as in [Gyrya and Zlotnik, §4.3](https://arxiv.org/pdf/1803.00418#page=13).
-An [Injection](../Injection/README.md) uses one of the three terminals.
+The tee has no separate withdrawal ($w=0$).
 
 ### Internal Equations
 
@@ -88,7 +72,8 @@ None.
 
 ### Coupling Terms
 
-None.
+Each [Injection](../Injection/README.md) uses one of the three terminals.
+The optional `p` output reports the common pressure $p$.
 
 ## Initialization
 

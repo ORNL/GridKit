@@ -1,6 +1,7 @@
 # Injection
 
-A gas turbine governor can request fuel through `m_inj` and read the delivered flow from `m`. Positive flow supplies gas and negative flow withdraws gas. Below the regulated pressure, the model reduces the magnitude of the delivered flow.
+Positive flow supplies gas and negative flow withdraws gas. Below the
+regulated pressure, the model reduces the magnitude of the delivered flow.
 
 ## Block Diagram
 
@@ -90,9 +91,12 @@ None.
 
 ### Coupling Terms
 
-```math
-\Delta m \leftarrow m
-```
+Terminal   | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
+-----------|-------------------------------|----------------------------------
+`junction` | $m$                           | $0$
+
+A gas turbine governor requests fuel with a negative flow on `m_inj`
+and reads the delivered flow $m$ from the optional `m` output.
 
 ## Initialization
 

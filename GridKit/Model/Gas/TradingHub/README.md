@@ -21,10 +21,7 @@ None.
 
 ### Model Derived Parameters
 
-The hub storage coefficient $C_H(p)$ follows the
-[junction formula](../Junction/README.md#model-derived-parameters)
-over all connected pipe ends and compressor suction terminals.
-The hub requires $C_H(0)>0$.
+$C_H(p)$ is the sum of the $N$ [terminal storage coefficients](../README.md#pressure-nodes).
 
 ## Model Ports
 
@@ -58,11 +55,7 @@ None.
 
 ## Model Equations
 
-The mass balance follows
-[Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
-The $N$ connected terminals include any [Injections](../Injection/README.md).
-An additional applied flow $w$ in per unit is positive for withdrawal
-and zero by default.
+The hub balances the flows at $N$ terminals and the applied withdrawal $w$.
 
 ### Internal Equations
 
@@ -78,7 +71,8 @@ None.
 
 ### Coupling Terms
 
-None.
+Each [Injection](../Injection/README.md) uses one of the $N$ terminals.
+The optional `p` output reports the common pressure $p$.
 
 ## Initialization
 

@@ -5,12 +5,28 @@ Absolute pressures and mass flows are per unit on the system bases
 $p^\mathrm{sys}$ and $m^\mathrm{sys}$, the case parameters `pressure_base` in Pa
 and `mass_flow_base` in kg/s.
 
-Terminals connected to a gas node share its pressure $p$. Each terminal
-contributes a signed mass flow $\Delta m$, positive into the node.
-Junction, trading hub and reservoir pressures are differential variables.
-Compressor discharge pressure is algebraic.
-
 The diagrams use PT for pressure transmitter, FT for flow transmitter, and PC for pressure controller.
+
+## Pressure Nodes
+
+Terminals at a node share its pressure $p$. Terminal $i$ contributes a
+mass flow $\Delta m_i$, positive into the node, and a storage coefficient
+$C_i(p)$ in seconds.
+
+At a pipe end, between two pipes, at a tee or at a trading hub, GridKit
+uses the continuous-time form of the mass balance in
+[Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
+
+```math
+0 = -C(p)\,\dot p - w + \sum_i \Delta m_i,
+\qquad C(p) = \sum_i C_i(p), \qquad C(0)>0.
+```
+
+The applied withdrawal $w$ is positive out of the node and defaults to zero.
+The sum already includes flows through [Injection](Injection/README.md).
+
+A reservoir holds $p$ constant. A compressor sets its discharge pressure
+to a fixed multiple of its suction pressure.
 
 ## Models
 

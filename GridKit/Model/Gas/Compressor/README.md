@@ -73,12 +73,15 @@ None.
 
 ### Coupling Terms
 
-The suction node receives the sum of the contributions from the
-discharge-side terminals $D$.
+Let $D$ be the discharge terminals and $C_c(p)$ their total
+[storage coefficient](../README.md#pressure-nodes). The fixed pressure ratio
+gives $\dot p=\alpha\dot p^\mathrm{s}$.
 
-```math
-\Delta m \leftarrow \sum_{d \in D} \Delta m_d
-```
+Terminal   | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p^\mathrm{s})$ [s]
+-----------|-------------------------------|---------------------------------------------
+`junction` | $\sum_{d \in D} \Delta m_d$   | $\alpha C_c(\alpha p^\mathrm{s})$
+
+The optional `p` output reports the discharge pressure $p$.
 
 ## Initialization
 
@@ -89,9 +92,6 @@ Symbol   | Units | JSON    | Description                         | Default Value
 $\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -             | Finite and positive
 
 ## Monitors
-
-The discharge-side [storage coefficient](../Junction/README.md#model-derived-parameters)
-$C_c(p)$ accounts for gas accumulating in the connected pipe ends.
 
 Monitor | Units  | Description          | Note
 --------|--------|----------------------|-------------------------------
