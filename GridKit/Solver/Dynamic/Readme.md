@@ -75,7 +75,7 @@ The strategy for advancing the simulation then becomes:
 - If we did step over any output times, evaluate the interpolation nodes
 - For each output time we stepped over, use the interpolation nodes to generate the state of the simulation at that time
 
-Note that low-order methods (3 or below) have a dense output using Hermite interpolation. This new type of interpolation is only need for higher-order methods.
+Note that methods with order 3 or below have a dense output using Hermite interpolation. This new type of interpolation is only need for higher-order methods.
 
 ### Time Delay Jacobians
 
