@@ -1,0 +1,12 @@
+*
+!CMakeLists.txt
+!GridKit
+!LICENSE
+!application
+!cases
+!cmake
+!docs/CMakeLists.txt
+!examples
+!tests
+!third-party/magic-enum
+!third-party/nlohmann-json

@@ -1,0 +1,29 @@
+name: WebAssembly tests (Ubuntu x86_64)
+
+on: [pull_request]
+
+jobs:
+  gridkit_wasm_build:
+    name: Build GridKit with Emscripten
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Initialize third-party dependencies
+        run: git submodule update --init --depth 1 third-party/
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and test DynamicSimulation
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: buildsystem/wasm/Dockerfile
+          target: test
+          no-cache-filters: test
+          cache-from: type=gha,scope=wasm
+          cache-to: type=gha,scope=wasm,mode=max
