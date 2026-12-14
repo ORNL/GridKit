@@ -389,8 +389,10 @@ namespace GridKit
        * @param tab The tableau to test
        * @param step_exponent_lower The exponent describing the smallest number of steps to take during a simulation.
        * @param step_exponent_upper The exponent describing the largest number of steps to take during a simulation.
+       * @param num_samples The number of simulations to run to calculate empirical order. Must be at least 2,
+       *                    since empirical order is calculated pairwise between simulations.
        */
-      TestOutcome test_order(Rosenbrock::Tableau&& tab, RealT step_exponent_lower, RealT step_exponent_upper)
+      TestOutcome test_order(Rosenbrock::Tableau&& tab, RealT step_exponent_lower, RealT step_exponent_upper, size_t num_samples = 21)
       {
         TestStatus success = true;
 
@@ -417,10 +419,6 @@ namespace GridKit
         }
 
         AnalysisManager::NativeDynamicSolver::FixedStep<RealT> step_controller;
-
-        // The number of simulations to run to calculate empirical order. Must be at least 2,
-        // since empirical order is calculated pairwise between simulations.
-        size_t num_samples = 21;
 
         // Output vectors to keep track of data used to calculate empirical order.
         // Each simulation will record its step size and final error.
@@ -584,7 +582,7 @@ namespace GridKit
           const RealT y0_exact = std::sinh(step_info.sim_time_);
           const RealT y1_exact = std::tanh(step_info.sim_time_);
           const RealT error    = std::sqrt(std::pow(y[0] - y0_exact, 2) + std::pow(y[1] - y1_exact, 2))
-                              / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
+                                 / std::sqrt(std::pow(y0_exact, 2) + std::pow(y1_exact, 2));
 
           errors.push_back(error);
         };
@@ -640,8 +638,10 @@ namespace GridKit
        * @param tab The tableau to test
        * @param step_exponent_lower The exponent describing the smallest number of steps to take during a simulation.
        * @param step_exponent_upper The exponent describing the largest number of steps to take during a simulation.
+       * @param num_samples The number of simulations to run to calculate empirical order. Must be at least 2,
+       *                    since empirical order is calculated pairwise between simulations.
        */
-      TestOutcome test_dense_output_order(Rosenbrock::Tableau tab, RealT step_exponent_lower, RealT step_exponent_upper)
+      TestOutcome test_dense_output_order(Rosenbrock::Tableau tab, RealT step_exponent_lower, RealT step_exponent_upper, size_t num_samples = 21)
       {
         TestStatus success = true;
 
@@ -668,10 +668,6 @@ namespace GridKit
         }
 
         AnalysisManager::NativeDynamicSolver::FixedStep<RealT> step_controller;
-
-        // The number of simulations to run to calculate empirical order. Must be at least 2,
-        // since empirical order is calculated pairwise between simulations.
-        size_t num_samples = 21;
 
         // Output vectors to keep track of data used to calculate empirical order.
         // Each simulation will record its step size and final error.
