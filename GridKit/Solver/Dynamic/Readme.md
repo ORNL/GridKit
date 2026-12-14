@@ -49,7 +49,7 @@ The Jacobian evaluation is a double-edged sword: we know we will never need to e
 
 ### Embedded error estimator
 
-To decide which step sizes $`h`$ we need to take to advance the simulation, we use an adaptive step size controller which predicts how much error is made by the integrator, and ask it to keep that error below a certain amount (called the tolerance). To do this, the controller needs the ability to estimate how much error is being made by the integrator. Some Rosenbrock methods come with an _embedded error estimator_, which allows the integrator to estimate this with no additional cost --- specifically, zero model evaluations and linear solves.
+To decide which step sizes $`h`$ we need to take to advance the simulation, we use an adaptive step size controller which predicts how much error is made by the integrator, and ask it to keep that error below a certain amount (called the tolerance). To do this, the controller needs the ability to estimate how much error is being made by the integrator. Some Rosenbrock methods come with an _embedded error estimator_, which allows the integrator to estimate this with no additional cost (zero model evaluations and linear solves).
 
 After a step is taken and the stages are computed, we can compute the error estimator
 ```math
