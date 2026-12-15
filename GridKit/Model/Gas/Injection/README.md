@@ -12,8 +12,8 @@ Figure 1: Injection model.
 ## Model Parameters
 
 Symbol           | Units  | JSON   | Description                 | Default Value | Note
------------------|--------|--------|-----------------------------|---------------|---------------------
-$p^\mathrm{reg}$ | [p.u.] | `Preg` | Regulated delivery pressure | 0.0           | Zero applies no limit
+-----------------|--------|--------|-----------------------------|---------------|----------------------------
+$p^\mathrm{reg}$ | [p.u.] | `Preg` | Regulated delivery pressure | 0.0           | If zero, $m=m^\mathrm{inj}$
 
 ### Parameter Validation
 

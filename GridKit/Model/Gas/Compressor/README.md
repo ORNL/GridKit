@@ -90,8 +90,8 @@ Terminal   | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p^\mathrm{
 ### Initial Values
 
 Symbol   | Units | JSON    | Description                         | Default Value | Note
----------|-------|---------|-------------------------------------|---------------|--------------------
-$\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -             | Finite and positive
+---------|-------|---------|-------------------------------------|---------------|---------
+$\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -             | Positive
 
 ## Monitors
 

@@ -80,8 +80,8 @@ The optional `p` output reports the common pressure $p$.
 ### Initial Values
 
 Symbol | Units  | JSON | Description               | Default Value | Note
--------|--------|------|---------------------------|---------------|--------------------
-$p$    | [p.u.] | `p`  | Initial junction pressure | -             | Finite and positive
+-------|--------|------|---------------------------|---------------|---------
+$p$    | [p.u.] | `p`  | Initial junction pressure | -             | Positive
 
 ## Monitors
 

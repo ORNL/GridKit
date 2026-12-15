@@ -75,8 +75,8 @@ optional `p` output.
 ### Initial Values
 
 Symbol | Units  | JSON | Description                | Default Value | Note
--------|--------|------|----------------------------|---------------|--------------------
-$p$    | [p.u.] | `p`  | Initial reservoir pressure | -             | Finite and positive
+-------|--------|------|----------------------------|---------------|---------
+$p$    | [p.u.] | `p`  | Initial reservoir pressure | -             | Positive
 
 ## Monitors
 
