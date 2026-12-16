@@ -62,6 +62,12 @@ namespace GridKit
         }
       }
 
+      /// Publish initial signals before any component reads its inputs.
+      virtual int initializeOutputs()
+      {
+        return 0;
+      }
+
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
 

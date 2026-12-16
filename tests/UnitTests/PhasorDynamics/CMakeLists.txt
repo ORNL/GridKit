@@ -184,6 +184,13 @@ target_link_libraries(
   GridKit::phasor_dynamics_bus_dependency_tracking
   GridKit::testing)
 
+add_executable(test_phasor_inverse_time_relay runInverseTimeRelayTests.cpp)
+target_link_libraries(
+  test_phasor_inverse_time_relay
+  GridKit::phasor_dynamics_relay_inverse_time_relay
+  GridKit::phasor_dynamics_relay_inverse_time_relay_dependency_tracking
+  GridKit::testing)
+
 add_executable(test_phasor_system runSystemTests.cpp)
 target_link_libraries(
   test_phasor_system
@@ -247,6 +254,7 @@ add_test(NAME PhasorDynamicsBusTest COMMAND test_phasor_bus)
 add_test(NAME PhasorDynamicsBusSignalVoltageOutTest COMMAND test_phasor_bus_signal_voltage_out)
 add_test(NAME PhasorDynamicsBusSignalVoltageInTest COMMAND test_phasor_bus_signal_voltage_in)
 add_test(NAME PhasorDynamicsBranchTest COMMAND test_phasor_branch)
+add_test(NAME PhasorDynamicsInverseTimeRelayTest COMMAND test_phasor_inverse_time_relay)
 add_test(NAME PhasorDynamicsGenrouTest COMMAND test_phasor_genrou)
 add_test(NAME PhasorDynamicsGovernorTgov1Test COMMAND test_phasor_governor_tgov1)
 add_test(NAME PhasorDynamicsGovernorGastPtiTest COMMAND test_phasor_governor_gastpti)
@@ -280,6 +288,7 @@ install(
           test_phasor_bus_signal_voltage_out
           test_phasor_bus_signal_voltage_in
           test_phasor_branch
+          test_phasor_inverse_time_relay
           test_phasor_loadz
           test_phasor_loadzip
           test_phasor_genrou

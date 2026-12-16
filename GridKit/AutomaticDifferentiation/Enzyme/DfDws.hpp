@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <GridKit/AutomaticDifferentiation/Enzyme/EnzymeDefinitions.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/LowerSparseStorage.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/ModelWrappers.hpp>
@@ -95,6 +97,55 @@ namespace GridKit
                                      enzyme_dupnoneed,
                                      (ScalarT*) 0x1, // Unneeded primal residual (dummy pointer)
                                      d_output);      // Column var_i of the Jacobian
+            }
+          }
+        }
+
+        /// Expand one residual's signal derivatives into system columns.
+        /// Keep structural entries when the derivative is numerically zero.
+        template <size_t n_res, size_t row, typename gradient_type, size_t n_var>
+        static void evalRow(ModelT*                                 model,
+                            const IdxT*                             res_indices,
+                            const std::array<gradient_type, n_var>& gradients,
+                            const ScalarT*                          y,
+                            const ScalarT*                          yp,
+                            const ScalarT*                          wb,
+                            const ScalarT*                          ws,
+                            IdxT*                                   rows,
+                            IdxT*                                   cols,
+                            RealT*                                  vals,
+                            IdxT&                                   nnz)
+        {
+          static_assert(row < n_res);
+          ScalarT f[n_res]{}, df[n_res]{}, dws[n_var]{};
+          df[row] = ScalarT{1.0};
+          __enzyme_autodiff<void>((void*) ModelWrapper<ModelT, function>::eval,
+                                  enzyme_const,
+                                  model,
+                                  enzyme_const,
+                                  y,
+                                  enzyme_const,
+                                  yp,
+                                  enzyme_const,
+                                  wb,
+                                  enzyme_dup,
+                                  ws,
+                                  dws,
+                                  enzyme_dup,
+                                  f,
+                                  df);
+
+          for (size_t j = 0; j < n_var; ++j)
+          {
+            for (const auto& [column, value] : gradients[j])
+            {
+              if (column != INVALID_INDEX<IdxT>)
+              {
+                rows[nnz] = res_indices[row];
+                cols[nnz] = column;
+                vals[nnz] = dws[j] * value;
+                ++nnz;
+              }
             }
           }
         }

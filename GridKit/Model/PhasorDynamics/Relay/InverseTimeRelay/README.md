@@ -1,12 +1,12 @@
 # InverseTimeRelay
 
-An inverse-time overcurrent relay. Relay travel drives a trip latch that holds until reinitialized. The travel rate approximates the operate and timed-reset curves of [IEEE C37.112](https://standards.ieee.org/ieee/C37.112/7036/).
+The relay operates on the magnitude of a complex input and holds its trip command until reinitialized. The travel rate approximates the operate and timed-reset curves of [IEEE C37.112](https://standards.ieee.org/ieee/C37.112/7036/).
 
 ## Model Parameters
 
 | Symbol | Units | JSON | Description |
 |---|---|---|---|
-| $I_\mathrm{pickup}$ | [p.u.] | `Ipickup` | Pickup current |
+| $u_\mathrm{pickup}$ | [p.u.] | `pickup` | Pickup magnitude |
 | $D$ | [-] | `TD` | Time dial |
 | $A$ | [s] | `A` | Curve coefficient |
 | $B$ | [s] | `B` | Curve offset |
@@ -18,7 +18,7 @@ An inverse-time overcurrent relay. Relay travel drives a trip latch that holds u
 
 ```math
 \begin{aligned}
-  I_\mathrm{pickup} &> 0 \\
+  u_\mathrm{pickup} &> 0 \\
   D &> 0 \\
   A &> 0 \\
   B &\ge 0 \\
@@ -30,11 +30,13 @@ An inverse-time overcurrent relay. Relay travel drives a trip latch that holds u
 
 ## Model Ports
 
-Name   | Port   | Init  | Description
--------|--------|-------|-----------------------------------------------
-`ir`   | Input  | Known | Required measured current, real component
-`ii`   | Input  | Known | Required measured current, imaginary component
-`trip` | Output | Known | Required trip command
+Name         | Port   | Init  | Description
+-------------|--------|-------|---------------------------------
+`input_real` | Input  | Known | Required real component
+`input_imag` | Input  | Known | Required imaginary component
+`trip`       | Output | Known | Required trip command
+
+Use the same system base for the input and `pickup`.
 
 ## Model Variables
 
@@ -59,10 +61,10 @@ None.
 
 #### Algebraic
 
-Symbol | Units  | Description                           | Note
--------|--------|---------------------------------------|-----
-$I_r$  | [p.u.] | Measured current, real component      | `ir`
-$I_i$  | [p.u.] | Measured current, imaginary component | `ii`
+Symbol | Units  | Description               | Note
+-------|--------|---------------------------|-----
+$u_r$  | [p.u.] | Real input component      | `input_real`
+$u_i$  | [p.u.] | Imaginary input component | `input_imag`
 
 ## Model Equations
 
@@ -75,14 +77,15 @@ For readability, define:
 
 ```math
 \begin{aligned}
-  d &= \dfrac{I_r^2 + I_i^2}{I_\mathrm{pickup}^2} - 1 \\
-  p &= \sigma(d) \\
+  d &= \dfrac{u_r^2 + u_i^2}{u_\mathrm{pickup}^2} - 1 \\
+  p &= \sigma(20d) \\
   K &= (1 + p\,d)^{\alpha/2} - 1 \\
   f_x &= \dfrac{K}{D(A + B\,\rho(K))} + \dfrac{(1 - p)d}{D t_r}
 \end{aligned}
 ```
 
-The signed travel rate $f_x$ is zero at pickup ($d = 0$).
+The travel rate is zero at pickup. The factor of 20 keeps the reset weight
+below $10^{-4}$ at 1.001 times pickup.
 
 ### Internal Equations
 
@@ -91,7 +94,7 @@ The signed travel rate $f_x$ is zero at pickup ($d = 0$).
 ```math
 \begin{aligned}
   0 &= -\dot{x} + (1 - s)\,\text{antiwindup}(x, f_x; 0, 1) \\
-  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 1), 0)
+  0 &= -\dot{s} + \dfrac{1}{T_s}\text{latch}(s, \sigma(x - 1), 0; 1/4)
 \end{aligned}
 ```
 
@@ -99,9 +102,16 @@ The signed travel rate $f_x$ is zero at pickup ($d = 0$).
 
 None.
 
-### External Equations
+### Coupling Terms
 
-None.
+#### Signal Inlet Terms
+
+The relay reads $u_r$ and $u_i$ on system base.
+
+#### Signal Outlet Terms
+
+The relay publishes $s$ as `trip`. The latch holds above $s=1/4$ so that a
+breaker opening at $s=1/2$ cannot clear the trip by removing the overload.
 
 ## Initialization
 
@@ -116,8 +126,8 @@ Initialize $\dot{x}$ and $\dot{s}$ from the differential equations.
 
 ## Monitors
 
-Monitor | Units  | Description                | Note
---------|--------|----------------------------|-----------------------
-`im`    | [p.u.] | Measured current magnitude | $\sqrt{I_r^2 + I_i^2}$
-`x`     | [-]    | Normalized relay travel    | $x$
-`trip`  | [-]    | Trip command               | $s$
+Monitor     | Units  | Description             | Note
+------------|--------|-------------------------|-----------------------
+`input_mag` | [p.u.] | Input magnitude         | $\sqrt{u_r^2 + u_i^2}$
+`x`         | [-]    | Normalized relay travel | $x$
+`trip`      | [-]    | Trip command            | $s$

@@ -5,7 +5,7 @@ Relays measure network quantities and issue breaker commands.
 ## Types
 
 - [DefiniteTimeRelay](DefiniteTimeRelay/README.md): Definite-time relay with optional lockout
-- [InverseTimeRelay](InverseTimeRelay/README.md): Inverse-time overcurrent relay with lockout
+- [InverseTimeRelay](InverseTimeRelay/README.md): Inverse-time relay with lockout
 
 ## Elements
 
