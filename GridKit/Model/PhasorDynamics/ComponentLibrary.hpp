@@ -19,6 +19,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIP.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/InverseTimeRelay/InverseTimeRelay.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
@@ -50,6 +51,9 @@ namespace GridKit
         visit(std::type_identity<Branch<ScalarT, IdxT>>{},
               std::type_identity<BranchData<RealT, IdxT>>{},
               BRANCH_MANIFEST);
+        visit(std::type_identity<Relay::InverseTimeRelay<ScalarT, IdxT>>{},
+              std::type_identity<Relay::InverseTimeRelayData<RealT, IdxT>>{},
+              Relay::INVERSE_TIME_RELAY_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{},
               std::type_identity<LoadZData<RealT, IdxT>>{},
               LOADZ_MANIFEST);

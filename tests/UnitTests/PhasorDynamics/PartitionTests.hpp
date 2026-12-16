@@ -242,6 +242,36 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome relayPlacement()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+        auto       data    = parseSystemModelData(std::string("ThreeBusBasic.case.json"));
+
+        // Measuring BR_0_2 keeps the relay and the tripped BR_0_1 together in B.
+        data.signal.insert(data.signal.end(), {{"trip", 10}, {"ir", 11}, {"ii", 12}});
+        data.branch[0].signal_inputs[BranchSignalInputs::trip1] = 10;
+        data.branch[1].signal_outputs[BranchSignalOutputs::ir2] = 11;
+        data.branch[1].signal_outputs[BranchSignalOutputs::ii2] = 12;
+
+        auto& relay                                                          = data.inverse_time_relay.emplace_back();
+        relay.signal_inputs[Relay::InverseTimeRelaySignalInputs::input_real] = 11;
+        relay.signal_inputs[Relay::InverseTimeRelaySignalInputs::input_imag] = 12;
+        relay.signal_outputs[Relay::InverseTimeRelaySignalOutputs::trip]     = 10;
+
+        const auto top  = apply(data, R"({
+          "name":"root","partitions":[
+            {"name":"A","external":[0,1]},
+            {"name":"B","internal":[2],"external":[0,1]}
+          ]})");
+        success        *= top.inverse_time_relay.empty();
+        success        *= top.subsystems[0].branch.empty();
+        success        *= top.subsystems[1].inverse_time_relay.size() == 1;
+        success        *= top.subsystems[1].branch.size() == 3;
+        success        *= top.subsystems[1].signal.size() == 3;
+        return success.report(__func__);
+      }
+
       /**
        * @brief Badly formed partition files are rejected.
        */

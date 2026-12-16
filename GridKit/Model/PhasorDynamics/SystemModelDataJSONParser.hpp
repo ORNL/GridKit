@@ -112,6 +112,12 @@ namespace GridKit
           raw_component.get_to(branch);
           sm.branch.push_back(branch);
         }
+        else if (kind == "InverseTimeRelay")
+        {
+          typename SystemModelData<RealT, IdxT>::InverseTimeRelayDataT relay;
+          raw_component.get_to(relay);
+          sm.inverse_time_relay.push_back(relay);
+        }
         else if (kind == "Genrou")
         {
           typename SystemModelData<RealT, IdxT>::GenrouDataT genrou;
@@ -326,6 +332,7 @@ namespace GridKit
       applyDeviceState(devices, sm.stabilizer);
       applyDeviceState(devices, sm.constant_source);
       applyDeviceState(devices, sm.function_source);
+      applyDeviceState(devices, sm.inverse_time_relay);
 
       for (auto& subsystem : sm.subsystems)
       {

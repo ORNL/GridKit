@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cmath>
+#include <utility>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
@@ -7,6 +10,7 @@
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/InverseTimeRelay/InverseTimeRelayData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
@@ -319,6 +323,68 @@ namespace GridKit
         success *= error_set->var_errors[0].max_value < error_V_allowed;
         success *= error_set->var_errors[1].max_value < error_w_allowed;
 
+        return success.report(__func__);
+      }
+
+      TestOutcome inverseTimeRelay()
+      {
+        using Parameter    = Relay::InverseTimeRelayParameters;
+        using Input        = Relay::InverseTimeRelaySignalInputs;
+        using Output       = Relay::InverseTimeRelaySignalOutputs;
+        TestStatus success = true;
+
+        SystemModelDataT data;
+        data.bus.resize(2);
+        data.bus[0].bus_id                               = 1;
+        data.bus[1].bus_id                               = 2;
+        data.bus[0].bus_type                             = BusDataT::BusType::SLACK;
+        data.bus[1].bus_type                             = BusDataT::BusType::SLACK;
+        data.bus[0].initial_values[BusInitialValues::Vr] = 1.0;
+        data.bus[1].initial_values[BusInitialValues::Vr] = 0.6;
+        data.signal                                      = {{"ir1", 1}, {"ii1", 2}, {"trip", 3}};
+
+        auto& branch          = data.branch.emplace_back();
+        branch.buses          = {{BranchBuses::bus1, 1}, {BranchBuses::bus2, 2}};
+        branch.signal_inputs  = {{BranchSignalInputs::trip1, 3}};
+        branch.signal_outputs = {{BranchSignalOutputs::ir1, 1}, {BranchSignalOutputs::ii1, 2}};
+
+        auto& relay          = data.inverse_time_relay.emplace_back();
+        relay.signal_inputs  = {{Input::input_real, 1}, {Input::input_imag, 2}};
+        relay.signal_outputs = {{Output::trip, 3}};
+        relay.parameters     = {{Parameter::pickup, 1.0},
+                                {Parameter::A, 0.14},
+                                {Parameter::B, 0.1},
+                                {Parameter::alpha, 0.02},
+                                {Parameter::tr, 1.0},
+                                {Parameter::Ts, 0.01}};
+
+        // The relay opens the same terminal it measures. Near pickup a partial
+        // opening can remove the overload before the trip latches.
+        for (const auto& [M, TD] : {std::pair{1.001, 0.1}, std::pair{1.005, 0.1}, std::pair{1.05, 0.01}})
+        {
+          branch.parameters[BranchParameters::X] = 0.4 / M;
+          relay.parameters[Parameter::TD]        = TD;
+          const RealT operate_time               = TD * (0.14 / (std::pow(M, 0.02) - 1.0) + 0.1);
+
+          SystemModel<RealT, IdxT> system(data);
+          success *= system.allocate() == 0;
+          AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&system);
+          success *= ida.configureSimulation() == 0;
+          success *= ida.initializeSimulation(ZERO<RealT>) == 0;
+
+          const auto* current = system.getSignalNode(2);
+          const auto* trip    = system.getSignalNode(3);
+
+          success *= ida.runSimulation(0.97 * operate_time) == 0;
+          success *= trip->read() < 0.01;
+          success *= isEqual(current->read(), M, 1e-8);
+
+          success *= ida.runSimulation(1.05 * operate_time + 0.05) == 0;
+          success *= trip->read() > 0.99;
+          success *= isEqual(current->read(), 0.0, 1e-8);
+          success *= ida.runSimulation(2.0 * operate_time) == 0;
+          success *= trip->read() > 0.99;
+        }
         return success.report(__func__);
       }
 

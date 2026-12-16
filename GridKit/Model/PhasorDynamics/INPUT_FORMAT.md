@@ -143,6 +143,7 @@ are specified:
   Device class | Description
   -------------|------------
   [Branch](Branch/README.md) | algebraic pi model for a line or off-nominal transformer branch
+  [InverseTimeRelay](Relay/InverseTimeRelay/README.md) | Inverse-time relay with lockout
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model
   [Genrou](SynchronousMachine/GENROU/README.md) | 6th order machine model

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
@@ -66,6 +67,33 @@ namespace GridKit
         PhasorDynamics::LoadZData<RealT, IdxT> data;
         data.parameters[Params::R] = R;
         data.parameters[Params::X] = X;
+        return data;
+      }
+
+      static PhasorDynamics::SystemModelData<RealT, IdxT> relayNetwork()
+      {
+        using namespace PhasorDynamics;
+        std::istringstream stream{R"({
+          "header":{"case_name":"Relays","case_description":"","case_comments":""},
+          "params":{"freq_base":60,"va_base":100000000},
+          "buses":[{"number":1,"name":"A","class":"Bus","params":{}},
+                   {"number":2,"name":"B","class":"Bus","params":{}}],
+          "signals":[{"name":"trip1","signal_id":1},{"name":"trip2","signal_id":2},
+                     {"name":"ir1","signal_id":3},{"name":"ii1","signal_id":4},
+                     {"name":"ir2","signal_id":5},{"name":"ii2","signal_id":6}],
+          "devices":[
+            {"class":"Branch","id":"Line.A","params":{"X":0.1},
+             "ports":{"bus1":1,"bus2":2,"trip1":1,"trip2":2,"ir1":3,"ii1":4,"ir2":5,"ii2":6}},
+            {"class":"InverseTimeRelay","id":"A",
+             "ports":{"input_real":3,"input_imag":4,"trip":1},
+             "params":{"pickup":1,"TD":1,"A":0.14,"B":0.1,"alpha":0.02,"tr":1,"Ts":0.01}},
+            {"class":"InverseTimeRelay","id":"B",
+             "ports":{"input_real":5,"input_imag":6,"trip":2},
+             "params":{"pickup":1,"TD":1,"A":0.14,"B":0.1,"alpha":0.02,"tr":1,"Ts":0.01}}
+          ]})"};
+
+        auto data                                        = parseSystemModelData(stream);
+        data.bus[1].initial_values[BusInitialValues::Vr] = 0.6;
         return data;
       }
 
@@ -513,7 +541,161 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome branchRelays()
+      {
+        using namespace PhasorDynamics;
+        TestStatus                 success = true;
+        auto                       data    = relayNetwork();
+        SystemModel<ScalarT, IdxT> system(data);
+        system.allocate();
+        system.initialize();
+        auto* a = system.getComponent("InverseTimeRelay_A");
+        auto* b = system.getComponent("InverseTimeRelay_B");
+
+        const auto K            = std::pow(4.0, 0.02) - 1.0;
+        const auto operate_time = (0.14 + 0.1 * Math::ramp(K)) / K;
+
+        success *= system.size() == 8 && system.getBranch("Line.A")->size() == 0;
+        success *= isEqual(a->yp().getData()[0], 1.0 / operate_time, 1e-12);
+
+        // A signal read must reflect the current iterate before a residual evaluation.
+        auto* ii1            = system.getSignalNode(4);
+        success             *= isEqual(ii1->read(), 4.0, 1e-12);
+        b->y().getData()[1]  = 1.0;
+        success             *= isEqual(ii1->read(), 0.0);
+        system.evaluateResidual();
+        success *= isEqual(system.getBus(1)->Ii(), 0.0);
+        success *= isEqual(system.getBus(2)->Ii(), 0.0);
+        success *= isEqual(b->getResidual().getData()[1], 0.0);
+
+        // Relay A must see B's cleared trip when computing its initial rate.
+        system.initialize();
+        system.evaluateResidual();
+        success *= isEqual(a->getResidual().getData()[0], 0.0, 1e-12);
+        success *= isEqual(system.getBus(1)->Ii(), 4.0, 1e-12);
+
+        // A 2:1 tap gives terminal magnitudes 0.5 and 1.0.
+        system.getBranch("Line.A")->setTap(2.0);
+        system.initialize();
+        success *= isEqual(a->yp().getData()[0], -0.375, 1e-12);
+        success *= isEqual(b->yp().getData()[0], 0.0, 1e-12);
+
+        success *= throws<std::logic_error>([&]
+                                            { ii1->getVariableIndex(); });
+        success *= throws<std::logic_error>([&]
+                                            { ii1->init(1.0); });
+
+        SignalIn<ScalarT, IdxT>  direct;
+        SignalOut<ScalarT, IdxT> duplicate;
+        success *= throws<std::runtime_error>([&]
+                                              { direct.connect(ii1); });
+        success *= !direct.connected();
+        success *= throws<std::runtime_error>([&]
+                                              { duplicate.connect(ii1); });
+        success *= !duplicate.connected();
+
+        data.branch.front().signal_inputs[BranchSignalInputs::trip1] = 4;
+        SystemModel<ScalarT, IdxT> invalid(data);
+        success *= throws<std::runtime_error>([&]
+                                              { invalid.allocate(); });
+
+        // A branch cannot supply the voltage it needs to compute its current.
+        data.branch.front().signal_inputs[BranchSignalInputs::trip1] = 1;
+        data.bus[0].bus_type                                         = BusData<RealT, IdxT>::BusType::SIGNAL_VOLTAGE_IN;
+        data.bus[0].signal_inputs                                    = {{BusSignalInputs::vr, 3}, {BusSignalInputs::vi, 4}};
+        SystemModel<ScalarT, IdxT> cycle(data);
+        success *= throws<std::runtime_error>([&]
+                                              { cycle.allocate(); });
+        return success.report(__func__);
+      }
+
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome relayJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+        using BusType      = typename BusData<RealT, IdxT>::BusType;
+        for (auto type : {BusType::DEFAULT, BusType::SLACK, BusType::SIGNAL_VOLTAGE_IN})
+        {
+          auto data            = relayNetwork();
+          data.bus[0].bus_type = type;
+
+          // A's trip affects travel both directly and through branch current.
+          data.inverse_time_relay.front().parameters[Relay::InverseTimeRelayParameters::pickup] = 0.8;
+          if (type == BusType::SIGNAL_VOLTAGE_IN)
+          {
+            // The voltage at bus 1 belongs to bus 3. Its columns must follow the signals.
+            data.signal.insert(data.signal.end(), {{"vr", 31}, {"vi", 32}, {"ir", 33}, {"ii", 34}});
+            auto& source                                          = data.constant_source.emplace_back();
+            source.parameters[ConstantSignalSourceParameters::Sr] = 0.0;
+            source.parameters[ConstantSignalSourceParameters::Si] = 0.0;
+            source.signal_outputs                                 = {{ConstantSignalSourceSignalOutputs::sr, 33},
+                                                                     {ConstantSignalSourceSignalOutputs::si, 34}};
+            auto& bus                                             = data.bus.emplace_back();
+            bus.bus_id                                            = 3;
+            bus.bus_type                                          = BusType::SIGNAL_VOLTAGE_OUT;
+            bus.signal_inputs                                     = {{BusSignalInputs::ir, 33}, {BusSignalInputs::ii, 34}};
+            bus.signal_outputs                                    = {{BusSignalOutputs::vr, 31}, {BusSignalOutputs::vi, 32}};
+            data.bus[0].signal_inputs                             = {{BusSignalInputs::vr, 31}, {BusSignalInputs::vi, 32}};
+          }
+          SystemModel<ScalarT, IdxT>                      sys(data);
+          SystemModel<DependencyTracking::Variable, IdxT> ref(data);
+          sys.allocate();
+          ref.allocate();
+          sys.initialize();
+          ref.initialize();
+          sys.updateTime(0.0, 7.0);
+          ref.updateTime(0.0, 7.0);
+          sys.evaluateResidual();
+          sys.evaluateJacobian();
+          const auto nnz = sys.nnz();
+
+          // Exercise both input components and a derivative that was zero at initialization.
+          if (type == BusType::DEFAULT)
+          {
+            sys.getBus(2)->Vi() = 0.12;
+            ref.getBus(2)->Vi().setValue(0.12);
+          }
+          for (const auto* label : {"InverseTimeRelay_A", "InverseTimeRelay_B"})
+          {
+            auto* relay             = sys.getComponent(label);
+            auto* other             = ref.getComponent(label);
+            relay->y().getData()[0] = 0.4;
+            relay->y().getData()[1] = 0.5;
+            other->y().getData()[0].setValue(0.4);
+            other->y().getData()[1].setValue(0.5);
+          }
+          sys.evaluateResidual();
+          sys.evaluateJacobian();
+          ref.evaluateResidual();
+          ref.evaluateJacobian();
+          success          *= sys.nnz() == nnz;
+          auto       a      = MapFromCsr(sys.getCsrJacobian());
+          auto       b      = MapFromCsr(ref.getCsrJacobian());
+          const auto x      = sys.getComponent("InverseTimeRelay_A")->getResidualIndex(0);
+          const auto ii2    = sys.getBus(2)->getResidualIndex(1);
+          const auto vr2    = sys.getBus(2)->getVariableIndex(0);
+          const auto trip1  = sys.getComponent("InverseTimeRelay_A")->getVariableIndex(1);
+          success          *= std::abs(a[x][vr2]) > 0.1;
+          success          *= isEqual(a[ii2][vr2], 2.5, 1e-12);
+          if (type == BusType::SIGNAL_VOLTAGE_IN)
+          {
+            const auto vr3  = sys.getBus(3)->getVariableIndex(0);
+            success        *= isEqual(a[ii2][vr3], -2.5, 1e-12);
+            success        *= isEqual(a[x][vr3], -a[x][vr2], 1e-12);
+          }
+          success *= isEqual(a[ii2][trip1], 0.5 * Math::MU<double>, 1e-12);
+          for (size_t row = 0; row < sys.size(); ++row)
+          {
+            for (size_t col = 0; col < sys.size(); ++col)
+            {
+              success *= isEqual(a[row][col], b[row][col], 1e-10);
+            }
+          }
+        }
+        return success.report(__func__);
+      }
+
       TestOutcome jacobian()
       {
         TestStatus success = true;

@@ -9,6 +9,7 @@ int main()
   result += test.multiLevel();
   result += test.optionalKeys();
   result += test.signalGroupPlacement();
+  result += test.relayPlacement();
   result += test.invalidFiles();
   result += test.wecc240();
 

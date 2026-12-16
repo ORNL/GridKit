@@ -37,6 +37,16 @@ Name         | Port   | Init  | Description
 `trip`       | Output | Known | Required trip command
 
 Use the same system base for the input and `pickup`.
+In this example, the relay measures the [Branch](../../Branch/README.md) current at bus 1 and trips that terminal.
+
+```json
+[
+  {"class": "Branch", "id": "L", "ports": {"bus1": 1, "bus2": 2, "ir1": 101, "ii1": 102, "trip1": 103},
+   "params": {"X": 0.1}},
+  {"class": "InverseTimeRelay", "id": "R", "ports": {"input_real": 101, "input_imag": 102, "trip": 103},
+   "params": {"pickup": 1.0, "TD": 1.0, "A": 0.14, "B": 0.1, "alpha": 0.02, "tr": 1.0, "Ts": 0.01}}
+]
+```
 
 ## Model Variables
 

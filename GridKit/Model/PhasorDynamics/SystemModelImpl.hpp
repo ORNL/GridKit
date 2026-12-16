@@ -254,12 +254,20 @@ namespace GridKit
         source->getPorts().connect(srcdata, signal_nodes_);
       }
 
-      // Add constant signal sources
+      // Add function signal sources
       for (const auto& srcdata : data.function_source)
       {
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
         source->getPorts().connect(srcdata, signal_nodes_);
+      }
+
+      // Add relays after signal sources.
+      for (const auto& relaydata : data.inverse_time_relay)
+      {
+        auto* relay = new Relay::InverseTimeRelay<ScalarT, IdxT>(relaydata);
+        addComponent(relay, relaydata.label());
+        relay->getPorts().connect(relaydata, signal_nodes_);
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -651,6 +659,12 @@ namespace GridKit
       for (const auto& bus : buses_)
       {
         status += bus->initialize();
+      }
+
+      // Publish initial outputs before evaluating components with feedback.
+      for (const auto& component : components_)
+      {
+        status += component->initializeOutputs();
       }
 
       for (const auto& component : components_)

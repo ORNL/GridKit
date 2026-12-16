@@ -19,6 +19,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZData.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIPData.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/InverseTimeRelay/InverseTimeRelayData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
@@ -63,6 +64,8 @@ namespace GridKit
       using FunctionSourceT   = FunctionSignalSourceData<RealT, IdxT>;
       using SignalDataT       = SignalNodeData<RealT, IdxT>;
       using MonitorSinkSpec   = Model::VariableMonitorBase::SinkSpec;
+
+      using InverseTimeRelayDataT = Relay::InverseTimeRelayData<RealT, IdxT>;
 
       /// The version of the grid dynamics case format this system model was
       /// parsed from
@@ -121,6 +124,8 @@ namespace GridKit
       std::vector<ConstantSourceT>   constant_source; ///< Constant signal sources within the model
       std::vector<FunctionSourceT>   function_source; ///< Function signal sources within the model
       std::vector<SignalDataT>       signal;          ///< Signal nodes
+
+      std::vector<InverseTimeRelayDataT> inverse_time_relay; ///< Inverse-time relays
 
       /// Monitor sink specs
       std::vector<MonitorSinkSpec> monitor_sink;

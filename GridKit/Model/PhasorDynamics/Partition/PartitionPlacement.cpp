@@ -124,6 +124,7 @@ namespace GridKit
       addDevices(data_.stabilizer);
       addDevices(data_.constant_source);
       addDevices(data_.function_source);
+      addDevices(data_.inverse_time_relay);
     }
 
     /**
@@ -216,6 +217,7 @@ namespace GridKit
       top.stabilizer.clear();
       top.constant_source.clear();
       top.function_source.clear();
+      top.inverse_time_relay.clear();
 
       buildSystem(partition, top);
 
@@ -435,6 +437,7 @@ namespace GridKit
       copyDevices(data_.stabilizer, leaf, system.stabilizer, device);
       copyDevices(data_.constant_source, leaf, system.constant_source, device);
       copyDevices(data_.function_source, leaf, system.function_source, device);
+      copyDevices(data_.inverse_time_relay, leaf, system.inverse_time_relay, device);
 
       // A type missing above would leave devices uncopied.
       if (device != device_labels_.size())
