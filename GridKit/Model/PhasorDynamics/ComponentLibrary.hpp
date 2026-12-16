@@ -19,6 +19,7 @@
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZIP/LoadZIP.hpp>
+#include <GridKit/Model/PhasorDynamics/Load/PERC1/Perc1.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
@@ -56,6 +57,9 @@ namespace GridKit
         visit(std::type_identity<LoadZIP<ScalarT, IdxT>>{},
               std::type_identity<LoadZIPData<RealT, IdxT>>{},
               LOADZIP_MANIFEST);
+        visit(std::type_identity<Perc1<ScalarT, IdxT>>{},
+              std::type_identity<Perc1Data<RealT, IdxT>>{},
+              PERC1_MANIFEST);
         visit(std::type_identity<Genrou<ScalarT, IdxT>>{},
               std::type_identity<GenrouData<RealT, IdxT>>{},
               GENROU_MANIFEST);

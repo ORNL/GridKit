@@ -261,6 +261,15 @@ namespace GridKit
         source->getPorts().connect(srcdata, signal_nodes_);
       }
 
+      // PERC1 reads its optional frequency input during initialization.
+      for (const auto& perc1data : data.perc1)
+      {
+        auto* perc1 = new Perc1<ScalarT, IdxT>(perc1data);
+        addComponent(perc1, perc1data.label());
+        perc1->getBusPorts().connect(perc1data, lookup_bus);
+        perc1->getPorts().connect(perc1data, signal_nodes_);
+      }
+
       // Add subsystems; they may use this system's buses and its external
       // buses. Added after devices, so devices above cannot use subsystem buses.
       if (!data.subsystems.empty())

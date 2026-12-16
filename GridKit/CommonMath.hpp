@@ -393,6 +393,25 @@ namespace GridKit
     }
 
     /**
+     * @brief Smooth set-reset latch with reset priority.
+     *
+     * @tparam ScalarT - Scalar data type
+     * @param[in] x - Stored state in [0, 1]
+     * @param[in] set - Set drive in [0, 1]
+     * @param[in] reset - Reset drive in [0, 1]
+     * @return State rate before division by the latch time constant
+     */
+    template <class ScalarT>
+    __attribute__((always_inline)) inline ScalarT latch(
+        const ScalarT x,
+        const ScalarT set,
+        const ScalarT reset)
+    {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      return (ONE<RealT> - reset) * (set + (ONE<RealT> - set) * sigmoid(x - HALF<RealT>)) - x;
+    }
+
+    /**
      * @brief First-order lead-lag control block
      *
      * @tparam ScalarT - Scalar data type

@@ -115,6 +115,7 @@ namespace GridKit
       addDevices(data_.genclassical);
       addDevices(data_.loadz);
       addDevices(data_.loadzip);
+      addDevices(data_.perc1);
       addDevices(data_.gov);
       addDevices(data_.esdc1a);
       addDevices(data_.gastpti);
@@ -207,6 +208,7 @@ namespace GridKit
       top.genclassical.clear();
       top.loadz.clear();
       top.loadzip.clear();
+      top.perc1.clear();
       top.gov.clear();
       top.esdc1a.clear();
       top.gastpti.clear();
@@ -426,6 +428,7 @@ namespace GridKit
       copyDevices(data_.genclassical, leaf, system.genclassical, device);
       copyDevices(data_.loadz, leaf, system.loadz, device);
       copyDevices(data_.loadzip, leaf, system.loadzip, device);
+      copyDevices(data_.perc1, leaf, system.perc1, device);
       copyDevices(data_.gov, leaf, system.gov, device);
       copyDevices(data_.esdc1a, leaf, system.esdc1a, device);
       copyDevices(data_.gastpti, leaf, system.gastpti, device);

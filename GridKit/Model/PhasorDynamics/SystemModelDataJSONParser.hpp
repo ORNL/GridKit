@@ -142,6 +142,12 @@ namespace GridKit
           raw_component.get_to(loadzip);
           sm.loadzip.push_back(loadzip);
         }
+        else if (kind == "Perc1")
+        {
+          typename SystemModelData<RealT, IdxT>::Perc1DataT perc1;
+          raw_component.get_to(perc1);
+          sm.perc1.push_back(perc1);
+        }
         else if (kind == "Regca")
         {
           typename SystemModelData<RealT, IdxT>::RegcaDataT regca;
@@ -317,6 +323,7 @@ namespace GridKit
       applyDeviceState(devices, sm.genclassical);
       applyDeviceState(devices, sm.loadz);
       applyDeviceState(devices, sm.loadzip);
+      applyDeviceState(devices, sm.perc1);
       applyDeviceState(devices, sm.gov);
       applyDeviceState(devices, sm.esdc1a);
       applyDeviceState(devices, sm.gastpti);
