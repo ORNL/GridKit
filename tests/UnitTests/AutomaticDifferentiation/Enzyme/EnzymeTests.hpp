@@ -107,6 +107,30 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /**
+       * @brief Test that an entry whose row has no global index is not stored
+       *
+       */
+      TestOutcome unmappedRow()
+      {
+        TestStatus success = true;
+
+        const IdxT row_index = INVALID_INDEX<IdxT>;
+        const IdxT col_index = 0;
+
+        IdxT    row = 0;
+        IdxT    col = 0;
+        ScalarT val = 0.0;
+        IdxT    nnz = 0;
+
+        GridKit::Enzyme::Sparse::sparse_store<ScalarT, IdxT>(
+            1.0, 0, 0, 1.0, &row_index, &col_index, &row, &col, &val, &nnz);
+
+        success *= (nnz == 0);
+
+        return success.report(__func__);
+      }
+
     private:
       static ScalarT square(ScalarT x)
       {
