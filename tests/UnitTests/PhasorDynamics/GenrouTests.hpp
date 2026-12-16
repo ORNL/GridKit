@@ -149,7 +149,18 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.setSystemBase(60.0, 100.0e6);
-        gen.allocate();
+        success *= gen.allocate() == 0;
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
+        success *= gen.size() == 17;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
+        success *= gen.size() == 18;
+        success *= gen.allocate() == 0;
+        success *= gen.y().getSize() == gen.size();
+        success *= gen.yp().getSize() == gen.size();
+        success *= gen.getResidual().getSize() == gen.size();
+        success *= gen.absoluteTolerance().getSize() == gen.size();
+
         gen.initialize();
         gen.evaluateResidual();
 
@@ -171,6 +182,15 @@ namespace GridKit
         {
           success = false;
         }
+
+        const auto row         = static_cast<IdxT>(PhasorDynamics::GenrouInternalVariables::PE);
+        success               *= pe.getVariableIndex() == gen.getVariableIndex(row);
+        success               *= isEqual(pe.read(), 1.0, tol_);
+        success               *= isEqual(gen.getResidual().getData()[row], 0.0, tol_);
+        bus.Vi()               = 0.2;
+        gen.y().getData()[16]  = 0.5;
+        gen.evaluateResidual();
+        success *= isEqual(gen.getResidual().getData()[row], -0.05, tol_);
 
         return success.report(__func__);
       }
@@ -350,6 +370,9 @@ namespace GridKit
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT> gen(makeGenrouData());
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
+        PhasorDynamics::SignalNode<DependencyTracking::Variable, IdxT> pe;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
+
         bus.allocate();
         gen.allocate();
 
@@ -384,6 +407,9 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(makeGenrouData());
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
 
         bus.allocate();
         gen.allocate();

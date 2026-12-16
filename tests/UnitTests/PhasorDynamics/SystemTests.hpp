@@ -15,6 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -344,6 +345,26 @@ namespace GridKit
           success *= jacobian->getNumColumns() == system.size();
           success *= jacobian->getNnz() > nnz_without_branch;
         }
+#endif
+
+        PhasorDynamics::Genrou<ScalarT, IdxT> gen({});
+        gen.getBusPorts()[PhasorDynamics::GenrouBuses::bus].connect(&bus1);
+        system.addComponent(&gen);
+        success                    *= system.allocate() == 0;
+        const IdxT size_without_pe  = system.size();
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> pe;
+        gen.getPorts().out[PhasorDynamics::GenrouSignalOutputs::pe].connect(&pe);
+        success *= gen.allocate() != 0; // Only the system can resize shared storage.
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+        success *= system.size() == size_without_pe + 1;
+        success *= pe.getVariableIndex() == size_without_pe;
+        success *= &pe.read() == &system.y().getData()[size_without_pe];
+#ifdef GRIDKIT_ENABLE_ENZYME
+        success         *= system.getCsrJacobian()->getNumRows() == system.size();
+        const auto rows  = MapFromCsr(system.getCsrJacobian());
+        success         *= isEqual(rows.at(size_without_pe).at(size_without_pe), 1.0);
 #endif
 
         return success.report(__func__);

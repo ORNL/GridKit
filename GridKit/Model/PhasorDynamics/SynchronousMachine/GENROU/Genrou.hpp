@@ -40,6 +40,7 @@ namespace GridKit
       IQ,     ///< \f$I_q\f$
       IR,     ///< \f$I_r\f$
       II,     ///< \f$I_i\f$
+      PE,     ///< Terminal active power on system base, when connected
     };
 
     /// External variables of a `Genrou`
@@ -102,12 +103,13 @@ namespace GridKit
 
       ~Genrou();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT) override final;
-      int evaluateResidual() override final;
+      IdxT size() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT) override final;
+      int  evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;

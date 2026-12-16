@@ -15,7 +15,7 @@ namespace GridKit::Gas
   };
 
   template <typename scalar_type, typename index_type>
-  class Junction final : public Node<scalar_type, index_type>
+  class Junction : public Node<scalar_type, index_type>
   {
     using ScalarT      = scalar_type;
     using IdxT         = index_type;
@@ -72,6 +72,8 @@ namespace GridKit::Gas
     {
       return this->netFlow() / this->storage(pressure());
     }
+
+    void initializePressureRate();
 
     int allocate() override;
     int initialize() override;

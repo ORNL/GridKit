@@ -19,11 +19,11 @@ namespace GridKit::Gas
   template <typename scalar_type, typename index_type>
   void Junction<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
   {
-    const Model::InitialValueReader reader(data, "Junction");
+    const Model::InitialValueReader reader(data, data.device_class.c_str());
     const auto                      p = reader.readReal(JunctionInitialValues::p);
     if (!p)
     {
-      throw std::invalid_argument("Junction: initial value 'p' is required");
+      throw std::invalid_argument(data.label() + ": initial value 'p' is required");
     }
     p_ = *p;
   }
@@ -60,7 +60,7 @@ namespace GridKit::Gas
   {
     Model::ConfigurationChecks checks("Junction");
     checks.check(p_ > 0, "initial pressure must be positive");
-    checks.check(flows_.size() == 3, "exactly three pipe ends are required");
+    checks.check(flows_.size() == 3, "exactly three connections are required");
     this->verifyStorage(checks);
     return checks;
   }
@@ -69,7 +69,7 @@ namespace GridKit::Gas
   int Junction<scalar_type, index_type>::initialize()
   {
     y_.getData()[P]  = p_;
-    yp_.getData()[P] = this->m_ / this->storage(pressure());
+    yp_.getData()[P] = 0.0;
     y_.setDataUpdated();
     yp_.setDataUpdated();
 
@@ -78,6 +78,20 @@ namespace GridKit::Gas
       this->initializeDependencyTrackingVariableNumbers();
     }
     return 0;
+  }
+
+  template <typename scalar_type, typename index_type>
+  void Junction<scalar_type, index_type>::initializePressureRate()
+  {
+    if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
+    {
+      yp_.getData()[P].setValue(pressureRate().getValue());
+    }
+    else
+    {
+      yp_.getData()[P] = pressureRate();
+    }
+    yp_.setDataUpdated();
   }
 
   template <typename scalar_type, typename index_type>

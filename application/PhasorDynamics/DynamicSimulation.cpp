@@ -1,7 +1,9 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 
+#include <GridKit/Model/Gas/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
@@ -28,7 +30,18 @@ int runApplication(int argc, const char* argv[])
 
   // Study file
   checkCommandLine(argc, "DynamicSimulation");
-  auto study = parseStudyData(argv[1]);
+  auto study = parseStudyOptions(argv[1]);
+  auto data  = GridKit::Gas::parseCoupledSystemModelData(study.system_model_file);
+  if (!study.state_file.empty())
+  {
+    applyState(study.state_file, data);
+  }
+  else if (!data.gas)
+  {
+    Log::summary() << "No state_file supplied. Using model defaults for initialization "
+                      "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+  }
+  configureOutput(study, data.electrical);
 
   using EventType = SystemEvent::Type;
 
@@ -46,14 +59,31 @@ int runApplication(int argc, const char* argv[])
   // Split the case into subsystems by the partition file, if any
   if (!study.partition_file.empty())
   {
+    if (data.gas)
+    {
+      throw std::invalid_argument("partition_file requires an electrical case");
+    }
     const PartitionData<index_type> partition = parsePartitionData(study.partition_file);
-    study.model_data =
-        PartitionPlacement<real_type, index_type>::apply(study.model_data, partition);
+    data.electrical =
+        PartitionPlacement<real_type, index_type>::apply(data.electrical, partition);
   }
 
   // Instantiate system
-  SystemModel<scalar_type, index_type> sys(study.model_data);
-  sys.allocate();
+  using SystemT = SystemModel<scalar_type, index_type>;
+  std::unique_ptr<SystemT> system;
+  if (!data.gas)
+  {
+    system = std::make_unique<SystemT>(data.electrical);
+  }
+  else
+  {
+    system = std::make_unique<GridKit::Gas::SystemModel<scalar_type, index_type>>(data);
+  }
+  auto& sys = *system;
+  if (sys.allocate() != 0)
+  {
+    return 1;
+  }
 
   // Set up simulation
   Ida<scalar_type, index_type> ida(&sys);
@@ -93,11 +123,14 @@ int runApplication(int argc, const char* argv[])
     case EventType::OUT_OF_SERVICE:
       sys.getBranch(event.device)->setInService(false);
       break;
+    case EventType::SET_SIGNAL:
+      ret = setSignal(sys, event);
+      break;
     }
 
     if (ret != 0)
     {
-      Log::error() << "Fault event failed for bus " << event.bus
+      Log::error() << "Event failed for " << (event.device.empty() ? std::to_string(event.bus) : event.device)
                    << " at time " << event.time << '\n';
       return 1;
     }

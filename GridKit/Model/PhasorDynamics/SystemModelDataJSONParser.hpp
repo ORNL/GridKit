@@ -172,6 +172,10 @@ namespace GridKit
           raw_component.get_to(gastpti);
           sm.gastpti.push_back(gastpti);
         }
+        else if (kind == "Ggov1")
+        {
+          raw_component.get_to(sm.ggov1.emplace_back());
+        }
         else if (kind == "Hygov")
         {
           typename SystemModelData<RealT, IdxT>::HygovDataT hygov;
@@ -320,6 +324,7 @@ namespace GridKit
       applyDeviceState(devices, sm.gov);
       applyDeviceState(devices, sm.esdc1a);
       applyDeviceState(devices, sm.gastpti);
+      applyDeviceState(devices, sm.ggov1);
       applyDeviceState(devices, sm.hygov);
       applyDeviceState(devices, sm.exciter);
       applyDeviceState(devices, sm.sexspti);

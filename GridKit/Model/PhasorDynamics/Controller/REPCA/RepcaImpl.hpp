@@ -338,9 +338,9 @@ namespace GridKit
         const ScalarT xqpi0 = qpi_input0 - Kp_ * erqlim0;
 
         ScalarT frequency_error0{};
-        ScalarT ep0{};
+        ScalarT ep0 = zero;
         if (!invertDeadband(zero, fdbd1_, fdbd2_, frequency_error0)
-            || !invertClamp(zero, femin_, femax_, ep0))
+            || (Freqflag_ && !invertClamp(zero, femin_, femax_, ep0)))
         {
           Log::error() << "Repca: active error blocks have no finite steady input\n";
           return 1;
@@ -801,7 +801,7 @@ namespace GridKit
 
         f[EF]    = -ef + Math::deadband2(freqref - freq, fdbd1_, fdbd2_);
         f[EP]    = -ep + freq_on_ * (pref_in - pmeas + pfreq);
-        f[EPLIM] = -eplim + Math::clamp(ep, femin_, femax_);
+        f[EPLIM] = -eplim + freq_on_ * Math::clamp(ep, femin_, femax_);
         f[PPI]   = -ppi + Math::clamp(Kpg_ * eplim + xppi, Pmin_, Pmax_);
         f[PEXT]  = -pext + freq_on_ * pref;
 

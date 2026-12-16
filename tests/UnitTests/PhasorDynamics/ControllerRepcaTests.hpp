@@ -732,6 +732,7 @@ namespace GridKit
         {
           auto disabled_data                         = data;
           disabled_data.parameters[Params::Freqflag] = false;
+          disabled_data.parameters[Params::femin]    = 0.0;
           disabled_data.parameters[Params::Pmax]     = 0.5;
 
           Fixture<ScalarT> disabled_frequency(disabled_data, 0.8, 0.6);
@@ -740,6 +741,8 @@ namespace GridKit
           success *= disabled_frequency.initialize(0.25, 0.45);
           success *= stateMatches(disabled_frequency.repca,
                                   {{Vars::PREF, 0.8},
+                                   {Vars::EP, 0.0},
+                                   {Vars::EPLIM, 0.0},
                                    {Vars::PPI, 0.8},
                                    {Vars::PEXT, 0.0}},
                                   "measured-power limit");

@@ -1,0 +1,14 @@
+{
+    "system_model_file": "Texas7kCoupled.case.json",
+    "state_file": "Texas7kCoupled.state.json",
+    "output_file": "BusFault.csv",
+    "dt_monitor": 0.05,
+    "tmax": 60.0,
+    "rel_tol": 1e-3,
+    "abs_tol": 1e-6,
+    "max_order": 2,
+    "events": [
+        { "time": 6.0, "type": "fault_on", "bus": 140241, "R": 0.0, "X": 0.01 },
+        { "time": 6.15, "type": "fault_off", "bus": 140241 }
+    ]
+}

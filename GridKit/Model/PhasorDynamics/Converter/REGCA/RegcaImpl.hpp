@@ -320,9 +320,9 @@ namespace GridKit
         checks.check(mva_base_ > ZERO<RealT>, "mva must be positive");
         checks.check(Rpmax_ >= ZERO<RealT>, "Rpmax must be non-negative");
         checks.check(IL1_ >= ZERO<RealT>, "IL1 must be non-negative");
-        checks.check(ZERO<RealT> <= VL0_ && VL0_ < VL1_, "VL0/VL1 must satisfy 0 <= VL0 < VL1");
-        checks.check(ZERO<RealT> <= VA0_ && VA0_ < VA1_ && VA1_ < Vhvmax_,
-                     "VA0/VA1/Vhvmax must satisfy 0 <= VA0 < VA1 < Vhvmax");
+        checks.check(VL0_ < VL1_ && VL1_ > ZERO<RealT>, "VL0/VL1 must satisfy VL0 < VL1 and VL1 > 0");
+        checks.check(VA0_ < VA1_ && VA1_ > ZERO<RealT> && VA1_ < Vhvmax_,
+                     "VA0/VA1/Vhvmax must satisfy VA0 < VA1 < Vhvmax and VA1 > 0");
 
         if (ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {

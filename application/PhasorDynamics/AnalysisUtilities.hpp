@@ -13,6 +13,8 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -40,7 +42,8 @@ namespace GridKit
         FAULT_ON,
         FAULT_OFF,
         IN_SERVICE,
-        OUT_OF_SERVICE
+        OUT_OF_SERVICE,
+        SET_SIGNAL
       };
 
       /// Time event takes place
@@ -53,9 +56,18 @@ namespace GridKit
       double      R{0.0};
       /// Fault reactance [p.u.]
       double      X{0.0};
-      /// Case-file `id` of the branch to put in or out of service
+      /// Real output of a constant signal source
+      double      value{0.0};
+      /// Case-file `id` of the branch or signal source
       std::string device;
     };
+
+    inline int setSignal(SystemModel<double, std::size_t>& system, const SystemEvent& event)
+    {
+      auto* source = dynamic_cast<ConstantSignalSource<double, std::size_t>*>(
+          system.getComponent("ConstantSignalSource_" + event.device));
+      return source ? source->setReal(event.value) : 1;
+    }
 
     /**
      * @brief Data defined in JSON file for parameterized study
@@ -172,6 +184,11 @@ namespace GridKit
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
         }
+        else if (event.type == EventType::SET_SIGNAL)
+        {
+          raw_event.at("device").get_to(event.device);
+          raw_event.at("value").get_to(event.value);
+        }
       }
 
       if (j.contains("output_file"))
@@ -259,7 +276,7 @@ namespace GridKit
      * @brief Wrapper function to parse `StudyData` from JSON and perform
      * follow-up configuration
      */
-    StudyData parseStudyData(const fs::path& file_path)
+    StudyData parseStudyOptions(const fs::path& file_path)
     {
       auto data = StudyData(json::parse(openFile(file_path)));
 
@@ -296,21 +313,15 @@ namespace GridKit
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
       }
 
-      auto csv        = ::GridKit::Model::VariableMonitorFormat::CSV;
-      data.model_data = parseSystemModelData(data.system_model_file);
-      if (!data.state_file.empty())
-      {
-        applyState(data.state_file, data.model_data);
-      }
-      else
-      {
-        Log::summary() << "No state_file supplied. Using model defaults for initialization "
-                          "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
-      }
+      return data;
+    }
 
+    void configureOutput(StudyData& data, SystemModelData<>& model)
+    {
+      auto        csv = ::GridKit::Model::VariableMonitorFormat::CSV;
       std::string model_output_file;
       // Find output file (CSV) specified in model input file
-      for (const auto& sink : data.model_data.monitor_sink)
+      for (const auto& sink : model.monitor_sink)
       {
         if (sink.format == csv && sink.delim == "," && sink.layout == data.output_layout)
         {
@@ -323,7 +334,7 @@ namespace GridKit
         if (!data.output_file.empty())
         {
           // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
+          model.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
         }
       }
       else
@@ -349,7 +360,23 @@ namespace GridKit
           }
         }
       }
+    }
 
+    StudyData parseStudyData(const fs::path& file_path)
+    {
+      auto data       = parseStudyOptions(file_path);
+      data.model_data = parseSystemModelData(data.system_model_file);
+      if (!data.state_file.empty())
+      {
+        applyState(data.state_file, data.model_data);
+      }
+      else
+      {
+        Log::summary() << "No state_file supplied. Using model defaults for initialization "
+                          "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+      }
+
+      configureOutput(data, data.model_data);
       return data;
     }
 

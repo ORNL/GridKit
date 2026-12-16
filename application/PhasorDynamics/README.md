@@ -1,12 +1,14 @@
 # Input file for GridKit phasor dynamics application
 
+`DynamicSimulation` also runs [gas and coupled gas–electric cases](../../examples/Gas/DynamicSimulation/Texas7kCoupled/README.md).
+
 ## Root elements
 
    Name                | Value
  ----------------------|-------------------------------------------------------
   `system_model_file`  | Path to the system model file[^1]
   `state_file`         | Path to the state file with the initial state (optional)
-  `partition_file`     | Path to a partition file[^2] that splits the flat case into subsystems. `DynamicSimulation` solves them as one system with IDA, and `PartitionedDynamicSimulation` uses the partitioned integrator, with one partition per top-level subsystem (optional, ignored by `ContingencyAnalysis`)
+  `partition_file`     | Path to a partition file[^2] that splits a flat electrical case into subsystems. `DynamicSimulation` solves them as one system with IDA, and `PartitionedDynamicSimulation` uses the partitioned integrator, with one partition per top-level subsystem (optional, ignored by `ContingencyAnalysis`)
   `dt_monitor`         | Monitor output time interval for recorded simulation results (default: 0, no intermediate monitoring)
   `tmax`               | A floating-point value for max time
   `rel_tol`            | Relative solver tolerance (default: 1.0e-7)
@@ -33,8 +35,9 @@ Each event group describes a system event that occurs at a given time point
    Name              | Value
  --------------------|-------------------------------------------------------
   `time`             | A floating point value for time event occurs
-  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service" })
+  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service", "set_signal" })
   `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
-  `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
+  `device`           | Device `id` of the branch for a switching event or the `ConstantSignalSource` for "set_signal"
+  `value`            | New real output (`sr`) for "set_signal"

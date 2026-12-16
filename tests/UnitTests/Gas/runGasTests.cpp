@@ -7,6 +7,8 @@ int main()
 
   result += test.reservoir();
   result += test.junction();
+  result += test.regulatedDelivery();
+  result += test.compressorAndPipe();
   result += test.pipe();
   result += test.pipeInitialization();
 #ifdef GRIDKIT_ENABLE_ENZYME

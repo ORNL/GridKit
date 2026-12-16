@@ -63,8 +63,6 @@ $m^\mathrm{inj}$    | [p.u.] | Requested mass flow | Positive into the node
 
 ## Model Equations
 
-Smooth functions: [`min`](../../../CommonMath.md#minimum).
-
 GridKit scales the prescribed nodal flow of
 [Gyrya and Zlotnik, Eq. (30)](https://arxiv.org/pdf/1803.00418#page=10)
 by the pressure-dependent delivery fraction $h$.
@@ -72,8 +70,8 @@ by the pressure-dependent delivery fraction $h$.
 ```math
 h =
 \begin{cases}
-  \text{min}(1, p/p^\mathrm{reg}) & p^\mathrm{reg} > 0 \\
-  1 & p^\mathrm{reg} = 0
+  p/p^\mathrm{reg} & 0 < p^\mathrm{reg} \text{ and } p < p^\mathrm{reg} \\
+  1 & \text{otherwise}
 \end{cases}
 ```
 

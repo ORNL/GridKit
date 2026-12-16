@@ -5,9 +5,10 @@ Absolute pressures and mass flows are per unit on the system bases
 $p^\mathrm{sys}$ and $m^\mathrm{sys}$, the case parameters `pressure_base` in Pa
 and `mass_flow_base` in kg/s.
 
-In a case file, a pipe's `node1` and `node2` reference a reservoir or junction
-by its `id` in the same system. The state file sets each node's pressure `p`.
-Pipe connections are fixed when the network is built.
+In a case file, `node`, `node1` and `node2` reference a reservoir, junction,
+trading hub or compressor discharge by `id`. The state file sets each
+node's pressure `p` or the compressor ratio `alpha`. In a coupled case,
+gas and electrical devices share the same signals.
 
 The diagrams use PT for pressure transmitter, FT for flow transmitter, and PC for pressure controller.
 

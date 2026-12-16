@@ -65,6 +65,7 @@ Name    | Port   | Init    | Description
 `pmech` | Input  | Unknown | Mechanical-power input; held constant when unconnected
 `efd`   | Input  | Unknown | Field-voltage input; held constant when unconnected
 `speed` | Output | Known   | Machine speed-deviation output
+`pe`    | Output | Known   | Optional terminal active power on system base
 
 ## Model Variables
 
@@ -92,6 +93,7 @@ $I_d$              | [p.u.] | Terminal current, d-axis                          
 $I_q$              | [p.u.] | Terminal current, q-axis                                         |
 $I_r$              | [p.u.] | Terminal current, real component on network reference frame      | Machine base
 $I_i$              | [p.u.] | Terminal current, imaginary component on network reference frame | Machine base
+$P_\mathrm{e}$     | [p.u.] | Terminal active power                                            | System base
 
 ### External Variables
 
@@ -142,7 +144,8 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
   0 &= -I_d + I_r \sin(\delta) - I_i \cos(\delta) \\
   0 &= -I_q + I_r \cos(\delta) + I_i \sin(\delta) \\
   0 &= -I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
-  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
+  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
+  0 &= -P_\mathrm{e} + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}}(V_r I_r + V_i I_i) \quad \text{if } \texttt{pe} \text{ is connected}
 \end{aligned}
 ```
 

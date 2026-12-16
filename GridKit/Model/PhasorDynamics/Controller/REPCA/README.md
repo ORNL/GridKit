@@ -230,7 +230,7 @@ state as well keeps it constant at zero error.
   0 &= -k_\mathrm{base}Q^\mathrm{ext} + \text{leadlag}(Q^\mathrm{PI},x_Q^\mathrm{lag};T_\mathrm{ft},T_\mathrm{fv}) \\
   0 &= -e_f + \text{deadband2}(f^\mathrm{ref}-f;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f}) \\
   0 &= -e_P + s_\mathrm{freq}\left(k_\mathrm{base}P_\mathrm{plant}^\mathrm{ref} - P^\mathrm{meas} + \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up})\right) \\
-  0 &= -e_P^\mathrm{lim} + \text{clamp}(e_P;\,e_P^{\min},e_P^{\max}) \\
+  0 &= -e_P^\mathrm{lim} + s_\mathrm{freq}\text{clamp}(e_P;\,e_P^{\min},e_P^{\max}) \\
   0 &= -P^\mathrm{PI} + \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim}+x_P^\mathrm{PI};\,P^{\min},P^{\max}) \\
   0 &= -k_\mathrm{base}P^\mathrm{ext} + s_\mathrm{freq}P^\mathrm{ref}
 \end{aligned}
@@ -290,7 +290,7 @@ values are inverted by bisection.
   x_Q^\mathrm{PI} &\leftarrow u_Q^\mathrm{PI} - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
   e_f &\leftarrow 0 \\
   P^\mathrm{freq} &\leftarrow \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up}) \\
-  e_P &\leftarrow \text{iclamp}(0;\,e_P^{\min},e_P^{\max}) \\
+  e_P &\leftarrow s_\mathrm{freq}\text{iclamp}(0;\,e_P^{\min},e_P^{\max}) \\
   e_P^\mathrm{lim} &\leftarrow 0 \\
   P^\mathrm{ref} &\leftarrow \begin{cases}
     k_\mathrm{base}P^\mathrm{ext} & s_\mathrm{freq}=1 \\

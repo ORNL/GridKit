@@ -33,33 +33,7 @@ namespace GridKit
 
       virtual ~Component()
       {
-        if (J_rows_buffer_ != nullptr)
-        {
-          delete[] J_rows_buffer_;
-          delete[] J_cols_buffer_;
-          delete[] J_vals_buffer_;
-          J_rows_buffer_ = nullptr;
-          J_cols_buffer_ = nullptr;
-          J_vals_buffer_ = nullptr;
-        }
-
-        if (coo_jac_ != nullptr)
-        {
-          delete coo_jac_;
-          coo_jac_ = nullptr;
-        }
-
-        if (csr_jac_ != nullptr)
-        {
-          delete csr_jac_;
-          csr_jac_ = nullptr;
-        }
-
-        if (map_to_csr_ != nullptr)
-        {
-          delete[] map_to_csr_;
-          map_to_csr_ = nullptr;
-        }
+        clearJacobian();
       }
 
       /// Report configuration problems.
@@ -76,7 +50,7 @@ namespace GridKit
         return 0;
       }
 
-      IdxT size() override final
+      IdxT size() override
       {
         return size_;
       }
@@ -164,6 +138,7 @@ namespace GridKit
        */
       int bind(VectorT& y, VectorT& yp, VectorT& f, VectorT& abs_tol, IdxT offset)
       {
+        size_ = size();
         if (y.getSize() < offset + size_
             || yp.getSize() < offset + size_
             || f.getSize() < offset + size_
@@ -197,6 +172,7 @@ namespace GridKit
           return 1;
         }
 
+        bound_     = true;
         allocated_ = true;
         return 0;
       }
@@ -334,6 +310,42 @@ namespace GridKit
         yp_.resize(n);
         f_.resize(n);
         abs_tol_.resize(n);
+      }
+
+      /// Connected outputs can change the number of equations between allocations.
+      int allocateForPorts()
+      {
+        const IdxT n = size();
+        if (y_.getSize() != n)
+        {
+          if (bound_)
+          {
+            Log::error() << "Reallocate the system after changing the component ports\n";
+            return 1;
+          }
+          allocateVectors(n);
+        }
+        size_ = n;
+        clearJacobian();
+        return 0;
+      }
+
+      /// Release the sparse matrices and their component-owned buffers.
+      void clearJacobian()
+      {
+        nnz_ = 0;
+        delete csr_jac_;
+        csr_jac_ = nullptr;
+        delete[] map_to_csr_;
+        map_to_csr_ = nullptr;
+        delete coo_jac_;
+        coo_jac_ = nullptr;
+        delete[] J_rows_buffer_;
+        delete[] J_cols_buffer_;
+        delete[] J_vals_buffer_;
+        J_rows_buffer_ = nullptr;
+        J_cols_buffer_ = nullptr;
+        J_vals_buffer_ = nullptr;
       }
 
       /**
@@ -574,6 +586,7 @@ namespace GridKit
       VectorT           abs_tol_;
       VectorT           f_;
       bool              allocated_{false};
+      bool              bound_{false}; ///< Vectors alias system storage.
 
       std::vector<ScalarT> g_;
 

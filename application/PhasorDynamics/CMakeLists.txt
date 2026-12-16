@@ -1,7 +1,8 @@
 add_executable(DynamicSimulation DynamicSimulation.cpp)
 target_link_libraries(
   DynamicSimulation
-  PUBLIC GridKit::phasor_dynamics_systemmodel
+  PUBLIC GridKit::gas_systemmodel
+         GridKit::phasor_dynamics_systemmodel
          GridKit::phasor_dynamics_partition
          GridKit::solvers_dyn
          GridKit::Utilities

@@ -189,6 +189,15 @@ namespace GridKit
         gastpti->getPorts().connect(gastptidata, signal_nodes_);
       }
 
+      // Add GGOV1 governors
+      for (const auto& ggov1data : data.ggov1)
+      {
+        auto* ggov1 = new Ggov1<ScalarT, IdxT>(ggov1data);
+        addComponent(ggov1, ggov1data.label());
+
+        ggov1->getPorts().connect(ggov1data, signal_nodes_);
+      }
+
       // Add HYGOV governors
       for (const auto& hygovdata : data.hygov)
       {
@@ -347,16 +356,8 @@ namespace GridKit
       computeSize();
 
       // Allocate global vectors
-      if (!allocated_)
+      if (!allocated_ || y_.getSize() != size_)
       {
-        // Topology changes invalidate the Jacobian sparsity pattern and COO-to-CSR map.
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
         this->allocateVectors(size_);
       }
 
@@ -445,17 +446,8 @@ namespace GridKit
     {
       offset_ = global_offset;
 
-      // New indices invalidate a subsystem's Jacobian.
-      if (is_subsystem_)
-      {
-        delete csr_jac_;
-        csr_jac_ = nullptr;
-
-        delete[] map_to_csr_;
-        map_to_csr_ = nullptr;
-
-        nnz_ = 0;
-      }
+      // Rebinding can change the Jacobian pattern even at the same system size.
+      this->clearJacobian();
 
       tag_.resize(size_);
       variable_indices_.resize(size_);

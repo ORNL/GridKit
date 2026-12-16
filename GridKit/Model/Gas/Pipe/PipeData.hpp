@@ -41,7 +41,8 @@ namespace GridKit::Gas
                                                   PipeMonitorableVariables,
                                                   Utilities::EmptyEnum>
   {
-    Utilities::EnumMap<PipeNodes, std::string> nodes;
+    using Nodes = PipeNodes;
+    Utilities::EnumMap<Nodes, std::string> nodes;
   };
 
   inline constexpr PhasorDynamics::ComponentManifest<

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <GridKit/Model/Gas/SystemModelData.hpp>
+#include <GridKit/Model/Gas/CoupledSystemModelData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 
 namespace GridKit::Gas
@@ -20,5 +20,11 @@ namespace GridKit::Gas
 
   public:
     explicit SystemModel(const DataT& data);
+    explicit SystemModel(const CoupledSystemModelData& data);
+
+    int initialize() override;
+
+  private:
+    void addNetwork(const DataT& data);
   };
 } // namespace GridKit::Gas

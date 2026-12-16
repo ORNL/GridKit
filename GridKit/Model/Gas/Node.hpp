@@ -8,6 +8,10 @@
 namespace GridKit::Gas
 {
   template <typename scalar_type, typename index_type>
+  class Compressor;
+  template <typename scalar_type, typename index_type>
+  class Injection;
+  template <typename scalar_type, typename index_type>
   class Pipe;
 
   /// Common pressure and signed mass flows at a gas node.
@@ -19,6 +23,8 @@ namespace GridKit::Gas
     using ComponentT = PhasorDynamics::Component<ScalarT, IdxT>;
     using RealT      = typename ComponentT::RealT;
 
+    friend class Compressor<ScalarT, IdxT>;
+    friend class Injection<ScalarT, IdxT>;
     friend class Pipe<ScalarT, IdxT>;
 
     // Local indices remain valid when the system rebinds component vectors.
@@ -52,10 +58,9 @@ namespace GridKit::Gas
     virtual ScalarT pressureRate() const    = 0;
 
   private:
-    void addFlow(const Flow& flow, RealT m, RealT storage_constant, RealT storage_slope)
+    virtual void addFlow(const Flow& flow, RealT storage_constant, RealT storage_slope)
     {
       flows_.push_back(flow);
-      m_                += flow.sign * m;
       storage_constant_ += storage_constant;
       storage_slope_    += storage_slope;
     }
@@ -82,7 +87,6 @@ namespace GridKit::Gas
       return m;
     }
 
-    RealT             m_{0}; ///< Net inflow at the initial node pressures.
     RealT             storage_constant_{0};
     RealT             storage_slope_{0};
     std::vector<Flow> flows_;

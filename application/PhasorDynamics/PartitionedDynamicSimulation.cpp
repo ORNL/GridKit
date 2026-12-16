@@ -135,11 +135,14 @@ int runApplication(int argc, const char* argv[])
       case EventType::OUT_OF_SERVICE:
         sys.getBranch(event.device)->setInService(false);
         break;
+      case EventType::SET_SIGNAL:
+        ret = setSignal(sys, event);
+        break;
       }
 
       if (ret != 0)
       {
-        Log::error() << "Fault event failed for bus " << event.bus
+        Log::error() << "Event failed for " << (event.device.empty() ? std::to_string(event.bus) : event.device)
                      << " at time " << event.time << '\n';
       }
       else

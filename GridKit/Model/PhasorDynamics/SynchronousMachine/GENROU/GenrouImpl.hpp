@@ -27,7 +27,7 @@ namespace GridKit
       initializeParameters(data);
       initializeMonitor();
 
-      size_ = 17;
+      size_ = size();
       setDerivedParams();
     }
 
@@ -110,15 +110,23 @@ namespace GridKit
       return 0;
     }
 
+    /// Include the terminal-power equation only when the output is connected.
+    template <typename scalar_type, typename index_type>
+    index_type Genrou<scalar_type, index_type>::size()
+    {
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      return ports_.out[GenrouSignalOutputs::pe].connected() ? pe + 1 : pe;
+    }
+
     /*!
      * @brief allocate method computes sparsity pattern of the Jacobian.
      */
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::allocate()
     {
-      if (!allocated_)
+      if (this->allocateForPorts() != 0)
       {
-        this->allocateVectors(size_);
+        return 1;
       }
       auto size = static_cast<size_t>(size_);
 
@@ -146,6 +154,12 @@ namespace GridKit
       if (auto speed_port = ports_.out.template get<GenrouSignalOutputs::speed>())
       {
         speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
+      }
+
+      if (auto port = ports_.out.template get<GenrouSignalOutputs::pe>())
+      {
+        constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+        port.link(&y_.getData()[pe], &this->getVariableIndex(pe));
       }
 
       allocated_ = true;
@@ -235,6 +249,12 @@ namespace GridKit
       y[14]       = iq;
       y[15]       = ir;
       y[16]       = ii;
+
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      if (size_ > pe)
+      {
+        y[pe] = this->toSystemBase(vr * ir + vi * ii);
+      }
 
       // TODO: Writing to an input signal seems very wrong. Check to see if this
       //       could be handled differently
@@ -371,6 +391,12 @@ namespace GridKit
       f[14] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
       f[15] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
       f[16] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+
+      constexpr auto pe = static_cast<IdxT>(GenrouInternalVariables::PE);
+      if (size_ > pe)
+      {
+        f[pe] = y[pe] - this->toSystemBase(vr * ir + vi * ii);
+      }
 
       return 0;
     }

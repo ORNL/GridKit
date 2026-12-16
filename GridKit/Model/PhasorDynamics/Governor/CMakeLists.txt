@@ -5,4 +5,5 @@
 
 add_subdirectory(Tgov1)
 add_subdirectory(GASTPTI)
+add_subdirectory(GGOV1)
 add_subdirectory(HYGOV)

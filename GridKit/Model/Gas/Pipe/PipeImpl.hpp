@@ -147,7 +147,7 @@ namespace GridKit::Gas
     m_ = initialMassFlow();
     for (auto i : Utilities::enum_values<PipeNodes>())
     {
-      nodes_[i]->addFlow(nodeFlow(i), m_, Tp_ * b1_ / 2, Tp_ * beta_);
+      nodes_[i]->addFlow(nodeFlow(i), Tp_ * b1_ / 2, Tp_ * beta_);
     }
   }
 
