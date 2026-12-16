@@ -79,7 +79,8 @@ namespace GridKit
           {
             c.parameters[key.value()] = raw_parameter.value().template get<bool>();
           }
-          else if (raw_parameter.value().is_number_float())
+          else if (raw_parameter.value().is_number_float()
+                   || (std::is_unsigned_v<IdxT> && raw_parameter.value().is_number_integer() && raw_parameter.value() < 0))
           {
             c.parameters[key.value()] = raw_parameter.value().template get<RealT>();
           }
@@ -94,6 +95,7 @@ namespace GridKit
                          << raw_parameter.value()
                          << " (typed as \"" << raw_parameter.value().type_name()
                          << "\")." << error_context.str() << std::endl;
+            throw std::runtime_error("JSON parser failed");
           }
         }
         else if (c.device_class == "Branch"
