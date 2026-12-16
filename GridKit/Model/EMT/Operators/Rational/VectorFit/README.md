@@ -1,8 +1,11 @@
 # VectorFit Model
 
-`VectorFit` represents a vector-fitted matrix rational approximation with real
-or complex poles and general residue matrices. For pole count $Q$, define the
-pole-index set
+`VectorFit` evaluates a fitted transfer matrix in the time domain using
+the supplied coefficients, poles and residues. For example,
+[`LoadZ`](../../../Component/Load/LoadZ/README.md) uses it to map phase
+currents to voltages through a frequency-dependent impedance.
+
+For $Q$ poles, the pole indices and transfer matrix are
 
 ```math
 \mathcal{Q} = \{q \in \mathbb{Z}_{>0} \mid q \le Q\}
@@ -13,8 +16,9 @@ pole-index set
   + \sum_{q \in \mathcal{Q}} \dfrac{\mathbf{R}_q}{s - p_q}
 ```
 
-`VectorFit` is a general rational operator; consuming models impose any
-physical constraints.
+The matrices $\mathbf{D}$ and $\mathbf{E}$ multiply the input and its time
+derivative, respectively. Each pole contributes a response weighted by its
+residue matrix. The consuming model imposes any physical constraints.
 
 > [!NOTE]
 > When the output is connected to a residual, `VectorFit` tags $u_k$ as
@@ -29,9 +33,9 @@ Figure 1: VectorFit model
 
 ## Model Parameters
 
-For output dimension $N$, input dimension $K$, pole count $Q$, input units
-$[u]$, and output units $[y]$, where $N$ and $K$ are the dimensions of the
-first of $\mathbf{D}$, $\mathbf{E}$ and $\mathbf{R}$ that is given:
+The first nonempty array among `D`, `E` and `residues` determines the number
+of outputs $N$ (rows) and inputs $K$ (columns). Omitted `D` and `E` default
+to zero. The input and output units are $[u]$ and $[y]$.
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----

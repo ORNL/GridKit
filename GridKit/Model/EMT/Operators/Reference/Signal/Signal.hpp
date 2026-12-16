@@ -17,7 +17,15 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// N signals, which are constant or follow the output added to their residuals
+    /**
+     * @brief Own the signal variables shared by EMT inputs.
+     *
+     * A constant signal holds its initial value. For a signal that follows
+     * an output, the producer adds its output to the residual of `s`.
+     * Readers can use both `s` and its time derivative in their residuals.
+     *
+     * In PhasorDynamics, `SignalNode` references a producer-owned variable.
+     */
     template <typename scalar_type, typename index_type>
     class Signal final : public Component<scalar_type, index_type>
     {
@@ -44,7 +52,7 @@ namespace GridKit
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT num_signals_{0};  ///< N
+      IdxT num_signals_{0};  ///< Number of scalar signals
       IdxT s_offset_{0};     ///< First local index of `s`
       bool constant_{false}; ///< Whether the signals are constant
     };

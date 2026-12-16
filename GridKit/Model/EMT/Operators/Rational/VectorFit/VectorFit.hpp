@@ -18,12 +18,15 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Vector-fitted rational operator
+     * @brief Evaluate a fitted matrix transfer function in the time domain.
      *
-     * The output dimension N and the input dimension K are those of the
-     * first of `D`, `E` and the residues that the data gives. `w` has K
-     * entries per real pole, then per conjugate pair, and `v` has K entries
-     * per conjugate pair.
+     * The caller supplies the coefficients, poles and residues. The output
+     * combines `D * u + E * du/dt` with the response of the pole states
+     * weighted by their residues. For example, `LoadZ` applies a fitted
+     * impedance to the phase currents to obtain a voltage.
+     *
+     * Each input has one state `w` per real pole and two states `w` and `v`
+     * per complex conjugate pair.
      */
     template <typename scalar_type, typename index_type>
     class VectorFit final : public Component<scalar_type, index_type>
@@ -44,13 +47,13 @@ namespace GridKit
 
       explicit VectorFit(const ModelDataT& data);
 
-      /// Output dimension N
+      /// Number of entries in the output vector
       IdxT numOutputs() const
       {
         return num_outputs_;
       }
 
-      /// Input dimension K
+      /// Number of entries in the input vector
       IdxT numInputs() const
       {
         return num_inputs_;
@@ -74,25 +77,25 @@ namespace GridKit
 
       void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;
 
-      IdxT num_outputs_{0};         ///< N
-      IdxT num_inputs_{0};          ///< K
-      IdxT num_real_poles_{0};      ///< Qr
-      IdxT num_conjugate_pairs_{0}; ///< Qc
+      IdxT num_outputs_{0};         ///< Rows of the transfer matrix
+      IdxT num_inputs_{0};          ///< Columns of the transfer matrix
+      IdxT num_real_poles_{0};      ///< Real poles, each with one state per input
+      IdxT num_conjugate_pairs_{0}; ///< Conjugate pairs, each with two states per input
       IdxT w_offset_{0};            ///< First local index of `w`
       IdxT v_offset_{0};            ///< First local index of `v`
       IdxT u_offset_{0};            ///< First external value of `u`
 
-      RealVectorT D_; ///< N by K
-      RealVectorT E_; ///< N by K
+      RealVectorT D_; ///< Coefficients of the input, stored by row
+      RealVectorT E_; ///< Coefficients of the input derivative, stored by row
 
       RealVectorT ar_; ///< Real poles
-      RealVectorT Ar_; ///< Their residues, Qr by N by K
+      RealVectorT Ar_; ///< Residues indexed by real pole, output and input
       RealVectorT ac_; ///< Real part of the first pole of each conjugate pair
       RealVectorT wc_; ///< Its imaginary part
-      RealVectorT Ac_; ///< Real part of its residues, Qc by N by K
-      RealVectorT Bc_; ///< Imaginary part of its residues, Qc by N by K
+      RealVectorT Ac_; ///< Real parts of residues indexed by pair, output and input
+      RealVectorT Bc_; ///< Imaginary parts in the same order
 
-      bool residues_shaped_{true}; ///< Whether the residues are N by K by Q
+      bool residues_shaped_{true}; ///< Whether each output-input pair has one residue per pole
       bool real_residues_{true};   ///< Whether each real pole has real residues
       bool conjugate_pairs_{true}; ///< Whether complex poles and residues come in conjugate pairs
     };

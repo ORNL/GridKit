@@ -16,32 +16,32 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Inputs of a `VectorFit`, connected by its parent
+    /// Inputs of a `VectorFit`
     enum class VectorFitInputs : size_t
     {
-      u, ///< \f$\mathbf{u}\f$ Input, of size K
+      u, ///< Input vector
     };
 
-    /// Outputs of a `VectorFit`, connected by its parent
+    /// Outputs of a `VectorFit`
     enum class VectorFitOutputs : size_t
     {
-      y, ///< \f$\mathbf{y}\f$ Output, of size N
+      y, ///< Output vector
     };
 
-    /// Parameters of a `VectorFit` with output dimension N and input dimension K
+    /// Parameters of a `VectorFit`
     enum class VectorFitParameters : size_t
     {
-      D,        ///< \f$\mathbf{D}\f$ Constant coefficient, N by K [[y]/[u]]
-      E,        ///< \f$\mathbf{E}\f$ Linear coefficient, N by K [s [y]/[u]]
-      poles,    ///< \f$\mathbf{p}\f$ Poles [1/s]
-      residues, ///< \f$\mathbf{R}\f$ Residues, N by K by Q [[y]/(s [u])]
+      D,        ///< Coefficients of the input, indexed by output and input
+      E,        ///< Coefficients of the input derivative, indexed by output and input
+      poles,    ///< Real and imaginary parts of each pole [1/s]
+      residues, ///< Complex residues indexed by output, input and pole
     };
 
     /// Internal variables of a `VectorFit`
     enum class VectorFitInternalVariables : size_t
     {
-      w, ///< \f$\mathbf{w}_q\f$ Real memory states [s [u]]
-      v, ///< \f$\mathbf{v}_q\f$ Imaginary memory states [s [u]]
+      w, ///< Real memory states for real poles followed by conjugate pairs
+      v, ///< Imaginary memory states for conjugate pairs
     };
 
     /// Data of a `VectorFit`
@@ -69,17 +69,17 @@ namespace GridKit
         .class_name  = "VectorFit",
         .description = "Vector-fitted rational operator",
         .parameters  = {{
-            {VectorFitParameters::D, "[y]/[u]", "\\mathbf{D}", "Constant coefficient, N by K"},
-            {VectorFitParameters::E, "\\mathrm{s}[y]/[u]", "\\mathbf{E}", "Linear coefficient, N by K"},
+            {VectorFitParameters::D, "[y]/[u]", "\\mathbf{D}", "Input coefficients by output and input"},
+            {VectorFitParameters::E, "\\mathrm{s}[y]/[u]", "\\mathbf{E}", "Input derivative coefficients by output and input"},
             {VectorFitParameters::poles, "\\mathrm{s}^{-1}", "\\mathbf{p}", "Poles"},
-            {VectorFitParameters::residues, "[y]/(\\mathrm{s}[u])", "\\mathbf{R}", "Residues, N by K by Q"},
+            {VectorFitParameters::residues, "[y]/(\\mathrm{s}[u])", "\\mathbf{R}", "Residues by output, input and pole"},
         }},
         .buses       = {},
         .inputs      = {{
-            {VectorFitInputs::u, "Input, of size K"},
+            {VectorFitInputs::u, "Input vector"},
         }},
         .outputs     = {{
-            {VectorFitOutputs::y, "Output, of size N"},
+            {VectorFitOutputs::y, "Output vector"},
         }},
         .variables   = {{
             {VectorFitInternalVariables::w, "\\mathrm{s}[u]", "Real memory states"},

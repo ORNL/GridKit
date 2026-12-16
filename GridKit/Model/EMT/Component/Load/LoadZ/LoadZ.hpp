@@ -20,10 +20,10 @@ namespace GridKit
     /// Submodels of a `LoadZ`
     enum class LoadZSubmodels : size_t
     {
-      z, ///< \f$\mathbf{z}\f$ Impedance
+      z, ///< Impedance operator
     };
 
-    /// N-phase impedance load
+    /// Polyphase impedance load
     template <typename scalar_type, typename index_type>
     class LoadZ final : public Component<scalar_type, index_type>
     {
@@ -57,7 +57,7 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
-      IdxT num_phases_{0}; ///< N
+      IdxT num_phases_{0}; ///< Number of phases
       IdxT i_offset_{0};   ///< First local index of `i`
       IdxT bus_offset_{0}; ///< First external value of `bus`
     };

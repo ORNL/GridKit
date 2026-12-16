@@ -16,7 +16,7 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// Buses of a `LoadZ`, each of size N
+    /// Buses of a `LoadZ`
     enum class LoadZBuses : size_t
     {
       bus, ///< Bus of the load
@@ -25,14 +25,14 @@ namespace GridKit
     /// Parameters of a `LoadZ`
     enum class LoadZParameters : size_t
     {
-      N, ///< \f$N\f$ Number of phases
-      Z, ///< \f$\mathbf{z}\f$ Impedance, N by N
+      N, ///< Number of phases
+      Z, ///< Impedance matrix with one row and column per phase
     };
 
-    /// Internal variables of a `LoadZ`, each of size N
+    /// Internal variables of a `LoadZ`
     enum class LoadZInternalVariables : size_t
     {
-      i, ///< \f$\mathbf{i}\f$ Current injection into the bus [A]
+      i, ///< Current injected into each bus phase [A]
     };
 
     /// Data of a `LoadZ`
@@ -53,10 +53,10 @@ namespace GridKit
     /// Units, symbols and descriptions of a `LoadZ`
     inline constexpr LoadZManifest LOADZ_MANIFEST{
         .class_name  = "LoadZ",
-        .description = "N-phase impedance load",
+        .description = "Polyphase impedance load",
         .parameters  = {{
             {LoadZParameters::N, "-", "N", "Number of phases"},
-            {LoadZParameters::Z, "\\Omega", "\\mathbf{z}", "Impedance, N by N"},
+            {LoadZParameters::Z, "\\Omega", "\\mathbf{z}", "Impedance matrix with one row and column per phase"},
         }},
         .buses       = {{
             {LoadZBuses::bus, "Bus of the load"},
