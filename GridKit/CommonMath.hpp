@@ -40,6 +40,15 @@ namespace GridKit
       return HALF<RealT> * (ONE<RealT> + std::tanh(HALF<RealT> * MU<RealT> * x));
     }
 
+    /// Smooth set-reset latch rate, with reset priority.
+    template <class ScalarT>
+    __attribute__((always_inline)) inline ScalarT latch(
+        const ScalarT x, const ScalarT set, const ScalarT reset, const typename ScalarTraits<ScalarT>::RealT hold = 0.5)
+    {
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      return (ONE<RealT> - reset) * (set + (ONE<RealT> - set) * sigmoid(x - hold)) - x;
+    }
+
     /**
      * @brief Smooth one-sided ramp function
      *

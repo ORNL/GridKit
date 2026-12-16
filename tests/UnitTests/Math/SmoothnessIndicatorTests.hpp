@@ -51,6 +51,20 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome latch()
+      {
+        TestStatus success = true;
+        const auto x       = scalar(0.375);
+        const auto off     = scalar(0.0);
+        const auto on      = scalar(1.0);
+
+        success *= Math::latch(x, off, off) < off;
+        success *= Math::latch(x, off, off, QUARTER<RealT>) > off;
+        success *= Math::latch(x, on, off) == on - x;
+        success *= Math::latch(x, on, on, QUARTER<RealT>) == -x;
+        return success.report(__func__);
+      }
+
       TestOutcome clamp()
       {
         TestStatus success = true;

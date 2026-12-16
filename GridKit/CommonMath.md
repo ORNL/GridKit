@@ -366,13 +366,14 @@ The limits satisfy $\ell\le u$.
 
 ### Latch
 
-The domain of the function is $x,a,b\in[0,1]$ and the range is $[-1,1]$.
+The inputs $x,a,b$ and hold threshold $h$ lie in $[0,1]$. The default is $h=1/2$.
+The range is $[-1,1]$.
 
 ```math
 \begin{aligned}
-  \text{latch}(x,a,b)
-    &= (1-b)\left[a+(1-a)H(x-1/2)\right]-x \\[0pt]
-    &\approx (1-b)\left[a+(1-a)\sigma(x-1/2)\right]-x
+  \text{latch}(x,a,b;h)
+    &= (1-b)\left[a+(1-a)H(x-h)\right]-x \\[0pt]
+    &\approx (1-b)\left[a+(1-a)\sigma(x-h)\right]-x
 \end{aligned}
 ```
 
@@ -380,10 +381,9 @@ The domain of the function is $x,a,b\in[0,1]$ and the range is $[-1,1]$.
 
 ![Smooth latch for all four set and reset combinations](../docs/Figures/CommonMath/latch-smooth.svg)
 
-- For $a=1$ and $b=0$, the output is $1-x$. 
-- For $b=1$, the output is $-x$
-regardless of $a$.
-- For $a=b=0$, the piecewise function is zero at $x=\{0,1\}$. The zeros of the smooth approximation approaches $x=\{0,0.5,1\}$ as $\mu\to\infty$.
+- For $a=1$ and $b=0$, the output is $1-x$.
+- For $b=1$, the output is $-x$ regardless of $a$.
+- For $a=b=0$, the latch holds high above $h$ and low below $h$.
 
 ## Control Blocks
 
