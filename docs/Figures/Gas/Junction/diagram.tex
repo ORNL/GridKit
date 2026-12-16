@@ -1,0 +1,34 @@
+\documentclass[tikz,border=12pt]{standalone}
+\input{../../EMT/diagram-style.tex}
+\input{../diagram-style.tex}
+
+\begin{document}
+\begin{tikzpicture}[emt diagram]
+
+% Reversing the flow at terminal 2 changes the same tee from splitter to mixer.
+\foreach \x/\mode/\direction/\sign in {
+    0/{(a) Splitter}/->/<,
+    7.8/{(b) Mixer}/<-/>} {
+    \begin{scope}[xshift=\x cm]
+        \draw[pipe, ->] (-3.3, 0) -- (-1.5, 0)
+            node[midway, above, sig] {$\Delta m_1 > 0$};
+        \draw[pipe] (-1.5, 0) -- (1.5, 0);
+        \draw[pipe, \direction] (1.5, 0) -- (3.3, 0)
+            node[midway, above, sig] {$\Delta m_2 \sign 0$};
+        \draw[pipe, ->] (0, 0) -- (0, -1.65)
+            node[below, sig] {$\Delta m_3 < 0$};
+
+        % Pressure transmitter.
+        \node[instrument] (meter) at (0, 1.05) {PT};
+        \draw[semithick] (0, 0) -- (meter.south);
+        \node[signal, label={[sig]above:$p$}] (output) at (2.1, 1.05) {};
+        \draw[line] (meter.east) -- (output);
+        \draw[->, line] (output) -- (3.0, 1.05);
+
+        \draw[enclosure] (-1.15, -0.85) rectangle (1.15, 1.7);
+        \node[font=\small\sffamily] at (0, -2.5) {\mode};
+    \end{scope}
+}
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,31 @@
+\documentclass[tikz,border=12pt]{standalone}
+\input{../../EMT/diagram-style.tex}
+\input{../diagram-style.tex}
+
+\begin{document}
+\begin{tikzpicture}[emt diagram]
+
+% The compressor passage narrows from suction to discharge.
+\node[draw, semithick, circle, minimum size=1.6cm, inner sep=0pt]
+    (compressor) at (0, 0) {$\alpha$};
+\draw[semithick] (compressor.135) -- (compressor.22);
+\draw[semithick] (compressor.225) -- (compressor.-22);
+
+% Positive mass flow from suction to discharge.
+\draw[->, pipe] (-3.8, 0) node[left, sig] {$m$} -- (compressor.west);
+\node[signal, label={[sig]above:$p^\mathrm{s}$}] at (-2.9, 0) {};
+\draw[->, pipe] (compressor.east) -- (3.8, 0) node[right, sig] {$m$};
+
+% Pressure transmitter.
+\node[instrument] (meter) at (1.4, 1.1) {PT};
+\draw[semithick] (1.4, 0) -- (meter.south);
+
+% Discharge pressure.
+\node[signal, label={[sig]above:$p$}] (output) at (2.9, 1.1) {};
+\draw[line] (meter.east) -- (output);
+\draw[->, line] (output) -- (3.8, 1.1);
+
+\draw[enclosure] (-2.1, -1.2) rectangle (2.1, 1.75);
+
+\end{tikzpicture}
+\end{document}
