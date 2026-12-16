@@ -226,26 +226,16 @@ namespace GridKit
         PhasorDynamics::Genrou<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
 
-        // Answer key is available only in double precision.
-        // Therefore, only double precision tests are done at this time.
+        // At delta = pi, id = 0.25, iq = -0.9, psidpp = 0.1 and psiqpp = -0.01.
         const std::vector<ScalarT> res_answer = {
             -2.0 * std::numbers::pi_v<RealT> * 60.0,
-            -static_cast<ScalarT>(10.) / static_cast<ScalarT>(9.),
-            -static_cast<ScalarT>(223.) / static_cast<ScalarT>(525.),
-            -54.75,
-            -9.6,
-            static_cast<ScalarT>(892.) / static_cast<ScalarT>(375.),
-            0.21,
-            -0.07,
-            -0.19223748416156686,
-            2.0,
-            1.4,
-            0.31,
-            2.211,
-            0.85,
-            1.2,
-            -static_cast<ScalarT>(13.) / static_cast<ScalarT>(130.),
-            -static_cast<ScalarT>(143.) / static_cast<ScalarT>(52.)};
+            -2101.0 / 1440.0,
+            -13.0 / 30.0,
+            -48.375,
+            -14.4,
+            2.272,
+            349.0 / 260.0,
+            -147.0 / 65.0};
 
         bus.allocate();
         bus.initialize();
@@ -262,23 +252,14 @@ namespace GridKit
 
         static constexpr auto pi = std::numbers::pi_v<RealT>;
 
-        y[0]  = pi;  // delta
-        y[1]  = 2.0; // omega
-        y[2]  = 2.0; // Eqp
-        y[3]  = .1;  // psidp
-        y[4]  = .01; // psiqp
-        y[5]  = .6;  // Edp
-        y[6]  = .2;  // psiqp
-        y[7]  = .03; // psidpp
-        y[8]  = .01; // psipp
-        y[9]  = 2.0; // ksat
-        y[10] = .8;  // vd
-        y[11] = .4;  // vq
-        y[12] = 2.0; // telec
-        y[13] = 1.1; // id
-        y[14] = .3;  // iq
-        y[15] = .9;  // ir
-        y[16] = .25; // ii
+        y[0] = pi;  // delta
+        y[1] = 2.0; // omega
+        y[2] = 2.0; // Eqp
+        y[3] = .1;  // psidp
+        y[4] = .01; // psiqp
+        y[5] = .6;  // Edp
+        y[6] = .9;  // ir
+        y[7] = .25; // ii
 
         // Set derivative values matching the answer key
         yp[0] = 2.0 * pi * 60.0; // delta_dot

@@ -31,10 +31,7 @@ namespace GridKit
         EFDP, ///< Efd (pre multiplication)
         VFX,  ///< Exciter feedback
         VTR,  ///< Terminal voltage error
-        VF,   ///< Feedback voltage
-        VE,   ///< Exciter control voltage
         EFD,  ///< Efd
-        KSAT, ///< \f$E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')\f$ Scaled-quadratic saturation contribution
       };
 
       /// External variables of a `Ieeet1`
