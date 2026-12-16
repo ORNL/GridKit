@@ -15,15 +15,13 @@ $C_i(p)$ in seconds.
 
 At a pipe end, between two pipes, at a tee or at a trading hub, GridKit
 uses the continuous-time form of the mass balance in
-[Gyrya and Zlotnik, Eq. (30) and §4.3](https://arxiv.org/pdf/1803.00418#page=10).
+Gyrya and Zlotnik, [Eq. (30)](https://arxiv.org/pdf/1803.00418#page=10) and
+[§4.3](https://arxiv.org/pdf/1803.00418#page=13).
 
 ```math
-0 = -C(p)\,\dot p - w + \sum_i \Delta m_i,
+0 = -C(p)\,\dot p + \sum_i \Delta m_i,
 \qquad C(p) = \sum_i C_i(p), \qquad C(0)>0.
 ```
-
-The applied withdrawal $w$ is positive out of the node and defaults to zero.
-The sum already includes flows through [Injection](Injection/README.md).
 
 A reservoir holds $p$ constant. A compressor sets its discharge pressure
 to a fixed multiple of its suction pressure.

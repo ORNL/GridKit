@@ -27,11 +27,11 @@ None.
 
 ## Model Ports
 
-Name       | Port     | Description
------------|----------|-------------------------------------------------
-`junction` | Gas node | Required gas terminal
-`m_inj`    | Input    | Required input of the requested mass flow [p.u.]
-`m`        | Output   | Optional output of the delivered mass flow [p.u.]
+Name    | Port     | Description
+--------|----------|--------------------------------------------------
+`node`  | Gas node | Required gas terminal
+`m_inj` | Input    | Required input of the requested mass flow [p.u.]
+`m`     | Output   | Optional output of the delivered mass flow [p.u.]
 
 ## Model Variables
 
@@ -91,9 +91,9 @@ None.
 
 ### Coupling Terms
 
-Terminal   | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
------------|-------------------------------|----------------------------------
-`junction` | $m$                           | $0$
+Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
+---------|-------------------------------|----------------------------------
+`node`   | $m$                           | $0$
 
 A gas turbine governor requests fuel with a negative flow on `m_inj`
 and reads the delivered flow $m$ from the optional `m` output.

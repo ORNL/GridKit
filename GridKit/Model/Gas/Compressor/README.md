@@ -28,10 +28,10 @@ None.
 
 ## Model Ports
 
-Name       | Port     | Description
------------|----------|-------------------------------------------------
-`junction` | Gas node | Required suction terminal
-`p`        | Output   | Optional output of the discharge pressure [p.u.]
+Name   | Port     | Description
+-------|----------|-------------------------------------------------
+`node` | Gas node | Required suction terminal
+`p`    | Output   | Optional output of the discharge pressure [p.u.]
 
 The downstream component connects to the discharge using the compressor ID.
 
@@ -81,9 +81,9 @@ Let $d$ be the terminal connected to the discharge. Its
 [flow and storage contributions](../README.md#pressure-nodes) enter the
 suction balance with $\dot p=\alpha\dot p^\mathrm{s}$.
 
-Terminal   | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p^\mathrm{s})$ [s]
------------|-------------------------------|---------------------------------------------
-`junction` | $\Delta m_d$                  | $\alpha C_d(\alpha p^\mathrm{s})$
+Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p^\mathrm{s})$ [s]
+---------|-------------------------------|---------------------------------------------
+`node`   | $\Delta m_d$                  | $\alpha C_d(\alpha p^\mathrm{s})$
 
 ## Initialization
 
@@ -96,6 +96,6 @@ $\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -            
 ## Monitors
 
 Monitor | Units  | Description          | Note
---------|--------|----------------------|-------------------------------
+--------|--------|----------------------|-----------------------------
 `p`     | [p.u.] | Discharge pressure   |
-`m`     | [p.u.] | Discharged mass flow | $C_d(p)\,\dot p - \Delta m_d$
+`m`     | [p.u.] | Discharged mass flow | $C_d(p) \dot p - \Delta m_d$

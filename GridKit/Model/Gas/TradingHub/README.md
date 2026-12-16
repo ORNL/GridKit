@@ -7,7 +7,7 @@ For a hub held at constant pressure, use a [Reservoir](../Reservoir/README.md).
 
 ## Block Diagram
 
-![Signed terminal flows and a withdrawal at a trading hub with pressure p](../../../../docs/Figures/Gas/TradingHub/diagram.png)
+![Signed terminal flows at a trading hub with pressure p](../../../../docs/Figures/Gas/TradingHub/diagram.png)
 
 Figure 1: Trading hub model.
 
@@ -21,7 +21,7 @@ None.
 
 ### Model Derived Parameters
 
-$C_H(p)$ is the sum of the $N$ [terminal storage coefficients](../README.md#pressure-nodes).
+None.
 
 ## Model Ports
 
@@ -55,14 +55,15 @@ None.
 
 ## Model Equations
 
-The hub balances the flows at $N$ terminals and the applied withdrawal $w$.
+The hub balances the flows at $n$ terminals.
+$C_H(p)$ is the sum of the $n$ [terminal storage coefficients](../README.md#pressure-nodes).
 
 ### Internal Equations
 
 #### Differential
 
 ```math
-0 = -C_H(p)\,\dot p - w + \sum_{i=1}^{N} \Delta m_i
+0 = -C_H(p)\,\dot p + \sum_{i=1}^{n} \Delta m_i
 ```
 
 #### Algebraic
@@ -71,7 +72,7 @@ None.
 
 ### Coupling Terms
 
-Each [Injection](../Injection/README.md) uses one of the $N$ terminals.
+Each [Injection](../Injection/README.md) uses one of the $n$ terminals.
 The optional `p` output reports the common pressure $p$.
 
 ## Initialization

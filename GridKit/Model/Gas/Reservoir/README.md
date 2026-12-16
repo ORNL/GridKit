@@ -33,9 +33,7 @@ Name | Port   | Description
 
 #### Differential
 
-Symbol | Units  | Description        | Note
--------|--------|--------------------|-----
-$p$    | [p.u.] | Reservoir pressure |
+None.
 
 #### Algebraic
 
@@ -57,9 +55,7 @@ None.
 
 #### Differential
 
-```math
-0 = -\dot p
-```
+None.
 
 #### Algebraic
 
@@ -74,15 +70,15 @@ optional `p` output.
 
 ### Initial Values
 
-Symbol | Units  | JSON | Description                | Default Value | Note
--------|--------|------|----------------------------|---------------|---------
-$p$    | [p.u.] | `p`  | Initial reservoir pressure | -             | Positive
+Symbol | Units  | JSON | Description        | Default Value | Note
+-------|--------|------|--------------------|---------------|---------
+$p$    | [p.u.] | `p`  | Reservoir pressure | -             | Positive
 
 ## Monitors
 
-Let $D$ be the terminals connected to the reservoir.
+The reservoir connects to $n$ terminals.
 
 Monitor | Units  | Description        | Note
---------|--------|--------------------|-------------------------------
+--------|--------|--------------------|------------------------------
 `p`     | [p.u.] | Reservoir pressure |
-`m`     | [p.u.] | Supplied mass flow | $-\sum_{d \in D} \Delta m_d$
+`m`     | [p.u.] | Supplied mass flow | $-\sum_{i=1}^{n} \Delta m_i$

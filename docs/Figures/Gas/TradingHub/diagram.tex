@@ -7,11 +7,10 @@
 
 % Terminal contributions are positive into the hub.
 \draw[pipe] (0, -1.45) -- (0, 0.95);
-\foreach \y/\flow in {0.6/m_1, 0/m_2, -1.1/m_N} {
+\foreach \y/\flow in {0.6/m_1, 0/m_2, -1.1/m_n} {
     \draw[->, pipe] (-2.8, \y) node[left, sig] {$\Delta \flow$} -- (0, \y);
 }
 \node at (-1.6, -0.55) {$\vdots$};
-\draw[->, pipe] (0, 0) -- (2.4, 0) node[right, sig] {$w$};
 
 % Pressure transmitter.
 \node[instrument] (meter) at (0, 1.7) {PT};

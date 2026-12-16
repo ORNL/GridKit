@@ -20,7 +20,7 @@ None.
 
 ### Model Derived Parameters
 
-$C_J(p)$ is the sum of the three [terminal storage coefficients](../README.md#pressure-nodes).
+None.
 
 ## Model Ports
 
@@ -56,7 +56,7 @@ None.
 
 The common pressure and signed mass balance follow
 [Hossbach et al., Eqs. (3)–(6)](https://arxiv.org/pdf/2010.08614#page=3).
-The tee has no separate withdrawal ($w=0$).
+$C_J(p)$ is the sum of the three [terminal storage coefficients](../README.md#pressure-nodes).
 
 ### Internal Equations
 

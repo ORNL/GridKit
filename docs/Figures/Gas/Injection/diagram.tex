@@ -5,7 +5,7 @@
 \begin{document}
 \begin{tikzpicture}[emt diagram]
 
-% Process line from the junction to the supplier or consumer.
+% Process line from the node to the supplier or consumer.
 \draw[pipe] (-2.7, 0) -- (-0.45, 0);
 \draw[pipe] (0.45, 0) -- (2.9, 0);
 \draw[->, line] (-2.7, 0) -- (-3.6, 0) node[left, sig] {$\Delta m$};
@@ -15,7 +15,7 @@
 \draw[semithick, fill=white] (2.9, 0.28) -- (3.6, 0.28) -- (3.9, 0) -- (3.6, -0.28)
     -- (2.9, -0.28) -- cycle;
 
-% Pressure regulator; its delivered fraction falls with the junction pressure.
+% Pressure regulator; its delivered fraction falls with the node pressure.
 \draw[semithick, fill=white] (-0.45, 0.3) -- (-0.45, -0.3) -- (0, 0) -- cycle;
 \draw[semithick, fill=white] (0.45, 0.3) -- (0.45, -0.3) -- (0, 0) -- cycle;
 \draw[semithick] (0, 0) -- (0, 0.55);
@@ -23,7 +23,7 @@
     arc[start angle=0, end angle=180, radius=0.35] -- cycle;
 \node[sig] at (0, -0.6) {$h$};
 
-% Pressure controller sensing junction pressure.
+% Pressure controller sensing node pressure.
 \node[instrument] (controller) at (0, 1.75) {PC};
 \draw[semithick] (0, 0.9) -- (controller.south);
 \draw[semithick] (controller.west) -- (-0.95, 1.75) -- (-0.95, 0);

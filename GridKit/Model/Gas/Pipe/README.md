@@ -54,10 +54,10 @@ $T_p$ and $T_m$ are the pressure and mass-flow time scales in seconds.
 
 ## Model Ports
 
-Name        | Port     | Description
-------------|----------|-----------------------------
-`junction1` | Gas node | Required terminal 1 at $x=0$
-`junction2` | Gas node | Required terminal 2 at $x=L$
+Name    | Port     | Description
+--------|----------|-----------------------------
+`node1` | Gas node | Required terminal 1 at $x=0$
+`node2` | Gas node | Required terminal 2 at $x=L$
 
 ## Model Variables
 
@@ -66,9 +66,9 @@ Name        | Port     | Description
 #### Differential
 
 Symbol   | Units  | Description       | Note
----------|--------|-------------------|---------------------------------------------------------------
-$p_j$    | [p.u.] | Node pressure     | $j \in \{1,\ldots,N-1\}$
-$m_k$    | [p.u.] | Segment mass flow | $k \in \{1,\ldots,N\}$, positive from terminal 1 to terminal 2
+---------|--------|-------------------|-------------------------------------------------------------------------
+$p_j$    | [p.u.] | Node pressure     | $j \in \lbrace 1,\ldots,N-1 \rbrace$
+$m_k$    | [p.u.] | Segment mass flow | $k \in \lbrace 1,\ldots,N \rbrace$, positive from terminal 1 to terminal 2
 
 #### Algebraic
 
@@ -119,15 +119,12 @@ None.
 Each pipe end stores $m^\mathrm{sys} T_p\rho(p)/2$ kg at its
 [node pressure](../README.md#pressure-nodes) $p$.
 
-Terminal    | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
-------------|-------------------------------|----------------------------------
-`junction1` | $-m_1$                        | $\tfrac{1}{2}T_p\rho'(p_0)$
-`junction2` | $m_N$                         | $\tfrac{1}{2}T_p\rho'(p_N)$
+Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
+---------|-------------------------------|----------------------------------
+`node1`  | $-m_1$                        | $\tfrac{1}{2}T_p\rho'(p_0)$
+`node2`  | $m_N$                         | $\tfrac{1}{2}T_p\rho'(p_N)$
 
 ## Initialization
-
-All segments start at the steady flow between the endpoint pressures, with
-$\Pi(p_j)$ varying linearly along the pipe.
 
 ### Initial Values
 
@@ -139,6 +136,6 @@ Terminal outflow is $\Delta m_i$ minus the rate of accumulation in the adjacent 
 
 Monitor    | Units  | Description           | Note
 -----------|--------|-----------------------|------------------------------------------------------------------------------------------------------------
-`m1`       | [p.u.] | Outflow at terminal 1 | $-m_1 - \tfrac{1}{2}T_p\rho'(p_0)\dot p_0$
-`m2`       | [p.u.] | Outflow at terminal 2 | $m_N - \tfrac{1}{2}T_p\rho'(p_N)\dot p_N$
+`mout1`    | [p.u.] | Outflow at terminal 1 | $-m_1 - \tfrac{1}{2}T_p\rho'(p_0)\dot p_0$
+`mout2`    | [p.u.] | Outflow at terminal 2 | $m_N - \tfrac{1}{2}T_p\rho'(p_N)\dot p_N$
 `linepack` | [kg]   | Gas mass in the pipe  | $m^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$
