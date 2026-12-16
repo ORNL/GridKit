@@ -14,6 +14,7 @@ int main()
   result += test.parameterSetters();
   result += test.residual();
   result += test.initialServiceStatus();
+  result += test.terminalTrip();
   result += test.offNominalResidual();
   result += test.jacobian();
   result += test.offNominalJacobian();

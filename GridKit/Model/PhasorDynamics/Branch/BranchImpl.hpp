@@ -7,6 +7,9 @@
  *
  */
 
+#include <format>
+
+#include <GridKit/Definitions.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
@@ -57,7 +60,7 @@ namespace GridKit
     }
 
     /*!
-     * @brief allocate method computes sparsity pattern of the Jacobian.
+     * @brief Compute open-end admittances for branches with trip inputs.
      */
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::allocate()
@@ -71,8 +74,11 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
-      wb_.resize(2);
-      h_.resize(2);
+      // Only switched branches need open-end admittances after wiring.
+      if (hasTripInputs())
+      {
+        setDerivedParams();
+      }
 
       allocated_ = true;
       return 0;
@@ -115,6 +121,14 @@ namespace GridKit
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
 
+      for (auto input : Utilities::enum_values<BranchSignalInputs>())
+      {
+        const auto& port = ports_.in[input];
+        checks.check(!port.connected() || port.linked(),
+                     std::format("{} has no linked source", Utilities::enum_name(input)));
+      }
+      checks.check(!ports_.in[BranchSignalInputs::trip1] || valid_y11_, "trip1 requires nonzero Y11");
+      checks.check(!ports_.in[BranchSignalInputs::trip2] || valid_y22_, "trip2 requires nonzero Y22");
       return checks;
     }
 
@@ -129,19 +143,6 @@ namespace GridKit
       }
       setDerivedParams();
       return 0;
-    }
-
-    template <typename scalar_type, typename index_type>
-    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::addAdmittanceContribution(
-        const RealT   G,
-        const RealT   B,
-        const ScalarT Vr,
-        const ScalarT Vi,
-        ScalarT&      Ir,
-        ScalarT&      Ii)
-    {
-      Ir += G * Vr - B * Vi;
-      Ii += B * Vr + G * Vi;
     }
 
     template <typename scalar_type, typename index_type>
@@ -173,6 +174,21 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setAbsoluteTolerance(RealT)
     {
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline int Branch<scalar_type, index_type>::evaluateBusResidual(
+        const ScalarT*, const ScalarT*, const ScalarT* w, ScalarT* h)
+    {
+      // Enzyme's sparse output requires one store per residual.
+      ScalarT ir1, ii1, ir2, ii2;
+      terminalCurrent(BranchBuses::bus1, w, ir1, ii1);
+      terminalCurrent(BranchBuses::bus2, w, ir2, ii2);
+      h[IR1] = ir1;
+      h[II1] = ii1;
+      h[IR2] = ir2;
+      h[II2] = ii2;
       return 0;
     }
 
@@ -250,18 +266,22 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::evaluateResidual()
     {
-      ScalarT ir1{0.0};
-      ScalarT ii1{0.0};
-      ScalarT ir2{0.0};
-      ScalarT ii2{0.0};
+      const auto w = terminalInputs();
+      ScalarT    h[NUM_CURRENTS];
+      if (hasTripInputs())
+      {
+        evaluateBusResidual(nullptr, nullptr, w.data(), h);
+      }
+      else
+      {
+        closedCurrent(BranchBuses::bus1, w.data(), h[IR1], h[II1]);
+        closedCurrent(BranchBuses::bus2, w.data(), h[IR2], h[II2]);
+      }
 
-      terminalCurrent1(ir1, ii1);
-      terminalCurrent2(ir2, ii2);
-
-      Ir1() += ir1;
-      Ii1() += ii1;
-      Ir2() += ir2;
-      Ii2() += ii2;
+      Ir1() += h[IR1];
+      Ii1() += h[II1];
+      Ir2() += h[IR2];
+      Ii2() += h[II2];
 
       if (auto bus = bus_ports_.template get<ModelDataT::Buses::bus1>(); bus->size() > 0)
       {
@@ -275,24 +295,100 @@ namespace GridKit
       return 0;
     }
 
+    /// Terminal current with both breakers closed.
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent1(ScalarT& Ir, ScalarT& Ii)
+    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::closedCurrent(
+        BranchBuses terminal, const ScalarT* w, ScalarT& Ir, ScalarT& Ii) const
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      const bool  first = terminal == BranchBuses::bus1;
+      const RealT G1    = first ? g11_ : g21_;
+      const RealT B1    = first ? b11_ : b21_;
+      const RealT G2    = first ? g12_ : g22_;
+      const RealT B2    = first ? b12_ : b22_;
 
-      addAdmittanceContribution(g11_, b11_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g12_, b12_, Vr2(), Vi2(), Ir, Ii);
+      Ir = (G1 * w[VR1] - B1 * w[VI1]) + (G2 * w[VR2] - B2 * w[VI2]);
+      Ii = (B1 * w[VR1] + G1 * w[VI1]) + (B2 * w[VR2] + G2 * w[VI2]);
+    }
+
+    /// Current into the selected bus, including charging when the far end opens.
+    template <typename scalar_type, typename index_type>
+    __attribute__((always_inline)) inline void Branch<scalar_type, index_type>::terminalCurrent(
+        BranchBuses terminal, const ScalarT* w, ScalarT& Ir, ScalarT& Ii) const
+    {
+      closedCurrent(terminal, w, Ir, Ii);
+
+      const bool    first = terminal == BranchBuses::bus1;
+      const ScalarT u1    = Math::below(w[TRIP1], HALF<RealT>);
+      const ScalarT u2    = Math::below(w[TRIP2], HALF<RealT>);
+      const ScalarT uo    = first ? u1 * (ONE<RealT> - u2) : u2 * (ONE<RealT> - u1);
+      const RealT   Go    = first ? g1o_ : g2o_;
+      const RealT   Bo    = first ? b1o_ : b2o_;
+      const ScalarT Vr    = first ? w[VR1] : w[VR2];
+      const ScalarT Vi    = first ? w[VI1] : w[VI2];
+
+      Ir = u1 * u2 * Ir + uo * (Go * Vr - Bo * Vi);
+      Ii = u1 * u2 * Ii + uo * (Bo * Vr + Go * Vi);
+    }
+
+    /// Evaluate the monitored terminal current at the current iterate.
+    template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::evaluateOutput(TerminalCurrent output) const -> ScalarT
+    {
+      const bool first = output == IR1 || output == II1;
+      ScalarT    Ir, Ii;
+      terminalCurrent(first ? BranchBuses::bus1 : BranchBuses::bus2, terminalInputs().data(), Ir, Ii);
+      return output == IR1 || output == IR2 ? Ir : Ii;
     }
 
     template <typename scalar_type, typename index_type>
-    void Branch<scalar_type, index_type>::terminalCurrent2(ScalarT& Ir, ScalarT& Ii)
+    auto Branch<scalar_type, index_type>::terminalInputs() const -> std::array<ScalarT, NUM_TERMINAL_INPUTS>
     {
-      Ir = ScalarT{0.0};
-      Ii = ScalarT{0.0};
+      const auto& bus1  = bus_ports_[BranchBuses::bus1];
+      const auto& bus2  = bus_ports_[BranchBuses::bus2];
+      const auto& trip1 = ports_.in[BranchSignalInputs::trip1];
+      const auto& trip2 = ports_.in[BranchSignalInputs::trip2];
+      return {
+          bus1->Vr(),
+          bus1->Vi(),
+          bus2->Vr(),
+          bus2->Vi(),
+          trip1 ? trip1.readSignal() : ScalarT{0.0},
+          trip2 ? trip2.readSignal() : ScalarT{0.0},
+      };
+    }
 
-      addAdmittanceContribution(g21_, b21_, Vr1(), Vi1(), Ir, Ii);
-      addAdmittanceContribution(g22_, b22_, Vr2(), Vi2(), Ir, Ii);
+    template <typename scalar_type, typename index_type>
+    bool Branch<scalar_type, index_type>::hasSignalInputs() const
+    {
+      return hasTripInputs()
+             || bus_ports_[BranchBuses::bus1]->BusType() == BusT::BusTypeT::SIGNAL_VOLTAGE_IN
+             || bus_ports_[BranchBuses::bus2]->BusType() == BusT::BusTypeT::SIGNAL_VOLTAGE_IN;
+    }
+
+    /// Map the terminal inputs after all voltage and trip sources have indices.
+    template <typename scalar_type, typename index_type>
+    int Branch<scalar_type, index_type>::setSignalIndices()
+    {
+      if (!hasSignalInputs())
+      {
+        return 0;
+      }
+
+      const auto& bus1      = bus_ports_[BranchBuses::bus1];
+      const auto& bus2      = bus_ports_[BranchBuses::bus2];
+      const auto& trip1     = ports_.in[BranchSignalInputs::trip1];
+      const auto& trip2     = ports_.in[BranchSignalInputs::trip2];
+      const auto [vr1, vi1] = bus1->voltageIndices();
+      const auto [vr2, vi2] = bus2->voltageIndices();
+      ws_indices_           = {
+          vr1,
+          vi1,
+          vr2,
+          vi2,
+          trip1 ? trip1.signalVariableIndex() : INVALID_INDEX<IdxT>,
+          trip2 ? trip2.signalVariableIndex() : INVALID_INDEX<IdxT>,
+      };
+      return 0;
     }
 
     template <typename scalar_type, typename index_type>
@@ -338,64 +434,48 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::ir1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ir; });
+                    { return evaluateOutput(IR1); });
       monitor_->set(Variable::ii1, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
-                      return Ii; });
+                    { return evaluateOutput(II1); });
       monitor_->set(Variable::im1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus1, terminalInputs().data(), Ir, Ii);
                       return std::sqrt(Ir * Ir + Ii * Ii); });
       monitor_->set(Variable::p1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus1, terminalInputs().data(), Ir, Ii);
                       return Vr1() * Ir + Vi1() * Ii; });
       monitor_->set(Variable::q1, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent1(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus1, terminalInputs().data(), Ir, Ii);
                       return Vi1() * Ir - Vr1() * Ii; });
       monitor_->set(Variable::ir2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ir; });
+                    { return evaluateOutput(IR2); });
       monitor_->set(Variable::ii2, [this]
-                    {
-                      ScalarT Ir;
-                      ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
-                      return Ii; });
+                    { return evaluateOutput(II2); });
       monitor_->set(Variable::im2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus2, terminalInputs().data(), Ir, Ii);
                       return std::sqrt(Ir * Ir + Ii * Ii); });
       monitor_->set(Variable::p2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus2, terminalInputs().data(), Ir, Ii);
                       return Vr2() * Ir + Vi2() * Ii; });
       monitor_->set(Variable::q2, [this]
                     {
                       ScalarT Ir;
                       ScalarT Ii;
-                      terminalCurrent2(Ir, Ii);
+                      terminalCurrent(BranchBuses::bus2, terminalInputs().data(), Ir, Ii);
                       return Vi2() * Ir - Vr2() * Ii; });
     }
 
@@ -406,6 +486,13 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Branch<scalar_type, index_type>::setDerivedParams()
     {
+      const bool trip1 = ports_.in[BranchSignalInputs::trip1].connected();
+      const bool trip2 = ports_.in[BranchSignalInputs::trip2].connected();
+
+      g1o_ = ZERO<RealT>;
+      b1o_ = ZERO<RealT>;
+      g2o_ = ZERO<RealT>;
+      b2o_ = ZERO<RealT>;
       g11_ = RealT{0.0};
       b11_ = RealT{0.0};
       g12_ = RealT{0.0};
@@ -441,6 +528,28 @@ namespace GridKit
 
       g22_ = g_diag - RealT{0.5} * G_;
       b22_ = b_diag - RealT{0.5} * B_;
+
+      if (trip1 || trip2)
+      {
+        // Check the in-service diagonals even when the branch starts out of service.
+        valid_y11_     = g11_ != ZERO<RealT> || b11_ != ZERO<RealT>;
+        valid_y22_     = g22_ != ZERO<RealT> || b22_ != ZERO<RealT>;
+        // Real and imaginary parts of Y12 Y21 for the open-end reduction.
+        const RealT Gr = g12_ * g21_ - b12_ * b21_;
+        const RealT Br = b12_ * g21_ + g12_ * b21_;
+        if (trip2 && valid_y22_ && in_service_ != ZERO<RealT>)
+        {
+          const RealT d = g22_ * g22_ + b22_ * b22_;
+          g1o_          = g11_ - (Gr * g22_ + Br * b22_) / d;
+          b1o_          = b11_ - (Br * g22_ - Gr * b22_) / d;
+        }
+        if (trip1 && valid_y11_ && in_service_ != ZERO<RealT>)
+        {
+          const RealT d = g11_ * g11_ + b11_ * b11_;
+          g2o_          = g22_ - (Gr * g11_ + Br * b11_) / d;
+          b2o_          = b22_ - (Br * g11_ - Gr * b11_) / d;
+        }
+      }
 
       // An out-of-service branch has zero admittance
       g11_ *= in_service_;

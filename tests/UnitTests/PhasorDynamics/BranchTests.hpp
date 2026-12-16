@@ -126,6 +126,68 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome terminalTrip()
+      {
+        using namespace PhasorDynamics;
+        TestStatus         success = true;
+        Bus<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT> bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        auto data                                            = branchData(0.0, 0.1, 0.0, 0.2);
+        data.initial_values[BranchInitialValues::in_service] = false;
+        Branch<ScalarT, IdxT> branch(data);
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        SignalNode<ScalarT, IdxT> trip1, trip2;
+        branch.getPorts().in[BranchSignalInputs::trip1].connect(&trip1);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip2);
+        branch.allocate();
+        success       *= !branch.verify().passed();
+        ScalarT s1     = 0.0;
+        ScalarT s2     = 1.0;
+        IdxT    index  = INVALID_INDEX<IdxT>;
+        trip1.link(&s1, &index);
+        trip2.link(&s2, &index);
+        success *= branch.verify().passed();
+
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 0.0);
+        success *= isEqual(bus2.Ii(), 0.0);
+
+        // Only the connected end supplies charging current.
+        branch.setInService(true);
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 9.9 - 100.0 / 9.9, 1e-12);
+        success *= isEqual(bus2.Ii(), 0.0);
+
+        s1 = 1.0;
+        s2 = 0.0;
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 0.0);
+        success *= isEqual(bus2.Ii(), 0.6 * (9.9 - 100.0 / 9.9), 1e-12);
+
+        s2 = 1.0;
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 0.0);
+        success *= isEqual(bus2.Ii(), 0.0);
+
+        branch.setInService(false);
+        branch.setX(0.125);
+        branch.setB(16.0);
+        success *= !branch.verify().passed();
+        return success.report(__func__);
+      }
+
       TestOutcome offNominalResidual()
       {
         // Verifies tap, phase-shift, line-shunt, and bus-1 magnetizing-shunt contributions.

@@ -33,6 +33,8 @@ namespace GridKit
     /// Signal inputs supported for a branch
     enum class BranchSignalInputs : size_t
     {
+      trip1, ///< Optional bus-1 breaker trip command
+      trip2, ///< Optional bus-2 breaker trip command
     };
 
     /// Signal outputs supported for a branch
@@ -110,7 +112,10 @@ namespace GridKit
             {BranchBuses::bus1, "Required bus-1 terminal, the tapped side"},
             {BranchBuses::bus2, "Required bus-2 terminal"},
         }},
-        .inputs         = {},
+        .inputs         = {{
+            {BranchSignalInputs::trip1, "Optional bus-1 trip command"},
+            {BranchSignalInputs::trip2, "Optional bus-2 trip command"},
+        }},
         .outputs        = {},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},

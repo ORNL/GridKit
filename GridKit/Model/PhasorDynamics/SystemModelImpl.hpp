@@ -113,6 +113,7 @@ namespace GridKit
         auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
         branch->getBusPorts().connect(branchdata, lookup_bus);
+        branch->getPorts().connect(branchdata, signal_nodes_);
       }
 
       // Add loads
@@ -553,6 +554,16 @@ namespace GridKit
       if (!is_subsystem_)
       {
         checkUniqueIds(checks);
+      }
+
+      // Check signal-driven buses before mapping their voltage indices.
+      for (const auto& bus : buses_)
+      {
+        const auto bus_checks = bus->verify();
+        for (const auto& error : bus_checks.errors())
+        {
+          checks.fail(std::format("bus {}: {}", bus->busID(), error));
+        }
       }
 
       // Verify components

@@ -215,7 +215,9 @@ None.
 
 None.
 
-### External Equations
+### Coupling Terms
+
+#### Bus Residual Terms
 
 ```math
 \begin{aligned}
@@ -225,6 +227,10 @@ None.
   \Delta I^\text{bus}_{i2} &+= u_{12} I_{i2}^\mathrm{c} + u_2 (1 - u_1) I_{i2}^\mathrm{o}
 \end{aligned}
 ```
+
+#### Signal Inlet Terms
+
+The optional trip commands $s_1$ and $s_2$ determine the closed weights $u_1$ and $u_2$.
 
 ## Initialization
 

@@ -84,6 +84,12 @@ namespace GridKit
         return BusTypeT::SIGNAL_VOLTAGE_IN;
       }
 
+      std::array<IdxT, 2> voltageIndices() const override
+      {
+        return {ports_.in[BusSignalInputs::vr].signalVariableIndex(),
+                ports_.in[BusSignalInputs::vi].signalVariableIndex()};
+      }
+
       /**
        * @brief Bus voltage, real component, read from the `vr` inlet.
        *
