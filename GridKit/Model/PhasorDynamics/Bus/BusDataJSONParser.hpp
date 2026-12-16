@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/String.hpp>
@@ -121,7 +122,7 @@ namespace GridKit
               && static_cast<size_t>(input.value())
                      < Utilities::enum_size<SignalInputs>())
           {
-            raw_input.value().get_to(bd.signal_inputs[input.value()]);
+            bd.signal_inputs[input.value()] = readSignalId<IdxT>(raw_input.value());
           }
         }
       }
@@ -136,7 +137,7 @@ namespace GridKit
               && static_cast<size_t>(output.value())
                      < Utilities::enum_size<SignalOutputs>())
           {
-            raw_output.value().get_to(bd.signal_outputs[output.value()]);
+            bd.signal_outputs[output.value()] = readSignalId<IdxT>(raw_output.value());
           }
         }
       }

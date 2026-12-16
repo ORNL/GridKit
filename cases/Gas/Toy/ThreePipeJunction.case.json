@@ -1,0 +1,49 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ThreePipeJunction",
+    "case_description": "Three identical pipes meet at a junction between three reservoirs.",
+    "case_comments": ""
+  },
+  "params": {
+    "pressure_base": 1000000.0,
+    "mass_flow_base": 100.0
+  },
+  "signals": [
+    {"signal_id": 1, "name": "Junction pressure"}
+  ],
+  "devices": [
+    {
+      "class": "Pipe",
+      "id": "inlet",
+      "ports": {"node1": "supply", "node2": "tee"},
+      "params": {"L": 1000.0, "D": 0.5, "lambda": 0.01, "a": 350.0, "dxmax": 200.0},
+      "mon": ["mout2"]
+    },
+    {
+      "class": "Pipe",
+      "id": "outlet1",
+      "ports": {"node1": "tee", "node2": "delivery1"},
+      "params": {"L": 1000.0, "D": 0.5, "lambda": 0.01, "a": 350.0, "dxmax": 200.0},
+      "mon": ["mout1"]
+    },
+    {
+      "class": "Pipe",
+      "id": "outlet2",
+      "ports": {"node1": "tee", "node2": "delivery2"},
+      "params": {"L": 1000.0, "D": 0.5, "lambda": 0.01, "a": 350.0, "dxmax": 200.0},
+      "mon": ["mout1"]
+    },
+    {
+      "class": "Junction",
+      "id": "tee",
+      "ports": {"p": 1},
+      "params": {},
+      "mon": ["p"]
+    },
+    {"class": "Reservoir", "id": "supply", "ports": {}, "params": {}},
+    {"class": "Reservoir", "id": "delivery1", "ports": {}, "params": {}},
+    {"class": "Reservoir", "id": "delivery2", "ports": {}, "params": {}}
+  ]
+}

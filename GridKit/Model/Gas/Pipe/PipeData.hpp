@@ -1,6 +1,9 @@
 #pragma once
 
+#include <string>
+
 #include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
+#include <GridKit/Utilities/EnumMap.hpp>
 
 namespace GridKit::Gas
 {
@@ -29,7 +32,17 @@ namespace GridKit::Gas
   };
 
   template <typename RealT, typename IdxT>
-  using PipeData = PhasorDynamics::ComponentData<RealT, IdxT, PipeParameters, Utilities::EmptyEnum, Utilities::EmptyEnum, Utilities::EmptyEnum, PipeMonitorableVariables, Utilities::EmptyEnum>;
+  struct PipeData : PhasorDynamics::ComponentData<RealT,
+                                                  IdxT,
+                                                  PipeParameters,
+                                                  Utilities::EmptyEnum,
+                                                  Utilities::EmptyEnum,
+                                                  Utilities::EmptyEnum,
+                                                  PipeMonitorableVariables,
+                                                  Utilities::EmptyEnum>
+  {
+    Utilities::EnumMap<PipeNodes, std::string> nodes;
+  };
 
   inline constexpr PhasorDynamics::ComponentManifest<
       PipeParameters,

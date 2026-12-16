@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include <GridKit/Definitions.hpp>
+#include <GridKit/Model/Gas/Junction/Junction.hpp>
 #include <GridKit/Model/Gas/Pipe/Pipe.hpp>
 #include <GridKit/Model/Gas/Reservoir/Reservoir.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
@@ -40,6 +41,65 @@ namespace GridKit::Testing
       success *= p.getVariableIndex() == INVALID_INDEX<size_t>;
       success *= p.read() == 4.0;
       success *= source.pressureRate() == 0.0;
+      return success.report(__func__);
+    }
+
+    TestOutcome junction()
+    {
+      using namespace Gas;
+      TestStatus success = true;
+
+      JunctionData<double, size_t> data;
+      data.initial_values[JunctionInitialValues::p] = 2.0;
+      Junction<double, size_t>                   tee(data);
+      PhasorDynamics::SignalNode<double, size_t> p;
+      tee.getPorts().out[JunctionSignalOutputs::p].connect(&p);
+      tee.allocate();
+      success *= &p.read() == &tee.y().getData()[0];
+
+      ReservoirData<double, size_t> boundary;
+      boundary.initial_values[ReservoirInitialValues::p] = 2.0;
+      Reservoir<double, size_t> source(boundary);
+      auto                      pipe_data = pipeData();
+      pipe_data.monitored_variables       = {PipeMonitorableVariables::mout2};
+      Pipe<double, size_t> inlet(1.0, 1.0, pipe_data);
+      pipe_data.monitored_variables = {PipeMonitorableVariables::mout1};
+      Pipe<double, size_t> outlet1(1.0, 1.0, pipe_data), outlet2(1.0, 1.0, pipe_data);
+      inlet.connect(PipeNodes::node1, source);
+      inlet.connect(PipeNodes::node2, tee);
+      inlet.allocate();
+      success *= !tee.verify().passed();
+      for (auto* pipe : {&outlet1, &outlet2})
+      {
+        pipe->connect(PipeNodes::node1, tee);
+        pipe->connect(PipeNodes::node2, source);
+        pipe->allocate();
+      }
+      inlet.allocate();
+      success *= tee.verify().passed();
+      tee.initialize();
+
+      // Each half segment contributes pi seconds of storage at p = 2.
+      inlet.y().getData()[0]   = 5.0;
+      outlet1.y().getData()[0] = 1.0;
+      outlet2.y().getData()[0] = -2.0;
+      tee.yp().getData()[0]    = tee.pressureRate();
+      tee.evaluateResidual();
+      success          *= isEqual(tee.yp().getData()[0], 2.0 / std::numbers::pi);
+      success          *= isEqual(tee.getResidual().getData()[0], 0.0);
+      const auto flows  = monitoredValues({inlet.getMonitor(), outlet1.getMonitor(), outlet2.getMonitor()});
+      success          *= flows.size() == 4 && isEqual(flows[1], 3.0) && isEqual(flows[1] + flows[2] + flows[3], 0.0);
+#ifdef GRIDKIT_ENABLE_ENZYME
+      tee.updateTime(0.0, 1.0);
+      tee.evaluateJacobian();
+      auto* jac  = tee.getCooJacobian();
+      success   *= jac->getNnz() == 4;
+      success   *= isEqual(jac->getValues()[0], -1.5 - 3.0 * std::numbers::pi);
+#endif
+      success *= throws<std::logic_error>([&]()
+                                          { inlet.connect(PipeNodes::node1, tee); });
+      success *= tee.verify().passed();
+      success *= isEqual(tee.pressureRate(), 2.0 / std::numbers::pi);
       return success.report(__func__);
     }
 

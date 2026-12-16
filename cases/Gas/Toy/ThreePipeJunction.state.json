@@ -1,0 +1,13 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "description": "The supply is at 5.1 MPa and the junction and delivery reservoirs are at 5 MPa."
+  },
+  "devices": {
+    "supply": {"p": 5.1},
+    "tee": {"p": 5.0},
+    "delivery1": {"p": 5.0},
+    "delivery2": {"p": 5.0}
+  }
+}

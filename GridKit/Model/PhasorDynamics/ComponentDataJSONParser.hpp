@@ -8,7 +8,8 @@
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
+#include <GridKit/Model/PhasorDynamics/ModelData.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 #include <GridKit/Utilities/String.hpp>
@@ -20,36 +21,19 @@ namespace GridKit
     using json = nlohmann::json;
     using Log  = ::GridKit::Utilities::Logger;
 
-    /// JSON parser function for the `ComponentData` class and descendants
-    template <typename RealT,
-              typename IdxT,
-              typename Parameters,
-              typename Buses,
-              typename SignalInputs,
-              typename SignalOutputs,
-              typename MonitorableVariables,
-              typename InitialValues>
-      requires std::is_enum_v<Parameters>
-               && std::is_enum_v<Buses>
-               && std::is_enum_v<SignalInputs>
-               && std::is_enum_v<SignalOutputs>
-               && std::is_enum_v<MonitorableVariables>
-               && std::is_enum_v<InitialValues>
-    void from_json(const json&                   j,
-                   ComponentData<RealT,
-                                 IdxT,
-                                 Parameters,
-                                 Buses,
-                                 SignalInputs,
-                                 SignalOutputs,
-                                 MonitorableVariables,
-                                 InitialValues>& c)
+    /// Read the fields shared by components with different port mappings.
+    template <ModelData DataT>
+    void readComponentData(const json& j, DataT& c, std::stringstream& error_context)
     {
+      using RealT                = typename DataT::RealT;
+      using IdxT                 = typename DataT::IdxT;
+      using Parameters           = typename DataT::Parameters;
+      using MonitorableVariables = typename DataT::MonitorableVariables;
+
       j.at("class").get_to(c.device_class);
 
       j.at("id").get_to(c.disambiguation_string);
 
-      std::stringstream error_context;
       error_context << "\n\tSee the \"" << c.device_class
                     << "\" device with \"id\": \"" << c.disambiguation_string
                     << "\" in the \"devices\" list of your JSON file.";
@@ -108,11 +92,44 @@ namespace GridKit
         }
         else
         {
-          Log::error() << "\n\tInitial parameter \"" << raw_parameter.key()
-                       << "\" has no value." << error_context.str()
-                       << std::endl;
+          Log::error() << "\n\tUnknown parameter \"" << raw_parameter.key()
+                       << "\"." << error_context.str() << std::endl;
+          throw std::runtime_error("JSON parser failed");
         }
       }
+
+      if (j.contains("mon"))
+      {
+        for (auto& raw_monitored_variable : j.at("mon"))
+        {
+          auto var_name  = raw_monitored_variable.get<std::string>();
+          auto monitored = Utilities::enum_cast<MonitorableVariables>(var_name);
+          if (monitored.has_value())
+          {
+            c.monitored_variables.insert(monitored.value());
+          }
+          else
+          {
+            Log::error() << "\n\tInvalid monitored variable: \"" << var_name
+                         << "\" in \"mon\" list." << error_context.str()
+                         << std::endl;
+            throw std::runtime_error("JSON parser failed");
+          }
+        }
+      }
+    }
+
+    /// JSON parser function for the `ComponentData` class and descendants
+    template <ModelData DataT>
+    void from_json(const json& j, DataT& c)
+    {
+      using IdxT          = typename DataT::IdxT;
+      using Buses         = typename DataT::Buses;
+      using SignalInputs  = typename DataT::SignalInputs;
+      using SignalOutputs = typename DataT::SignalOutputs;
+
+      std::stringstream error_context;
+      readComponentData(j, c, error_context);
 
       // WARNING --- TEMPORARY --- : the C++ model data is
       // intentionally split into buses, signal inputs, and signal outputs.
@@ -135,7 +152,7 @@ namespace GridKit
             && static_cast<size_t>(signal_input.value())
                    < Utilities::enum_size<SignalInputs>())
         {
-          raw_port.value().get_to(c.signal_inputs[signal_input.value()]);
+          c.signal_inputs[signal_input.value()] = readSignalId<IdxT>(raw_port.value());
           continue;
         }
 
@@ -145,7 +162,7 @@ namespace GridKit
             && static_cast<size_t>(signal_output.value())
                    < Utilities::enum_size<SignalOutputs>())
         {
-          raw_port.value().get_to(c.signal_outputs[signal_output.value()]);
+          c.signal_outputs[signal_output.value()] = readSignalId<IdxT>(raw_port.value());
           continue;
         }
 
@@ -153,25 +170,6 @@ namespace GridKit
                      << "\" has no value." << error_context.str()
                      << std::endl;
         throw std::runtime_error("JSON parser failed");
-      }
-
-      if (j.contains("mon"))
-      {
-        for (auto& raw_monitored_variable : j.at("mon"))
-        {
-          auto var_name  = raw_monitored_variable.get<std::string>();
-          auto monitored = Utilities::enum_cast<MonitorableVariables>(var_name);
-          if (monitored.has_value())
-          {
-            c.monitored_variables.insert(monitored.value());
-          }
-          else
-          {
-            Log::error() << "\n\tInvalid monitored variable: \"" << var_name
-                         << "\" in \"mon\" list." << error_context.str()
-                         << std::endl;
-          }
-        }
       }
     }
   } // namespace PhasorDynamics

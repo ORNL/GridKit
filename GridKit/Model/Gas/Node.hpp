@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -31,6 +32,11 @@ namespace GridKit::Gas
       {
         return sign * component->y().getData()[index];
       }
+
+      IdxT variableIndex() const
+      {
+        return component->getVariableIndices()[static_cast<size_t>(index)];
+      }
     };
 
   public:
@@ -46,12 +52,26 @@ namespace GridKit::Gas
     virtual ScalarT pressureRate() const    = 0;
 
   private:
-    void addFlow(const Flow& flow)
+    void addFlow(const Flow& flow, RealT m, RealT storage_constant, RealT storage_slope)
     {
       flows_.push_back(flow);
+      m_                += flow.sign * m;
+      storage_constant_ += storage_constant;
+      storage_slope_    += storage_slope;
     }
 
   protected:
+    void verifyStorage(Model::ConfigurationChecks& checks) const
+    {
+      checks.check(std::isfinite(storage_constant_) && storage_constant_ > 0 && std::isfinite(storage_slope_),
+                   "invalid connected pipe storage");
+    }
+
+    ScalarT storage(const ScalarT& p) const
+    {
+      return storage_constant_ + storage_slope_ * p;
+    }
+
     ScalarT netFlow() const
     {
       ScalarT m{0.0};
@@ -62,6 +82,9 @@ namespace GridKit::Gas
       return m;
     }
 
+    RealT             m_{0}; ///< Net inflow at the initial node pressures.
+    RealT             storage_constant_{0};
+    RealT             storage_slope_{0};
     std::vector<Flow> flows_;
   };
 } // namespace GridKit::Gas

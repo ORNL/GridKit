@@ -164,7 +164,7 @@ namespace GridKit
             })";
 
         TestStatus                   success = true;
-        auto                         input   = json::parse(data);
+        const auto                   input   = json::parse(data);
         SystemModelData<RealT, IdxT> result  = input;
 
         success *= result.format_version == 0.2;
@@ -264,9 +264,15 @@ namespace GridKit
         success *= result.reecb[0].monitored_variables.contains(
             ReecbData::MonitorableVariables::pmeas);
 
-        input.at("devices").front().at("params").at("R")  = nullptr;
-        success                                          *= throws<std::runtime_error>([&]()
-                                              { (void) input.template get<SystemModelData<RealT, IdxT>>(); });
+        for (const auto& field : {json{{"params", {{"R", nullptr}}}},
+                                  json{{"params", {{"unknown", 1.0}}}},
+                                  json{{"mon", {"unknown"}}}})
+        {
+          auto invalid = input;
+          invalid.at("devices").front().update(field);
+          success *= throws<std::runtime_error>([&]()
+                                                { (void) invalid.template get<SystemModelData<RealT, IdxT>>(); });
+        }
 
         return success.report(__func__);
       }
@@ -405,7 +411,8 @@ namespace GridKit
             })";
 
         TestStatus                   success = true;
-        SystemModelData<RealT, IdxT> result  = json::parse(data);
+        const auto                   input   = json::parse(data);
+        SystemModelData<RealT, IdxT> result  = input;
 
         success *= result.format_version == 0.2;
         success *= result.format_revision == 0;
@@ -734,6 +741,17 @@ namespace GridKit
             ReecbData::MonitorableVariables::vmeas);
         success *= result.reecb[0].monitored_variables.contains(
             ReecbData::MonitorableVariables::pmeas);
+
+        for (const auto* path : {"/signals/0/signal_id", "/devices/1/ports/speed", "/devices/1/ports/pmech"})
+        {
+          for (const auto& id : {json(-1), json(1.75)})
+          {
+            auto invalid                          = input;
+            invalid.at(json::json_pointer(path))  = id;
+            success                              *= throws<std::runtime_error>([&]()
+                                                  { (void) invalid.template get<SystemModelData<RealT, IdxT>>(); });
+          }
+        }
 
         return success.report(__func__);
       }

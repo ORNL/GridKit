@@ -6,6 +6,7 @@ int main()
   GridKit::Testing::GasTests       test;
 
   result += test.reservoir();
+  result += test.junction();
   result += test.pipe();
   result += test.pipeInitialization();
 #ifdef GRIDKIT_ENABLE_ENZYME
