@@ -73,28 +73,45 @@ namespace GridKit
         waitForUpdate();
         for (const auto& point : *updated_)
         {
-          if (!std::isfinite(point.value) || point.value == arcade_initial_value || point.time != time)
+          if (!std::isfinite(point.value)
+              || point.value == arcade_initial_value
+              || point.time != time)
           {
-            throw std::runtime_error(std::string("Missing, invalid, or stale ARCADE input: ") + point.name);
+            throw std::runtime_error(
+                std::string("Missing, invalid, or stale ARCADE input: ")
+                + point.name);
           }
         }
         return {(*updated_)[0].value, (*updated_)[1].value};
       }
 
     private:
-      // IPC layout.
+      /// Simulation data for shared memory.
       struct Point
       {
-        char   name[128];
-        char   type[50];
+        /// Name of the value.
+        char name[128];
+
+        /// Type of the value.
+        char type[50];
+
+        /// Value.
         double value;
+
+        /// Simulation time at which the value was recorded.
         double time;
       };
 
+      /// Simulation metadata for shared memory.
       struct Metadata
       {
-        int    published;
-        int    updated;
+        /// Number of publish points.
+        int published;
+
+        /// Number of update points.
+        int updated;
+
+        /// Duration between simulation timestamps.
         double time_step;
       };
 
@@ -109,6 +126,7 @@ namespace GridKit
         }
       }
 
+      /// Semaphore deleter.
       struct CloseSemaphore
       {
         void operator()(sem_t* handle) const
@@ -117,18 +135,23 @@ namespace GridKit
         }
       };
 
+      /// Alias of a unique pointer wrapping a semaphore handle with its deleter.
       using Semaphore = std::unique_ptr<sem_t, CloseSemaphore>;
 
+      /// Open a semaphore.
       static Semaphore open(const char* name)
       {
         auto* handle = sem_open(name, 0);
         if (handle == SEM_FAILED)
         {
-          throw std::system_error(errno, std::generic_category(), std::string("Opening ARCADE semaphore ") + name);
+          throw std::system_error(errno,
+                                  std::generic_category(),
+                                  std::string("Opening ARCADE semaphore ") + name);
         }
         return Semaphore(handle);
       }
 
+      /// Shared memory detach deleter.
       struct Detach
       {
         void operator()(const void* address) const
@@ -137,18 +160,24 @@ namespace GridKit
         }
       };
 
+      /// Attach shared memory by a key.
       template <typename T>
       static std::unique_ptr<T, Detach> attach(key_t key)
       {
         const int id = shmget(key, sizeof(T), IPC_CREAT | 0600);
         if (id == -1)
         {
-          throw std::system_error(errno, std::generic_category(), "Opening ARCADE shared memory");
+          throw std::system_error(errno,
+                                  std::generic_category(),
+                                  "Opening ARCADE shared memory");
         }
+
         auto* address = shmat(id, nullptr, 0);
         if (address == reinterpret_cast<void*>(-1))
         {
-          throw std::system_error(errno, std::generic_category(), "Attaching ARCADE shared memory");
+          throw std::system_error(errno,
+                                  std::generic_category(),
+                                  "Attaching ARCADE shared memory");
         }
         return std::unique_ptr<T, Detach>(static_cast<T*>(address));
       }
@@ -159,13 +188,15 @@ namespace GridKit
       {
         for (const auto& tag : tags)
         {
-          if (tag.size() >= sizeof(Point::name) || tag.find_first_of(" \t\n\r\f\v,;:") != std::string::npos)
+          if (tag.size() >= sizeof(Point::name)
+              || tag.find_first_of(" \t\n\r\f\v,;:") != std::string::npos)
           {
             throw std::invalid_argument("Invalid ARCADE tag: " + tag);
           }
         }
       }
 
+      /// Initialize a set of points with tags and an initial value.
       static void initialize(Points& points, const Tags& tags, double initial_value)
       {
         points = {};
@@ -177,6 +208,7 @@ namespace GridKit
         }
       }
 
+      /// Write values to shared memory.
       void setPublished(const std::pair<double, double>& values, double time)
       {
         if (!std::isfinite(values.first) || !std::isfinite(values.second))
@@ -191,6 +223,7 @@ namespace GridKit
         }
       }
 
+      /// Try to wait on a semaphore.
       static bool tryWait(sem_t* semaphore, const char* operation)
       {
         if (sem_trywait(semaphore) == 0)
@@ -204,6 +237,7 @@ namespace GridKit
         throw std::system_error(errno, std::generic_category(), operation);
       }
 
+      /// Wait for an update from ARCADE.
       void waitForUpdate()
       {
         using namespace std::chrono_literals;
@@ -227,15 +261,35 @@ namespace GridKit
         }
       }
 
-      Semaphore                         stop_;
-      Semaphore                         announce_;
-      Semaphore                         publish_;
-      Semaphore                         update_;
-      std::chrono::milliseconds         timeout_;
-      std::unique_ptr<Points, Detach>   published_;
-      std::unique_ptr<Points, Detach>   updated_;
+      /// Semaphore indicating if the simulation has been terminated.
+      Semaphore stop_;
+
+      /// Semaphore used to notify the broker that metadata and signal
+      /// definitions have been populated.
+      Semaphore announce_;
+
+      /// Semaphore used to notify the broker that new output values have been
+      /// published.
+      Semaphore publish_;
+
+      /// Semaphore used to notify the simulator that the broker has completed
+      /// initialization or supplied new input values.
+      Semaphore update_;
+
+      /// Timeout for broker updates.
+      std::chrono::milliseconds timeout_;
+
+      /// Storage for signals provided to the broker.
+      std::unique_ptr<Points, Detach> published_;
+
+      /// Storage for signals provided by the broker.
+      std::unique_ptr<Points, Detach> updated_;
+
+      /// Description of input and output values.
       std::unique_ptr<Metadata, Detach> metadata_;
-      bool                              announced_{false};
+
+      /// Whether or not the client has announced itself to the broker.
+      bool announced_{false};
     };
   } // namespace CoSim
 } // namespace GridKit

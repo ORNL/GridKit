@@ -1,5 +1,6 @@
 gridkit_example_add_file(TwoBusCoSimClient.solver.json)
 gridkit_example_add_file(TwoBusCoSimServer.solver.json)
 add_subdirectory(partition)
+add_subdirectory(reference)
 
 add_cosim_test(TwoBusCoSimExample TwoBusCoSimServer TwoBusCoSimClient)

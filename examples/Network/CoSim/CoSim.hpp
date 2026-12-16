@@ -29,6 +29,7 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
+    /// Deserialize inputs from a JSON broker message.
     inline std::pair<double, double> decode(const std::string& message,
                                             const std::string& real_tag,
                                             const std::string& imag_tag)
@@ -50,6 +51,7 @@ namespace GridKit
       return {value(real_tag), value(imag_tag)};
     }
 
+    /// Serialize outputs for a JSON broker message.
     inline std::string encode(const std::pair<double, double>& values,
                               const std::string&               real_tag,
                               const std::string&               imag_tag)
@@ -61,6 +63,7 @@ namespace GridKit
       return json{{real_tag, values.first}, {imag_tag, values.second}}.dump();
     }
 
+    /// Run a co simulation.
     inline int run(int argc, const char* argv[], bool server)
     {
       using ScalarT = double;
@@ -223,7 +226,14 @@ namespace GridKit
         ida.configureSimulation();
         const auto steps = std::max(1, ida.getStepCount(tf, dt));
 
-        ida.initializeSimulation(0.0, server);
+        if (server)
+        {
+          ida.initializeSimulation(0.0);
+        }
+        else
+        {
+          ida.restartSimulation(0.0, false);
+        }
         sys.evaluateResidual();
 #ifdef GRIDKIT_COSIM_ARCADE
         if (arcade)
@@ -257,7 +267,7 @@ namespace GridKit
               t = end;
             }
           };
-          while (event != study.events.end() && event->time <= target + epsilon)
+          while (event != study.events.end() && event->time < target - epsilon)
           {
             advance(std::min(event->time, target));
             applyEvent(sys, *event++);
@@ -269,6 +279,12 @@ namespace GridKit
           if (!server)
           {
             receive(target);
+          }
+          while (event != study.events.end() && event->time <= target + epsilon)
+          {
+            applyEvent(sys, *event++);
+            ida.initializeSimulation(t);
+            sys.evaluateResidual();
           }
         }
         sys.stopMonitor();

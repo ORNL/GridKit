@@ -10,6 +10,7 @@ foreach(_target CoSimClient CoSimServer)
   target_include_directories(
     ${_target} PRIVATE ${PROJECT_SOURCE_DIR}/application/PhasorDynamics
                        ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/single_include)
+  install(TARGETS ${_target} EXPORT gridkit-targets RUNTIME)
 endforeach()
 
 if(UNIX)

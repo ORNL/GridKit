@@ -11,5 +11,8 @@
             "address": "tcp://127.0.0.1:5554",
             "inputs": "1_vr,1_vi"
         }
-    ]
+    ],
+    "reference_file": "reference/TwoBusCoSimServer.ref.csv",
+    "error_type": "absolute",
+    "error_tolerance": 1e-6
 }

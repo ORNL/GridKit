@@ -12,5 +12,8 @@
             "inputs": "1_ir,1_ii"
         }
     ],
-    "output_file": "client_mon.csv"
+    "output_file": "client_mon.csv",
+    "reference_file": "reference/ThreeBusCoSimClient.ref.csv",
+    "error_type": "absolute",
+    "error_tolerance": 0.003
 }

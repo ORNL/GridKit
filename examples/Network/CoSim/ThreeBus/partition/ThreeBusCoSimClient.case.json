@@ -16,9 +16,7 @@
             "class": "Bus",
             "name": "1",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         },
         {
             "number": 2,
@@ -27,18 +25,14 @@
             "ports_out": {"vr": 1, "vi": 2},
             "name": "2",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         },
         {
             "number": 3,
             "class": "Bus",
             "name": "3",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         }
     ],
     "signals": [
