@@ -165,6 +165,10 @@ namespace GridKit
         fault_g_ = R / (X * X + R * R);
         fault_b_ = -X / (X * X + R * R);
       }
+      if (auto valid = linear_cache_valid_.lock())
+      {
+        *valid = false;
+      }
       return 0;
     }
 

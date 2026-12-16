@@ -47,7 +47,7 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::evaluateCooJacobians()
     {
       // Initialize bus Jacobians
-      for (const auto& bus : buses_)
+      for (const auto& bus : evaluatedBuses())
       {
         bus->evaluateJacobian();
       }
@@ -227,6 +227,7 @@ namespace GridKit
       {
         linear_jacobian_.assign(nnz_, RealT{0});
         linear_entries_.clear();
+        active_buses_.clear();
         nonlinear_components_.clear();
         varying_jacobians_.clear();
 
@@ -265,7 +266,19 @@ namespace GridKit
         }
         for (auto* bus : buses_)
         {
-          addVarying(bus->getCooJacobian());
+          auto* jac = bus->getCooJacobian();
+          if (auto* pq = dynamic_cast<Bus<ScalarT, IdxT>*>(bus))
+          {
+            pq->bindLinearCache(cache_valid_);
+            if (!pq->hasFault() && jac != nullptr)
+            {
+              // An unfaulted PQ bus contributes zero but retains its COO slots.
+              offset += jac->getNnz();
+              continue;
+            }
+          }
+          active_buses_.push_back(bus);
+          addVarying(jac);
         }
         *cache_valid_ = true;
       }

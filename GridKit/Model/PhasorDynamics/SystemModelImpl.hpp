@@ -827,12 +827,12 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
-      if (*cache_valid_ && !linear_entries_.empty())
+      if (*cache_valid_)
       {
         std::fill_n(f_.getData(), size_, ScalarT{0});
       }
 
-      for (const auto& bus : buses_)
+      for (const auto& bus : evaluatedBuses())
       {
         bus->evaluateResidual();
       }

@@ -146,6 +146,11 @@ namespace GridKit
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
 
+      const std::vector<BusT*>& evaluatedBuses() const
+      {
+        return *cache_valid_ ? active_buses_ : buses_;
+      }
+
       const std::vector<ComponentT*>& evaluatedComponents() const
       {
         return *cache_valid_ ? nonlinear_components_ : components_;
@@ -161,6 +166,7 @@ namespace GridKit
       std::shared_ptr<bool>                     cache_valid_{std::make_shared<bool>(false)};
       std::vector<LinearEntry>                  linear_entries_;
       std::vector<RealT>                        linear_jacobian_;
+      std::vector<BusT*>                        active_buses_;
       std::vector<ComponentT*>                  nonlinear_components_;
       std::vector<std::pair<CooMatrixT*, IdxT>> varying_jacobians_;
 

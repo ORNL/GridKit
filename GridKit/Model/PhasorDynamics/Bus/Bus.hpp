@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 
 namespace GridKit
@@ -59,6 +61,16 @@ namespace GridKit
       virtual BusTypeT BusType() const override final
       {
         return BusTypeT::DEFAULT;
+      }
+
+      bool hasFault() const
+      {
+        return fault_g_ != ZERO<RealT> || fault_b_ != ZERO<RealT>;
+      }
+
+      void bindLinearCache(const std::shared_ptr<bool>& valid)
+      {
+        linear_cache_valid_ = valid;
       }
 
       ScalarT& Vr() override
@@ -166,6 +178,8 @@ namespace GridKit
       /* Fault admittance */
       RealT fault_g_{0.0};
       RealT fault_b_{0.0};
+
+      std::weak_ptr<bool> linear_cache_valid_;
     };
 
   } // namespace PhasorDynamics
