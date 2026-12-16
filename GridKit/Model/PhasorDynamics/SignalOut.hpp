@@ -28,6 +28,13 @@ namespace GridKit
         this->signal_node_->link(signal_var, global_index);
       }
 
+      /// Link a read-only output owned by the producing component.
+      void link(const typename SignalNodeT::ComputedOutput& output)
+      {
+        assert(this->connected());
+        this->signal_node_->link(output);
+      }
+
     protected:
       void assign(SignalNodeT* node) const override
       {

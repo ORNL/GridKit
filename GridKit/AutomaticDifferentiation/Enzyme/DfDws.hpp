@@ -6,6 +6,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <numeric>
+#include <span>
+
 #include <GridKit/AutomaticDifferentiation/Enzyme/EnzymeDefinitions.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/LowerSparseStorage.hpp>
 #include <GridKit/AutomaticDifferentiation/Enzyme/ModelWrappers.hpp>
@@ -95,6 +101,70 @@ namespace GridKit
                                      enzyme_dupnoneed,
                                      (ScalarT*) 0x1, // Unneeded primal residual (dummy pointer)
                                      d_output);      // Column var_i of the Jacobian
+            }
+          }
+        }
+
+        /// Apply (df/dws)(dws/dy) for signals listed in input enum order.
+        /// Reserve num_residuals * ports.maxInputNnz() entries after nnz.
+        template <size_t num_residuals, typename InputsT>
+        static void eval(ModelT*                  model,
+                         const InputsT&           inputs,
+                         const ScalarT*           wb,
+                         std::span<const ScalarT> ws,
+                         IdxT*                    rows,
+                         IdxT*                    cols,
+                         RealT*                   vals,
+                         IdxT&                    nnz)
+        {
+          constexpr size_t num_inputs = InputsT::size();
+          const auto&      residuals  = model->getResidualIndices();
+          assert(residuals.size() == num_residuals);
+          assert(ws.size() == num_inputs);
+
+          std::array<IdxT, num_inputs> indices;
+          std::iota(indices.begin(), indices.end(), IdxT{0});
+
+          std::array<IdxT, num_residuals * num_inputs>  signal_rows, signal_cols;
+          std::array<RealT, num_residuals * num_inputs> df_dws;
+          IdxT                                          signal_nnz = 0;
+
+          eval(model,
+               residuals.size(),
+               ws.size(),
+               residuals.data(),
+               indices.data(),
+               model->y().getData(),
+               model->yp().getData(),
+               wb,
+               ws.data(),
+               signal_rows.data(),
+               signal_cols.data(),
+               df_dws.data(),
+               signal_nnz);
+
+          IdxT       n     = 0;
+          const auto count = static_cast<size_t>(signal_nnz);
+          for (size_t k = 0; k < count; ++k)
+          {
+            if (k == 0 || signal_cols[k] != signal_cols[k - 1])
+            {
+              const auto input = static_cast<typename InputsT::KeyT>(signal_cols[k]);
+              n                = inputs[input].evaluateJacobian(cols + nnz, vals + nnz);
+            }
+
+            // Preserve dws/dy for the next residual using this input.
+            if (k + 1 < count && signal_cols[k] == signal_cols[k + 1])
+            {
+              std::copy_n(cols + nnz, n, cols + nnz + n);
+              std::copy_n(vals + nnz, n, vals + nnz + n);
+            }
+
+            for (IdxT j = 0; j < n; ++j)
+            {
+              rows[nnz]  = signal_rows[k];
+              vals[nnz] *= df_dws[k];
+              ++nnz;
             }
           }
         }

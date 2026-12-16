@@ -7,6 +7,11 @@
  *
  */
 
+#include <format>
+#include <stdexcept>
+#include <type_traits>
+
+#include <GridKit/Definitions.hpp>
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
@@ -74,6 +79,24 @@ namespace GridKit
         setDerivedParams();
       }
 
+      auto link_output = [&]<BranchSignalOutputs output>()
+      {
+        if (auto& port = ports_.out.template get<output>())
+        {
+          auto& current = currents_.template get<output>();
+          if (!current)
+          {
+            current = std::make_unique<CurrentOutput>(*this, output);
+          }
+          port.link(*current);
+        }
+      };
+
+      link_output.template operator()<BranchSignalOutputs::ir1>();
+      link_output.template operator()<BranchSignalOutputs::ii1>();
+      link_output.template operator()<BranchSignalOutputs::ir2>();
+      link_output.template operator()<BranchSignalOutputs::ii2>();
+
       allocated_ = true;
       return 0;
     }
@@ -129,7 +152,40 @@ namespace GridKit
         checks.check(g22_ != ZERO<RealT> || b22_ != ZERO<RealT>, "trip2 requires nonzero Y22");
       }
 
+      auto check_output = [&]<BranchSignalOutputs output>(const char* name)
+      {
+        const auto& port = ports_.out.template get<output>();
+        if (port.connected() && !port.linked())
+        {
+          checks.fail(std::format("{} signal attached but not linked, connect signal ports before allocate()", name));
+        }
+      };
+
+      check_output.template operator()<BranchSignalOutputs::ir1>("ir1");
+      check_output.template operator()<BranchSignalOutputs::ii1>("ii1");
+      check_output.template operator()<BranchSignalOutputs::ir2>("ir2");
+      check_output.template operator()<BranchSignalOutputs::ii2>("ii2");
+
       return checks;
+    }
+
+    template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::CurrentOutput::evaluateJacobian(
+        [[maybe_unused]] IdxT* cols, [[maybe_unused]] RealT* vals) const -> IdxT
+    {
+#ifdef GRIDKIT_ENABLE_ENZYME
+      if constexpr (std::is_same_v<ScalarT, RealT>)
+      {
+        // Select the terminal current even if the bus has no residual rows.
+        std::array<IdxT, NUM_CURRENTS> rows;
+        rows.fill(INVALID_INDEX<IdxT>);
+        rows[row_] = 0;
+
+        std::array<IdxT, NUM_INPUTS> row_indices;
+        return branch_.currentJacobian(rows, row_indices.data(), cols, vals);
+      }
+#endif
+      throw std::logic_error("Explicit branch current derivatives require Enzyme");
     }
 
     /// Put the branch in or out of service; out of service, it injects no current.

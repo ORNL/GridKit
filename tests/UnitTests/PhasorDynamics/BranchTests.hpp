@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -12,7 +13,9 @@
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalIn.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeSet.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -158,6 +161,97 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome currentOutputs()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        BusInfinite<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT>         bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        SignalNodeSet<ScalarT, IdxT> nodes;
+        nodes.add({.name = "ii1", .signal_id = 1});
+        nodes.add({.name = "trip2", .signal_id = 2});
+        ScalarT s2    = 0.0;
+        IdxT    index = 2;
+        nodes[2]->link(&s2, &index);
+
+        auto data                                     = branchData(0.0, 0.1, 0.0, 0.0);
+        data.signal_outputs[BranchSignalOutputs::ii1] = 1;
+        data.signal_inputs[BranchSignalInputs::trip2] = 2;
+        Branch<ScalarT, IdxT> branch(data);
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.getPorts().connect(data, nodes);
+        SignalIn<ScalarT, IdxT> ii1;
+        ii1.allowComputed();
+        ii1.connect(nodes[1]);
+        branch.allocate();
+        success *= branch.verify().passed();
+        success *= branch.size() == 0;
+        success *= isEqual(ii1.readSignal(), 4.0, 1e-12);
+
+        success *= branch.getPorts().maxInputNnz() == 1;
+#ifdef GRIDKIT_ENABLE_ENZYME
+        std::vector<IdxT>  cols(ii1.maxNnz());
+        std::vector<RealT> vals(ii1.maxNnz());
+        success                 *= ii1.evaluateJacobian(cols.data(), vals.data()) == 3;
+        const auto initial_cols  = cols;
+#endif
+
+        // No residual evaluation is needed between reads.
+        s2       = 0.5;
+        success *= isEqual(ii1.readSignal(), 2.0, 1e-12);
+#ifdef GRIDKIT_ENABLE_ENZYME
+        const auto nnz  = ii1.evaluateJacobian(cols.data(), vals.data());
+        success        *= nnz == 3 && cols == initial_cols;
+        DependencyTracking::Variable::DependencyMap gradient;
+        for (size_t k = 0; k < static_cast<size_t>(nnz); ++k)
+        {
+          gradient[cols[k]] += vals[k];
+        }
+        success *= isEqual(gradient, {{0, -5.0}, {1, 0.0}, {index, -Math::MU<RealT>}}, 1e-12);
+#endif
+        bus2.Vr()  = 0.8;
+        success   *= isEqual(ii1.readSignal(), 1.0, 1e-12);
+        branch.setInService(false);
+        success *= isEqual(ii1.readSignal(), 0.0, 1e-12);
+#ifdef GRIDKIT_ENABLE_ENZYME
+        success *= ii1.evaluateJacobian(cols.data(), vals.data()) == nnz;
+        success *= cols == initial_cols;
+        for (size_t k = 0; k < static_cast<size_t>(nnz); ++k)
+        {
+          success *= isEqual(vals[k], 0.0, 1e-12);
+        }
+#endif
+
+        const auto& trip2 = branch.getPorts().in[BranchSignalInputs::trip2];
+        IdxT        column;
+        RealT       value;
+        success *= trip2.maxNnz() == 1;
+        success *= trip2.evaluateJacobian(&column, &value) == 1;
+        success *= column == index && value == 1.0;
+        index    = INVALID_INDEX<IdxT>;
+        success *= branch.getPorts().maxInputNnz() == 0;
+        success *= trip2.evaluateJacobian(&column, &value) == 0;
+
+        // A trip input needs a single source variable.
+        try
+        {
+          branch.getPorts().in[BranchSignalInputs::trip1].connect(nodes[1]);
+          success = false;
+        }
+        catch (const std::runtime_error&)
+        {
+          success *= !branch.getPorts().in[BranchSignalInputs::trip1].connected();
+        }
+        return success.report(__func__);
+      }
+
       TestOutcome offNominalResidual()
       {
         // Verifies tap, phase-shift, line-shunt, and bus-1 magnetizing-shunt contributions.
@@ -209,7 +303,18 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> branch(data);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        using Output = typename Data::SignalOutputs;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> ir1, ii1, ir2, ii2;
+        branch.getPorts().out[Output::ir1].connect(&ir1);
+        branch.getPorts().out[Output::ii1].connect(&ii1);
+        branch.getPorts().out[Output::ir2].connect(&ir2);
+        branch.getPorts().out[Output::ii2].connect(&ii2);
         branch.allocate();
+        success *= isEqual(ir1.read(), Ir1);
+        success *= isEqual(ii1.read(), Ii1);
+        success *= isEqual(ir2.read(), Ir2);
+        success *= isEqual(ii2.read(), Ii2);
+
         branch.evaluateResidual();
 
         success *= isEqual(bus1.Ir(), Ir1);

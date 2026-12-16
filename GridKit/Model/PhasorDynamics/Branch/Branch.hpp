@@ -54,6 +54,7 @@ namespace GridKit
       using RealT        = typename Component<ScalarT, IdxT>::RealT;
       using BusT         = BusBase<ScalarT, IdxT>;
       using ModelDataT   = BranchData<RealT, IdxT>;
+      using SignalNodeT  = SignalNode<ScalarT, IdxT>;
       using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
       using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
@@ -149,16 +150,41 @@ namespace GridKit
         TRIP2
       };
 
-      enum TerminalCurrent : size_t
+      static constexpr size_t IR1          = static_cast<size_t>(BranchSignalOutputs::ir1);
+      static constexpr size_t II1          = static_cast<size_t>(BranchSignalOutputs::ii1);
+      static constexpr size_t IR2          = static_cast<size_t>(BranchSignalOutputs::ir2);
+      static constexpr size_t II2          = static_cast<size_t>(BranchSignalOutputs::ii2);
+      static constexpr size_t NUM_INPUTS   = Utilities::enum_size<TerminalInput>();
+      static constexpr size_t NUM_CURRENTS = Utilities::enum_size<BranchSignalOutputs>();
+
+      class CurrentOutput final : public SignalNodeT::ComputedOutput
       {
-        IR1,
-        II1,
-        IR2,
-        II2
+      public:
+        CurrentOutput(Branch& branch, BranchSignalOutputs output)
+          : branch_(branch), row_(static_cast<size_t>(output))
+        {
+        }
+
+        const ScalarT& read() const override
+        {
+          value_ = branch_.terminalCurrents()[row_];
+          return value_;
+        }
+
+        size_t maxNnz() const override
+        {
+          return NUM_INPUTS;
+        }
+
+        IdxT evaluateJacobian(IdxT* cols, RealT* vals) const override;
+
+      private:
+        Branch&         branch_;
+        size_t          row_;
+        mutable ScalarT value_{};
       };
 
-      static constexpr size_t NUM_INPUTS   = Utilities::enum_size<TerminalInput>();
-      static constexpr size_t NUM_CURRENTS = Utilities::enum_size<TerminalCurrent>();
+      IdxT currentJacobian(const std::array<IdxT, NUM_CURRENTS>& rows, IdxT* row_indices, IdxT* col_indices, RealT* values);
 
       std::array<ScalarT, NUM_INPUTS> terminalInputs()
       {
@@ -270,6 +296,8 @@ namespace GridKit
       RealT b1o_{0.0};
       RealT g2o_{0.0};
       RealT b2o_{0.0};
+
+      Utilities::EnumMap<BranchSignalOutputs, std::unique_ptr<CurrentOutput>> currents_;
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

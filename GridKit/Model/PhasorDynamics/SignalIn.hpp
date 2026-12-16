@@ -19,6 +19,7 @@ namespace GridKit
     public:
       using ScalarT = scalar_type;
       using IdxT    = index_type;
+      using RealT   = typename GridKit::ScalarTraits<ScalarT>::RealT;
 
       /// Read the value of the signal node if connected.
       const ScalarT& readSignal() const
@@ -34,6 +35,23 @@ namespace GridKit
         return this->signal_node_->getVariableIndex();
       }
 
+      /// Enable before connecting an inlet that expands the signal Jacobian.
+      void allowComputed()
+      {
+        assert(!this->connected());
+        allow_computed_ = true;
+      }
+
+      size_t maxNnz() const
+      {
+        return this->connected() ? this->signal_node_->maxNnz() : 0;
+      }
+
+      IdxT evaluateJacobian(IdxT* cols, RealT* vals) const
+      {
+        return this->connected() ? this->signal_node_->evaluateJacobian(cols, vals) : 0;
+      }
+
       /// Write a value to the connected signal node.
       ///
       /// @warning Use only during initialization as this violates assumptions.
@@ -41,6 +59,17 @@ namespace GridKit
       {
         this->signal_node_->init(value);
       }
+
+    private:
+      void assign(SignalNode<ScalarT, IdxT>* node) const override
+      {
+        if (!allow_computed_)
+        {
+          node->requireDirect();
+        }
+      }
+
+      bool allow_computed_{false};
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

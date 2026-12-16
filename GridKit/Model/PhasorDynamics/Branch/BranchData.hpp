@@ -40,6 +40,10 @@ namespace GridKit
     /// Signal outputs supported for a branch
     enum class BranchSignalOutputs : size_t
     {
+      ir1, ///< \f$I_{r1}\f$ Real current into bus 1 on system base [p.u.]
+      ii1, ///< \f$I_{i1}\f$ Imaginary current into bus 1 on system base [p.u.]
+      ir2, ///< \f$I_{r2}\f$ Real current into bus 2 on system base [p.u.]
+      ii2, ///< \f$I_{i2}\f$ Imaginary current into bus 2 on system base [p.u.]
     };
 
     /// Variables able to be monitored for a branch
@@ -116,7 +120,12 @@ namespace GridKit
             {BranchSignalInputs::trip1, "Optional bus-1 breaker trip command"},
             {BranchSignalInputs::trip2, "Optional bus-2 breaker trip command"},
         }},
-        .outputs        = {},
+        .outputs        = {{
+            {BranchSignalOutputs::ir1, "Terminal current into bus 1, real component on system base"},
+            {BranchSignalOutputs::ii1, "Terminal current into bus 1, imaginary component on system base"},
+            {BranchSignalOutputs::ir2, "Terminal current into bus 2, real component on system base"},
+            {BranchSignalOutputs::ii2, "Terminal current into bus 2, imaginary component on system base"},
+        }},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
             {BranchMonitorableVariables::ii1, "p.u.", "Terminal current into bus 1, imaginary component"},

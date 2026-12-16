@@ -34,6 +34,17 @@ namespace GridKit
 
       SignalPorts() = default;
 
+      /// Maximum number of signal contributions per residual.
+      size_t maxInputNnz() const
+      {
+        size_t nnz = 0;
+        for (const auto input : Utilities::enum_values<SignalInEnumT>())
+        {
+          nnz += in[input].maxNnz();
+        }
+        return nnz;
+      }
+
       /// Connect this component's ports using the signal IDs in its model data.
       void connect(const ModelDataT& data, SignalNodeSetT& signal_nodes)
       {
