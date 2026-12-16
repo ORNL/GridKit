@@ -17,6 +17,7 @@ int main()
   result += test.jacobian();
   result += test.offNominalJacobian();
 #ifdef GRIDKIT_ENABLE_ENZYME
+  result += test.signalVoltageJacobian();
   result += test.outOfServiceJacobian();
 #endif
 

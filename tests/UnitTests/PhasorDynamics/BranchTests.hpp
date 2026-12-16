@@ -1,6 +1,7 @@
 #include <complex>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -9,6 +10,7 @@
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
+#include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -251,6 +253,47 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome signalVoltageJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        // Bus 1 has no equations. Its voltage source owns columns 0 and 1.
+        ScalarT                   vr = 1.0, vi = 0.0;
+        IdxT                      vr_index = 0, vi_index = 1;
+        SignalNode<ScalarT, IdxT> vr_node, vi_node;
+        vr_node.link(&vr, &vr_index);
+        vi_node.link(&vi, &vi_index);
+        BusSignalVoltageIn<ScalarT, IdxT> bus1;
+        bus1.getPorts().in[BusSignalInputs::vr].connect(&vr_node);
+        bus1.getPorts().in[BusSignalInputs::vi].connect(&vi_node);
+        Bus<ScalarT, IdxT> bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus2.setVariableIndex(0, 2);
+        bus2.setVariableIndex(1, 3);
+        bus1.initialize();
+        bus2.initialize();
+
+        Branch<ScalarT, IdxT> branch(branchData(2.0, 4.0, 0.2, 1.2));
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.allocate();
+        branch.evaluateJacobian();
+
+        auto*                                                       jacobian = branch.getCooJacobian();
+        std::map<IdxT, DependencyTracking::Variable::DependencyMap> rows;
+        for (IdxT k = 0; k < jacobian->getNnz(); ++k)
+        {
+          rows[jacobian->getRowData()[k]][jacobian->getColData()[k]] += jacobian->getValues()[k];
+        }
+        const auto ref  = analyticalJacobian(2.0, 4.0, 0.2, 1.2);
+        success        *= rows.size() == 2;
+        success        *= isEqual(rows[0], ref[2]);
+        success        *= isEqual(rows[1], ref[3]);
+        return success.report(__func__);
+      }
+
       TestOutcome outOfServiceJacobian()
       {
         // Verify zero currents, fixed sparsity, and restoration after switching.

@@ -8,6 +8,9 @@
  */
 #pragma once
 
+#include <array>
+#include <memory>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
@@ -37,8 +40,6 @@ namespace GridKit
       using Component<scalar_type, index_type>::yp_;
       using Component<scalar_type, index_type>::tag_;
       using Component<scalar_type, index_type>::f_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::h_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -126,17 +127,37 @@ namespace GridKit
       void terminalCurrent1(ScalarT& Ir, ScalarT& Ii);
       void terminalCurrent2(ScalarT& Ir, ScalarT& Ii);
 
-      static __attribute__((always_inline)) inline void addAdmittanceContribution(const RealT   G,
-                                                                                  const RealT   B,
-                                                                                  const ScalarT Vr,
-                                                                                  const ScalarT Vi,
-                                                                                  ScalarT&      Ir,
-                                                                                  ScalarT&      Ii);
+      enum TerminalInput : size_t
+      {
+        VR1,
+        VI1,
+        VR2,
+        VI2
+      };
 
-      static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
-                                                                                const RealT    B,
-                                                                                const ScalarT* wb,
-                                                                                ScalarT*       h);
+      enum TerminalCurrent : size_t
+      {
+        IR1,
+        II1,
+        IR2,
+        II2
+      };
+
+      static constexpr size_t NUM_INPUTS   = Utilities::enum_size<TerminalInput>();
+      static constexpr size_t NUM_CURRENTS = Utilities::enum_size<TerminalCurrent>();
+
+      std::array<ScalarT, NUM_INPUTS> terminalInputs()
+      {
+        return {Vr1(), Vi1(), Vr2(), Vi2()};
+      }
+
+      std::array<ScalarT, NUM_CURRENTS> terminalCurrents()
+      {
+        const auto                        wb = terminalInputs();
+        std::array<ScalarT, NUM_CURRENTS> h;
+        evaluateBusResidual(nullptr, nullptr, wb.data(), h.data());
+        return h;
+      }
 
       ScalarT& Vr1()
       {
@@ -179,13 +200,7 @@ namespace GridKit
       }
 
     public:
-      __attribute__((always_inline)) inline int evaluateBusResidual11(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual12(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual21(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateBusResidual22(
+      __attribute__((always_inline)) inline int evaluateBusResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:
