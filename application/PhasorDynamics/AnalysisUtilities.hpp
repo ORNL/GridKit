@@ -13,6 +13,8 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSource.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -41,7 +43,7 @@ namespace GridKit
         FAULT_OFF,
         IN_SERVICE,
         OUT_OF_SERVICE,
-        WITHDRAWAL
+        SET_SIGNAL
       };
 
       /// Time event takes place
@@ -54,11 +56,18 @@ namespace GridKit
       double      R{0.0};
       /// Fault reactance [p.u.]
       double      X{0.0};
-      /// Withdrawal from the junction [p.u.]
-      double      w{0.0};
-      /// Case-file `id` of the branch or gas junction
+      /// Real output of a constant signal source
+      double      value{0.0};
+      /// Case-file `id` of the branch or signal source
       std::string device;
     };
+
+    inline int setSignal(SystemModel<double, std::size_t>& system, const SystemEvent& event)
+    {
+      auto* source = dynamic_cast<ConstantSignalSource<double, std::size_t>*>(
+          system.getComponent("ConstantSignalSource_" + event.device));
+      return source ? source->setReal(event.value) : 1;
+    }
 
     /**
      * @brief Data defined in JSON file for parameterized study
@@ -175,10 +184,10 @@ namespace GridKit
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
         }
-        else if (event.type == EventType::WITHDRAWAL)
+        else if (event.type == EventType::SET_SIGNAL)
         {
           raw_event.at("device").get_to(event.device);
-          raw_event.at("w").get_to(event.w);
+          raw_event.at("value").get_to(event.value);
         }
       }
 

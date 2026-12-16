@@ -10,12 +10,6 @@
 
 namespace GridKit
 {
-  namespace Gas
-  {
-    template <typename ScalarT, typename IdxT>
-    class Junction;
-  } // namespace Gas
-
   namespace Model
   {
     template <typename scalar_type>
@@ -125,12 +119,11 @@ namespace GridKit
 
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
-      Gas::Junction<ScalarT, IdxT>* getJunction(const std::string& id);
-      BusT*                         getBus(IdxT bus_id);
-      SignalNodeT*                  getSignalNode(IdxT signal_id);
-      ComponentT*                   getComponent(IdxT gridkit_component_id);
-      ComponentT*                   getComponent(const std::string& label);
-      BranchT*                      getBranch(const std::string& id);
+      BusT*        getBus(IdxT bus_id);
+      SignalNodeT* getSignalNode(IdxT signal_id);
+      ComponentT*  getComponent(IdxT gridkit_component_id);
+      ComponentT*  getComponent(const std::string& label);
+      BranchT*     getBranch(const std::string& id);
 
       IdxT               numBuses() const;
       IdxT               getBusId(IdxT gridkit_bus_id) const;

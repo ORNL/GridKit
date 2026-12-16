@@ -129,7 +129,7 @@ represent a device and has the following fields:
   Name              | Description
   ------------------|------------------------------------------------------
   `class`           | A string indicating the class of device. See the table below for more information
-  `ports`           | An object mapping the device's port names to electrical bus numbers, signal IDs, or gas pressure-device IDs
+  `ports`           | An object mapping the device's port names to electrical bus numbers, signal IDs, or gas node IDs
   `id`              | A string disambiguating the device from others of the same `class`. It must be unique per `class` across the whole hierarchy, since lookups and events (e.g. branch outages) find devices by `class` and `id`. Only ASCII letters, digits, spaces, `_`, `.` and `-` are allowed
   `params`          | An object mapping initialization parameters to Boolean or numerical values
   `mon`             | Optional field, which is an array specifying variables to record in an output channel
@@ -144,7 +144,8 @@ are specified:
 
   Device class | Description
   -------------|------------
-  [Junction](../Gas/Junction/README.md) | Gas junction with a nodal mass balance
+  [Junction](../Gas/Junction/README.md) | Three-terminal gas tee
+  [TradingHub](../Gas/TradingHub/README.md) | Gas node with a common pressure and any number of terminals
   [Reservoir](../Gas/Reservoir/README.md) | Constant-pressure gas boundary
   [Compressor](../Gas/Compressor/README.md) | Fixed discharge-to-suction pressure ratio
   [Pipe](../Gas/Pipe/README.md) | Isothermal gas transmission pipe

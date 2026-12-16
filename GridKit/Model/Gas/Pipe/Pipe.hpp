@@ -3,8 +3,8 @@
 #include <array>
 #include <memory>
 
+#include <GridKit/Model/Gas/Node.hpp>
 #include <GridKit/Model/Gas/Pipe/PipeData.hpp>
-#include <GridKit/Model/Gas/PressureNode.hpp>
 
 namespace GridKit::Gas
 {
@@ -15,15 +15,16 @@ namespace GridKit::Gas
     using RealT      = typename Base::RealT;
     using ModelDataT = PipeData<RealT, IdxT>;
     using MonitorT   = Model::VariableMonitor<Pipe, PipeData>;
-    using Node       = PressureNode<ScalarT, IdxT>;
+    using NodeT      = Node<ScalarT, IdxT>;
+    using NodePortsT = PhasorDynamics::BusPorts<ScalarT, ModelDataT, NodeT>;
 
   public:
     Pipe(RealT pressure_base, RealT mass_flow_base, const ModelDataT& data);
     ~Pipe() override;
 
-    auto& getPressurePorts()
+    NodePortsT& getNodePorts()
     {
-      return pressure_ports_;
+      return node_ports_;
     }
 
     Model::ConfigurationChecks verify() const override;
@@ -40,11 +41,13 @@ namespace GridKit::Gas
     const Model::VariableMonitorBase* getMonitor() const override;
 
   private:
-    PhasorDynamics::BusPorts<ScalarT, ModelDataT, Node> pressure_ports_;
+    NodePortsT node_ports_;
 
     IdxT flowSlot(IdxT k) const;
 
     ScalarT massFlow(IdxT k) const;
+
+    ScalarT terminalOutflow(PipeNodes terminal, ScalarT m) const;
 
     ScalarT pressure(IdxT j) const;
 

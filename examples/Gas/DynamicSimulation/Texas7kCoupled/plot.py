@@ -44,16 +44,16 @@ def plot(study, monitor, case):
         ax2.legend()
         ax3.plot(time, total - total[0], color=ORANGE)
         ax3.set(title="All fuel-connected turbines", ylabel="Change in fuel withdrawal (kg/s)")
-        pressure = cols["Junction_1_p"]
+        pressure = cols["TradingHub_1_p"]
         ax4.plot(time, (pressure - pressure[0]) * params["pressure_base"] / 1000, color=GREEN)
-        ax4.set(title="Gas junction 1", ylabel="Change in pressure (kPa)")
+        ax4.set(title="Gas node 1", ylabel="Change in pressure (kPa)")
     else:
         unit = "111180_1"
         injection = next(d for d in case["devices"] if d["id"] == f"{unit}_injection")
         mpa = params["pressure_base"] / 1e6
-        ax1.plot(time, cols["Junction_1_p"] * mpa, color=BLUE)
+        ax1.plot(time, cols["TradingHub_1_p"] * mpa, color=BLUE)
         ax1.axhline(injection["params"]["Preg"] * mpa, ls="--", color=ORANGE, label="Regulated pressure")
-        ax1.set(title="Gas junction 1", ylabel="Pressure (MPa)")
+        ax1.set(title="Gas node 1", ylabel="Pressure (MPa)")
         ax1.legend()
         ax2.plot(time, -cols[f"Ggov1_{unit}_ggov1_m_inj"] * flow, color=BLUE, ls="--", label="Requested")
         ax2.plot(time, -cols[f"Injection_{unit}_injection_m"] * flow, color=ORANGE, label="Delivered", alpha=0.85)
@@ -77,7 +77,7 @@ def plot(study, monitor, case):
         ax.set_axisbelow(True)
         ax.grid(axis="y", alpha=0.2)
         ax.spines[["right", "top"]].set_visible(False)
-    title = "Cedar Park bus fault" if study == "BusFault" else f"{study} at junction 1 · unit 111180-1"
+    title = "Cedar Park bus fault" if study == "BusFault" else f"{study} at node 1 · unit 111180-1"
     fig.suptitle(f"Texas7k  |  {title}", fontsize=14, weight="semibold")
     output = EXAMPLE / study / "figures" / "response.png"
     output.parent.mkdir(exist_ok=True)

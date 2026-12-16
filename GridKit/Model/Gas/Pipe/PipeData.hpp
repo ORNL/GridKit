@@ -15,25 +15,25 @@ namespace GridKit::Gas
     dxmax
   };
 
-  enum class PipeBuses : size_t
+  enum class PipeNodes : size_t
   {
-    junction1,
-    junction2
+    node1,
+    node2
   };
 
   enum class PipeMonitorableVariables : size_t
   {
-    m1,
-    m2,
+    mout1,
+    mout2,
     linepack
   };
 
   template <typename RealT, typename IdxT>
-  using PipeData = PhasorDynamics::ComponentData<RealT, IdxT, PipeParameters, PipeBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, PipeMonitorableVariables, Utilities::EmptyEnum, std::string>;
+  using PipeData = PhasorDynamics::ComponentData<RealT, IdxT, PipeParameters, PipeNodes, Utilities::EmptyEnum, Utilities::EmptyEnum, PipeMonitorableVariables, Utilities::EmptyEnum, std::string>;
 
   inline constexpr PhasorDynamics::ComponentManifest<
       PipeParameters,
-      PipeBuses,
+      PipeNodes,
       Utilities::EmptyEnum,
       Utilities::EmptyEnum,
       PipeMonitorableVariables,
@@ -51,14 +51,14 @@ namespace GridKit::Gas
               {PipeParameters::dxmax, "m", "\\Delta x^{\\max}", "Maximum segment length"},
           }},
           .buses          = {{
-              {PipeBuses::junction1, "Junction 1 terminal"},
-              {PipeBuses::junction2, "Junction 2 terminal"},
+              {PipeNodes::node1, "Terminal 1"},
+              {PipeNodes::node2, "Terminal 2"},
           }},
           .inputs         = {},
           .outputs        = {},
           .monitors       = {{
-              {PipeMonitorableVariables::m1, "p.u.", "Flow into junction 1"},
-              {PipeMonitorableVariables::m2, "p.u.", "Flow into junction 2"},
+              {PipeMonitorableVariables::mout1, "p.u.", "Outflow at terminal 1"},
+              {PipeMonitorableVariables::mout2, "p.u.", "Outflow at terminal 2"},
               {PipeMonitorableVariables::linepack, "kg", "Gas mass in the pipe"},
           }},
           .initial_values = {},

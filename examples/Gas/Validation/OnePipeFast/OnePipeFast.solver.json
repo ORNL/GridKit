@@ -8,15 +8,15 @@
   "events": [
     {
       "time": 600.0,
-      "type": "withdrawal",
-      "w": 7.8763,
-      "device": "2"
+      "type": "set_signal",
+      "value": -7.8763,
+      "device": "disturbance_source"
     },
     {
       "time": 1800.0,
-      "type": "withdrawal",
-      "w": 0.7876,
-      "device": "2"
+      "type": "set_signal",
+      "value": -0.7876,
+      "device": "disturbance_source"
     }
   ],
   "reference_file": "reference/OnePipeFast.ref.csv",

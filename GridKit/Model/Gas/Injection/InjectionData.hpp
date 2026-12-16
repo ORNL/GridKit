@@ -9,9 +9,9 @@ namespace GridKit::Gas
     Preg
   };
 
-  enum class InjectionBuses : size_t
+  enum class InjectionNodes : size_t
   {
-    junction
+    node
   };
 
   enum class InjectionSignalInputs : size_t
@@ -30,11 +30,11 @@ namespace GridKit::Gas
   };
 
   template <typename RealT, typename IdxT>
-  using InjectionData = PhasorDynamics::ComponentData<RealT, IdxT, InjectionParameters, InjectionBuses, InjectionSignalInputs, InjectionSignalOutputs, InjectionMonitorableVariables, Utilities::EmptyEnum, std::string>;
+  using InjectionData = PhasorDynamics::ComponentData<RealT, IdxT, InjectionParameters, InjectionNodes, InjectionSignalInputs, InjectionSignalOutputs, InjectionMonitorableVariables, Utilities::EmptyEnum, std::string>;
 
   inline constexpr PhasorDynamics::ComponentManifest<
       InjectionParameters,
-      InjectionBuses,
+      InjectionNodes,
       InjectionSignalInputs,
       InjectionSignalOutputs,
       InjectionMonitorableVariables,
@@ -46,7 +46,7 @@ namespace GridKit::Gas
               {InjectionParameters::Preg, "p.u.", "p^{\\mathrm{reg}}", "Regulated delivery pressure"},
           }},
           .buses          = {{
-              {InjectionBuses::junction, "Junction terminal"},
+              {InjectionNodes::node, "Gas terminal"},
           }},
           .inputs         = {{
               {InjectionSignalInputs::m_inj, "Requested mass flow"},

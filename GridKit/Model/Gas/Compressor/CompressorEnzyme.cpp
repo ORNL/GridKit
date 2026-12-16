@@ -8,7 +8,7 @@ namespace GridKit::Gas
     this->beginJacobian(2);
     const auto row = this->getResidualIndex(0);
     this->addPartial(row, this->getVariableIndex(0), -1);
-    this->addPartial(row, suction()->getVariableIndex(0), this->ratio_);
+    this->addPartial(row, suction()->pressureIndex(), this->ratio_);
     return this->constructCoo();
   }
 

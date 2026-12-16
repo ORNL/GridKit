@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
@@ -52,6 +54,16 @@ namespace GridKit
       int evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final;
+
+      int setReal(RealT value)
+      {
+        if (!std::isfinite(value))
+        {
+          return 1;
+        }
+        s_real_ = value;
+        return 0;
+      }
 
       SignalPortsT& getPorts()
       {

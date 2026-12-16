@@ -2,7 +2,6 @@
 #include <filesystem>
 #include <fstream>
 
-#include <GridKit/Model/Gas/Junction/Junction.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
@@ -94,8 +93,8 @@ int runApplication(int argc, const char* argv[])
     case EventType::OUT_OF_SERVICE:
       sys.getBranch(event.device)->setInService(false);
       break;
-    case EventType::WITHDRAWAL:
-      ret = sys.getJunction(event.device)->setWithdrawal(event.w);
+    case EventType::SET_SIGNAL:
+      ret = setSignal(sys, event);
       break;
     }
 

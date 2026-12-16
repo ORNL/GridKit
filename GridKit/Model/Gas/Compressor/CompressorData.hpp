@@ -4,9 +4,9 @@
 
 namespace GridKit::Gas
 {
-  enum class CompressorBuses : size_t
+  enum class CompressorNodes : size_t
   {
-    junction
+    node
   };
 
   enum class CompressorSignalOutputs : size_t
@@ -26,11 +26,11 @@ namespace GridKit::Gas
   };
 
   template <typename RealT, typename IdxT>
-  using CompressorData = PhasorDynamics::ComponentData<RealT, IdxT, Utilities::EmptyEnum, CompressorBuses, Utilities::EmptyEnum, CompressorSignalOutputs, CompressorMonitorableVariables, CompressorInitialValues, std::string>;
+  using CompressorData = PhasorDynamics::ComponentData<RealT, IdxT, Utilities::EmptyEnum, CompressorNodes, Utilities::EmptyEnum, CompressorSignalOutputs, CompressorMonitorableVariables, CompressorInitialValues, std::string>;
 
   inline constexpr PhasorDynamics::ComponentManifest<
       Utilities::EmptyEnum,
-      CompressorBuses,
+      CompressorNodes,
       Utilities::EmptyEnum,
       CompressorSignalOutputs,
       CompressorMonitorableVariables,
@@ -40,7 +40,7 @@ namespace GridKit::Gas
           .description    = "Fixed pressure ratio",
           .parameters     = {},
           .buses          = {{
-              {CompressorBuses::junction, "Suction junction"},
+              {CompressorNodes::node, "Suction terminal"},
           }},
           .inputs         = {},
           .outputs        = {{

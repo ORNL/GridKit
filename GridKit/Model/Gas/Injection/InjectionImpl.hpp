@@ -19,9 +19,9 @@ namespace GridKit::Gas
   int Injection<ScalarT, IdxT>::allocate()
   {
     Base::allocate();
-    if (pressure_ports_[InjectionBuses::junction].connected())
+    if (node_ports_[InjectionNodes::node].connected())
     {
-      pressure_ports_[InjectionBuses::junction]->connectTerminal(*this, 0, 1);
+      node_ports_[InjectionNodes::node]->connectTerminal(*this, 0, 1);
     }
     auto& output = ports_.out[InjectionSignalOutputs::m];
     if (output)
@@ -36,7 +36,7 @@ namespace GridKit::Gas
   {
     Model::ConfigurationChecks checks("Injection");
     checks.check(ports_.in[InjectionSignalInputs::m_inj].linked(), "m_inj requires a linked source");
-    pressure_ports_.verify(checks);
+    node_ports_.verify(checks);
     return checks;
   }
 
@@ -72,7 +72,7 @@ namespace GridKit::Gas
   template <typename ScalarT, typename IdxT>
   std::array<ScalarT, 2> Injection<ScalarT, IdxT>::inputs() const
   {
-    return {pressure_ports_[InjectionBuses::junction]->pressure(), ports_.in[InjectionSignalInputs::m_inj].readSignal()};
+    return {node_ports_[InjectionNodes::node]->pressure(), ports_.in[InjectionSignalInputs::m_inj].readSignal()};
   }
 
   template <typename ScalarT, typename IdxT>

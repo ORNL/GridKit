@@ -28,22 +28,12 @@ namespace GridKit::Gas
   }
 
   template <typename ScalarT, typename IdxT>
-  int Junction<ScalarT, IdxT>::setWithdrawal(RealT w)
-  {
-    if (!std::isfinite(w))
-    {
-      return 1;
-    }
-    withdrawal_ = w;
-    return 0;
-  }
-
-  template <typename ScalarT, typename IdxT>
   Model::ConfigurationChecks Junction<ScalarT, IdxT>::verify() const
   {
     Model::ConfigurationChecks checks("Junction");
     checks.check(p_ > 0, "initial pressure must be positive");
-    checks.check(std::isfinite(this->constant_) && this->constant_ > 0 && std::isfinite(this->slope_), "invalid connected pipe storage");
+    checks.check(this->terminalCount() == 3, "exactly three terminals are required");
+    this->verifyStorage(checks);
     return checks;
   }
 
@@ -52,19 +42,6 @@ namespace GridKit::Gas
   {
     this->y_.getData()[0]  = p_;
     this->yp_.getData()[0] = 0.0;
-    return this->finishInitialization();
-  }
-
-  template <typename ScalarT, typename IdxT>
-  ScalarT Junction<ScalarT, IdxT>::pressureRate() const
-  {
-    return (this->netFlow() - withdrawal_) / this->storage(this->pressure());
-  }
-
-  template <typename ScalarT, typename IdxT>
-  int Junction<ScalarT, IdxT>::initializePressureRate()
-  {
-    this->yp_.getData()[0] = static_cast<RealT>(pressureRate());
     return this->finishInitialization();
   }
 
@@ -78,7 +55,7 @@ namespace GridKit::Gas
   template <typename ScalarT, typename IdxT>
   int Junction<ScalarT, IdxT>::evaluateResidual()
   {
-    this->f_.getData()[0] = -this->storage(this->pressure()) * this->yp_.getData()[0] - withdrawal_ + this->netFlow();
+    this->f_.getData()[0] = this->massBalance(this->yp_.getData()[0]);
     this->f_.setDataUpdated();
     return 0;
   }

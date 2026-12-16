@@ -11,6 +11,7 @@
 #include <GridKit/Model/Gas/Junction/JunctionData.hpp>
 #include <GridKit/Model/Gas/Pipe/PipeData.hpp>
 #include <GridKit/Model/Gas/Reservoir/ReservoirData.hpp>
+#include <GridKit/Model/Gas/TradingHub/TradingHubData.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
@@ -107,6 +108,7 @@ namespace GridKit
       RealT mass_flow_base{}; ///< Gas mass-flow base in kg/s
 
       std::vector<Gas::JunctionData<RealT, IdxT>>   junction;
+      std::vector<Gas::TradingHubData<RealT, IdxT>> trading_hub;
       std::vector<Gas::ReservoirData<RealT, IdxT>>  reservoir;
       std::vector<Gas::CompressorData<RealT, IdxT>> compressor;
       std::vector<Gas::PipeData<RealT, IdxT>>       pipe;
@@ -114,7 +116,7 @@ namespace GridKit
 
       bool hasGas() const
       {
-        return !junction.empty() || !reservoir.empty() || !compressor.empty()
+        return !junction.empty() || !trading_hub.empty() || !reservoir.empty() || !compressor.empty()
                || !pipe.empty() || !injection.empty();
       }
 

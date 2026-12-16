@@ -1,14 +1,16 @@
 # Compressor
 
-The compressor is a [Junction](../Junction/README.md) held at the pressure ratio $\alpha$ to its suction junction.
+The compressor has one suction inlet and one discharge outlet. It holds
+the discharge pressure at a fixed ratio $\alpha$ to the suction pressure.
 
 ## Notes
 
-- The compressor assumes zero internal gas storage and zero fuel consumption.
+- The compressor stores no gas and consumes no fuel. Both terminals carry
+  the same mass flow $m$, positive from suction to discharge.
 
 ## Block Diagram
 
-![Device mass flows entering a compressor at pressure ratio alpha to its suction junction](../../../../docs/Figures/Gas/Compressor/diagram.png)
+![Mass flow from suction to discharge with a pressure transmitter at the outlet](../../../../docs/Figures/Gas/Compressor/diagram.png)
 
 Figure 1: Compressor model.
 
@@ -26,10 +28,12 @@ None.
 
 ## Model Ports
 
-Name       | Port     | Description
------------|----------|-------------------------------------------------
-`junction` | Junction | Required suction junction terminal
-`p`        | Output   | Optional output of the discharge pressure [p.u.]
+Name   | Port     | Description
+-------|----------|-------------------------------------------------
+`node` | Gas node | Required suction terminal
+`p`    | Output   | Optional output of the discharge pressure [p.u.]
+
+The downstream component connects to the discharge using the compressor ID.
 
 ## Model Variables
 
@@ -49,9 +53,9 @@ $p$    | [p.u.] | Discharge pressure |
 
 #### Differential or Algebraic
 
-Symbol         | Units  | Description               | Note
----------------|--------|---------------------------|-----
-$p^\mathrm{s}$ | [p.u.] | Suction junction pressure |
+Symbol         | Units  | Description      | Note
+---------------|--------|------------------|-----
+$p^\mathrm{s}$ | [p.u.] | Suction pressure |
 
 ## Model Equations
 
@@ -73,27 +77,25 @@ None.
 
 ### Coupling Terms
 
-The suction junction receives the sum of the contributions from the
-discharge-side terminals $D$.
+Let $d$ be the terminal connected to the discharge. Its
+[flow and storage contributions](../README.md#pressure-nodes) enter the
+suction balance with $\dot p=\alpha\dot p^\mathrm{s}$.
 
-```math
-\Delta m \leftarrow \sum_{d \in D} \Delta m_d
-```
+Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p^\mathrm{s})$ [s]
+---------|-------------------------------|---------------------------------------------
+`node`   | $\Delta m_d$                  | $\alpha C_d(\alpha p^\mathrm{s})$
 
 ## Initialization
 
 ### Initial Values
 
 Symbol   | Units | JSON    | Description                         | Default Value | Note
----------|-------|---------|-------------------------------------|---------------|--------------------
-$\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -             | Finite and positive
+---------|-------|---------|-------------------------------------|---------------|---------
+$\alpha$ | [-]   | `alpha` | Discharge-to-suction pressure ratio | -             | Positive
 
 ## Monitors
 
-The discharge-side [storage coefficient](../Junction/README.md#model-derived-parameters)
-$C_c(p)$ accounts for gas accumulating in the connected pipe ends.
-
 Monitor | Units  | Description          | Note
---------|--------|----------------------|-------------------------------
+--------|--------|----------------------|-----------------------------
 `p`     | [p.u.] | Discharge pressure   |
-`m`     | [p.u.] | Discharged mass flow | $C_c(p)\,\alpha\dot p^\mathrm{s} - \sum_{d \in D} \Delta m_d$
+`m`     | [p.u.] | Discharged mass flow | $C_d(p) \dot p - \Delta m_d$

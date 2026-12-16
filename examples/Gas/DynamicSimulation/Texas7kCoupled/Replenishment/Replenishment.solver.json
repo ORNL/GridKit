@@ -8,8 +8,8 @@
     "abs_tol": 1e-6,
     "max_order": 2,
     "events": [
-        { "time": 6.0, "type": "withdrawal", "device": "1", "w": 6.0 },
-        { "time": 16.0, "type": "withdrawal", "device": "1", "w": -6.0 },
-        { "time": 26.0, "type": "withdrawal", "device": "1", "w": 0.0 }
+        { "time": 6.0, "type": "set_signal", "device": "disturbance_source", "value": -6.0 },
+        { "time": 16.0, "type": "set_signal", "device": "disturbance_source", "value": 6.0 },
+        { "time": 26.0, "type": "set_signal", "device": "disturbance_source", "value": 0.0 }
     ]
 }

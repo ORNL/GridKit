@@ -12,4 +12,8 @@ add_test(
   NAME PhasorDynamicsIntegrationSystemJacobian
   COMMAND test_pd_system_jacobian --cases ${CMAKE_SOURCE_DIR}/cases/PhasorDynamics --evaluations 1)
 
+add_test(
+  NAME GasIntegrationSystemJacobian
+  COMMAND test_pd_system_jacobian --cases ${CMAKE_SOURCE_DIR}/cases/Gas --evaluations 1)
+
 install(TARGETS test_pd_system_jacobian)

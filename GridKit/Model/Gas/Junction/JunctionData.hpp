@@ -31,7 +31,7 @@ namespace GridKit::Gas
       JunctionInitialValues>
       JUNCTION_MANIFEST{
           .class_name     = "Junction",
-          .description    = "Gas junction with mass-flow balance",
+          .description    = "Three-terminal gas tee",
           .parameters     = {},
           .buses          = {},
           .inputs         = {},

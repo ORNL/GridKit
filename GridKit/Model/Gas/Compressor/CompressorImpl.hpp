@@ -9,7 +9,7 @@ namespace GridKit::Gas
 {
   template <typename ScalarT, typename IdxT>
   Compressor<ScalarT, IdxT>::Compressor(const ModelDataT& data)
-    : Base(Model::InitialValueReader(data, "Compressor").readReal(CompressorInitialValues::alpha).value_or(0)), monitor_(std::make_unique<MonitorT>(data))
+    : Base(1, Model::InitialValueReader(data, "Compressor").readReal(CompressorInitialValues::alpha).value_or(0)), monitor_(std::make_unique<MonitorT>(data))
   {
     monitor_->set(CompressorMonitorableVariables::p, [this]
                   { return this->pressure(); });
@@ -18,9 +18,9 @@ namespace GridKit::Gas
   }
 
   template <typename ScalarT, typename IdxT>
-  auto Compressor<ScalarT, IdxT>::suction() const -> Node*
+  auto Compressor<ScalarT, IdxT>::suction() const -> NodeT*
   {
-    const auto& port = pressure_ports_[CompressorBuses::junction];
+    const auto& port = node_ports_[CompressorNodes::node];
     return port.connected() ? port.operator->() : nullptr;
   }
 
@@ -41,7 +41,8 @@ namespace GridKit::Gas
   {
     Model::ConfigurationChecks checks("Compressor");
     checks.check(this->ratio_ > 0, "alpha must be positive");
-    pressure_ports_.verify(checks);
+    node_ports_.verify(checks);
+    checks.check(this->terminalCount() == 1, "exactly one discharge terminal is required");
     return checks;
   }
 

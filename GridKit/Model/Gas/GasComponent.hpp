@@ -84,6 +84,10 @@ namespace GridKit::Gas
 
     void addPartial(IdxT row, IdxT column, RealT partial)
     {
+      if (column == INVALID_INDEX<IdxT>)
+      {
+        return;
+      }
       const IdxT k            = this->nnz_++;
       this->J_rows_buffer_[k] = row;
       this->J_cols_buffer_[k] = column;

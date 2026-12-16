@@ -33,9 +33,9 @@ Each event group describes a system event that occurs at a given time point
    Name              | Value
  --------------------|-------------------------------------------------------
   `time`             | A floating point value for time event occurs
-  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service", "withdrawal" })
+  `type`             | Event type (one of { "fault_on", "fault_off", "in_service", "out_of_service", "set_signal" })
   `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
-  `device`           | Device `id` of the branch for a switching event or the junction for a withdrawal
-  `w`                | Applied junction withdrawal in p.u. for "withdrawal" (replaces the previous value)
+  `device`           | Device `id` of the branch for a switching event or the `ConstantSignalSource` for "set_signal"
+  `value`            | New real output (`sr`) for "set_signal"

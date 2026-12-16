@@ -31,8 +31,8 @@ if not np.allclose(time[index], samples, rtol=0.0, atol=1e-6):
     raise ValueError("GasTranSim output times do not include every GridKit sample")
 
 columns = {
-    "Junction_2_p": np.asarray(pipe["out_pressure"])[index] / params["pressure_base"],
-    "Pipe_GP_1_2_m1": (0.0 - np.asarray(pipe["in_flow"])[index]) / params["mass_flow_base"],
+    "TradingHub_2_p": np.asarray(pipe["out_pressure"])[index] / params["pressure_base"],
+    "Pipe_GP_1_2_mout1": (0.0 - np.asarray(pipe["in_flow"])[index]) / params["mass_flow_base"],
 }
 data = np.column_stack([samples, *columns.values()])
 reference = solver_path.parent / solver["reference_file"]

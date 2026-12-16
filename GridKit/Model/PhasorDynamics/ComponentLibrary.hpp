@@ -8,6 +8,7 @@
 #include <GridKit/Model/Gas/Junction/Junction.hpp>
 #include <GridKit/Model/Gas/Pipe/Pipe.hpp>
 #include <GridKit/Model/Gas/Reservoir/Reservoir.hpp>
+#include <GridKit/Model/Gas/TradingHub/TradingHub.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
@@ -53,6 +54,9 @@ namespace GridKit
         visit(std::type_identity<Gas::Junction<ScalarT, IdxT>>{},
               std::type_identity<Gas::JunctionData<RealT, IdxT>>{},
               Gas::JUNCTION_MANIFEST);
+        visit(std::type_identity<Gas::TradingHub<ScalarT, IdxT>>{},
+              std::type_identity<Gas::TradingHubData<RealT, IdxT>>{},
+              Gas::TRADING_HUB_MANIFEST);
         visit(std::type_identity<Gas::Reservoir<ScalarT, IdxT>>{},
               std::type_identity<Gas::ReservoirData<RealT, IdxT>>{},
               Gas::RESERVOIR_MANIFEST);

@@ -51,10 +51,10 @@ namespace GridKit::Gas
     {
       throw std::invalid_argument("Pipe: invalid derived coefficients");
     }
-    monitor_->set(PipeMonitorableVariables::m1, [this]
-                  { return -massFlow(0) - 0.5 * Tp_ * densitySlope(pressure_ports_[PipeBuses::junction1]->pressure()) * pressure_ports_[PipeBuses::junction1]->pressureRate(); });
-    monitor_->set(PipeMonitorableVariables::m2, [this]
-                  { return massFlow(segments_ - 1) - 0.5 * Tp_ * densitySlope(pressure_ports_[PipeBuses::junction2]->pressure()) * pressure_ports_[PipeBuses::junction2]->pressureRate(); });
+    monitor_->set(PipeMonitorableVariables::mout1, [this]
+                  { return terminalOutflow(PipeNodes::node1, -massFlow(0)); });
+    monitor_->set(PipeMonitorableVariables::mout2, [this]
+                  { return terminalOutflow(PipeNodes::node2, massFlow(segments_ - 1)); });
     monitor_->set(PipeMonitorableVariables::linepack, [this]
                   { return linepack(); });
   }
@@ -63,10 +63,10 @@ namespace GridKit::Gas
   int Pipe<ScalarT, IdxT>::allocate()
   {
     Base::allocate();
-    if (pressure_ports_[PipeBuses::junction1].connected() && pressure_ports_[PipeBuses::junction2].connected())
+    if (node_ports_[PipeNodes::node1].connected() && node_ports_[PipeNodes::node2].connected())
     {
-      pressure_ports_[PipeBuses::junction1]->connectTerminal(*this, flowSlot(0), -1, Tp_ * b1_ / 2, Tp_ * beta_);
-      pressure_ports_[PipeBuses::junction2]->connectTerminal(*this, flowSlot(segments_ - 1), 1, Tp_ * b1_ / 2, Tp_ * beta_);
+      node_ports_[PipeNodes::node1]->connectTerminal(*this, flowSlot(0), -1, Tp_ * b1_ / 2, Tp_ * beta_);
+      node_ports_[PipeNodes::node2]->connectTerminal(*this, flowSlot(segments_ - 1), 1, Tp_ * b1_ / 2, Tp_ * beta_);
     }
     return 0;
   }
@@ -75,15 +75,15 @@ namespace GridKit::Gas
   Model::ConfigurationChecks Pipe<ScalarT, IdxT>::verify() const
   {
     Model::ConfigurationChecks checks("Pipe");
-    pressure_ports_.verify(checks);
+    node_ports_.verify(checks);
     return checks;
   }
 
   template <typename ScalarT, typename IdxT>
   int Pipe<ScalarT, IdxT>::initialize()
   {
-    const RealT left  = static_cast<RealT>(pressure_ports_[PipeBuses::junction1]->pressure());
-    const RealT right = static_cast<RealT>(pressure_ports_[PipeBuses::junction2]->pressure());
+    const RealT left  = static_cast<RealT>(node_ports_[PipeNodes::node1]->pressure());
+    const RealT right = static_cast<RealT>(node_ports_[PipeNodes::node2]->pressure());
     const RealT drop  = (left - right) * meanDensity(left, right);
     const RealT flow  = std::copysign(std::sqrt(std::abs(drop) / (static_cast<RealT>(segments_) * Kf_ * Tm_)), drop);
     for (IdxT j = 1; j < segments_; ++j)
@@ -161,15 +161,23 @@ namespace GridKit::Gas
   }
 
   template <typename ScalarT, typename IdxT>
+  ScalarT Pipe<ScalarT, IdxT>::terminalOutflow(PipeNodes terminal, ScalarT m) const
+  {
+    const auto& node = node_ports_[terminal];
+    const auto  C    = 0.5 * Tp_ * densitySlope(node->pressure());
+    return m - C * node->pressureRate();
+  }
+
+  template <typename ScalarT, typename IdxT>
   ScalarT Pipe<ScalarT, IdxT>::pressure(IdxT j) const
   {
     if (j == 0)
     {
-      return pressure_ports_[PipeBuses::junction1]->pressure();
+      return node_ports_[PipeNodes::node1]->pressure();
     }
     if (j == segments_)
     {
-      return pressure_ports_[PipeBuses::junction2]->pressure();
+      return node_ports_[PipeNodes::node2]->pressure();
     }
     return this->y_.getData()[j - 1];
   }
@@ -179,11 +187,11 @@ namespace GridKit::Gas
   {
     if (j == 0)
     {
-      return pressure_ports_[PipeBuses::junction1]->getVariableIndex(0);
+      return node_ports_[PipeNodes::node1]->pressureIndex();
     }
     if (j == segments_)
     {
-      return pressure_ports_[PipeBuses::junction2]->getVariableIndex(0);
+      return node_ports_[PipeNodes::node2]->pressureIndex();
     }
     return this->getVariableIndex(j - 1);
   }
@@ -241,7 +249,7 @@ namespace GridKit::Gas
   template <typename ScalarT, typename IdxT>
   ScalarT Pipe<ScalarT, IdxT>::linepack() const
   {
-    ScalarT sum = 0.5 * (density(pressure_ports_[PipeBuses::junction1]->pressure()) + density(pressure_ports_[PipeBuses::junction2]->pressure()));
+    ScalarT sum = 0.5 * (density(node_ports_[PipeNodes::node1]->pressure()) + density(node_ports_[PipeNodes::node2]->pressure()));
     for (IdxT j = 1; j < segments_; ++j)
     {
       sum += density(pressure(j));

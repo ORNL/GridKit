@@ -19,8 +19,8 @@ COLORS = ("#2a78d6", "#eb6834", "#1baf7a")
 # Unit and the case parameter that scales the per-unit monitor to SI
 UNITS = {
     "p": ("MPa", 1e-6, "pressure_base"),
-    "m1": ("kg/s", 1.0, "mass_flow_base"),
-    "m2": ("kg/s", 1.0, "mass_flow_base"),
+    "mout1": ("kg/s", 1.0, "mass_flow_base"),
+    "mout2": ("kg/s", 1.0, "mass_flow_base"),
 }
 
 

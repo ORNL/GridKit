@@ -2,15 +2,15 @@
 
 #include <memory>
 
-#include <GridKit/Model/Gas/PressureNode.hpp>
+#include <GridKit/Model/Gas/Node.hpp>
 #include <GridKit/Model/Gas/Reservoir/ReservoirData.hpp>
 
 namespace GridKit::Gas
 {
   template <typename ScalarT, typename IdxT>
-  class Reservoir final : public PressureNode<ScalarT, IdxT>
+  class Reservoir final : public Node<ScalarT, IdxT>
   {
-    using Base       = PressureNode<ScalarT, IdxT>;
+    using Base       = Node<ScalarT, IdxT>;
     using RealT      = typename Base::RealT;
     using ModelDataT = ReservoirData<RealT, IdxT>;
     using MonitorT   = Model::VariableMonitor<Reservoir, ReservoirData>;
@@ -22,6 +22,21 @@ namespace GridKit::Gas
     auto& getPorts()
     {
       return ports_;
+    }
+
+    ScalarT pressure() const override
+    {
+      return p_;
+    }
+
+    IdxT pressureIndex() override
+    {
+      return p_index_;
+    }
+
+    ScalarT pressureRate() const override
+    {
+      return ScalarT{0.0};
     }
 
     int allocate() override;
@@ -39,7 +54,8 @@ namespace GridKit::Gas
     const Model::VariableMonitorBase* getMonitor() const override;
 
   private:
-    RealT                                            p_;
+    ScalarT                                          p_;
+    IdxT                                             p_index_{INVALID_INDEX<IdxT>};
     PhasorDynamics::SignalPorts<ScalarT, ModelDataT> ports_;
     std::unique_ptr<MonitorT>                        monitor_;
   };

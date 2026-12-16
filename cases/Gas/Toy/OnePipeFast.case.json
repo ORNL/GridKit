@@ -13,7 +13,12 @@
     "mass_flow_base": 100.0
   },
   "buses": [],
-  "signals": [],
+  "signals": [
+    {
+      "signal_id": 1,
+      "name": "disturbance"
+    }
+  ],
   "devices": [
     {
       "class": "Reservoir",
@@ -23,7 +28,7 @@
       "mon": []
     },
     {
-      "class": "Junction",
+      "class": "TradingHub",
       "id": "2",
       "ports": {},
       "params": {},
@@ -34,8 +39,8 @@
     {
       "class": "Pipe",
       "ports": {
-        "junction1": "reservoir_1",
-        "junction2": "2"
+        "node1": "reservoir_1",
+        "node2": "2"
       },
       "id": "GP_1_2",
       "params": {
@@ -48,8 +53,28 @@
         "dxmax": 380.0
       },
       "mon": [
-        "m1"
+        "mout1"
       ]
+    },
+    {
+      "class": "ConstantSignalSource",
+      "id": "disturbance_source",
+      "ports": {
+        "sr": 1
+      },
+      "params": {
+        "Sr": 0.0
+      }
+    },
+    {
+      "class": "Injection",
+      "id": "disturbance",
+      "ports": {
+        "node": "2",
+        "m_inj": 1
+      },
+      "params": {},
+      "mon": []
     }
   ]
 }

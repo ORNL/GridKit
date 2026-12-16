@@ -1,18 +1,17 @@
 # Pipe
 
-The pipe models isothermal gas flow between two junctions using $N$ equal segments.
+The pipe models isothermal gas flow between two nodes using $N$ equal segments.
 
 ## Notes
 
-- Each terminal contributes half a segment of gas storage to its junction.
-- Interior nodes balance mass flow like a [Junction](../Junction/README.md), so the pipe equals $N$ one-segment pipes joined by junctions.
+- Each segment contributes half its volume to each end node.
 - The pipe uses the isothermal mass and momentum balances and the spatially
   staggered pressures and flows of [Gyrya and Zlotnik, Eqs. (4)–(8)](https://arxiv.org/pdf/1803.00418#page=4).
 - The pipe neglects convective acceleration and elevation change.
 
 ## Block Diagram
 
-![Pipe segments with mass flows between pressure nodes and terminal flows directed into each junction](../../../../docs/Figures/Gas/Pipe/diagram.png)
+![Pipe segments with mass flows between pressure nodes and terminal flows directed into the end nodes](../../../../docs/Figures/Gas/Pipe/diagram.png)
 
 Figure 1: Pipe model.
 
@@ -55,10 +54,10 @@ $T_p$ and $T_m$ are the pressure and mass-flow time scales in seconds.
 
 ## Model Ports
 
-Name        | Port     | Description
-------------|----------|-----------------------------
-`junction1` | Junction | Required junction 1 terminal
-`junction2` | Junction | Required junction 2 terminal
+Name    | Port     | Description
+--------|----------|-----------------------------
+`node1` | Gas node | Required terminal 1 at $x=0$
+`node2` | Gas node | Required terminal 2 at $x=L$
 
 ## Model Variables
 
@@ -67,9 +66,9 @@ Name        | Port     | Description
 #### Differential
 
 Symbol   | Units  | Description       | Note
----------|--------|-------------------|---------------------------------------------------------------
-$p_j$    | [p.u.] | Node pressure     | $j \in \{1,\ldots,N-1\}$
-$m_k$    | [p.u.] | Segment mass flow | $k \in \{1,\ldots,N\}$, positive from junction 1 to junction 2
+---------|--------|-------------------|-------------------------------------------------------------------------
+$p_j$    | [p.u.] | Node pressure     | $j \in \lbrace 1,\ldots,N-1 \rbrace$
+$m_k$    | [p.u.] | Segment mass flow | $k \in \lbrace 1,\ldots,N \rbrace$, positive from terminal 1 to terminal 2
 
 #### Algebraic
 
@@ -81,12 +80,12 @@ None.
 
 Symbol | Units  | Description         | Note
 -------|--------|---------------------|-----
-$p_0$  | [p.u.] | Junction 1 pressure |
-$p_N$  | [p.u.] | Junction 2 pressure |
+$p_0$  | [p.u.] | Terminal 1 pressure |
+$p_N$  | [p.u.] | Terminal 2 pressure |
 
 ## Model Equations
 
-Node $j$ lies $j\Delta x$ from junction 1, and segment $k$ joins nodes $k-1$ and
+Node $j$ lies $j\Delta x$ from terminal 1, and segment $k$ joins nodes $k-1$ and
 $k$. Density is per unit on $p^\mathrm{sys}/a^2$. The friction term uses the
 mean density $\bar\rho_k$ over the segment's pressure interval, obtained from
 the CNGA pressure potential $\Pi'(p)=\rho(p)$ in
@@ -117,17 +116,15 @@ None.
 
 ### Coupling Terms
 
-```math
-\begin{aligned}
-  \Delta m_1 &\leftarrow -m_1 \\
-  \Delta m_2 &\leftarrow m_N
-\end{aligned}
-```
+Each pipe end stores $m^\mathrm{sys} T_p\rho(p)/2$ kg at its
+[node pressure](../README.md#pressure-nodes) $p$.
+
+Terminal | Mass flow $\Delta m_i$ [p.u.] | Storage coefficient $C_i(p)$ [s]
+---------|-------------------------------|----------------------------------
+`node1`  | $-m_1$                        | $\tfrac{1}{2}T_p\rho'(p_0)$
+`node2`  | $m_N$                         | $\tfrac{1}{2}T_p\rho'(p_N)$
 
 ## Initialization
-
-All segments start at the steady flow between the endpoint pressures, with
-$\Pi(p_j)$ varying linearly along the pipe.
 
 ### Initial Values
 
@@ -135,8 +132,10 @@ None.
 
 ## Monitors
 
-Monitor    | Units  | Description          | Note
------------|--------|----------------------|------------------------------------------------------------------------------------------------------------
-`m1`       | [p.u.] | Flow into junction 1 | $-m_1 - \tfrac{1}{2}T_p\rho'(p_0)\dot p_0$
-`m2`       | [p.u.] | Flow into junction 2 | $m_N - \tfrac{1}{2}T_p\rho'(p_N)\dot p_N$
-`linepack` | [kg]   | Gas mass in the pipe | $m^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$
+Terminal outflow is $\Delta m_i$ minus the rate of accumulation in the adjacent half segment.
+
+Monitor    | Units  | Description           | Note
+-----------|--------|-----------------------|------------------------------------------------------------------------------------------------------------
+`mout1`    | [p.u.] | Outflow at terminal 1 | $-m_1 - \tfrac{1}{2}T_p\rho'(p_0)\dot p_0$
+`mout2`    | [p.u.] | Outflow at terminal 2 | $m_N - \tfrac{1}{2}T_p\rho'(p_N)\dot p_N$
+`linepack` | [kg]   | Gas mass in the pipe  | $m^\mathrm{sys} T_p \left(\frac{1}{2}(\rho(p_0) + \rho(p_N)) + \sum_{j=1}^{N-1} \rho(p_j)\right)$

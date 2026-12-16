@@ -4,7 +4,7 @@
 #include <memory>
 
 #include <GridKit/Model/Gas/Injection/InjectionData.hpp>
-#include <GridKit/Model/Gas/PressureNode.hpp>
+#include <GridKit/Model/Gas/Node.hpp>
 
 namespace GridKit::Gas
 {
@@ -15,15 +15,16 @@ namespace GridKit::Gas
     using RealT      = typename Base::RealT;
     using ModelDataT = InjectionData<RealT, IdxT>;
     using MonitorT   = Model::VariableMonitor<Injection, InjectionData>;
-    using Node       = PressureNode<ScalarT, IdxT>;
+    using NodeT      = Node<ScalarT, IdxT>;
+    using NodePortsT = PhasorDynamics::BusPorts<ScalarT, ModelDataT, NodeT>;
 
   public:
     explicit Injection(const ModelDataT& data);
     ~Injection() override;
 
-    auto& getPressurePorts()
+    NodePortsT& getNodePorts()
     {
-      return pressure_ports_;
+      return node_ports_;
     }
 
     auto& getPorts()
@@ -46,11 +47,11 @@ namespace GridKit::Gas
     const Model::VariableMonitorBase* getMonitor() const override;
 
   private:
-    PhasorDynamics::BusPorts<ScalarT, ModelDataT, Node> pressure_ports_;
+    NodePortsT node_ports_;
 
     std::array<ScalarT, 2> inputs() const;
 
-    // x = [junction pressure, requested mass flow].
+    // x = [node pressure, requested mass flow].
     static ScalarT delivery(const Injection* model, const ScalarT* x);
 
     RealT                                            Preg_;

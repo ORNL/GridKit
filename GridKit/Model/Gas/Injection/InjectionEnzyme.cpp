@@ -13,13 +13,10 @@ namespace GridKit::Gas
     this->addPartial(row, this->getVariableIndex(0), -1);
     if (Preg_ > 0)
     {
-      this->addPartial(row, pressure_ports_[InjectionBuses::junction]->getVariableIndex(0), partial<delivery>(this, x, 0));
+      this->addPartial(row, node_ports_[InjectionNodes::node]->pressureIndex(), partial<delivery>(this, x, 0));
     }
     const auto column = ports_.in[InjectionSignalInputs::m_inj].signalVariableIndex();
-    if (column != INVALID_INDEX<IdxT>)
-    {
-      this->addPartial(row, column, partial<delivery>(this, x, 1));
-    }
+    this->addPartial(row, column, partial<delivery>(this, x, 1));
     return this->constructCoo();
   }
 

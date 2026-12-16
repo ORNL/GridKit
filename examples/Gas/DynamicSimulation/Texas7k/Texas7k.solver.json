@@ -8,9 +8,9 @@
   "events": [
     {
       "time": 6.0,
-      "type": "withdrawal",
-      "w": 0.05,
-      "device": "119"
+      "type": "set_signal",
+      "value": -0.05,
+      "device": "disturbance_source"
     }
   ]
 }

@@ -3,14 +3,14 @@
 #include <memory>
 
 #include <GridKit/Model/Gas/Junction/JunctionData.hpp>
-#include <GridKit/Model/Gas/PressureNode.hpp>
+#include <GridKit/Model/Gas/Node.hpp>
 
 namespace GridKit::Gas
 {
   template <typename ScalarT, typename IdxT>
-  class Junction final : public PressureNode<ScalarT, IdxT>
+  class Junction final : public Node<ScalarT, IdxT>
   {
-    using Base       = PressureNode<ScalarT, IdxT>;
+    using Base       = Node<ScalarT, IdxT>;
     using RealT      = typename Base::RealT;
     using ModelDataT = JunctionData<RealT, IdxT>;
     using MonitorT   = Model::VariableMonitor<Junction, JunctionData>;
@@ -26,13 +26,9 @@ namespace GridKit::Gas
 
     int allocate() override;
 
-    int setWithdrawal(RealT w);
-
     Model::ConfigurationChecks verify() const override;
 
-    int     initialize() override;
-    int     initializePressureRate();
-    ScalarT pressureRate() const override;
+    int initialize() override;
 
     int tagDifferentiable() override;
 
@@ -44,7 +40,6 @@ namespace GridKit::Gas
 
   private:
     RealT                                            p_;
-    RealT                                            withdrawal_{0};
     PhasorDynamics::SignalPorts<ScalarT, ModelDataT> ports_;
     std::unique_ptr<MonitorT>                        monitor_;
   };

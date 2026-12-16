@@ -119,6 +119,10 @@ namespace GridKit
         {
           raw_component.get_to(sm.junction.emplace_back());
         }
+        else if (kind == "TradingHub")
+        {
+          raw_component.get_to(sm.trading_hub.emplace_back());
+        }
         else if (kind == "Reservoir")
         {
           raw_component.get_to(sm.reservoir.emplace_back());
@@ -352,6 +356,7 @@ namespace GridKit
 
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.junction);
+      applyDeviceState(devices, sm.trading_hub);
       applyDeviceState(devices, sm.reservoir);
       applyDeviceState(devices, sm.compressor);
       applyDeviceState(devices, sm.branch);

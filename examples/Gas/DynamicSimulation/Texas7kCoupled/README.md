@@ -5,7 +5,7 @@ All three studies start from the same [Texas7k coupled operating point](../../..
 | Study | Disturbance |
 |---|---|
 | [Bus fault](BusFault/README.md) | Electric fault at Cedar Park and the resulting change in turbine fuel demand |
-| [Withdrawal](Withdrawal/README.md) | Sustained gas withdrawal and pressure-limited generation at junction 1 |
+| [Withdrawal](Withdrawal/README.md) | Sustained gas withdrawal and pressure-limited generation at node 1 |
 | [Replenishment](Replenishment/README.md) | Reversal of the withdrawal and recovery of turbine power |
 
 From the repository root, run and plot any study with a configured Enzyme build.
