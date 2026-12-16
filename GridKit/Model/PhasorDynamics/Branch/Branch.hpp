@@ -15,6 +15,7 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalPorts.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -48,12 +49,13 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT    = scalar_type;
-      using IdxT       = index_type;
-      using RealT      = typename Component<ScalarT, IdxT>::RealT;
-      using BusT       = BusBase<ScalarT, IdxT>;
-      using ModelDataT = BranchData<RealT, IdxT>;
-      using MonitorT   = Model::VariableMonitor<Branch, BranchData>;
+      using ScalarT      = scalar_type;
+      using IdxT         = index_type;
+      using RealT        = typename Component<ScalarT, IdxT>::RealT;
+      using BusT         = BusBase<ScalarT, IdxT>;
+      using ModelDataT   = BranchData<RealT, IdxT>;
+      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
+      using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
 
     public:
       explicit Branch(const ModelDataT& data);
@@ -66,6 +68,16 @@ namespace GridKit
       const BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts() const
       {
         return bus_ports_;
+      }
+
+      SignalPortsT& getPorts()
+      {
+        return ports_;
+      }
+
+      const SignalPortsT& getPorts() const
+      {
+        return ports_;
       }
 
       virtual ~Branch();
@@ -132,7 +144,9 @@ namespace GridKit
         VR1,
         VI1,
         VR2,
-        VI2
+        VI2,
+        TRIP1,
+        TRIP2
       };
 
       enum TerminalCurrent : size_t
@@ -148,7 +162,32 @@ namespace GridKit
 
       std::array<ScalarT, NUM_INPUTS> terminalInputs()
       {
-        return {Vr1(), Vi1(), Vr2(), Vi2()};
+        std::array<ScalarT, NUM_INPUTS> wb{Vr1(), Vi1(), Vr2(), Vi2()};
+        if (const auto& trip1_port = ports_.in.template get<BranchSignalInputs::trip1>())
+        {
+          wb[TRIP1] = trip1_port.readSignal();
+        }
+        if (const auto& trip2_port = ports_.in.template get<BranchSignalInputs::trip2>())
+        {
+          wb[TRIP2] = trip2_port.readSignal();
+        }
+        return wb;
+      }
+
+      std::array<IdxT, NUM_INPUTS> terminalIndices() const
+      {
+        const auto [vr1, vi1] = bus_ports_.template get<ModelDataT::Buses::bus1>()->voltageIndices();
+        const auto [vr2, vi2] = bus_ports_.template get<ModelDataT::Buses::bus2>()->voltageIndices();
+        std::array<IdxT, NUM_INPUTS> cols{vr1, vi1, vr2, vi2, INVALID_INDEX<IdxT>, INVALID_INDEX<IdxT>};
+        if (const auto& trip1_port = ports_.in.template get<BranchSignalInputs::trip1>())
+        {
+          cols[TRIP1] = trip1_port.signalVariableIndex();
+        }
+        if (const auto& trip2_port = ports_.in.template get<BranchSignalInputs::trip2>())
+        {
+          cols[TRIP2] = trip2_port.signalVariableIndex();
+        }
+        return cols;
       }
 
       std::array<ScalarT, NUM_CURRENTS> terminalCurrents()
@@ -205,6 +244,7 @@ namespace GridKit
 
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
+      SignalPortsT                        ports_;
       RealT                               R_{0.0};
       RealT                               X_{0.01};
       RealT                               G_{0.0};
@@ -225,6 +265,11 @@ namespace GridKit
       RealT b21_{0.0};
       RealT g22_{0.0};
       RealT b22_{0.0};
+
+      RealT g1o_{0.0};
+      RealT b1o_{0.0};
+      RealT g2o_{0.0};
+      RealT b2o_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

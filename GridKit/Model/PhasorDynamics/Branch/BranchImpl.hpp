@@ -68,6 +68,12 @@ namespace GridKit
       variable_indices_.resize(size);
       residual_indices_.resize(size);
 
+      // Trip inputs are connected after construction.
+      if (ports_.in.template get<BranchSignalInputs::trip1>() || ports_.in.template get<BranchSignalInputs::trip2>())
+      {
+        setDerivedParams();
+      }
+
       allocated_ = true;
       return 0;
     }
@@ -108,6 +114,20 @@ namespace GridKit
       checks.check(std::isfinite(phase_), "phase must be finite");
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
       checks.check(tap_ > RealT{0.0}, "tap must be positive");
+
+      const auto& trip1_port = ports_.in.template get<BranchSignalInputs::trip1>();
+      if (trip1_port.connected())
+      {
+        checks.check(trip1_port.linked(), "trip1 signal attached with no linked source");
+        checks.check(g11_ != ZERO<RealT> || b11_ != ZERO<RealT>, "trip1 requires nonzero Y11");
+      }
+
+      const auto& trip2_port = ports_.in.template get<BranchSignalInputs::trip2>();
+      if (trip2_port.connected())
+      {
+        checks.check(trip2_port.linked(), "trip2 signal attached with no linked source");
+        checks.check(g22_ != ZERO<RealT> || b22_ != ZERO<RealT>, "trip2 requires nonzero Y22");
+      }
 
       return checks;
     }
@@ -153,10 +173,21 @@ namespace GridKit
       const ScalarT vr2 = wb[VR2];
       const ScalarT vi2 = wb[VI2];
 
-      h[IR1] = (g11_ * vr1 - b11_ * vi1) + (g12_ * vr2 - b12_ * vi2);
-      h[II1] = (b11_ * vr1 + g11_ * vi1) + (b12_ * vr2 + g12_ * vi2);
-      h[IR2] = (g21_ * vr1 - b21_ * vi1) + (g22_ * vr2 - b22_ * vi2);
-      h[II2] = (b21_ * vr1 + g21_ * vi1) + (b22_ * vr2 + g22_ * vi2);
+      const ScalarT ir1 = (g11_ * vr1 - b11_ * vi1) + (g12_ * vr2 - b12_ * vi2);
+      const ScalarT ii1 = (b11_ * vr1 + g11_ * vi1) + (b12_ * vr2 + g12_ * vi2);
+      const ScalarT ir2 = (g21_ * vr1 - b21_ * vi1) + (g22_ * vr2 - b22_ * vi2);
+      const ScalarT ii2 = (b21_ * vr1 + g21_ * vi1) + (b22_ * vr2 + g22_ * vi2);
+
+      const ScalarT u1  = Math::below(wb[TRIP1], HALF<RealT>);
+      const ScalarT u2  = Math::below(wb[TRIP2], HALF<RealT>);
+      const ScalarT u12 = u1 * u2;
+      const ScalarT u1o = u1 * (ONE<RealT> - u2);
+      const ScalarT u2o = u2 * (ONE<RealT> - u1);
+
+      h[IR1] = in_service_ * (u12 * ir1 + u1o * (g1o_ * vr1 - b1o_ * vi1));
+      h[II1] = in_service_ * (u12 * ii1 + u1o * (b1o_ * vr1 + g1o_ * vi1));
+      h[IR2] = in_service_ * (u12 * ir2 + u2o * (g2o_ * vr2 - b2o_ * vi2));
+      h[II2] = in_service_ * (u12 * ii2 + u2o * (b2o_ * vr2 + g2o_ * vi2));
       return 0;
     }
 
@@ -322,6 +353,10 @@ namespace GridKit
       b21_ = RealT{0.0};
       g22_ = RealT{0.0};
       b22_ = RealT{0.0};
+      g1o_ = RealT{0.0};
+      b1o_ = RealT{0.0};
+      g2o_ = RealT{0.0};
+      b2o_ = RealT{0.0};
 
       const RealT denom = R_ * R_ + X_ * X_;
       if (denom == RealT{0.0} || tap_ == RealT{0.0})
@@ -350,15 +385,29 @@ namespace GridKit
       g22_ = g_diag - RealT{0.5} * G_;
       b22_ = b_diag - RealT{0.5} * B_;
 
-      // An out-of-service branch has zero admittance
-      g11_ *= in_service_;
-      b11_ *= in_service_;
-      g12_ *= in_service_;
-      b12_ *= in_service_;
-      g21_ *= in_service_;
-      b21_ *= in_service_;
-      g22_ *= in_service_;
-      b22_ *= in_service_;
+      const auto& trip1_port = ports_.in.template get<BranchSignalInputs::trip1>();
+      const auto& trip2_port = ports_.in.template get<BranchSignalInputs::trip2>();
+      if (in_service_ == ZERO<RealT> || (!trip1_port && !trip2_port))
+      {
+        return;
+      }
+
+      // Eliminate the open terminal using Y1o = Y11 - Y12 Y21 / Y22 and vice versa.
+      const RealT product_r = g12_ * g21_ - b12_ * b21_;
+      const RealT product_i = b12_ * g21_ + g12_ * b21_;
+      const RealT denom22   = g22_ * g22_ + b22_ * b22_;
+      const RealT denom11   = g11_ * g11_ + b11_ * b11_;
+
+      if (trip2_port && denom22 > ZERO<RealT>)
+      {
+        g1o_ = g11_ - (product_r * g22_ + product_i * b22_) / denom22;
+        b1o_ = b11_ - (product_i * g22_ - product_r * b22_) / denom22;
+      }
+      if (trip1_port && denom11 > ZERO<RealT>)
+      {
+        g2o_ = g22_ - (product_r * g11_ + product_i * b11_) / denom11;
+        b2o_ = b22_ - (product_i * g11_ - product_r * b11_) / denom11;
+      }
     }
 
   } // namespace PhasorDynamics

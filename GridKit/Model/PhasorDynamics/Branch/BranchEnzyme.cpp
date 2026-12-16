@@ -21,11 +21,9 @@ namespace GridKit
       const auto& bus1 = bus_ports_.template get<ModelDataT::Buses::bus1>();
       const auto& bus2 = bus_ports_.template get<ModelDataT::Buses::bus2>();
 
-      const auto wb         = terminalInputs();
-      const auto [vr1, vi1] = bus1->voltageIndices();
-      const auto [vr2, vi2] = bus2->voltageIndices();
-      const std::array<IdxT, NUM_INPUTS> cols{vr1, vi1, vr2, vi2};
-      std::array<IdxT, NUM_CURRENTS>     rows;
+      const auto                     wb   = terminalInputs();
+      const auto                     cols = terminalIndices();
+      std::array<IdxT, NUM_CURRENTS> rows;
       rows.fill(INVALID_INDEX<IdxT>);
       std::ranges::copy(bus1->getResidualIndices(), rows.begin() + IR1);
       std::ranges::copy(bus2->getResidualIndices(), rows.begin() + IR2);
@@ -38,7 +36,7 @@ namespace GridKit
         J_vals_buffer_         = new RealT[buffer_size];
       }
 
-      // Skip trailing fixed voltages without shifting the input indices.
+      // Skip trailing constants without shifting the input indices.
       size_t n_var = cols.size();
       while (n_var > 0 && cols[n_var - 1] == INVALID_INDEX<IdxT>)
       {

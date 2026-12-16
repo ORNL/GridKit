@@ -13,11 +13,13 @@ int main()
   result += test.dataConstructorDefaults();
   result += test.parameterSetters();
   result += test.residual();
+  result += test.terminalTrips();
   result += test.offNominalResidual();
   result += test.jacobian();
   result += test.offNominalJacobian();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.signalVoltageJacobian();
+  result += test.tripJacobian();
   result += test.outOfServiceJacobian();
 #endif
 

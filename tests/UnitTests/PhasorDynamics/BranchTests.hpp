@@ -1,16 +1,18 @@
-#include <complex>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <map>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
+#include <GridKit/CommonMath.hpp>
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/Bus.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusInfinite.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
+#include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -95,6 +97,64 @@ namespace GridKit
         success *= isEqual(bus2.Ir(), Ir2);
         success *= isEqual(bus2.Ii(), Ii2);
 
+        return success.report(__func__);
+      }
+
+      TestOutcome terminalTrips()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        Bus<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT> bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        Branch<ScalarT, IdxT> branch(branchData(2.0, 4.0, 0.2, 0.2));
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        SignalNode<ScalarT, IdxT> trip1, trip2;
+        branch.getPorts().in[BranchSignalInputs::trip1].connect(&trip1);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip2);
+        branch.allocate();
+        success *= !branch.verify().passed();
+
+        ScalarT s1 = 0.0, s2 = 0.0;
+        IdxT    index = INVALID_INDEX<IdxT>;
+        trip1.link(&s1, &index);
+        trip2.link(&s2, &index);
+        success *= branch.verify().passed();
+
+        const auto check = [&](RealT ir1, RealT ii1, RealT ir2, RealT ii2)
+        {
+          bus1.evaluateResidual();
+          bus2.evaluateResidual();
+          branch.evaluateResidual();
+          success *= isEqual(bus1.Ir(), ir1, 1e-12);
+          success *= isEqual(bus1.Ii(), ii1, 1e-12);
+          success *= isEqual(bus2.Ir(), ir2, 1e-12);
+          success *= isEqual(bus2.Ii(), ii2, 1e-12);
+        };
+
+        // Either open end leaves an admittance of -0.24 - j0.12 at the closed end.
+        check(-0.14, -0.02, -0.02, -0.14);
+        s2 = 1.0;
+        check(-0.24, -0.12, 0.0, 0.0);
+        branch.setInService(false);
+        check(0.0, 0.0, 0.0, 0.0);
+        branch.setInService(true);
+        s1 = 1.0;
+        check(0.0, 0.0, 0.0, 0.0);
+        s2 = 0.0;
+        check(0.0, 0.0, -0.144, -0.072);
+
+        branch.setR(0.0);
+        branch.setX(0.125);
+        branch.setG(0.0);
+        branch.setB(16.0);
+        success *= !branch.verify().passed();
         return success.report(__func__);
       }
 
@@ -253,6 +313,49 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      TestOutcome tripJacobian()
+      {
+        using namespace PhasorDynamics;
+        TestStatus success = true;
+
+        BusInfinite<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT>         bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        ScalarT                   s2    = 0.0;
+        IdxT                      index = 2;
+        SignalNode<ScalarT, IdxT> trip;
+        trip.link(&s2, &index);
+        Branch<ScalarT, IdxT> branch(branchData(0.0, 0.1, 0.0, 0.0));
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.getPorts().in[BranchSignalInputs::trip2].connect(&trip);
+        branch.allocate();
+        branch.evaluateJacobian();
+        const auto nnz = branch.nnz();
+
+        // At half trip, dIi2/ds2 = (-4)(-mu/4).
+        s2 = 0.5;
+        branch.evaluateJacobian();
+        success *= branch.nnz() == nnz;
+
+        auto*                                       jacobian = branch.getCooJacobian();
+        DependencyTracking::Variable::DependencyMap row;
+        for (IdxT k = 0; k < jacobian->getNnz(); ++k)
+        {
+          if (jacobian->getRowData()[k] == bus2.getResidualIndex(1))
+          {
+            row[jacobian->getColData()[k]] += jacobian->getValues()[k];
+          }
+        }
+        success *= isEqual(row[bus2.getVariableIndex(0)], 5.0, 1e-12);
+        success *= isEqual(row[index], Math::MU<RealT>, 1e-12);
+        return success.report(__func__);
+      }
+
       TestOutcome signalVoltageJacobian()
       {
         using namespace PhasorDynamics;
@@ -561,28 +664,24 @@ namespace GridKit
                                                                                   const RealT tap   = 1.0,
                                                                                   const RealT phase = 0.0)
       {
-        const RealT denom   = R * R + X * X;
-        const RealT g       = R / denom;
-        const RealT b       = -X / denom;
-        const RealT inv_tap = RealT{1.0} / tap;
+        // Form the reference admittances in polar coordinates.
+        const RealT y     = ONE<RealT> / std::hypot(R, X);
+        const RealT angle = std::atan2(-X, R);
+        const RealT g11   = -y * std::cos(angle) / (tap * tap) - HALF<RealT> * G;
+        const RealT b11   = -y * std::sin(angle) / (tap * tap) - HALF<RealT> * B;
+        const RealT g12   = y * std::cos(angle + phase) / tap;
+        const RealT b12   = y * std::sin(angle + phase) / tap;
+        const RealT g21   = y * std::cos(angle - phase) / tap;
+        const RealT b21   = y * std::sin(angle - phase) / tap;
+        const RealT g22   = -y * std::cos(angle) - HALF<RealT> * G;
+        const RealT b22   = -y * std::sin(angle) - HALF<RealT> * B;
 
-        const std::complex<RealT> ybr{g, b};
-        const std::complex<RealT> ysh{G, B};
-        const std::complex<RealT> rotation{std::cos(phase), std::sin(phase)};
-        const std::complex<RealT> ydiag = -ybr;
-
-        const std::complex<RealT> y11 = ydiag * inv_tap * inv_tap - RealT{0.5} * ysh;
-        const std::complex<RealT> y12 = ybr * rotation * inv_tap;
-        const std::complex<RealT> y21 = ybr * std::conj(rotation) * inv_tap;
-        const std::complex<RealT> y22 = ydiag - RealT{0.5} * ysh;
-
-        std::vector<DependencyTracking::Variable::DependencyMap> dependencies(4);
-        dependencies[0] = {{0, y11.real()}, {1, -y11.imag()}, {2, y12.real()}, {3, -y12.imag()}};
-        dependencies[1] = {{0, y11.imag()}, {1, y11.real()}, {2, y12.imag()}, {3, y12.real()}};
-        dependencies[2] = {{0, y21.real()}, {1, -y21.imag()}, {2, y22.real()}, {3, -y22.imag()}};
-        dependencies[3] = {{0, y21.imag()}, {1, y21.real()}, {2, y22.imag()}, {3, y22.real()}};
-
-        return dependencies;
+        return {
+            {{0, g11}, {1, -b11}, {2, g12}, {3, -b12}},
+            {{0, b11}, {1, g11}, {2, b12}, {3, g12}},
+            {{0, g21}, {1, -b21}, {2, g22}, {3, -b22}},
+            {{0, b21}, {1, g21}, {2, b22}, {3, g22}},
+        };
       }
     }; // class BranchTest
 
