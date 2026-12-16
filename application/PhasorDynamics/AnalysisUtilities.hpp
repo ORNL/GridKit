@@ -256,8 +256,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Wrapper function to parse `StudyData` from JSON and perform
-     * follow-up configuration
+     * @brief Wrapper function to configure @ref StudyData from JSON.
      */
     StudyData parseStudyData(const fs::path& file_path, const json& input)
     {
@@ -353,11 +352,17 @@ namespace GridKit
       return data;
     }
 
+    /**
+     * @brief Wrapper function to parse @ref StudyData from JSON and configure it.
+     */
     StudyData parseStudyData(const fs::path& file_path)
     {
       return parseStudyData(file_path, json::parse(openFile(file_path)));
     }
 
+    /**
+     * @brief Apply an event to the system.
+     */
     template <typename System>
     void applyEvent(System& sys, const SystemEvent& event)
     {

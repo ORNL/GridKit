@@ -14,5 +14,8 @@
             "inputs": "2_vr,2_vi"
         }
     ],
-    "output_file": "server_mon.csv"
+    "output_file": "server_mon.csv",
+    "reference_file": "reference/ThreeBusCoSimServer.ref.csv",
+    "error_type": "absolute",
+    "error_tolerance": 0.003
 }

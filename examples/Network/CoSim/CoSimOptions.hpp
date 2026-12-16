@@ -13,7 +13,7 @@ namespace GridKit
 {
   namespace CoSim
   {
-    // Extract connection information before passing the remaining events to the parser.
+    /// Extract connection information before passing the remaining events to the parser.
     inline nlohmann::json takeConnection(nlohmann::json& study)
     {
       auto& events = study.at("events");
@@ -43,7 +43,7 @@ namespace GridKit
       return connection;
     }
 
-    // Extract real, imaginary tag name pairs from a string.
+    /// Extract real, imaginary tag name pairs from a string.
     inline std::array<std::string, 2> tagNames(const std::string& tags)
     {
       const auto comma = tags.find(',');
@@ -54,9 +54,11 @@ namespace GridKit
       return {tags.substr(0, comma), tags.substr(comma + 1)};
     }
 
-    template <typename RealT, typename IdxT>
-    const PhasorDynamics::BusData<RealT, IdxT>* findBusData(
-        const PhasorDynamics::SystemModelData<RealT, IdxT>& data, IdxT id)
+    /// Locate a bus inside of a system model by bus ID.
+    template <typename real_type, typename index_type>
+    const PhasorDynamics::BusData<real_type, index_type>* findBusData(
+        const PhasorDynamics::SystemModelData<real_type, index_type>& data,
+        index_type                                                    id)
     {
       for (const auto& bus : data.bus)
       {
@@ -75,13 +77,18 @@ namespace GridKit
       return nullptr;
     }
 
-    template <typename RealT, typename IdxT>
-    std::array<IdxT, 2> inputSignalIds(
-        const PhasorDynamics::SystemModelData<RealT, IdxT>& data, IdxT id, bool server)
+    /// Locate bus signals inside of a system model by bus ID.
+    template <typename real_type, typename index_type>
+    std::array<index_type, 2> inputSignalIds(
+        const PhasorDynamics::SystemModelData<real_type, index_type>& data,
+        index_type                                                    id,
+        bool                                                          server)
     {
       const auto* bus = findBusData(data, id);
-      using BusType   = typename PhasorDynamics::BusData<RealT, IdxT>::BusType;
-      if (!bus || bus->bus_type != (server ? BusType::SIGNAL_VOLTAGE_IN : BusType::SIGNAL_VOLTAGE_OUT))
+      using BusType   = typename PhasorDynamics::BusData<real_type, index_type>::BusType;
+      if (!bus
+          || bus->bus_type
+                 != (server ? BusType::SIGNAL_VOLTAGE_IN : BusType::SIGNAL_VOLTAGE_OUT))
       {
         throw std::invalid_argument(
             "Interface bus must be SignalVoltageIn on the server or SignalVoltageOut on the client");
@@ -91,7 +98,8 @@ namespace GridKit
       const auto imag = server ? Input::vi : Input::ii;
       if (!bus->signal_inputs.contains(real) || !bus->signal_inputs.contains(imag))
       {
-        throw std::invalid_argument("Interface bus is missing a required input signal port");
+        throw std::invalid_argument(
+            "Interface bus is missing a required input signal port");
       }
       return {bus->signal_inputs.at(real), bus->signal_inputs.at(imag)};
     }

@@ -12,5 +12,8 @@
             "transport": "arcade"
         }
     ],
-    "output_file": "IEEE39Generator.csv"
+    "output_file": "IEEE39Generator.csv",
+    "reference_file": "reference/IEEE39Generator.ref.csv",
+    "error_type": "absolute",
+    "error_tolerance": 1e-6
 }
