@@ -228,19 +228,8 @@ None.
 
 ## Initialization
 
-```math
-\begin{aligned}
-  \tau, \theta &\leftarrow \text{state tap and phase}
-\end{aligned}
-```
-
-The state `tap` defaults to one and `phase` to zero.
-
-The Branch model has no internal state to initialize. During construction or
-parameter updates, the component computes $\mathbf{Y}$ from the current
-parameter values. Terminal current and power monitor values are evaluated
-from the connected bus voltages and trip inputs when read. Parameter verification
-enforces the conditions in [Parameter Validation](#parameter-validation).
+The state `in_service` defaults to true, `tap` to one, and `phase` to zero.
+The branch computes $\mathbf{Y}$ from these values and the model parameters.
 
 ## Monitors
 

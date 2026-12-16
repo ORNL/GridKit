@@ -314,6 +314,8 @@ namespace GridKit
       tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
       phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
 
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true) ? ONE<RealT> : ZERO<RealT>;
+
       if (data.buses.contains(Buses::bus1))
       {
         bus1_id_ = data.buses.at(Buses::bus1);

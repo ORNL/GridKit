@@ -96,6 +96,36 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome initialServiceStatus()
+      {
+        using namespace PhasorDynamics;
+        TestStatus         success = true;
+        Bus<ScalarT, IdxT> bus1(1.0, 0.0);
+        Bus<ScalarT, IdxT> bus2(0.6, 0.0);
+        bus1.allocate();
+        bus2.allocate();
+        bus1.initialize();
+        bus2.initialize();
+
+        auto data                                            = branchData(0.0, 0.1, 0.0, 0.2);
+        data.initial_values[BranchInitialValues::in_service] = false;
+        Branch<ScalarT, IdxT> branch(data);
+        branch.getBusPorts()[BranchBuses::bus1].connect(&bus1);
+        branch.getBusPorts()[BranchBuses::bus2].connect(&bus2);
+        branch.allocate();
+
+        bus1.evaluateResidual();
+        bus2.evaluateResidual();
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 0.0);
+        success *= isEqual(bus2.Ii(), 0.0);
+        branch.setInService(true);
+        branch.evaluateResidual();
+        success *= isEqual(bus1.Ii(), 3.9, 1e-12);
+        success *= isEqual(bus2.Ii(), -4.06, 1e-12);
+        return success.report(__func__);
+      }
+
       TestOutcome offNominalResidual()
       {
         // Verifies tap, phase-shift, line-shunt, and bus-1 magnetizing-shunt contributions.
