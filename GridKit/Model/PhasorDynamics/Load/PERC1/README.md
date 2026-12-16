@@ -1,13 +1,12 @@
 # PERC1
 
-PERC1 is a power-electronic load model with voltage and frequency response,
-current limits, and load cessation and reconnection for aggregated
-devices.[^powerworld][^background]
+PERC1 models the voltage and frequency response, current limits, cessation,
+and reconnection of aggregated power-electronic loads.[^powerworld][^background]
 
 ## Notes
 
-Internal power and current quantities use component base. Terminal currents
-use system base and are positive for injection into the connected bus.
+Internal powers and currents use component base. Terminal currents use
+system base and are positive into the connected bus.
 
 ## Block Diagram
 
@@ -19,8 +18,6 @@ Figure 1: PERC1 load model. Figure courtesy of PowerWorld.[^powerworld]
 
 Symbol             | Units       | JSON      | Description                                        | Typical Value | Note
 -------------------|-------------|-----------|----------------------------------------------------|---------------|-------------------------------------------------------------------------
-$P_\mathrm{nom}$   | [p.u.]      | `Pnom`    | Initial consumed active power                      | 0.0           | System base; required initialization source
-$Q_\mathrm{nom}$   | [p.u.]      | `Qnom`    | Initial consumed reactive power                    | 0.0           | System base; required initialization source; positive for inductive load
 $L_\mathrm{fm}$    | [-]         | `Lfm`     | Loading factor defining component base             | 0.80          | Values below 0.001 select 0.80
 $K_\mathrm{qp}$    | [-]         | `QPratio` | Controlled reactive-to-active power ratio          | 0.66          |
 $D_f^{\min}$       | [p.u.]      | `Dbfl`    | Lower frequency deadband threshold                 | 0.00          |
@@ -52,36 +49,39 @@ $T_\mathrm{t}$     | [s]         | `Tt`      | Output-current lag time constant 
 $T_\mathrm{v}$     | [s]         | `Tv`      | Voltage measurement time constant                  | 0.02          |
 $T_\mathrm{f}$     | [s]         | `Tf`      | Frequency measurement time constant                | 0.02          |
 
-Parameters other than `Pnom` and `Qnom` are optional and default to the listed values.
+Omitted parameters default to the listed values.
 
 ### Parameter Validation
 
-A valid PERC1 parameter set must satisfy the following conditions:
-
 ```math
 \begin{aligned}
-  P_\mathrm{nom} & \ge 0 \\
-  S^\mathrm{sys} & > 0 \\
-  D_f^{\min} & \le 0 \le D_f^{\max} \\
-  T_\mathrm{v}, T_\mathrm{f}, T_\mathrm{t}, T_\mathrm{vp}, T_\mathrm{vq}, T_\mathrm{ap}, T_\mathrm{bp}, T_\mathrm{aq}, T_\mathrm{bq} & \ge 0 \\
-  I_p^{\min} & \le I_p^{\max} \\
-  I_q^{\min} & \le I_q^{\max} \\
-  0 & \le F_\mathrm{cease} \le 1 \\
-  F_\mathrm{recon} & \ge 0 \\
-  0 & \le V_\mathrm{cease} \le V_\mathrm{recon} \\
-  T_\mathrm{cease}, T_\mathrm{delay}, T_\mathrm{recon}, T_\mathrm{ramp} & \ge 0
+  S^\mathrm{sys} &> 0 \\
+  D_f^{\min} &\le 0 \le D_f^{\max} \\
+  T_\mathrm{v}, T_\mathrm{f}, T_\mathrm{t}, T_\mathrm{vp}, T_\mathrm{vq}, T_\mathrm{ap}, T_\mathrm{bp}, T_\mathrm{aq}, T_\mathrm{bq} &\ge 0 \\
+  I_p^{\min} &\le I_p^{\max} \\
+  I_q^{\min} &\le I_q^{\max} \\
+  0 &\le F_\mathrm{cease} \le 1 \\
+  F_\mathrm{recon} &\ge 0 \\
+  0 &\le V_\mathrm{cease} \le V_\mathrm{recon} \\
+  T_\mathrm{cease}, T_\mathrm{delay}, T_\mathrm{recon}, T_\mathrm{ramp} &\ge 0
 \end{aligned}
 ```
 
-All parameters, inputs, and derived quantities must be finite. Dynamic power
-bases and their conversion ratio must be positive. Initialization requires a
-nonzero bus-voltage magnitude and feasible controlled-current targets.
+All parameters, inputs, and derived quantities must be finite.
 
 ### Model Derived Parameters
 
-Let $\epsilon_T = 10^{-3}\ \mathrm{s}$. Electrical denominator time constants
-are floored in place, including zero values, to preserve a fixed Hessenberg
-form. When initialization selects PERC1, use
+$P_\mathrm{nom}$ and $Q_\mathrm{nom}$ are the initial load powers on system base.
+
+```math
+\begin{aligned}
+  V_\mathrm{nom} &= \sqrt{V_r^2 + V_i^2} \\
+  P_\mathrm{nom} &= -(V_r I_r + V_i I_i) \\
+  Q_\mathrm{nom} &= V_r I_i - V_i I_r
+\end{aligned}
+```
+
+For the dynamic load, let $\epsilon_T = 10^{-3}\ \mathrm{s}$.
 
 ```math
 \begin{aligned}
@@ -106,21 +106,15 @@ form. When initialization selects PERC1, use
 \end{aligned}
 ```
 
-$k_\mathrm{base}$ converts system base to component base; both bases are in VA.
-$\mu$ is the CommonMath smoothing scale.
-$\tau$ regularizes the memory transitions and clock resets;
-$\epsilon_V$ and $V^{\min}$ regularize voltage magnitude and division.
-The latch requires $\mu > 4$.
+$k_\mathrm{base}$ converts system base to component base. $\mu$ is the
+CommonMath smoothing scale and $\tau$ the latch and clock reset time constant.
 
 ## Model Ports
 
 Name   | Port  | Init  | Description
 -------|-------|-------|------------------------------------------------------
-`bus`  | Bus   | Known | Connected bus
-`freq` | Input | Known | Optional absolute per-unit frequency; defaults to 1.0
-
-The bus is required; attached inputs must be linked. `Known` values are seeded
-before initialization and preserved.
+`bus`  | Bus   | Known | Terminal bus voltage
+`freq` | Input | Known | Optional absolute per-unit frequency
 
 ## Model Variables
 
@@ -183,29 +177,22 @@ $f$    | [p.u.] | Absolute frequency                    | Signal port `freq`; de
 
 ## Model Equations
 
-Smooth functions: [`above`](../../../../CommonMath.md#above), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`max`](../../../../CommonMath.md#maximum), [$\sigma$](../../../../CommonMath.md#logistic-function).
+Functions: [`above`](../../../../CommonMath.md#above), [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`latch`](../../../../CommonMath.md#latch), [`leadlag`](../../../../CommonMath.md#lead-lag), [`max`](../../../../CommonMath.md#maximum), [`sigmoid`](../../../../CommonMath.md#logistic-function) ($\sigma$).
 
-[Appendix A](#appendix-a-latch) defines `latch`.
-
-The power references $P^\mathrm{ref}, Q^\mathrm{ref}$, extra current
-$I_q^\mathrm{extra}$, and voltage anchor $V_\mathrm{nom}^\mathrm{safe}$ are
-fixed under [Internal Initialization](#internal-initialization).
-
-For readability, define the memory gates, qualification gates, and reconnection
-fraction:[^timers]
+Let $(T_c,T_d,T_r)=(T_\mathrm{cease},T_\mathrm{delay},T_\mathrm{recon})$.[^timers]
 
 ```math
 \begin{aligned}
   s_k &= \sigma(x_k - 1/2), \qquad k \in \{\mathrm{D}, \mathrm{C}, \mathrm{R}, \mathrm{H}\} \\
   s_c^\mathrm{run} &= (1 - s_\mathrm{C})[1 - \sigma(x_\mathrm{D} - 3/4)]
-    \sigma(V_\mathrm{cease} - V^\mathrm{meas}) \\
+    \sigma\!\left(\mu(V_\mathrm{cease} - V^\mathrm{meas})\right) \\
+  s_d^\mathrm{run} &= s_\mathrm{D} \\
   s_r^\mathrm{run} &= s_\mathrm{C}(1 - s_\mathrm{D})s_\mathrm{H}
-    \sigma(V^\mathrm{meas} - V_\mathrm{recon})\sigma(1 - t_a/\tau) \\
+    \sigma\!\left(\mu(V^\mathrm{meas} - V_\mathrm{recon})\right)\sigma(1 - t_a/\tau) \\
   s_j^\mathrm{done} &= \begin{cases}
     \sigma(t_j/T_j - 1) & T_j > 0 \\
     1 & T_j = 0
-  \end{cases}, \qquad
-  (j, T_j) \in \{(c, T_\mathrm{cease}), (d, T_\mathrm{delay}), (r, T_\mathrm{recon})\} \\
+  \end{cases}, \qquad j \in \{c,d,r\} \\
   r^\mathrm{recon} &= \begin{cases}
     \text{clamp}(t_a/T_\mathrm{ramp};\,0, 1) & T_\mathrm{ramp} > 0 \\
     1 & T_\mathrm{ramp} = 0
@@ -213,8 +200,7 @@ fraction:[^timers]
 \end{aligned}
 ```
 
-At finite $\mu$, timer qualification and reconnection fractions approximate
-the source logic.
+The voltage gates use an effective smoothing scale of $\mu^2$.
 
 ### Internal Equations
 
@@ -230,30 +216,20 @@ the source logic.
   0 &= -\dot{V}^\mathrm{meas} + \dfrac{1}{T_\mathrm{v}} (V - V^\mathrm{meas}) \\
   0 &= -\dot{I}_p + \dfrac{1}{T_\mathrm{t}} (F^\mathrm{on}I_p^\mathrm{v} - I_p) \\
   0 &= -\dot{I}_q + \dfrac{1}{T_\mathrm{t}} (F^\mathrm{on}(I_q^\mathrm{v} + I_q^\mathrm{extra}) - I_q) \\
-  0 &= -\dot{x}_\mathrm{D} + \dfrac{1}{\tau} (s_\mathrm{cease}\,\text{latch}(x_\mathrm{D}, s_c^\mathrm{run}s_c^\mathrm{done}, s_\mathrm{C})) \\
-  0 &= -\dot{x}_\mathrm{C} + \dfrac{1}{\tau} (s_\mathrm{cease}\,\text{latch}(x_\mathrm{C}, s_\mathrm{D}s_d^\mathrm{done}, s_\mathrm{R})) \\
-  0 &= -\dot{x}_\mathrm{R} + \dfrac{1}{\tau} (s_\mathrm{cease}\,\text{latch}(x_\mathrm{R}, s_r^\mathrm{run}s_r^\mathrm{done}, s_\mathrm{D})) \\
-  0 &= -\dot{x}_\mathrm{H} + \dfrac{1}{\tau} (s_\mathrm{cease}\,\text{latch}(x_\mathrm{H}, s_\mathrm{C}, 0)) \\
-  0 &= -\dot{t}_c + s_\mathrm{cease}
+  0 &= -\dot{x}_\mathrm{D} + \dfrac{s_\mathrm{cease}}{\tau}\text{latch}(x_\mathrm{D}, s_c^\mathrm{run}s_c^\mathrm{done}, s_\mathrm{C}) \\
+  0 &= -\dot{x}_\mathrm{C} + \dfrac{s_\mathrm{cease}}{\tau}\text{latch}(x_\mathrm{C}, s_d^\mathrm{run}s_d^\mathrm{done}, s_\mathrm{R}) \\
+  0 &= -\dot{x}_\mathrm{R} + \dfrac{s_\mathrm{cease}}{\tau}\text{latch}(x_\mathrm{R}, s_r^\mathrm{run}s_r^\mathrm{done}, s_\mathrm{D}) \\
+  0 &= -\dot{x}_\mathrm{H} + \dfrac{s_\mathrm{cease}}{\tau}\text{latch}(x_\mathrm{H}, s_\mathrm{C}, 0) \\
+  0 &= -\dot{t}_j + s_\mathrm{cease}
     \begin{cases}
-      s_c^\mathrm{run} - \dfrac{1}{\tau} (1 - s_c^\mathrm{run})t_c & T_\mathrm{cease} > 0 \\
-      -\dfrac{1}{\tau} t_c & T_\mathrm{cease} = 0
-    \end{cases} \\
-  0 &= -\dot{t}_d + s_\mathrm{cease}
-    \begin{cases}
-      s_\mathrm{D} - \dfrac{1}{\tau} (1 - s_\mathrm{D})t_d & T_\mathrm{delay} > 0 \\
-      -\dfrac{1}{\tau} t_d & T_\mathrm{delay} = 0
-    \end{cases} \\
-  0 &= -\dot{t}_r + s_\mathrm{cease}
-    \begin{cases}
-      s_r^\mathrm{run} - \dfrac{1}{\tau} (1 - s_r^\mathrm{run})t_r & T_\mathrm{recon} > 0 \\
-      -\dfrac{1}{\tau} t_r & T_\mathrm{recon} = 0
-    \end{cases} \\
+      s_j^\mathrm{run} - (1 - s_j^\mathrm{run})\dfrac{t_j}{\tau} & T_j > 0 \\
+      -\dfrac{t_j}{\tau} & T_j = 0
+    \end{cases}, \qquad j \in \{c,d,r\} \\
   0 &= -\dot{t}_a + s_\mathrm{cease}
     \begin{cases}
       s_\mathrm{R}(1 - s_\mathrm{C})(1 - s_\mathrm{D})[1 - \sigma(t_a/T_\mathrm{ramp} - 1)]
-        - \dfrac{1}{\tau} s_\mathrm{C}t_a & T_\mathrm{ramp} > 0 \\
-      -\dfrac{1}{\tau} t_a & T_\mathrm{ramp} = 0
+        - s_\mathrm{C}\dfrac{t_a}{\tau} & T_\mathrm{ramp} > 0 \\
+      -\dfrac{t_a}{\tau} & T_\mathrm{ramp} = 0
     \end{cases}
 \end{aligned}
 ```
@@ -269,8 +245,8 @@ the source logic.
   0 &= -u_P + P^\mathrm{ref} + \Delta P
     + K_\mathrm{droop}\text{deadband2}(\Delta f^\mathrm{meas};\,D_f^{\min}, D_f^{\max}) \\
   0 &= -u_Q + Q^\mathrm{ref} + \Delta Q \\
-  0 &= -P^\mathrm{ctrl} + x_P^\mathrm{lag} + \dfrac{T_\mathrm{ap}}{T_\mathrm{bp}} (u_P - x_P^\mathrm{lag}) \\
-  0 &= -Q^\mathrm{ctrl} + x_Q^\mathrm{lag} + \dfrac{T_\mathrm{aq}}{T_\mathrm{bq}} (u_Q - x_Q^\mathrm{lag}) \\
+  0 &= -P^\mathrm{ctrl} + \text{leadlag}(u_P,x_P^\mathrm{lag};T_\mathrm{ap},T_\mathrm{bp}) \\
+  0 &= -Q^\mathrm{ctrl} + \text{leadlag}(u_Q,x_Q^\mathrm{lag};T_\mathrm{aq},T_\mathrm{bq}) \\
   0 &= -I_p^\mathrm{v} + \text{clamp}(\dfrac{P^\mathrm{ctrl}}{V_\mathrm{safe}^\mathrm{meas}}
     (\dfrac{V_\mathrm{safe}^\mathrm{meas}}{V_\mathrm{nom}^\mathrm{safe}})^{n_P};\,
     I_p^{\min}, I_p^{\max}) \\
@@ -297,34 +273,35 @@ Use the positive branch $V \ge \epsilon_V$.
 
 ## Initialization
 
-Initialization starts from power-flow consumption with no prior cessation.
-If $P_\mathrm{nom} = Q_\mathrm{nom} = 0$, the load contributes no current.
-Otherwise, select [LoadZ](../LoadZ/README.md) when $P_\mathrm{nom} = 0$ or the
-initial voltage magnitude $V_\mathrm{nom}$ is below $V_\mathrm{cease}$.[^powerworld]
-Set $R = V_\mathrm{nom}^2 P_\mathrm{nom}/(P_\mathrm{nom}^2 + Q_\mathrm{nom}^2)$
-and $X = V_\mathrm{nom}^2 Q_\mathrm{nom}/(P_\mathrm{nom}^2 + Q_\mathrm{nom}^2)$.
-For the remaining operating points, initialize PERC1 as follows.
-
 ### Input Initialization
 
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal-bus voltage} \\
-  P_\mathrm{nom}, Q_\mathrm{nom} &\leftarrow \text{power-flow consumption on system base} \\
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
   f &\leftarrow \text{absolute per-unit frequency, or }1
 \end{aligned}
 ```
 
+The state `ir` and `ii` default to zero and `in_service` to `true`.
+
 ### Internal Initialization
 
-Electrical derivatives initialize to zero; history derivatives follow the
-differential equations. [Appendix B](#appendix-b-iclamp) defines the inverse
-CommonMath clamp `iclamp`.
+If `in_service` is `false` or $I_r=I_i=0$, the load contributes no current.
+Otherwise, require $V_\mathrm{nom}>0$ and $P_\mathrm{nom}\ge 0$.
+
+For $P_\mathrm{nom}=0$ or $V_\mathrm{nom}<V_\mathrm{cease}$, use
+the [LoadZ](../LoadZ/README.md) equations with $G=P_\mathrm{nom}/V_\mathrm{nom}^2$ and
+$B=-Q_\mathrm{nom}/V_\mathrm{nom}^2$ until reinitialized.[^powerworld]
+The differential states remain fixed with $I_p=I_q=0$ and $F^\mathrm{on}=1$.
+
+For the dynamic load, electrical derivatives initialize to zero.
+Latch and clock derivatives follow the differential equations.
+[Appendix A](#appendix-a-iclamp) defines `iclamp`.
 
 ```math
 \begin{aligned}
-  V_\mathrm{nom} &\leftarrow \sqrt{V_r^2 + V_i^2} \\
-  V, V^\mathrm{meas}, x_P^\mathrm{wo}, x_Q^\mathrm{wo} &\leftarrow \sqrt{V_r^2 + V_i^2 + \epsilon_V^2} \\
+  V, V^\mathrm{meas}, x_P^\mathrm{wo}, x_Q^\mathrm{wo} &\leftarrow \sqrt{V_\mathrm{nom}^2 + \epsilon_V^2} \\
   V_\mathrm{safe}^\mathrm{meas}, V_\mathrm{nom}^\mathrm{safe} &\leftarrow \text{max}(V, V^{\min}) \\
   \Delta f^\mathrm{meas} &\leftarrow \text{above}(V;\,0.7)(f - 1) \\
   \Delta P, \Delta Q &\leftarrow 0 \\
@@ -339,20 +316,12 @@ CommonMath clamp `iclamp`.
   I_q^\mathrm{extra} &\leftarrow \dfrac{I_q}{F^\mathrm{on}} - I_q^\mathrm{v} \\
   u_P, x_P^\mathrm{lag}, P^\mathrm{ctrl} &\leftarrow V_\mathrm{safe}^\mathrm{meas}\text{iclamp}(I_p^\mathrm{v};\,I_p^{\min}, I_p^{\max}) \\
   u_Q, x_Q^\mathrm{lag}, Q^\mathrm{ctrl}, Q^\mathrm{ref} &\leftarrow V_\mathrm{safe}^\mathrm{meas}\text{iclamp}(I_q^\mathrm{v};\,I_q^{\min}, I_q^{\max}) \\
-  P^\mathrm{ref} &\leftarrow u_P - K_\mathrm{droop}\text{deadband2}(\Delta f^\mathrm{meas};\,D_f^{\min}, D_f^{\max}) \\
-  I_r &\leftarrow -\dfrac{V_rP_\mathrm{nom} + V_iQ_\mathrm{nom}}{V_\mathrm{nom}^2} \\
-  I_i &\leftarrow \dfrac{V_rQ_\mathrm{nom} - V_iP_\mathrm{nom}}{V_\mathrm{nom}^2}
+  P^\mathrm{ref} &\leftarrow u_P - K_\mathrm{droop}\text{deadband2}(\Delta f^\mathrm{meas};\,D_f^{\min}, D_f^{\max})
 \end{aligned}
 ```
 
-Noncollapsed limits require
-$I_p^{\min} < I_p^\mathrm{v} < I_p^{\max}$ and
-$I_q^{\min} < I_q^\mathrm{v} < I_q^{\max}$ at initialization.
-A collapsed interval requires its target to equal the bound; infeasible
-targets are rejected.
-In a composite load, use
-$Q_\mathrm{nom} = K_\mathrm{qp}P_\mathrm{nom}$ and assign the reactive mismatch to
-the surrounding assembly.[^initialization]
+In a composite load, use $Q_\mathrm{nom}=K_\mathrm{qp}P_\mathrm{nom}$ and
+assign the reactive mismatch to the surrounding assembly.[^powerworld-patch]
 
 ## Monitors
 
@@ -367,21 +336,9 @@ Monitor  | Units  | Description                                  | Note
 `iq`     | [p.u.] | Reactive-current output state                | $I_q$; component base
 `fracon` | [-]    | Connected-load multiplier                    | $F^\mathrm{on}$
 
-## Appendix A: `latch`
+## Appendix A: `iclamp`
 
-For $x, a, b \in [0, 1]$ and $\mu > 4$, define the memory rate
-
-```math
-\text{latch}(x, a, b) = (1 - b)[a + (1 - a)\sigma(x - 1/2)] - x
-```
-
-Here $x$ is the stored state, $a$ the set drive, and $b$ the reset drive.
-Full reset has priority. With both drives zero, the stable states lie on
-either side of $1/2$ and approach zero and one as $\mu$ increases.
-
-## Appendix B: `iclamp`
-
-For $\ell < v < u$ and $\mu > 0$, the smooth inverse of the CommonMath clamp is
+For $\ell < v < u$, the inverse of the smooth [clamp](../../../../CommonMath.md#clamp) is
 
 ```math
 \text{iclamp}(v;\,\ell, u) = v + \dfrac{1}{\mu}
@@ -392,12 +349,11 @@ For $\ell < v < u$ and $\mu > 0$, the smooth inverse of the CommonMath clamp is
 ```
 
 Evaluate $1 - \exp(-z)$ as $-\operatorname{expm1}(-z)$ near zero.
-Noncollapsed clamp endpoints have no finite inverse. For $\ell = u = v$,
-choose $\text{iclamp}(v;\,\ell, u) = v$.
+For $\ell = u = v$, return $v$. Reject all other targets outside $(\ell,u)$.
 
 [^powerworld]: PowerWorld, [*Load Characteristic Model: PERC1*](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Load%20Characteristic%20PERC1.htm). PowerWorld floors `Tt` at four simulation time steps and selects constant impedance below `MinVoltLoad` at initialization.
 
-[^initialization]: PowerWorld, [*February 11, 2026 Simulator patch*](https://www.powerworld.com/patch/february-11-2026): standalone `QPratio` and `Iqextra` correction, superseding the older model-page prose.
+[^powerworld-patch]: PowerWorld, [*February 11, 2026 Simulator patch*](https://www.powerworld.com/patch/february-11-2026) on standalone `QPratio` and `Iqextra`.
 
 [^timers]: PowerWorld, [*timer pseudocode*](https://www.powerworld.com/WebHelp/Content/TransientModels_SVG/Load/Load_Characteristic/Load%20Characteristic%20PERC1_0004.svg), [*mode and fraction diagram*](https://www.powerworld.com/WebHelp/Content/TransientModels_SVG/Load/Load_Characteristic/Load%20Characteristic%20PERC1_CeaseReconnect1.png), [*repeated-fault example*](https://www.powerworld.com/WebHelp/Content/TransientModels_SVG/Load/Load_Characteristic/Load%20Characteristic%20PERC1_CeaseReconnect2.png), and [*interrupted-ramp timing diagram*](https://www.powerworld.com/WebHelp/Content/TransientModels_SVG/Load/Load_Characteristic/Load%20Characteristic%20PERC1_CeaseReconnect3.png).
 
