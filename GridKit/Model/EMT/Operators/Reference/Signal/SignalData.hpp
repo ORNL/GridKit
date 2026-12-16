@@ -18,14 +18,14 @@ namespace GridKit
     /// Parameters of a `Signal`
     enum class SignalParameters : size_t
     {
-      N,        ///< \f$N\f$ Number of signals
-      constant, ///< \f$\mathrm{constant}\f$ Whether the signals are constant
+      N,        ///< Number of signals
+      constant, ///< Whether the signals are constant
     };
 
-    /// Internal variables of a `Signal`, each of size N
+    /// Internal variables of a `Signal`
     enum class SignalInternalVariables : size_t
     {
-      s, ///< \f$\mathbf{s}\f$ Signal
+      s, ///< Signal values
     };
 
     /// Data of a `Signal`
@@ -46,7 +46,7 @@ namespace GridKit
     /// Units, symbols and descriptions of a `Signal`
     inline constexpr SignalManifest SIGNAL_MANIFEST{
         .class_name  = "Signal",
-        .description = "N signals, constant or following an output",
+        .description = "Signals that hold constant values or follow outputs",
         .parameters  = {{
             {SignalParameters::N, "-", "N", "Number of signals"},
             {SignalParameters::constant, "-", "\\mathrm{constant}", "Whether the signals are constant"},

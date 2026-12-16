@@ -16,7 +16,7 @@ namespace GridKit
 {
   namespace EMT
   {
-    /// N-phase bus, whose residuals collect the injected currents
+    /// Polyphase bus with one current balance per phase
     template <typename scalar_type, typename index_type>
     class Bus final : public Component<scalar_type, index_type>
     {
@@ -39,8 +39,8 @@ namespace GridKit
       int                        setAbsoluteTolerance(RealT rel_tol) override;
 
     private:
-      IdxT  num_phases_{0};   ///< N
-      RealT kv_{ZERO<RealT>}; ///< Base voltage [kV]
+      IdxT  num_phases_{0};                ///< Number of phases, typically three
+      RealT base_voltage_kv_{ZERO<RealT>}; ///< Base voltage [kV]
     };
   } // namespace EMT
 } // namespace GridKit

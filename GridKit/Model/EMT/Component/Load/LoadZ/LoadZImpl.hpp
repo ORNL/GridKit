@@ -20,11 +20,10 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Construct an impedance load with `N` phases.
+     * @brief Connect the impedance operator to the phase currents.
      *
-     * Layout: internal variable `i` of size `N`, bus `bus` of size `N`.
-     * Submodel `z` reads `i` as its input, and its output is added to the
-     * residual of `i`.
+     * The operator reads the current injections `i` and adds its voltage
+     * response to the residual of `i`.
      *
      * @param[in] data Number of phases and impedance.
      */
@@ -39,7 +38,6 @@ namespace GridKit
       std::vector<IdxT> current(num_phases_);
       std::iota(current.begin(), current.end(), i_offset_);
 
-      // An impedance that is not N by N does not connect, which `verify` reports
       auto& z = this->template addSubmodel<VectorFitT>(LoadZSubmodels::z, data.Z);
       z.connectInput(VectorFitInputs::u, *this, current);
       z.connectOutput(VectorFitOutputs::y, *this, current);
@@ -58,7 +56,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Check that `N` is positive and that the impedance is `N` by `N`.
+     * @brief Check the phase count and the dimensions of the impedance matrix.
      *
      * @return The failed checks.
      */
@@ -66,10 +64,10 @@ namespace GridKit
     Model::ConfigurationChecks LoadZ<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("LoadZ");
-      checks.check(num_phases_ > 0, "N must be positive");
+      checks.check(num_phases_ > 0, "Number of phases must be positive");
 
       const auto& z = ComponentT::template submodel<VectorFitT>(LoadZSubmodels::z);
-      checks.check(z.numOutputs() == num_phases_ && z.numInputs() == num_phases_, "Z must be N by N");
+      checks.check(z.numOutputs() == num_phases_ && z.numInputs() == num_phases_, "Impedance matrix Z must have one row and column per phase");
       return checks;
     }
 

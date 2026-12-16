@@ -23,12 +23,10 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Construct the operator that the data describes.
+     * @brief Set the input, output and pole state dimensions.
      *
-     * The output dimension `N` and the input dimension `K` are the rows and
-     * columns of the first of `D`, `E` and the residues that the data gives.
-     * Layout: internal variables `w` and `v`, input `u` of size `K`, output
-     * `y` of size `N`. `verify` reports invalid data.
+     * The first nonempty matrix in `D`, `E`, `residues` determines the
+     * number of outputs (rows) and inputs (columns).
      *
      * @param[in] data Coefficients, poles and residues.
      *
@@ -56,11 +54,12 @@ namespace GridKit
     Model::ConfigurationChecks VectorFit<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("VectorFit");
-      checks.check(num_outputs_ > 0 && num_inputs_ > 0, "N and K must be positive");
-      checks.check(D_.getSize() == num_outputs_ * num_inputs_ && E_.getSize() == num_outputs_ * num_inputs_, "D and E must be N by K");
-      checks.check(residues_shaped_, "residues must be N by K by Q");
-      checks.check(real_residues_, "real poles must have real residues");
-      checks.check(conjugate_pairs_, "complex poles and their residues must come in conjugate pairs");
+      checks.check(num_outputs_ > 0 && num_inputs_ > 0, "Number of inputs and outputs must be positive");
+      checks.check(D_.getSize() == num_outputs_ * num_inputs_, "D must have one row per output and one column per input");
+      checks.check(E_.getSize() == num_outputs_ * num_inputs_, "E must have one row per output and one column per input");
+      checks.check(residues_shaped_, "Each output-input pair must have one residue per pole");
+      checks.check(real_residues_, "Real poles must have real residues");
+      checks.check(conjugate_pairs_, "Complex poles and their residues must occur in consecutive conjugate pairs");
       return checks;
     }
 
@@ -221,9 +220,8 @@ namespace GridKit
     /**
      * @brief Store `matrix` row-major in `values`.
      *
-     * @param[in] matrix Coefficient of `N` rows and `K` columns, empty if omitted.
-     * @param[out] values `N * K` values, all zero if `matrix` is empty, or no
-     *             values if `matrix` is misshaped.
+     * @param[in] matrix One row per output and one column per input, or empty.
+     * @param[out] values Zero-filled for an omitted matrix, empty for invalid dimensions.
      *
      * @throws std::bad_alloc if the values cannot be allocated.
      *

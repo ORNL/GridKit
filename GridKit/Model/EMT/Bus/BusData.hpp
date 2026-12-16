@@ -18,14 +18,14 @@ namespace GridKit
     /// Parameters of a `Bus`
     enum class BusParameters : size_t
     {
-      N,  ///< \f$N\f$ Number of phases
-      kv, ///< \f$V^\mathrm{base}\f$ Base voltage [kV]
+      N,  ///< Number of phases
+      kv, ///< Base voltage [kV]
     };
 
-    /// Internal variables of a `Bus`, each of size N
+    /// Internal variables of a `Bus`
     enum class BusInternalVariables : size_t
     {
-      v, ///< \f$\mathbf{v}\f$ Bus voltage [V]
+      v, ///< Voltage of each phase [V]
     };
 
     /// Data of a `Bus`
@@ -46,7 +46,7 @@ namespace GridKit
     /// Units, symbols and descriptions of a `Bus`
     inline constexpr BusManifest BUS_MANIFEST{
         .class_name  = "Bus",
-        .description = "N-phase bus",
+        .description = "Polyphase bus",
         .parameters  = {{
             {BusParameters::N, "-", "N", "Number of phases"},
             {BusParameters::kv, "kV", "V^\\mathrm{base}", "Base voltage"},

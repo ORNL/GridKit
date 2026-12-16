@@ -18,24 +18,22 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Construct a bus with `N` phases.
+     * @brief Define one voltage variable per phase.
      *
-     * Layout: internal variable `v` of size `N`, with no bus, input or
-     * output. The current balance is only what the devices add at their
-     * buses.
+     * Connected devices add their current injections to the residual of `v`.
      *
      * @param[in] data Number of phases and base voltage.
      */
     template <typename scalar_type, typename index_type>
     Bus<scalar_type, index_type>::Bus(const ModelDataT& data)
       : num_phases_(data.N),
-        kv_(data.kv)
+        base_voltage_kv_(data.kv)
     {
       this->setLayout({num_phases_}, {}, {}, {});
     }
 
     /**
-     * @brief Check that `N` and `kv` are positive.
+     * @brief Check that the number of phases and base voltage in kV are positive.
      *
      * @return The failed checks.
      */
@@ -43,8 +41,8 @@ namespace GridKit
     Model::ConfigurationChecks Bus<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("Bus");
-      checks.check(num_phases_ > 0, "N must be positive");
-      checks.check(kv_ > ZERO<RealT>, "kv must be positive");
+      checks.check(num_phases_ > 0, "Number of phases must be positive");
+      checks.check(base_voltage_kv_ > ZERO<RealT>, "Base voltage in kV must be positive");
       return checks;
     }
 
@@ -60,7 +58,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
     {
-      std::ranges::fill(this->absoluteTolerance(BusInternalVariables::v), rel_tol * KILO<RealT> * kv_);
+      std::ranges::fill(this->absoluteTolerance(BusInternalVariables::v), rel_tol * KILO<RealT> * base_voltage_kv_);
       return 0;
     }
   } // namespace EMT

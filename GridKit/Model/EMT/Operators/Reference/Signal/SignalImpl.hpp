@@ -19,10 +19,7 @@ namespace GridKit
   namespace EMT
   {
     /**
-     * @brief Construct `N` signals.
-     *
-     * Layout: internal variable `s` of size `N`, with no bus, input or
-     * output.
+     * @brief Set up one entry of `s` per signal.
      *
      * @param[in] data Number of signals and whether they are constant.
      */
@@ -36,7 +33,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Check that `N` is positive.
+     * @brief Check that the number of signals is positive.
      *
      * @return The failed checks.
      */
@@ -44,7 +41,7 @@ namespace GridKit
     Model::ConfigurationChecks Signal<scalar_type, index_type>::verify() const
     {
       Model::ConfigurationChecks checks("Signal");
-      checks.check(num_signals_ > 0, "N must be positive");
+      checks.check(num_signals_ > 0, "Number of signals must be positive");
       return checks;
     }
 
@@ -61,8 +58,8 @@ namespace GridKit
     }
 
     /**
-     * @brief Write the residual of `s`: minus its derivative if it is constant,
-     *        and otherwise minus `s`, to which the output it follows is added.
+     * @brief Write `-ds/dt` for a constant signal or `-s` for a signal that
+     *        follows an output.
      *
      * @tparam T Scalar type of the kernel.
      * @param[in] y Internal values, `s` from `s_offset_`.

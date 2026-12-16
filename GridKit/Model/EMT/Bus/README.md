@@ -1,10 +1,9 @@
 # Bus Model
 
-`Bus` represents an $N$-phase bus in instantaneous phase coordinates. It owns
-the bus voltage and contributes the current-balance residual to
-the assembled DAE. $\mathcal{D}$ denotes the set of connected devices.
-The [assembled system](../README.md#assembly) determines the classification
-of each phase voltage and current balance.
+`Bus` represents a polyphase bus with $N$ instantaneous phase voltages.
+Each phase has one current balance that sums the injections from the set
+of connected devices $\mathcal{D}$. The [assembled system](../README.md#assembly)
+determines which phase voltages and current balances are differential.
 
 ## Block Diagram
 
