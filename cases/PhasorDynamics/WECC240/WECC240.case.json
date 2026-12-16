@@ -5631,6 +5631,30 @@
     {
       "signal_id": 614,
       "name": "8034_H_speed"
+    },
+    {
+      "signal_id": 615,
+      "name": "4104_5004_1_ir2"
+    },
+    {
+      "signal_id": 616,
+      "name": "4104_5004_1_ii2"
+    },
+    {
+      "signal_id": 617,
+      "name": "4104_5004_1_trip2"
+    },
+    {
+      "signal_id": 618,
+      "name": "5003_5004_1_ir2"
+    },
+    {
+      "signal_id": 619,
+      "name": "5003_5004_1_ii2"
+    },
+    {
+      "signal_id": 620,
+      "name": "5003_5004_1_trip2"
     }
   ],
   "devices": [
@@ -10510,7 +10534,10 @@
       "id": "branch_4104_5004_1",
       "ports": {
         "bus1": 4104,
-        "bus2": 5004
+        "bus2": 5004,
+        "ir2": 615,
+        "ii2": 616,
+        "trip2": 617
       },
       "params": {
         "R": 0.0020000000949949026,
@@ -10663,7 +10690,10 @@
       "id": "branch_5003_5004_1",
       "ports": {
         "bus1": 5003,
-        "bus2": 5004
+        "bus2": 5004,
+        "ir2": 618,
+        "ii2": 619,
+        "trip2": 620
       },
       "params": {
         "R": 0.0020000000949949026,
@@ -25147,6 +25177,42 @@
         "K": 100.0,
         "Efdmax": 3.0,
         "Efdmin": 0.0
+      }
+    },
+    {
+      "class": "InverseTimeRelay",
+      "id": "4104_5004_1",
+      "ports": {
+        "input_real": 615,
+        "input_imag": 616,
+        "trip": 617
+      },
+      "params": {
+        "pickup": 1.5,
+        "TD": 0.04,
+        "A": 0.14,
+        "B": 0.1,
+        "alpha": 0.02,
+        "tr": 4.0,
+        "Ts": 0.01
+      }
+    },
+    {
+      "class": "InverseTimeRelay",
+      "id": "5003_5004_1",
+      "ports": {
+        "input_real": 618,
+        "input_imag": 619,
+        "trip": 620
+      },
+      "params": {
+        "pickup": 1.5,
+        "TD": 0.05,
+        "A": 0.14,
+        "B": 0.1,
+        "alpha": 0.02,
+        "tr": 4.0,
+        "Ts": 0.01
       }
     }
   ]

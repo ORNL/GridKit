@@ -1,0 +1,12 @@
+{
+    "system_model_file": "/dev/stdin",
+    "state_file": "../../../../cases/PhasorDynamics/WECC240/WECC240.state.json",
+    "output_file": "WECC240.repeated.csv",
+    "dt_monitor": 0.001,
+    "tmax": 2.0,
+    "events": [
+        {"time": 1.0, "type": "fault_on", "bus": 5004, "R": 0.001, "X": 0.01},
+        {"time": 1.08, "type": "fault_off", "bus": 5004},
+        {"time": 1.12, "type": "fault_on", "bus": 5004, "R": 0.001, "X": 0.01}
+    ]
+}
