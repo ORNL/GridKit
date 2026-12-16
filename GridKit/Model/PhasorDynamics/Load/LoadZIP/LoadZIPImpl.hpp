@@ -110,6 +110,7 @@ namespace GridKit
 
       G_ = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (Vnom_ * Vnom_);
       B_ = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (Vnom_ * Vnom_);
+      setDerivedParams();
 
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
@@ -223,7 +224,8 @@ namespace GridKit
       const ScalarT Ir    = y[0];
       const ScalarT Ii    = y[1];
       const RealT   Vnom2 = Vnom_ * Vnom_;
-      const ScalarT V2    = Vr * Vr + Vi * Vi;
+      // A pure impedance has no voltage-dependent denominators, even at zero voltage.
+      const ScalarT V2    = this->hasLinearResidual() ? ScalarT{1.0} : Vr * Vr + Vi * Vi;
       const ScalarT V     = std::sqrt(V2);
       const ScalarT zip   = alphaZ_ + alphaI_ * Vnom_ / V + alphaP_ * Vnom2 / V2;
 
@@ -241,6 +243,7 @@ namespace GridKit
     void LoadZIP<scalar_type, index_type>::setDerivedParams()
     {
       alphaZ_ = ONE<RealT> - alphaI_ - alphaP_;
+      this->setLinearResidual(alphaI_ == ZERO<RealT> && alphaP_ == ZERO<RealT>);
     }
 
     template <typename scalar_type, typename index_type>

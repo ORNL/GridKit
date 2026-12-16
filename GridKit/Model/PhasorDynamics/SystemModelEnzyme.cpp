@@ -53,7 +53,7 @@ namespace GridKit
       }
 
       // Evaluate component Jacobians, including contribution to the bus Jacobians
-      for (const auto& component : components_)
+      for (const auto& component : evaluatedComponents())
       {
         component->evaluateJacobian();
       }
@@ -70,7 +70,7 @@ namespace GridKit
      * - Evaluate component-level Jacobians (stored as CooMatrixT), including subsystems'.
      * - If not already constructed, construct system-level Jacobian.
      *   This used a system-level CooMatrix to deduplicate and sort the sparsity pattern.
-     * - If already constructed, reset Jacobian values to zero and accumulate contributions.
+     * - On reuse, add varying blocks to the cached linear contributions where available.
      *
      * A subsystem assembles its Jacobian in global indices. Its external buses
      * precede its own variables, so the Jacobian size is offset() + size().
@@ -88,7 +88,8 @@ namespace GridKit
 
       // Build or update system CSR Jacobian. All passes must visit systems in
       // the same order.
-      if (csr_jac_ == nullptr)
+      const bool first = csr_jac_ == nullptr;
+      if (first)
       {
         // Count the number of non-zeros
         IdxT nnz_dup = 0;
@@ -216,6 +217,76 @@ namespace GridKit
         for (IdxT i = 0; i < nnz_dup; ++i)
         {
           map_to_csr_[map_to_sorted[i]] = map_to_dedup[i];
+        }
+      }
+
+      // F = J*y requires all terminal voltages to be local state variables.
+      if (!*cache_valid_ && !is_subsystem_ && subsystems_.empty() && external_buses_.empty()
+          && std::all_of(buses_.begin(), buses_.end(), [](auto* bus)
+                         { return bus->BusType() == BusT::BusTypeT::DEFAULT && bus->size() == 2; }))
+      {
+        linear_jacobian_.assign(nnz_, RealT{0});
+        linear_entries_.clear();
+        nonlinear_components_.clear();
+        varying_jacobians_.clear();
+
+        // Follow the original COO order, including structural zeros.
+        IdxT       offset     = 0;
+        const auto addVarying = [&](CooMatrixT* jac)
+        {
+          if (jac != nullptr)
+          {
+            varying_jacobians_.emplace_back(jac, offset);
+            offset += jac->getNnz();
+          }
+        };
+        for (auto* component : components_)
+        {
+          auto* jac = component->getCooJacobian();
+          if (jac == nullptr || !component->hasLinearResidual())
+          {
+            nonlinear_components_.push_back(component);
+            addVarying(jac);
+            continue;
+          }
+
+          const auto* rows   = jac->getRowData();
+          const auto* cols   = jac->getColData();
+          const auto* values = jac->getValues();
+          const IdxT  count  = jac->getNnz();
+          for (IdxT i = 0; i < count; ++i)
+          {
+            linear_jacobian_[map_to_csr_[offset++]] += values[i];
+            if (values[i] != ZERO<RealT>)
+            {
+              linear_entries_.push_back({rows[i], cols[i], values[i]});
+            }
+          }
+        }
+        for (auto* bus : buses_)
+        {
+          addVarying(bus->getCooJacobian());
+        }
+        *cache_valid_ = true;
+      }
+
+      if (first)
+      {
+        return 0;
+      }
+
+      if (*cache_valid_)
+      {
+        auto* vals = csr_jac_->getValues();
+        std::copy(linear_jacobian_.begin(), linear_jacobian_.end(), vals);
+        for (const auto& [jac, offset] : varying_jacobians_)
+        {
+          const auto* values = jac->getValues();
+          const IdxT  count  = jac->getNnz();
+          for (IdxT i = 0; i < count; ++i)
+          {
+            vals[map_to_csr_[offset + i]] += values[i];
+          }
         }
       }
       else
