@@ -239,7 +239,18 @@ namespace GridKit
         PhasorDynamics::Branch<ScalarT, IdxT> branch(data);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus1>().connect(&bus1);
         branch.getBusPorts().template get<GridKit::PhasorDynamics::BranchBuses::bus2>().connect(&bus2);
+        using Output = typename Data::SignalOutputs;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> ir1, ii1, ir2, ii2;
+        branch.getPorts().out[Output::ir1].connect(&ir1);
+        branch.getPorts().out[Output::ii1].connect(&ii1);
+        branch.getPorts().out[Output::ir2].connect(&ir2);
+        branch.getPorts().out[Output::ii2].connect(&ii2);
         branch.allocate();
+        success *= isEqual(ir1.read(), Ir1);
+        success *= isEqual(ii1.read(), Ii1);
+        success *= isEqual(ir2.read(), Ir2);
+        success *= isEqual(ii2.read(), Ii2);
+
         branch.evaluateResidual();
 
         success *= isEqual(bus1.Ir(), Ir1);

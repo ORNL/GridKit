@@ -139,15 +139,18 @@ terminal has a trip input. Otherwise, use $Y_k^\mathrm{o} = 0$.
 
 ## Model Ports
 
-Name    | Port  | Init  | Description
---------|-------|-------|-----------------------------------------
-`bus1`  | Bus   | Known | Required bus-1 terminal; the tapped side
-`bus2`  | Bus   | Known | Required bus-2 terminal
-`trip1` | Input | Known | Optional bus-1 breaker trip command
-`trip2` | Input | Known | Optional bus-2 breaker trip command
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------------
+`bus1`  | Bus    | Known | Required bus-1 terminal, the tapped side
+`bus2`  | Bus    | Known | Required bus-2 terminal
+`trip1` | Input  | Known | Optional bus-1 breaker trip command
+`trip2` | Input  | Known | Optional bus-2 breaker trip command
+`ir1`   | Output | Known | Current into bus 1, real component
+`ii1`   | Output | Known | Current into bus 1, imaginary component
+`ir2`   | Output | Known | Current into bus 2, real component
+`ii2`   | Output | Known | Current into bus 2, imaginary component
 
 Trip commands range from 0 (closed) to 1 (open).
-
 ## Model Variables
 
 ### Internal Variables
@@ -231,6 +234,11 @@ None.
 #### Signal Inlet Terms
 
 The optional trip commands $s_1$ and $s_2$ determine the closed weights $u_1$ and $u_2$.
+
+#### Signal Outlet Terms
+
+The current outputs give the same system-base injections as the bus residual
+terms, evaluated at the current bus voltages and trip commands.
 
 ## Initialization
 

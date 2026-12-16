@@ -14,6 +14,44 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Seed one terminal current and differentiate the bus contribution before
+    /// mapping it to bus rows. Fixed-voltage buses have no residual rows.
+    template <typename scalar_type, typename index_type>
+    void Branch<scalar_type, index_type>::evaluateOutputJacobian(SignalOutputsT output, std::span<DerivativeT> derivatives)
+    {
+      using namespace GridKit::Enzyme::Sparse;
+      using Wrapper = ModelWrapper<Branch, MemberFunctions::BusResidual>;
+
+      if (ws_indices_.empty())
+      {
+        setSignalIndices();
+      }
+      auto        w       = terminalInputs();
+      const auto& columns = ws_indices_;
+      ScalarT     dw[NUM_TERMINAL_INPUTS]{};
+      ScalarT     h[NUM_CURRENTS]{}, dh[NUM_CURRENTS]{};
+      dh[static_cast<size_t>(output)] = ONE<RealT>;
+
+      __enzyme_autodiff<void>((void*) Wrapper::eval,
+                              enzyme_const,
+                              this,
+                              enzyme_const,
+                              nullptr,
+                              enzyme_const,
+                              nullptr,
+                              enzyme_dup,
+                              w.data(),
+                              dw,
+                              enzyme_dup,
+                              h,
+                              dh);
+
+      for (size_t j = 0; j < columns.size(); ++j)
+      {
+        derivatives[j] = {columns[j], dw[j]};
+      }
+    }
+
     /**
      * @brief Jacobian evaluation experimental
      *

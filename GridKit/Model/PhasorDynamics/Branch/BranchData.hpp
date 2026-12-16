@@ -37,9 +37,13 @@ namespace GridKit
       trip2, ///< Optional bus-2 breaker trip command
     };
 
-    /// Signal outputs supported for a branch
+    /// Terminal currents in the row order of evaluateBusResidual().
     enum class BranchSignalOutputs : size_t
     {
+      ir1,
+      ii1,
+      ir2,
+      ii2,
     };
 
     /// Variables able to be monitored for a branch
@@ -116,7 +120,12 @@ namespace GridKit
             {BranchSignalInputs::trip1, "Optional bus-1 trip command"},
             {BranchSignalInputs::trip2, "Optional bus-2 trip command"},
         }},
-        .outputs        = {},
+        .outputs        = {{
+            {BranchSignalOutputs::ir1, "Terminal current into bus 1, real component on system base"},
+            {BranchSignalOutputs::ii1, "Terminal current into bus 1, imaginary component on system base"},
+            {BranchSignalOutputs::ir2, "Terminal current into bus 2, real component on system base"},
+            {BranchSignalOutputs::ii2, "Terminal current into bus 2, imaginary component on system base"},
+        }},
         .monitors       = {{
             {BranchMonitorableVariables::ir1, "p.u.", "Terminal current into bus 1, real component"},
             {BranchMonitorableVariables::ii1, "p.u.", "Terminal current into bus 1, imaginary component"},

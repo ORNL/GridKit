@@ -556,7 +556,7 @@ namespace GridKit
         checkUniqueIds(checks);
       }
 
-      // Check signal-driven buses before mapping their voltage indices.
+      // Check signal-driven buses before a computed output can read their voltages.
       for (const auto& bus : buses_)
       {
         const auto bus_checks = bus->verify();

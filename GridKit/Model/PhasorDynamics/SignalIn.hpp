@@ -34,6 +34,19 @@ namespace GridKit
         return this->signal_node_->getVariableIndex();
       }
 
+      /// Enable before connecting an inlet that expands the signal Jacobian.
+      void allowComputed()
+      {
+        assert(!this->connected());
+        allow_computed_ = true;
+      }
+
+      auto derivatives() const
+      {
+        assert(this->connected());
+        return this->signal_node_->derivatives();
+      }
+
       /// Write a value to the connected signal node.
       ///
       /// @warning Use only during initialization as this violates assumptions.
@@ -41,6 +54,17 @@ namespace GridKit
       {
         this->signal_node_->init(value);
       }
+
+    private:
+      void assign(SignalNode<ScalarT, IdxT>* node) const override
+      {
+        if (!allow_computed_)
+        {
+          node->requireDirect();
+        }
+      }
+
+      bool allow_computed_{false};
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

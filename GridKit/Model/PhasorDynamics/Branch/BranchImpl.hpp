@@ -7,7 +7,10 @@
  *
  */
 
+#include <algorithm>
 #include <format>
+#include <stdexcept>
+#include <type_traits>
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -60,7 +63,7 @@ namespace GridKit
     }
 
     /*!
-     * @brief Compute open-end admittances for branches with trip inputs.
+     * @brief Compute open-end admittances and bind the requested current outputs.
      */
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::allocate()
@@ -78,6 +81,18 @@ namespace GridKit
       if (hasTripInputs())
       {
         setDerivedParams();
+      }
+
+      for (const auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        if (auto& port = ports_.out[output])
+        {
+          if (!currents_[output])
+          {
+            currents_[output] = std::make_unique<CurrentOutput>(*this, output);
+          }
+          port.linkComputed(*currents_[output]);
+        }
       }
 
       allocated_ = true;
@@ -126,6 +141,12 @@ namespace GridKit
         const auto& port = ports_.in[input];
         checks.check(!port.connected() || port.linked(),
                      std::format("{} has no linked source", Utilities::enum_name(input)));
+      }
+      for (const auto output : Utilities::enum_values<BranchSignalOutputs>())
+      {
+        const auto& port = ports_.out[output];
+        checks.check(!port.connected() || port.linked(),
+                     std::format("{} must be connected before allocation", Utilities::enum_name(output)));
       }
       checks.check(!ports_.in[BranchSignalInputs::trip1] || valid_y11_, "trip1 requires nonzero Y11");
       checks.check(!ports_.in[BranchSignalInputs::trip2] || valid_y22_, "trip2 requires nonzero Y22");
@@ -330,14 +351,34 @@ namespace GridKit
       Ii = u1 * u2 * Ii + uo * (Bo * Vr + Go * Vi);
     }
 
-    /// Evaluate the monitored terminal current at the current iterate.
+    /// Evaluate an outlet at the current iterate, independently of residual order.
     template <typename scalar_type, typename index_type>
-    auto Branch<scalar_type, index_type>::evaluateOutput(TerminalCurrent output) const -> ScalarT
+    auto Branch<scalar_type, index_type>::evaluateOutput(SignalOutputsT output) const -> ScalarT
     {
-      const bool first = output == IR1 || output == II1;
+      const bool first = output == SignalOutputsT::ir1 || output == SignalOutputsT::ii1;
       ScalarT    Ir, Ii;
       terminalCurrent(first ? BranchBuses::bus1 : BranchBuses::bus2, terminalInputs().data(), Ir, Ii);
-      return output == IR1 || output == IR2 ? Ir : Ii;
+      return output == SignalOutputsT::ir1 || output == SignalOutputsT::ir2 ? Ir : Ii;
+    }
+
+    template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::CurrentOutput::read() const -> const ScalarT&
+    {
+      value_ = branch_.evaluateOutput(output_);
+      return value_;
+    }
+
+    template <typename scalar_type, typename index_type>
+    auto Branch<scalar_type, index_type>::CurrentOutput::derivatives() const -> std::span<const DerivativeT>
+    {
+#ifdef GRIDKIT_ENABLE_ENZYME
+      if constexpr (std::is_same_v<ScalarT, RealT>)
+      {
+        branch_.evaluateOutputJacobian(output_, derivatives_);
+        return derivatives_;
+      }
+#endif
+      throw std::logic_error("Branch current derivatives require Enzyme");
     }
 
     template <typename scalar_type, typename index_type>
@@ -369,7 +410,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::setSignalIndices()
     {
-      if (!hasSignalInputs())
+      if (!hasSignalInputs() && std::ranges::none_of(Utilities::enum_values<SignalOutputsT>(), [this](auto output)
+                                                     { return ports_.out[output].connected(); }))
       {
         return 0;
       }
@@ -434,9 +476,9 @@ namespace GridKit
     {
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::ir1, [this]
-                    { return evaluateOutput(IR1); });
+                    { return evaluateOutput(SignalOutputsT::ir1); });
       monitor_->set(Variable::ii1, [this]
-                    { return evaluateOutput(II1); });
+                    { return evaluateOutput(SignalOutputsT::ii1); });
       monitor_->set(Variable::im1, [this]
                     {
                       ScalarT Ir;
@@ -456,9 +498,9 @@ namespace GridKit
                       terminalCurrent(BranchBuses::bus1, terminalInputs().data(), Ir, Ii);
                       return Vi1() * Ir - Vr1() * Ii; });
       monitor_->set(Variable::ir2, [this]
-                    { return evaluateOutput(IR2); });
+                    { return evaluateOutput(SignalOutputsT::ir2); });
       monitor_->set(Variable::ii2, [this]
-                    { return evaluateOutput(II2); });
+                    { return evaluateOutput(SignalOutputsT::ii2); });
       monitor_->set(Variable::im2, [this]
                     {
                       ScalarT Ir;

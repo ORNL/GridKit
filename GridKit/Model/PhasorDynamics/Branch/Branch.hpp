@@ -10,6 +10,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
@@ -50,13 +51,16 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT      = scalar_type;
-      using IdxT         = index_type;
-      using RealT        = typename Component<ScalarT, IdxT>::RealT;
-      using BusT         = BusBase<ScalarT, IdxT>;
-      using ModelDataT   = BranchData<RealT, IdxT>;
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT     = Model::VariableMonitor<Branch, BranchData>;
+      using ScalarT        = scalar_type;
+      using IdxT           = index_type;
+      using RealT          = typename Component<ScalarT, IdxT>::RealT;
+      using BusT           = BusBase<ScalarT, IdxT>;
+      using ModelDataT     = BranchData<RealT, IdxT>;
+      using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
+      using SignalNodeT    = SignalNode<ScalarT, IdxT>;
+      using DerivativeT    = typename SignalNodeT::Derivative;
+      using SignalOutputsT = typename ModelDataT::SignalOutputs;
+      using MonitorT       = Model::VariableMonitor<Branch, BranchData>;
 
     public:
       explicit Branch(const ModelDataT& data);
@@ -145,15 +149,30 @@ namespace GridKit
         NUM_TERMINAL_INPUTS
       };
 
-      enum TerminalCurrent : size_t
-      {
-        IR1,
-        II1,
-        IR2,
-        II2
-      };
+      static constexpr size_t IR1          = static_cast<size_t>(SignalOutputsT::ir1);
+      static constexpr size_t II1          = static_cast<size_t>(SignalOutputsT::ii1);
+      static constexpr size_t IR2          = static_cast<size_t>(SignalOutputsT::ir2);
+      static constexpr size_t II2          = static_cast<size_t>(SignalOutputsT::ii2);
+      static constexpr size_t NUM_CURRENTS = Utilities::enum_size<SignalOutputsT>();
 
-      static constexpr size_t NUM_CURRENTS = Utilities::enum_size<TerminalCurrent>();
+      /// Each connected outlet owns its value and fixed Jacobian row.
+      class CurrentOutput final : public SignalNodeT::ComputedOutput
+      {
+      public:
+        CurrentOutput(Branch& branch, SignalOutputsT output)
+          : branch_(branch), output_(output)
+        {
+        }
+
+        const ScalarT&               read() const override;
+        std::span<const DerivativeT> derivatives() const override;
+
+      private:
+        Branch&                                              branch_;
+        SignalOutputsT                                       output_;
+        mutable ScalarT                                      value_{};
+        mutable std::array<DerivativeT, NUM_TERMINAL_INPUTS> derivatives_{};
+      };
 
       bool hasTripInputs() const
       {
@@ -166,7 +185,8 @@ namespace GridKit
           BranchBuses terminal, const ScalarT* w, ScalarT& Ir, ScalarT& Ii) const;
       __attribute__((always_inline)) inline void terminalCurrent(
           BranchBuses terminal, const ScalarT* w, ScalarT& Ir, ScalarT& Ii) const;
-      ScalarT evaluateOutput(TerminalCurrent output) const;
+      ScalarT evaluateOutput(SignalOutputsT output) const;
+      void    evaluateOutputJacobian(SignalOutputsT output, std::span<DerivativeT> derivatives);
 
       static __attribute__((always_inline)) inline void evaluateAdmittanceBlock(const RealT    G,
                                                                                 const RealT    B,
@@ -255,6 +275,8 @@ namespace GridKit
       RealT b2o_{0.0};
       bool  valid_y11_{true};
       bool  valid_y22_{true};
+
+      Utilities::EnumMap<SignalOutputsT, std::unique_ptr<CurrentOutput>> currents_;
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
