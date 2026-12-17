@@ -76,11 +76,19 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Pmu<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
     {
-      const RealT rate  = TWO<RealT> * this->freq_system_base_;
-      RealT       power = ZERO<RealT>;
+      const RealT         rate  = TWO<RealT> * this->freq_system_base_;
+      RealT               power = ZERO<RealT>;
+      std::complex<RealT> ripple{};
       for (IdxT k = 0; k < 3; ++k)
       {
-        power += std::abs(v_.values[k]) * std::abs(i_.values[k]);
+        const auto product  = v_.values[k] * i_.values[k];
+        power              += std::abs(product);
+        ripple             += product;
+      }
+      // Stationary powers have no term at twice the electrical frequency.
+      if (v_.omega != ZERO<RealT> && (i_.omega != v_.omega ? power : std::abs(ripple)) > INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, power))
+      {
+        return 1;
       }
       for (auto variable : Utilities::enum_values<InternalVariablesT>())
       {
