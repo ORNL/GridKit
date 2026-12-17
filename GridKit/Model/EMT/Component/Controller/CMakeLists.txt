@@ -3,10 +3,16 @@ gridkit_add_library(
   SOURCES ControllerEnzyme.cpp
   HEADERS Controller.hpp
           Esdc1a.hpp
+          Esst1a.hpp
+          Esst4b.hpp
+          Exst1Pti.hpp
           GastPti.hpp
+          Ggov1.hpp
           Hygov.hpp
+          Ieeeg1.hpp
           Ieeest.hpp
           Ieeet1.hpp
+          Reeca.hpp
           Reecb.hpp
           Repca.hpp
           SexsPti.hpp

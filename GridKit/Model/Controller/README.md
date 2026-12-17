@@ -24,10 +24,16 @@ currents are on the rating of the controller.
 Model | Description | Equations
 ----- | ----------- | ---------
 `Esdc1a` | IEEE type DC1A excitation system | [ESDC1A](../PhasorDynamics/Exciter/ESDC1A/README.md)
+`Esst1a` | IEEE type ST1A excitation system | [ESST1A](../PhasorDynamics/Exciter/ESST1A/README.md)
+`Esst4b` | IEEE type ST4B excitation system | [ESST4B](../PhasorDynamics/Exciter/ESST4B/README.md)
+`Exst1Pti` | Static excitation system | [EXST1-PTI](../PhasorDynamics/Exciter/EXST1-PTI/README.md)
 `GastPti` | Gas turbine governor | [GASTPTI](../PhasorDynamics/Governor/GASTPTI/README.md)
+`Ggov1` | General purpose turbine governor | [GGOV1](../PhasorDynamics/Governor/GGOV1/README.md)
 `Hygov` | Hydro turbine governor | [HYGOV](../PhasorDynamics/Governor/HYGOV/README.md)
+`Ieeeg1` | IEEE type 1 steam turbine governor | [IEEEG1](../PhasorDynamics/Governor/IEEEG1/README.md)
 `Ieeest` | IEEE power system stabilizer | [IEEEST](../PhasorDynamics/Stabilizer/IEEEST/README.md)
 `Ieeet1` | IEEE type 1 excitation system | [IEEET1](../PhasorDynamics/Exciter/IEEET1/README.md)
+`Reeca` | Renewable energy electrical control with voltage-dependent current limits | [REECA](../PhasorDynamics/Controller/REECA/README.md)
 `Reecb` | Renewable energy electrical control | [REECB](../PhasorDynamics/Controller/REECB/README.md)
 `Repca` | Renewable energy plant control | [REPCA](../PhasorDynamics/Controller/REPCA/README.md)
 `SexsPti` | Simplified excitation system | [SEXS-PTI](../PhasorDynamics/Exciter/SEXS-PTI/README.md)

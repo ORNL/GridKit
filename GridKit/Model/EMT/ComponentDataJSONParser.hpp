@@ -43,6 +43,16 @@ namespace GridKit
       {
         member = readIndex<MemberT>(value, name);
       }
+      else if constexpr (std::signed_integral<MemberT>)
+      {
+        if (!value.is_number_integer()
+            || (value.is_number_unsigned() ? !std::in_range<MemberT>(value.get<json::number_unsigned_t>())
+                                           : !std::in_range<MemberT>(value.get<json::number_integer_t>())))
+        {
+          throw std::invalid_argument(std::format("{} must be an integer in range", name));
+        }
+        member = value.get<MemberT>();
+      }
       else
       {
         value.get_to(member);
