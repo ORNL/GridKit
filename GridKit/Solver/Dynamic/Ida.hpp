@@ -68,6 +68,7 @@ namespace AnalysisManager
       int configureLinearSolverDense();
       int getDefaultInitialCondition();
       int initializeSimulation(RealT t0, bool findConsistent = true);
+      int restartSimulation(RealT t0, bool findConsistent);
 
       int getStepCount(RealT tf, RealT dt) const;
 
@@ -146,6 +147,7 @@ namespace AnalysisManager
       void setBackwardQuadratureTolerance(ScalarT rel_tol,
                                           ScalarT abs_tol_override = 0);
       void setSuppressAlgebraicErrors(bool suppress);
+      void setStopTime(RealT time);
       void setBackwardSuppressAlgebraicErrors(bool suppress);
       void setConsistentICType(IdaConsistentICType consistent_ic_type);
       void setMaxSteps(IdxT maxSteps) override;

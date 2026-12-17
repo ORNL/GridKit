@@ -18,6 +18,7 @@
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/EMT/Component.hpp>
 #include <GridKit/Model/EMT/Monitor.hpp>
+#include <GridKit/Model/EMT/Operators/Reference/Signal/Signal.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitorController.hpp>
 
@@ -158,6 +159,29 @@ namespace GridKit
         }
         std::ranges::copy(values, signal.begin());
         return true;
+      }
+
+      /// A constant signal can also drive inputs other than switch commands.
+      /// Only these inputs change immediately when the command is to open.
+      bool set(Signal<ScalarT, IdxT>& model, const std::vector<RealT>& values)
+      {
+        auto s = model.y(SignalInternalVariables::s);
+        if (!model.constant() || values.size() != s.size())
+        {
+          throw std::invalid_argument(std::format("{}: expected a constant signal of size {}", model.id(), s.size()));
+        }
+        std::ranges::copy(values, s.begin());
+        for (const auto* block : blocks_)
+        {
+          for (const auto& input : block->inputs_)
+          {
+            if (input.component == &model)
+            {
+              return true;
+            }
+          }
+        }
+        return false;
       }
 
       /// Set each input that has a `ZERO_CROSSING` to the command the case names for it, as `set` does

@@ -29,7 +29,8 @@ and reusable operators in instantaneous phase coordinates.
   with residual $0 = -s + y$ to which the model adds its output $y$.
 - During simulation an unconnected output is evaluated only for a monitor.
 - An input that the case leaves out reads a constant signal, a variable with
-  residual $0 = -\mathrm{d}s/\mathrm{d}t$, whose value the state gives.
+  residual $0 = -\mathrm{d}s/\mathrm{d}t$, whose value the state gives and
+  an event changes.
 - A monitor is an internal variable or an output.
 - The system tags a variable as differential if any residual uses its
   derivative. An equation is differential if its assembled row contains

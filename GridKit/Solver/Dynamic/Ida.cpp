@@ -239,6 +239,21 @@ namespace AnalysisManager
       return restart(t0, findConsistent);
     }
 
+    /// Resume from the current model values after a group of events.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::restartSimulation(RealT t0, bool findConsistent)
+    {
+      copyVec(model_->y(), yy_);
+      copyVec(model_->yp(), yp_);
+      t_init_    = t0;
+      RealT step = 0;
+      if (!findConsistent)
+      {
+        checkOutput(IDAGetLastStep(solver_, &step), "IDAGetLastStep");
+      }
+      return restart(t0, findConsistent, step);
+    }
+
     /**
      * @brief Restart the integration at `t0` from the solution vectors.
      *
@@ -1267,6 +1282,13 @@ namespace AnalysisManager
     void Ida<ScalarT, IdxT>::setSuppressAlgebraicErrors(bool suppress)
     {
       suppress_alg_ = suppress;
+    }
+
+    /// Time that the next integration reaches with a step, not by interpolation
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setStopTime(RealT time)
+    {
+      checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
     }
 
     /**

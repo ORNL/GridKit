@@ -146,7 +146,7 @@ namespace GridKit
         command.y(EMT::SignalInternalVariables::s)[0]        = 0.5;
         success                                             *= throws<std::invalid_argument>([&]
                                                  { system->applyCommands(); });
-        command.y(EMT::SignalInternalVariables::s)[0]        = 1.0;
+        success                                             *= !system->set(command, {1.0});
         success                                             *= !system->applyCommands();
         const auto first_open                                = system->input(first, EMT::SwitchInputs::open);
         const auto second_open                               = system->input(second, EMT::SwitchInputs::open);
