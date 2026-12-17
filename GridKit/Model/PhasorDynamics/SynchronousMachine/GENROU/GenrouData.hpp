@@ -71,6 +71,9 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
       ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
       in_service, ///< Initial service status; defaults to true
+      pmech,      ///< Mechanical power on system base
+      efd,        ///< Field voltage
+      speed,      ///< Machine speed deviation
     };
 
     /**
@@ -146,6 +149,9 @@ namespace GridKit
             {GenrouInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
             {GenrouInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
             {GenrouInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+            {GenrouInitialValues::pmech, "p.u.", "Mechanical power on system base"},
+            {GenrouInitialValues::efd, "p.u.", "Field voltage"},
+            {GenrouInitialValues::speed, "p.u.", "Machine speed deviation"},
         }},
     };
 

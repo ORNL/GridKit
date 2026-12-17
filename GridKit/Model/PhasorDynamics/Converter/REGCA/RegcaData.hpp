@@ -74,6 +74,10 @@ namespace GridKit
         ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
         ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
         in_service, ///< Initial service status; defaults to true
+        ipcmd,      ///< Active-current command on system base
+        iqcmd,      ///< Reactive-current command on system base
+        pbranch,    ///< Branch active power on system base
+        qbranch,    ///< Branch reactive power on system base
       };
 
       /**
@@ -150,6 +154,10 @@ namespace GridKit
               {RegcaInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
               {RegcaInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
               {RegcaInitialValues::in_service, "binary", "Initial service status, defaults to true"},
+              {RegcaInitialValues::ipcmd, "p.u.", "Active-current command on system base"},
+              {RegcaInitialValues::iqcmd, "p.u.", "Reactive-current command on system base"},
+              {RegcaInitialValues::pbranch, "p.u.", "Branch active power on system base"},
+              {RegcaInitialValues::qbranch, "p.u.", "Branch reactive power on system base"},
           }},
       };
 

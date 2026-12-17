@@ -32,6 +32,8 @@ namespace GridKit
 
     enum class FunctionSignalSourceInitialValues : size_t
     {
+      sr,
+      si,
     };
 
     template <typename real_type, typename index_type>
@@ -68,7 +70,10 @@ namespace GridKit
             {FunctionSignalSourceSignalOutputs::si, "Imaginary function output"},
         }},
         .monitors       = {},
-        .initial_values = {},
+        .initial_values = {{
+            {FunctionSignalSourceInitialValues::sr, "p.u.", "Real signal value"},
+            {FunctionSignalSourceInitialValues::si, "p.u.", "Imaginary signal value"},
+        }},
     };
 
     static_assert(FUNCTION_SIGNAL_SOURCE_MANIFEST.complete());

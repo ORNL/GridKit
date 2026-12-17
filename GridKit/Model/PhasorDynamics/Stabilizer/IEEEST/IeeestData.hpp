@@ -75,6 +75,8 @@ namespace GridKit
        */
       enum class IeeestInitialValues : size_t
       {
+        input,
+        output,
       };
 
       /**
@@ -136,7 +138,10 @@ namespace GridKit
           .monitors       = {{
               {IeeestMonitorableVariables::vss, "p.u.", "Limited stabilizer signal"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {IeeestInitialValues::input, "p.u.", "Stabilizer input"},
+              {IeeestInitialValues::output, "p.u.", "Stabilizer output"},
+          }},
       };
 
       static_assert(IEEEST_MANIFEST.complete());
