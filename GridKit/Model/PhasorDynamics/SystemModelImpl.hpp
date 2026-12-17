@@ -123,6 +123,7 @@ namespace GridKit
         auto* branch = new BranchT(branchdata);
         addComponent(branch, branchdata.label());
         branch->getBusPorts().connect(branchdata, lookup_bus);
+        branch->getPorts().connect(branchdata, signal_nodes_);
       }
 
       // Add loads
@@ -270,6 +271,14 @@ namespace GridKit
         repca->getBusPorts().connect(repcadata, lookup_bus);
 
         repca->getPorts().connect(repcadata, signal_nodes_);
+      }
+
+      for (const auto& controller : data.tap_controller)
+      {
+        auto* tap = new TapController<ScalarT, IdxT>(controller);
+        addComponent(tap, controller.label());
+        tap->getBusPorts().connect(controller, lookup_bus);
+        tap->getPorts().connect(controller, signal_nodes_);
       }
 
       // Add constant signal sources

@@ -180,6 +180,36 @@ namespace GridKit
       return checks;
     }
 
+    template <typename scalar_type, typename index_type>
+    auto GenClassical<scalar_type, index_type>::equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const -> Equilibrium
+    {
+      ir            = this->toComponentBase(ir);
+      ii            = this->toComponentBase(ii);
+      ScalarT Er    = vr + Ra_ * ir - Xdp_ * ii;
+      ScalarT Ei    = vi + Ra_ * ii + Xdp_ * ir;
+      ScalarT delta = std::atan2(Ei, Er);
+      ScalarT omega = static_cast<ScalarT>(0.0);
+
+      ScalarT efd = std::sqrt(Er * Er + Ei * Ei);
+      ScalarT Te  = G_ * efd * efd - efd * ((G_ * vr - B_ * vi) * std::cos(delta) + (B_ * vr + G_ * vi) * std::sin(delta));
+
+      Equilibrium point;
+      auto&       y = point.y;
+
+      y[0] = delta;
+      y[1] = omega;
+      y[2] = Te;
+      y[3] = ir;
+      y[4] = ii;
+
+      // Convert Te to system base for governor PM signal.
+      point.pmech = this->toSystemBase(Te);
+
+      point.efd = efd;
+
+      return point;
+    }
+
     /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
     int GenClassical<scalar_type, index_type>::initialize()
@@ -200,25 +230,23 @@ namespace GridKit
       const ScalarT wb[] = {vr, vi};
       const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
 
-      const ScalarT ir{this->toComponentBase(ir_)};
-      const ScalarT ii{this->toComponentBase(ii_)};
-      ScalarT       Er    = vr + Ra_ * ir - Xdp_ * ii;
-      ScalarT       Ei    = vi + Ra_ * ii + Xdp_ * ir;
-      ScalarT       delta = std::atan2(Ei, Er);
-      const ScalarT omega{speed_};
+      auto point = equilibrium(vr, vi, ScalarT{ir_}, ScalarT{ii_});
+      if (!(std::abs(static_cast<RealT>(point.pmech) - pmech_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(point.efd) - efd_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "GenClassical: inconsistent mechanical power or field voltage\n";
+        return 1;
+      }
+      point.y[1] = speed_;
+      return this->finishInitialization(*this, point.y, wb, ws);
+    }
 
-      const ScalarT efd{efd_};
-      ScalarT       Te = G_ * efd * efd - efd * ((G_ * vr - B_ * vi) * std::cos(delta) + (B_ * vr + G_ * vi) * std::sin(delta));
-
-      ScalarT y[5]{};
-
-      y[0] = delta;
-      y[1] = omega;
-      y[2] = Te;
-      y[3] = ir;
-      y[4] = ii;
-
-      return this->finishInitialization(*this, y, wb, ws);
+    template <typename scalar_type, typename index_type>
+    template <class State>
+    void GenClassical<scalar_type, index_type>::steadyState(State& state) const
+    {
+      state.machine([this](double vr, double vi, double ir, double ii)
+                    { return equilibrium(vr, vi, ir, ii); });
     }
 
     /**

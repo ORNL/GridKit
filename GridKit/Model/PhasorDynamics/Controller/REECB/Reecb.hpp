@@ -130,10 +130,14 @@ namespace GridKit
         int  allocate() override final;
         void setInitialValues(const ModelDataT& data);
         int  initialize() override final;
-        int  tagDifferentiable() override final;
-        int  setAbsoluteTolerance(RealT rel_tol) override final;
-        int  evaluateResidual() override final;
-        int  evaluateJacobian() override final;
+
+        template <class State>
+        void steadyState(State& state) const;
+
+        int tagDifferentiable() override final;
+        int setAbsoluteTolerance(RealT rel_tol) override final;
+        int evaluateResidual() override final;
+        int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -153,6 +157,14 @@ namespace GridKit
             ScalarT*       f);
 
       private:
+        struct CurrentLimits
+        {
+          ScalarT ip, iq, capacity;
+        };
+
+        CurrentLimits          currentLimits(ScalarT ip, ScalarT iq) const;
+        ScalarT                reactiveInjection(ScalarT voltage, ScalarT reference) const;
+        RealT                  reactiveReference(RealT ref, RealT pe) const;
         /// Hinge width chosen so closed-circle leakage stays below the
         /// initialization tolerance [p.u. current squared].
         static constexpr RealT CURRENT_CIRCLE_KNEE =

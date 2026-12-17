@@ -163,6 +163,10 @@ namespace GridKit
           raw_component.get_to(repca);
           sm.repca.push_back(repca);
         }
+        else if (kind == "TapController")
+        {
+          raw_component.get_to(sm.tap_controller.emplace_back());
+        }
         else if (kind == "Tgov1")
         {
           typename SystemModelData<RealT, IdxT>::Tgov1DataT gov;
@@ -267,6 +271,38 @@ namespace GridKit
       }
     }
 
+    /// Write the flat state format consumed by applyState, including subsystems.
+    template <typename RealT, typename IdxT>
+    json makeState(const SystemModelData<RealT, IdxT>& data)
+    {
+      json state = {{"header", {{"format_version", 0.2}, {"format_revision", 0}}},
+                    {"buses", json::object()},
+                    {"devices", json::object()}};
+
+      auto fields = [](const auto& device)
+      {
+        auto result = json::object();
+        for (const auto& [key, value] : device.initial_values)
+        {
+          std::visit([&](const auto& v)
+                     { result[std::string(Utilities::enum_name(key))] = v; },
+                     value);
+        }
+        return result;
+      };
+      auto collect = [&](auto& self, const SystemModelData<RealT, IdxT>& system) -> void
+      {
+        for (const auto& bus : system.bus)
+          state["buses"][std::to_string(bus.bus_id)] = fields(bus);
+        forEachDevice(system, [&](const auto& device)
+                      { state["devices"][device.disambiguation_string] = fields(device); });
+        for (const auto& child : system.subsystems)
+          self(self, child);
+      };
+      collect(collect, data);
+      return state;
+    }
+
     /// Read a complete device boundary and check both ends of every signal.
     template <typename DataT>
     void applyDeviceState(const json& devices, std::vector<DataT>& list, std::map<typename DataT::IdxT, typename DataT::RealT>& signals)
@@ -350,24 +386,9 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch, signals);
-      applyDeviceState(devices, sm.regca, signals);
-      applyDeviceState(devices, sm.reecb, signals);
-      applyDeviceState(devices, sm.repca, signals);
-      applyDeviceState(devices, sm.genrou, signals);
-      applyDeviceState(devices, sm.gensal, signals);
-      applyDeviceState(devices, sm.genclassical, signals);
-      applyDeviceState(devices, sm.loadz, signals);
-      applyDeviceState(devices, sm.loadzip, signals);
-      applyDeviceState(devices, sm.gov, signals);
-      applyDeviceState(devices, sm.esdc1a, signals);
-      applyDeviceState(devices, sm.gastpti, signals);
-      applyDeviceState(devices, sm.hygov, signals);
-      applyDeviceState(devices, sm.exciter, signals);
-      applyDeviceState(devices, sm.sexspti, signals);
-      applyDeviceState(devices, sm.stabilizer, signals);
-      applyDeviceState(devices, sm.constant_source, signals);
-      applyDeviceState(devices, sm.function_source, signals);
+      std::apply([&](auto&... list)
+                 { (applyDeviceState(devices, list, signals), ...); },
+                 deviceLists(sm));
 
       for (auto& subsystem : sm.subsystems)
       {

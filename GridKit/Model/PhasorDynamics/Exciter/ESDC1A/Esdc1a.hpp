@@ -113,10 +113,14 @@ namespace GridKit
         int  allocate() override final;
         void setInitialValues(const ModelDataT& data);
         int  initialize() override final;
-        int  tagDifferentiable() override final;
-        int  setAbsoluteTolerance(RealT rel_tol) override final;
-        int  evaluateResidual() override final;
-        int  evaluateJacobian() override final;
+
+        template <class State>
+        void steadyState(State& state) const;
+
+        int tagDifferentiable() override final;
+        int setAbsoluteTolerance(RealT rel_tol) override final;
+        int evaluateResidual() override final;
+        int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -136,9 +140,10 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        void initializeParameters(const ModelDataT& data);
-        void initializeMonitor();
-        void setDerivedParameters();
+        RealT regulatorVoltage(RealT field) const;
+        void  initializeParameters(const ModelDataT& data);
+        void  initializeMonitor();
+        void  setDerivedParameters();
 
         static __attribute__((always_inline)) inline ScalarT awmin(
             ScalarT x,

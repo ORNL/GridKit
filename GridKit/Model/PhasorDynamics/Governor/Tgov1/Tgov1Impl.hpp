@@ -233,6 +233,21 @@ namespace GridKit
         return this->finishInitialization(*this, y, nullptr, ws);
       }
 
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Tgov1<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V = typename ModelDataT::InitialValues;
+        state.requireConnection(V::pmech);
+        state.defaultInput(V::speed, 0.0);
+        const auto droop = [this](double pref, double pmech, double speed)
+        {
+          const auto pv = this->toComponentBase(pmech) + Dt_ * speed;
+          return pref - this->toSystemBase(speed + R_ * pv);
+        };
+        state.add("droop", droop, V::pref, V::pmech, V::speed);
+      }
+
       /**
        * @brief Identify differential variables.
        */

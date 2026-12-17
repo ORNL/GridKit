@@ -38,3 +38,33 @@ Each event group describes a system event that occurs at a given time point
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
+
+## Steady-state initialization
+
+Run `SteadyState study.init.json > solved.state.json` with Enzyme, KINSOL and
+KLU enabled. Supply the result as the `state_file` for DynamicSimulation.
+Paths are relative to the study file.
+
+```json
+{
+  "system_model_file": "TwoBusBasic.case.json",
+  "target": [
+    {"device": "DV1", "field": "p", "value": 1.0},
+    {"bus": 0, "field": "Vm", "value": 1.0}
+  ]
+}
+```
+
+- `target` specifies bus `Vm` or `angle` (rad), or device `p` or `q` injected
+  into the bus on the system base. Specify negative power for consumption.
+  LoadZIP uses the solved voltage as nominal. When several generators regulate
+  one bus, specify `Vm` once and a `q` target for each additional generator.
+- `fix` uses the same entry syntax for `Vr`, `Vi`, terminal currents and signals.
+  A connected signal has one value at both ends.
+- An optional `state_file` provides starting values, service status and
+  disconnected input settings. Unconstrained references are solved anew.
+- Each island needs an angle reference. An infinite bus holds its prescribed
+  phasor (default `1 + j0`) and balances the island.
+
+The solver checks the complete state by initializing a fresh dynamic model
+before writing JSON. See the [example studies](../../examples/PhasorDynamics/SteadyState/README.md).

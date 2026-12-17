@@ -121,6 +121,24 @@ namespace GridKit
       return this->finishInitialization(*this, y, wb, nullptr);
     }
 
+    template <typename scalar_type, typename index_type>
+    template <class State>
+    void LoadZ<scalar_type, index_type>::steadyState(State& state) const
+    {
+      using V       = typename ModelDataT::InitialValues;
+      const auto& t = state.terminal(0, V::ir, V::ii);
+      state.add("ir", [this](double ir, double vr, double vi)
+                { return ir + g_ * vr - b_ * vi; },
+                V::ir,
+                t.vr,
+                t.vi);
+      state.add("ii", [this](double ii, double vr, double vi)
+                { return ii + b_ * vr + g_ * vi; },
+                V::ii,
+                t.vr,
+                t.vi);
+    }
+
     /**
      * \brief Identify differential variables.
      */

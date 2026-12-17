@@ -79,7 +79,7 @@ namespace GridKit
           {
             c.parameters[key.value()] = raw_parameter.value().template get<bool>();
           }
-          else if (raw_parameter.value().is_number_float())
+          else if (raw_parameter.value().is_number_float() || (raw_parameter.value().is_number_integer() && raw_parameter.value() < 0))
           {
             c.parameters[key.value()] = raw_parameter.value().template get<RealT>();
           }

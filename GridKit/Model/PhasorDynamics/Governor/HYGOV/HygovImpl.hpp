@@ -288,6 +288,33 @@ namespace GridKit
         return this->finishInitialization(*this, y, nullptr, ws);
       }
 
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Hygov<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V = typename ModelDataT::InitialValues;
+        state.requireConnection(V::pmech);
+        state.fix(V::speed, 0.0);
+        state.defaultInput(V::paux, 0.0);
+        if (Rperm_ == ZERO<RealT>)
+        {
+          state.add("reference", [](double pref, double paux)
+                    { return pref + paux; },
+                    V::pref,
+                    V::paux);
+        }
+        else
+        {
+          state.guess(V::pref, this->toSystemBase(Rperm_ * std::midpoint(Gmin_, Gmax_)));
+          const auto turbine = [this](double pmech, double pref, double paux)
+          {
+            const auto gate = this->toComponentBase(pref + paux) / Rperm_;
+            return this->toComponentBase(pmech) - initialMechanicalPower(gate, Hdam_);
+          };
+          state.add("turbine", turbine, V::pmech, V::pref, V::paux);
+        }
+      }
+
       /**
        * @brief Identify the differential variables
        *

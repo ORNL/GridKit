@@ -4,12 +4,14 @@
 #include <istream>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/TapController/TapControllerData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
@@ -40,29 +42,30 @@ namespace GridKit
     template <typename real_type = double, typename index_type = size_t>
     struct SystemModelData
     {
-      using RealT             = real_type;
-      using IdxT              = index_type;
-      using BranchDataT       = BranchData<RealT, IdxT>;
-      using BusDataT          = BusData<RealT, IdxT>;
-      using RegcaDataT        = Converter::RegcaData<RealT, IdxT>;
-      using ReecbDataT        = Controller::ReecbData<RealT, IdxT>;
-      using RepcaDataT        = Controller::RepcaData<RealT, IdxT>;
-      using Tgov1DataT        = Governor::Tgov1Data<RealT, IdxT>;
-      using Esdc1aDataT       = Exciter::Esdc1aData<RealT, IdxT>;
-      using GastPtiDataT      = Governor::GastPtiData<RealT, IdxT>;
-      using HygovDataT        = Governor::HygovData<RealT, IdxT>;
-      using Ieeet1DataT       = Exciter::Ieeet1Data<RealT, IdxT>;
-      using SexsPtiDataT      = Exciter::SexsPtiData<RealT, IdxT>;
-      using IeeestDataT       = Stabilizer::IeeestData<RealT, IdxT>;
-      using GenrouDataT       = GenrouData<RealT, IdxT>;
-      using GensalDataT       = GensalData<RealT, IdxT>;
-      using GenClassicalDataT = GenClassicalData<RealT, IdxT>;
-      using LoadZDataT        = LoadZData<RealT, IdxT>;
-      using LoadZIPDataT      = LoadZIPData<RealT, IdxT>;
-      using ConstantSourceT   = ConstantSignalSourceData<RealT, IdxT>;
-      using FunctionSourceT   = FunctionSignalSourceData<RealT, IdxT>;
-      using SignalDataT       = SignalNodeData<RealT, IdxT>;
-      using MonitorSinkSpec   = Model::VariableMonitorBase::SinkSpec;
+      using RealT              = real_type;
+      using IdxT               = index_type;
+      using BranchDataT        = BranchData<RealT, IdxT>;
+      using BusDataT           = BusData<RealT, IdxT>;
+      using RegcaDataT         = Converter::RegcaData<RealT, IdxT>;
+      using ReecbDataT         = Controller::ReecbData<RealT, IdxT>;
+      using RepcaDataT         = Controller::RepcaData<RealT, IdxT>;
+      using TapControllerDataT = Controller::TapControllerData<RealT, IdxT>;
+      using Tgov1DataT         = Governor::Tgov1Data<RealT, IdxT>;
+      using Esdc1aDataT        = Exciter::Esdc1aData<RealT, IdxT>;
+      using GastPtiDataT       = Governor::GastPtiData<RealT, IdxT>;
+      using HygovDataT         = Governor::HygovData<RealT, IdxT>;
+      using Ieeet1DataT        = Exciter::Ieeet1Data<RealT, IdxT>;
+      using SexsPtiDataT       = Exciter::SexsPtiData<RealT, IdxT>;
+      using IeeestDataT        = Stabilizer::IeeestData<RealT, IdxT>;
+      using GenrouDataT        = GenrouData<RealT, IdxT>;
+      using GensalDataT        = GensalData<RealT, IdxT>;
+      using GenClassicalDataT  = GenClassicalData<RealT, IdxT>;
+      using LoadZDataT         = LoadZData<RealT, IdxT>;
+      using LoadZIPDataT       = LoadZIPData<RealT, IdxT>;
+      using ConstantSourceT    = ConstantSignalSourceData<RealT, IdxT>;
+      using FunctionSourceT    = FunctionSignalSourceData<RealT, IdxT>;
+      using SignalDataT        = SignalNodeData<RealT, IdxT>;
+      using MonitorSinkSpec    = Model::VariableMonitorBase::SinkSpec;
 
       /// The version of the grid dynamics case format this system model was
       /// parsed from
@@ -102,26 +105,27 @@ namespace GridKit
       /// - Convert string to enum
       /// - Associate component type to its corresponding enum
       /// - Consolidate components to allow writing to them using the enum as the argument
-      std::vector<BusDataT>          bus;             ///< Buses within the model
-      std::vector<BranchDataT>       branch;          ///< Branches within the model
-      std::vector<RegcaDataT>        regca;           ///< REGCA converter instances within the model
-      std::vector<ReecbDataT>        reecb;           ///< REECB electrical controllers within the model
-      std::vector<RepcaDataT>        repca;           ///< REPCA plant controllers within the model
-      std::vector<GenrouDataT>       genrou;          ///< GENROU instances within the model
-      std::vector<GensalDataT>       gensal;          ///< GENSAL instances within the model
-      std::vector<GenClassicalDataT> genclassical;    ///< Classical generator instances within the model
-      std::vector<LoadZDataT>        loadz;           ///< LoadZ instances within the model
-      std::vector<LoadZIPDataT>      loadzip;         ///< LoadZIP instances within the model
-      std::vector<Tgov1DataT>        gov;             ///< Governors within the model
-      std::vector<Esdc1aDataT>       esdc1a;          ///< ESDC1A exciters within the model
-      std::vector<GastPtiDataT>      gastpti;         ///< GASTPTI governors within the model
-      std::vector<HygovDataT>        hygov;           ///< HYGOV governors within the model
-      std::vector<Ieeet1DataT>       exciter;         ///< Exciters within the model
-      std::vector<SexsPtiDataT>      sexspti;         ///< SEXS-PTI exciters within the model
-      std::vector<IeeestDataT>       stabilizer;      ///< Stabilizers within the model
-      std::vector<ConstantSourceT>   constant_source; ///< Constant signal sources within the model
-      std::vector<FunctionSourceT>   function_source; ///< Function signal sources within the model
-      std::vector<SignalDataT>       signal;          ///< Signal nodes
+      std::vector<BusDataT>           bus;             ///< Buses within the model
+      std::vector<BranchDataT>        branch;          ///< Branches within the model
+      std::vector<RegcaDataT>         regca;           ///< REGCA converter instances within the model
+      std::vector<ReecbDataT>         reecb;           ///< REECB electrical controllers within the model
+      std::vector<RepcaDataT>         repca;           ///< REPCA plant controllers within the model
+      std::vector<TapControllerDataT> tap_controller;  ///< Transformer tap controllers
+      std::vector<GenrouDataT>        genrou;          ///< GENROU instances within the model
+      std::vector<GensalDataT>        gensal;          ///< GENSAL instances within the model
+      std::vector<GenClassicalDataT>  genclassical;    ///< Classical generator instances within the model
+      std::vector<LoadZDataT>         loadz;           ///< LoadZ instances within the model
+      std::vector<LoadZIPDataT>       loadzip;         ///< LoadZIP instances within the model
+      std::vector<Tgov1DataT>         gov;             ///< Governors within the model
+      std::vector<Esdc1aDataT>        esdc1a;          ///< ESDC1A exciters within the model
+      std::vector<GastPtiDataT>       gastpti;         ///< GASTPTI governors within the model
+      std::vector<HygovDataT>         hygov;           ///< HYGOV governors within the model
+      std::vector<Ieeet1DataT>        exciter;         ///< Exciters within the model
+      std::vector<SexsPtiDataT>       sexspti;         ///< SEXS-PTI exciters within the model
+      std::vector<IeeestDataT>        stabilizer;      ///< Stabilizers within the model
+      std::vector<ConstantSourceT>    constant_source; ///< Constant signal sources within the model
+      std::vector<FunctionSourceT>    function_source; ///< Function signal sources within the model
+      std::vector<SignalDataT>        signal;          ///< Signal nodes
 
       /// Monitor sink specs
       std::vector<MonitorSinkSpec> monitor_sink;
@@ -136,6 +140,26 @@ namespace GridKit
       /// its ancestors. System bases must match this system's.
       std::vector<SystemModelData> subsystems;
     };
+
+    /// Return all device collections in this system, preserving constness.
+    template <class System>
+    auto deviceLists(System& s)
+    {
+      return std::tie(s.branch, s.regca, s.reecb, s.repca, s.tap_controller, s.genrou, s.gensal, s.genclassical, s.loadz, s.loadzip, s.gov, s.esdc1a, s.gastpti, s.hygov, s.exciter, s.sexspti, s.stabilizer, s.constant_source, s.function_source);
+    }
+
+    template <class System, class Visit>
+    void forEachDevice(System& system, Visit visit)
+    {
+      const auto devices = [&](auto& list)
+      {
+        for (auto& device : list)
+          visit(device);
+      };
+      std::apply([&](auto&... list)
+                 { (devices(list), ...); },
+                 deviceLists(system));
+    }
 
     /**
      * @brief Generate system model data from a JSON input file

@@ -110,6 +110,7 @@ namespace GridKit
       addDevices(data_.regca);
       addDevices(data_.reecb);
       addDevices(data_.repca);
+      addDevices(data_.tap_controller);
       addDevices(data_.genrou);
       addDevices(data_.gensal);
       addDevices(data_.genclassical);
@@ -206,6 +207,7 @@ namespace GridKit
       top.regca.clear();
       top.reecb.clear();
       top.repca.clear();
+      top.tap_controller.clear();
       top.genrou.clear();
       top.gensal.clear();
       top.genclassical.clear();
@@ -426,6 +428,7 @@ namespace GridKit
       copyDevices(data_.regca, leaf, system.regca, device);
       copyDevices(data_.reecb, leaf, system.reecb, device);
       copyDevices(data_.repca, leaf, system.repca, device);
+      copyDevices(data_.tap_controller, leaf, system.tap_controller, device);
       copyDevices(data_.genrou, leaf, system.genrou, device);
       copyDevices(data_.gensal, leaf, system.gensal, device);
       copyDevices(data_.genclassical, leaf, system.genclassical, device);

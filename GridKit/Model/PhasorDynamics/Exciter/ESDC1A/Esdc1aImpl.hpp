@@ -235,7 +235,7 @@ namespace GridKit
           return 1;
         }
         Ke_eff_               = Ke_ == ZERO<RealT> ? (Vrmax_ / RealT{10} - saturation) / efdp : Ke_;
-        const RealT regulator = Ke_eff_ * efdp + saturation;
+        const RealT regulator = regulatorVoltage(efdp);
         if (!std::isfinite(regulator) || regulator < Vrmin_ || regulator > Vrmax_)
         {
           Log::error() << "Esdc1a: regulator voltage outside [Vrmin, Vrmax]\n";
@@ -264,6 +264,34 @@ namespace GridKit
         y[static_cast<size_t>(Internal::EFD)]  = efd_;
 
         return this->finishInitialization(*this, y, wb, ws);
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Esdc1a<scalar_type, index_type>::regulatorVoltage(RealT field) const -> RealT
+      {
+        return Ke_ == ZERO<RealT> ? Vrmax_ / RealT{10} : Ke_ * field + SB_ * Math::qramp(field - SA_);
+      }
+
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Esdc1a<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V             = typename ModelDataT::InitialValues;
+        const auto [vr, vi] = state.voltage();
+        state.defaultInput(V::vs, 0.0);
+        state.defaultInput(V::vuel, 0.0);
+        state.requireConnection(V::efd);
+        if (Spdmlt_)
+          state.requireConnection(V::speed);
+        state.defaultInput(V::speed, 0.0);
+        const auto reference = [this](double vref, double vr, double vi, double efd, double speed, double vs, double vuel)
+        {
+          const auto field = efd / (1.0 + spd_on_ * speed);
+          const auto ev    = vref + vs + uel_on_ * vuel - std::sqrt(vr * vr + vi * vi);
+          const auto vhv   = uel_on_ * ev + (1.0 - uel_on_) * Math::max(ev, vuel);
+          return vhv - regulatorVoltage(field) / Ka_;
+        };
+        state.add("reference", reference, V::vref, vr, vi, V::efd, V::speed, V::vs, V::vuel);
       }
 
       /**

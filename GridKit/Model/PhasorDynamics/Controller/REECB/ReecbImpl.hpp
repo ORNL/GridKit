@@ -289,15 +289,14 @@ namespace GridKit
         const RealT vsafe  = Math::max(vt, VMEAS_MINIMUM);
         const RealT sdip   = Math::inside(vt, Vdip_, Vup_);
         voltage_reference_ = Vref0_given_ ? Vref0_ : vt;
-        const RealT verr   = Math::deadband2(voltage_reference_ - vt, dbd1_, dbd2_);
-        const RealT iqv    = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
+        const RealT iqv    = static_cast<RealT>(reactiveInjection(ScalarT{vt}, ScalarT{voltage_reference_}));
 
-        const RealT ipcmd = this->toComponentBase(ipcmd_);
-        const RealT iqcmd = this->toComponentBase(iqcmd_);
-        const RealT high  = Pqflag_ ? ipcmd : iqcmd;
-        const RealT ilcap = sqrtramp(circleSquare(Imax_, high));
-        const RealT iqmax = Pqflag_ ? ilcap : Imax_;
-        const RealT ipmax = Pqflag_ ? Imax_ : ilcap;
+        const RealT ipcmd  = this->toComponentBase(ipcmd_);
+        const RealT iqcmd  = this->toComponentBase(iqcmd_);
+        const auto  limits = currentLimits(ScalarT{ipcmd}, ScalarT{iqcmd});
+        const RealT ilcap  = static_cast<RealT>(limits.capacity);
+        const RealT iqmax  = static_cast<RealT>(limits.iq);
+        const RealT ipmax  = static_cast<RealT>(limits.ip);
         if (ipcmd < ZERO<RealT> || ipcmd > ipmax + INITIALIZATION_TOLERANCE
             || std::abs(iqcmd) > iqmax + INITIALIZATION_TOLERANCE)
         {
@@ -310,7 +309,7 @@ namespace GridKit
         const RealT   pref  = this->toComponentBase(pref_);
         const RealT   pord  = std::clamp(pref, Pmin_, Pmax_);
         const ScalarT rpord = aslew(ScalarT{(pref - pord) / Tpord_}, dPmin_, dPmax_);
-        const RealT   qref  = q_ref_on_ * (PfFlag_ ? pmeas * std::tan(pfaref_) : this->toComponentBase(qext_));
+        const RealT   qref  = q_ref_on_ * reactiveReference(PfFlag_ ? pfaref_ : qext_, pe_);
         const RealT   eq    = Math::clamp(qref, Qmin_, Qmax_) - qgen;
 
         // Recover the PI states from the supplied command, using the same smooth
@@ -370,6 +369,99 @@ namespace GridKit
         y[static_cast<size_t>(Internal::IPCMD)]  = ipcmd_;
 
         return this->finishInitialization(*this, y, wb, ws);
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Reecb<scalar_type, index_type>::reactiveReference(RealT ref, RealT pe) const -> RealT
+      {
+        return PfFlag_ ? this->toComponentBase(pe) * std::tan(ref) : this->toComponentBase(ref);
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Reecb<scalar_type, index_type>::reactiveInjection(ScalarT voltage, ScalarT reference) const -> ScalarT
+      {
+        const auto error = Math::deadband2(reference - voltage, dbd1_, dbd2_);
+        return Math::clamp(kqv_ * error, Iql1_, Iqh1_);
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Reecb<scalar_type, index_type>::currentLimits(ScalarT ip, ScalarT iq) const -> CurrentLimits
+      {
+        const auto high     = pq_on_ * ip + pq_off_ * iq;
+        const auto capacity = sqrtramp(circleSquare(Imax_, high));
+        return {pq_on_ * Imax_ + pq_off_ * capacity, pq_on_ * capacity + pq_off_ * Imax_, capacity};
+      }
+
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Reecb<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V             = typename ModelDataT::InitialValues;
+        const auto [vr, vi] = state.voltage();
+        if (Pmin_ > Pmax_)
+          throw std::invalid_argument("REECB requires Pmin <= Pmax");
+        const auto power = this->toSystemBase(std::clamp(0.2, Pmin_, Pmax_));
+        state.guess(V::ipcmd, power);
+        state.guess(V::pref, power);
+        state.guess(V::pe, power);
+        auto measurement = [&](V key, V command)
+        {
+          if (state.local(key))
+            state.add(Utilities::enum_name(key), [](double power, double current, double vr, double vi)
+                      { return power - current * Math::max(std::sqrt(vr * vr + vi * vi), VMEAS_MINIMUM); },
+                      key,
+                      command,
+                      vr,
+                      vi);
+        };
+        measurement(V::pe, V::ipcmd);
+        measurement(V::qgen, V::iqcmd);
+        const auto activeCommand = [this](double pref, double ipcmd, double iqcmd, double vr, double vi)
+        {
+          const auto safe  = Math::max(std::sqrt(vr * vr + vi * vi), VMEAS_MINIMUM);
+          const auto ip    = this->toComponentBase(ipcmd);
+          const auto iq    = this->toComponentBase(iqcmd);
+          const auto order = this->toComponentBase(pref);
+          const auto pord  = order < Pmin_ ? Pmin_ : (order > Pmax_ ? Pmax_ : order);
+          return Math::clamp(pord / safe, 0.0, currentLimits(ip, iq).ip) - ip;
+        };
+        state.add("active command", activeCommand, V::pref, V::ipcmd, V::iqcmd, vr, vi);
+
+        const bool voltage   = QFlag_ && !VFlag_;
+        const bool pf        = PfFlag_ && !voltage;
+        const auto reference = pf ? V::pfaref : V::qext;
+        state.defaultInput(pf ? V::qext : V::pfaref, 0.0);
+        if (voltage)
+        {
+          state.guess(V::qext, 1.0);
+          state.add("voltage reference", [this](double qext, double vr, double vi)
+                    { return Math::clamp(qext, Vmin_, Vmax_) - std::sqrt(vr * vr + vi * vi); },
+                    V::qext,
+                    vr,
+                    vi);
+        }
+        else if (QFlag_)
+        {
+          state.add("reactive reference", [this](double ref, double pe, double qgen)
+                    { return Math::clamp(reactiveReference(ref, pe), Qmin_, Qmax_) - this->toComponentBase(qgen); },
+                    reference,
+                    V::pe,
+                    V::qgen);
+        }
+        else
+        {
+          const auto reactiveCommand = [this](double ref, double pe, double ipcmd, double iqcmd, double vr, double vi)
+          {
+            const auto vt    = std::sqrt(vr * vr + vi * vi);
+            const auto safe  = Math::max(vt, VMEAS_MINIMUM);
+            const auto ip    = this->toComponentBase(ipcmd);
+            const auto iq    = this->toComponentBase(iqcmd);
+            const auto limit = currentLimits(ip, iq).iq;
+            const auto raw   = reactiveReference(ref, pe) / safe + reactiveInjection(vt, Vref0_given_ ? Vref0_ : vt);
+            return Math::clamp(raw, -limit, limit) - iq;
+          };
+          state.add("reactive command", reactiveCommand, reference, V::pe, V::ipcmd, V::iqcmd, vr, vi);
+        }
       }
 
       /**
@@ -604,24 +696,19 @@ namespace GridKit
         const ScalarT iqcmd  = this->toComponentBase(iqcmd_system);
         const ScalarT ipcmd  = this->toComponentBase(ipcmd_system);
 
-        const ScalarT verr        = Math::deadband2(voltage_reference_ - vmeas, dbd1_, dbd2_);
-        const ScalarT q_pi_state  = Kqp_ * eq + xpiq;
-        const ScalarT v_pi_state  = Kvp_ * epiv + xpiv;
-        const ScalarT fpord       = (pref - pord) / Tpord_;
-        // Select before the factored square to avoid 0 * inf on the inactive path.
-        const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
-        const ScalarT capacity    = sqrtramp(circleSquare(Imax_, high));
-        const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
-        const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
-        const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
-        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iq_limit);
-        const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
-        const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
-        const ScalarT iqv_target  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
+        const ScalarT q_pi_state                  = Kqp_ * eq + xpiq;
+        const ScalarT v_pi_state                  = Kvp_ * epiv + xpiv;
+        const ScalarT fpord                       = (pref - pord) / Tpord_;
+        const auto [ip_limit, iq_limit, capacity] = currentLimits(ipcmd, iqcmd);
+        const ScalarT q_pi_rate                   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
+        const ScalarT v_pi_rate                   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iq_limit);
+        const ScalarT qv_rate                     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
+        const ScalarT pord_rate                   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
+        const ScalarT iqv_target                  = reactiveInjection(vmeas, ScalarT{voltage_reference_});
         // The Volt/VAr channel is a system-base reactive power unless
         // direct-voltage mode selects it as a terminal-voltage reference,
         // which takes no power-base conversion.
-        const ScalarT qref_target = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref) + pf_off_ * this->toComponentBase(extref));
+        const ScalarT qref_target                 = q_ref_on_ * (pf_on_ * pmeas * std::tan(pfaref) + pf_off_ * this->toComponentBase(extref));
 
         f[VMEAS]  = -vmeas_dot + (vt - vmeas) / Trv_;
         f[PMEAS]  = -pmeas_dot + (pe - pmeas) / Tp_;

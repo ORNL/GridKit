@@ -49,6 +49,10 @@ namespace GridKit
       int setGridKitComponentID(IdxT) override final;
       int allocate() override final;
       int initialize() override final;
+
+      template <class State>
+      void steadyState(State& state) const;
+
       int tagDifferentiable() override final;
       int setAbsoluteTolerance(RealT) override final;
       int evaluateResidual() override final;

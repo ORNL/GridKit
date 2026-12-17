@@ -135,6 +135,14 @@ namespace GridKit
       return this->finishInitialization(*this, y, wb, nullptr);
     }
 
+    template <typename scalar_type, typename index_type>
+    template <class State>
+    void LoadZIP<scalar_type, index_type>::steadyState(State& state) const
+    {
+      using V = typename ModelDataT::InitialValues;
+      state.terminal(0, V::ir, V::ii);
+    }
+
     /**
      * \brief Identify differential variables.
      */

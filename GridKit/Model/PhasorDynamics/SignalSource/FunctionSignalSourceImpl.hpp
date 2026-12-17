@@ -132,6 +132,15 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
+    template <class State>
+    void FunctionSignalSource<scalar_type, index_type>::steadyState(State& state) const
+    {
+      using V = typename ModelDataT::InitialValues;
+      state.fix(V::sr, f_real_(0.0));
+      state.fix(V::si, f_imag_(0.0));
+    }
+
+    template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::tagDifferentiable()
     {
       return 0;

@@ -135,10 +135,14 @@ namespace GridKit
         int  allocate() override final;
         void setInitialValues(const ModelDataT& data);
         int  initialize() override final;
-        int  tagDifferentiable() override final;
-        int  setAbsoluteTolerance(RealT rel_tol) override final;
-        int  evaluateResidual() override final;
-        int  evaluateJacobian() override final;
+
+        template <class State>
+        void steadyState(State& state) const;
+
+        int tagDifferentiable() override final;
+        int setAbsoluteTolerance(RealT rel_tol) override final;
+        int evaluateResidual() override final;
+        int evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -158,6 +162,7 @@ namespace GridKit
             ScalarT*       f);
 
       private:
+        RealT                                                controlledVoltage(RealT vr, RealT vi, RealT ir, RealT ii, RealT q) const;
         /// Smooth asymmetric frequency-droop response.
         static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
 
@@ -165,6 +170,7 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
         bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
 
         static RealT logOneMinusExp(RealT x);

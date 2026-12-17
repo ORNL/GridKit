@@ -143,7 +143,19 @@ namespace GridKit
       /// True when the class and description are set and every table is complete, false otherwise
       consteval bool complete() const
       {
-        return !class_name.empty() && !description.empty() && entriesComplete(parameters)
+        const auto represented = [](const auto& ports)
+        {
+          for (const auto& port : ports)
+          {
+            if (!Utilities::enum_cast<InitialValuesT>(port.name()))
+            {
+              return false;
+            }
+          }
+          return true;
+        };
+        return represented(inputs) && represented(outputs)
+               && !class_name.empty() && !description.empty() && entriesComplete(parameters)
                && entriesComplete(buses) && entriesComplete(inputs)
                && entriesComplete(outputs) && entriesComplete(monitors)
                && entriesComplete(initial_values);

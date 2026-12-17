@@ -63,6 +63,10 @@ namespace GridKit
       virtual int allocate() override final;
       void        setInitialValues(const ModelDataT& data);
       virtual int initialize() override final;
+
+      template <class State>
+      void steadyState(State& state) const;
+
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT) override final;
       virtual int evaluateResidual() override final;

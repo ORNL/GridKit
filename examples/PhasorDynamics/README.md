@@ -5,6 +5,7 @@ use the reusable models in `cases/PhasorDynamics/`.
 
 | Examples | Purpose |
 | --- | --- |
+| [SteadyState](SteadyState/README.md) | Solve an operating point and write a state file. |
 | [DynamicSimulation](DynamicSimulation/README.md) | Individual simulation studies. |
 | [ContingencyAnalysis](ContingencyAnalysis/README.md) | Bus-fault contingency studies. |
 | [Validation](Validation/README.md) | System studies compared against PowerWorld reference results. |

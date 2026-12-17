@@ -106,9 +106,13 @@ namespace GridKit
       int  allocate() override final;
       void setInitialValues(const ModelDataT& data);
       int  initialize() override final;
-      int  tagDifferentiable() override final;
-      int  setAbsoluteTolerance(RealT) override final;
-      int  evaluateResidual() override final;
+
+      template <class State>
+      void steadyState(State& state) const;
+
+      int tagDifferentiable() override final;
+      int setAbsoluteTolerance(RealT) override final;
+      int evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;
@@ -124,6 +128,15 @@ namespace GridKit
       const Model::VariableMonitorBase* getMonitor() const override;
 
     private:
+      struct Equilibrium
+      {
+        ScalarT y[17];
+        ScalarT efd;
+        ScalarT pmech;
+      };
+
+      Equilibrium equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const;
+
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
       void initializeMonitor();

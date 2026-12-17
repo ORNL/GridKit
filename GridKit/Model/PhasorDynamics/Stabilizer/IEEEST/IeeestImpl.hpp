@@ -199,6 +199,18 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      template <class State>
+      void Ieeest<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V = typename ModelDataT::InitialValues;
+        state.requireConnection(V::input);
+        state.add("stabilizer", [this](double output, double input)
+                  { return output - Math::clamp(bypass_T6_block_ * Ks_ * input, Lsmin_, Lsmax_); },
+                  V::output,
+                  V::input);
+      }
+
+      template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::tagDifferentiable()
       {
         tag_[0]  = true;

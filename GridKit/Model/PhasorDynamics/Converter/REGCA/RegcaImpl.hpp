@@ -460,6 +460,43 @@ namespace GridKit
         return this->finishInitialization(*this, y, wb, ws);
       }
 
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Regca<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V       = typename ModelDataT::InitialValues;
+        const auto& t = state.terminal(0, V::ir, V::ii);
+        state.add("active power", [](double p, double vr, double vi, double ir, double ii)
+                  { return p - vr * ir - vi * ii; },
+                  V::pbranch,
+                  t.vr,
+                  t.vi,
+                  V::ir,
+                  V::ii);
+        state.add("reactive power", [](double q, double vr, double vi, double ir, double ii)
+                  { return q - vi * ir + vr * ii; },
+                  V::qbranch,
+                  t.vr,
+                  t.vi,
+                  V::ir,
+                  V::ii);
+        const auto activeCurrent = [this](double ipcmd, double p, double vr, double vi)
+        {
+          const auto vt = std::sqrt(vr * vr + vi * vi);
+          return ipcmd * vt * Math::linseg(vt, VA0_, VA1_, 1.0) - p;
+        };
+        state.add("active current", activeCurrent, V::ipcmd, V::pbranch, t.vr, t.vi);
+        const auto reactiveCurrent = [this](double iqcmd, double q, double vr, double vi)
+        {
+          const auto vt     = std::sqrt(vr * vr + vi * vi);
+          const auto margin = Vhvmax_ - vt;
+          if (margin <= 0.0)
+            return std::numeric_limits<double>::quiet_NaN();
+          return this->toComponentBase(iqcmd - q / vt) - (margin - iramp(margin));
+        };
+        state.add("reactive current", reactiveCurrent, V::iqcmd, V::qbranch, t.vr, t.vi);
+      }
+
       /**
        * @brief Tag VM, IQ, and IP as differential variables.
        */

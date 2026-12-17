@@ -200,6 +200,27 @@ namespace GridKit
       }
 
       template <typename scalar_type, typename index_type>
+      template <class State>
+      void SexsPti<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V             = typename ModelDataT::InitialValues;
+        const auto [vr, vi] = state.voltage();
+        state.defaultInput(V::vs, 0.0);
+        state.defaultInput(V::vuel, 0.0);
+        state.requireConnection(V::efd);
+        state.defaultInput(V::voel, 0.0);
+        state.add("reference", [this](double vref, double vr, double vi, double efd, double vs, double vuel, double voel)
+                  { return vref + vs + vuel + voel - std::sqrt(vr * vr + vi * vi) - efd / K_; },
+                  V::vref,
+                  vr,
+                  vi,
+                  V::efd,
+                  V::vs,
+                  V::vuel,
+                  V::voel);
+      }
+
+      template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::tagDifferentiable()
       {
         tag_[0] = true;

@@ -316,6 +316,136 @@ namespace GridKit
         return this->finishInitialization(*this, y, wb, ws);
       }
 
+      template <typename scalar_type, typename index_type>
+      bool Repca<scalar_type, index_type>::invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const
+      {
+        const RealT value = static_cast<RealT>(output);
+
+        if (!std::isfinite(value)
+            || !std::isfinite(lower)
+            || !std::isfinite(upper)
+            || lower > upper)
+        {
+          return false;
+        }
+
+        const RealT midpoint = HALF<RealT> * lower + HALF<RealT> * upper;
+        if (std::abs(value) <= INITIALIZATION_TOLERANCE)
+        {
+          input = static_cast<ScalarT>(midpoint);
+          return true;
+        }
+
+        RealT lower_input = midpoint;
+        RealT upper_input = midpoint;
+        if (value < ZERO<RealT>)
+        {
+          lower_input = lower + value;
+        }
+        else
+        {
+          upper_input = upper + value;
+        }
+
+        const RealT lower_output = Math::deadband2(lower_input, lower, upper);
+        const RealT upper_output = Math::deadband2(upper_input, lower, upper);
+        if (!std::isfinite(lower_output)
+            || !std::isfinite(upper_output)
+            || lower_output - value > INITIALIZATION_TOLERANCE
+            || value - upper_output > INITIALIZATION_TOLERANCE)
+        {
+          return false;
+        }
+
+        for (std::size_t iteration = 0; iteration < 128; ++iteration)
+        {
+          const RealT mid = lower_input + HALF<RealT> * (upper_input - lower_input);
+          if (Math::deadband2(mid, lower, upper) < value)
+          {
+            lower_input = mid;
+          }
+          else
+          {
+            upper_input = mid;
+          }
+        }
+
+        const RealT result = lower_input + HALF<RealT> * (upper_input - lower_input);
+        input              = static_cast<ScalarT>(result);
+        return std::isfinite(result)
+               && std::abs(Math::deadband2(result, lower, upper) - value)
+                      <= INITIALIZATION_TOLERANCE;
+      }
+
+      template <typename scalar_type, typename index_type>
+      auto Repca<scalar_type, index_type>::controlledVoltage(RealT vr, RealT vi, RealT ir, RealT ii, RealT q) const -> RealT
+      {
+        ir                = this->toComponentBase(ir);
+        ii                = this->toComponentBase(ii);
+        q                 = this->toComponentBase(q);
+        const auto real   = vr - Rc_ * ir + Xc_ * ii;
+        const auto imag   = vi - Rc_ * ii - Xc_ * ir;
+        const auto vldc   = std::sqrt(real * real + imag * imag);
+        const auto vdroop = std::sqrt(vr * vr + vi * vi) + Kc_ * q;
+        return vcomp_on_ * vldc + vcomp_off_ * vdroop;
+      }
+
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void Repca<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V             = typename ModelDataT::InitialValues;
+        const auto [vr, vi] = state.voltage();
+        for (auto key : {V::ir, V::ii, V::p, V::q})
+          state.requireConnection(key);
+        state.defaultInput(V::freq, 1.0);
+
+        double deadband{}, reactive_error{}, active_error{};
+        if (!invertClamp(0.0, emin_, emax_, deadband)
+            || !invertDeadband(deadband, dbdlow_, dbdupper_, reactive_error)
+            || (Freqflag_ && !invertClamp(0.0, femin_, femax_, active_error)))
+          throw std::invalid_argument("REPCA has no nominal zero-error equilibrium");
+
+        if (RefFlag_ || state.local(V::vref))
+          state.add("voltage reference", [this, reactive_error](double vref, double vr, double vi, double ir, double ii, double q)
+                    { return vref - controlledVoltage(vr, vi, ir, ii, q) - (RefFlag_ ? reactive_error : 0.0); },
+                    V::vref,
+                    vr,
+                    vi,
+                    V::ir,
+                    V::ii,
+                    V::q);
+        if (!RefFlag_ || state.local(V::qref))
+          state.add("reactive reference", [this, reactive_error](double qref, double q)
+                    { return qref - q - (RefFlag_ ? 0.0 : this->toSystemBase(reactive_error)); },
+                    V::qref,
+                    V::q);
+
+        if (state.local(V::freqref))
+          state.add("frequency reference", [this](double freqref, double freq)
+                    { return freqref - freq - 0.5 * (fdbd1_ + fdbd2_); },
+                    V::freqref,
+                    V::freq);
+        if (Freqflag_)
+        {
+          const auto activeReference = [this, active_error](double pref, double p, double freqref, double freq)
+          {
+            const auto error = Math::deadband2(freqref - freq, fdbd1_, fdbd2_);
+            return this->toComponentBase(pref - p) + droop(error, Ddn_, Dup_) - active_error;
+          };
+          state.add("active reference", activeReference, V::pref, V::p, V::freqref, V::freq);
+        }
+        else
+        {
+          state.fix(V::pext, 0.0);
+          if (state.local(V::pref))
+            state.add("active reference", [](double pref, double p)
+                      { return pref - p; },
+                      V::pref,
+                      V::p);
+        }
+      }
+
       /**
        * @brief Identify the differential variables
        *

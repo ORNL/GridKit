@@ -192,28 +192,14 @@ namespace GridKit
       return checks;
     }
 
-    /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
-    int Genrou<scalar_type, index_type>::initialize()
+    auto Genrou<scalar_type, index_type>::equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const -> Equilibrium
     {
-      if (!this->allocated_ || !this->verifyAndLog())
-      {
-        return 1;
-      }
-      if (!this->has_initial_values_)
-      {
-        Log::error() << "Genrou: missing initial values\n";
-        return 1;
-      }
+      ir = this->toComponentBase(ir);
+      ii = this->toComponentBase(ii);
 
-      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
-      const ScalarT vr   = bus->initialVr();
-      const ScalarT vi   = bus->initialVi();
-      const ScalarT wb[] = {vr, vi};
-      const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
-
-      const ScalarT ir{this->toComponentBase(ir_)};
-      const ScalarT ii{this->toComponentBase(ii_)};
+      // The subtransient-flux magnitude is invariant under the rotor-frame
+      // rotation, so saturation is available directly from network quantities.
       const ScalarT Vint_r = vr + Ra_ * ir - Xqpp_ * ii;
       const ScalarT Vint_i = vi + Ra_ * ii + Xqpp_ * ir;
       ScalarT       psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
@@ -232,8 +218,9 @@ namespace GridKit
       ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
       ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
 
-      const ScalarT omega{speed_};
-      ScalarT       y[17]{};
+      const ScalarT omega(0.0);
+      Equilibrium   point;
+      auto&         y = point.y;
 
       y[0]           = delta;
       y[1]           = omega;
@@ -257,7 +244,50 @@ namespace GridKit
       y[15]       = ir;
       y[16]       = ii;
 
-      return this->finishInitialization(*this, y, wb, ws);
+      // Convert Te to system base for governor PM signal.
+      point.pmech = this->toSystemBase(y[12]);
+      point.efd   = Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat;
+      return point;
+    }
+
+    /// Solve the internal steady state at the supplied boundary values.
+    template <typename scalar_type, typename index_type>
+    int Genrou<scalar_type, index_type>::initialize()
+    {
+      if (!this->allocated_ || !this->verifyAndLog())
+      {
+        return 1;
+      }
+
+      if (!this->has_initial_values_)
+      {
+        Log::error() << "Genrou: missing initial values\n";
+        return 1;
+      }
+
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+      const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
+
+      auto point = equilibrium(vr, vi, ScalarT{ir_}, ScalarT{ii_});
+      if (!(std::abs(static_cast<RealT>(point.pmech) - pmech_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(point.efd) - efd_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "Genrou: inconsistent mechanical power or field voltage\n";
+        return 1;
+      }
+      point.y[1] = speed_;
+      return this->finishInitialization(*this, point.y, wb, ws);
+    }
+
+    template <typename scalar_type, typename index_type>
+    template <class State>
+    void Genrou<scalar_type, index_type>::steadyState(State& state) const
+    {
+      state.machine([this](double vr, double vi, double ir, double ii)
+                    { return equilibrium(vr, vi, ir, ii); });
     }
 
     /**

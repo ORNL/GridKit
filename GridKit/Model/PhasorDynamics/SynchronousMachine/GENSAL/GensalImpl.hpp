@@ -202,6 +202,53 @@ namespace GridKit
       return checks;
     }
 
+    template <typename scalar_type, typename index_type>
+    auto Gensal<scalar_type, index_type>::equilibrium(ScalarT vr, ScalarT vi, ScalarT ir, ScalarT ii) const -> Equilibrium
+    {
+      ir            = this->toComponentBase(ir);
+      ii            = this->toComponentBase(ii);
+      ScalarT Er    = vr + Ra_ * ir - Xq_ * ii;
+      ScalarT Ei    = vi + Ra_ * ii + Xq_ * ir;
+      ScalarT delta = std::atan2(Ei, Er);
+      ScalarT omega(0.0);
+
+      ScalarT id     = ir * std::sin(delta) - ii * std::cos(delta);
+      ScalarT iq     = ir * std::cos(delta) + ii * std::sin(delta);
+      ScalarT psiqpp = -Xq2_ * iq;
+      ScalarT vd     = -psiqpp * (ONE<RealT> + omega);
+      ScalarT vq     = vr * std::cos(delta) + vi * std::sin(delta) + id * Xdpp_ + iq * Ra_;
+      ScalarT psidpp = vq / (ONE<RealT> + omega);
+      ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
+      ScalarT Eqp    = psidp + Xd2_ * id;
+      ScalarT ksat   = SB_ * Math::qramp(Eqp - SA_);
+      ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
+
+      Equilibrium point;
+      auto&       y = point.y;
+
+      y[0]  = delta;
+      y[1]  = omega;
+      y[2]  = Eqp;
+      y[3]  = psidp;
+      y[4]  = psiqpp;
+      y[5]  = psidpp;
+      y[6]  = ksat;
+      y[7]  = vd;
+      y[8]  = vq;
+      y[9]  = Te;
+      y[10] = id;
+      y[11] = iq;
+      y[12] = ir;
+      y[13] = ii;
+
+      // Convert Te to system base for governor PM signal.
+      point.pmech = this->toSystemBase(Te);
+
+      point.efd = Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat;
+
+      return point;
+    }
+
     /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::initialize()
@@ -222,42 +269,23 @@ namespace GridKit
       const ScalarT wb[] = {vr, vi};
       const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
 
-      const ScalarT ir{this->toComponentBase(ir_)};
-      const ScalarT ii{this->toComponentBase(ii_)};
-      ScalarT       Er    = vr + Ra_ * ir - Xq_ * ii;
-      ScalarT       Ei    = vi + Ra_ * ii + Xq_ * ir;
-      ScalarT       delta = std::atan2(Ei, Er);
-      const ScalarT omega{speed_};
+      auto point = equilibrium(vr, vi, ScalarT{ir_}, ScalarT{ii_});
+      if (!(std::abs(static_cast<RealT>(point.pmech) - pmech_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(point.efd) - efd_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "Gensal: inconsistent mechanical power or field voltage\n";
+        return 1;
+      }
+      point.y[1] = speed_;
+      return this->finishInitialization(*this, point.y, wb, ws);
+    }
 
-      ScalarT id     = ir * std::sin(delta) - ii * std::cos(delta);
-      ScalarT iq     = ir * std::cos(delta) + ii * std::sin(delta);
-      ScalarT psiqpp = -Xq2_ * iq;
-      ScalarT vd     = -psiqpp * (ONE<RealT> + omega);
-      ScalarT vq     = vr * std::cos(delta) + vi * std::sin(delta) + id * Xdpp_ + iq * Ra_;
-      ScalarT psidpp = vq / (ONE<RealT> + omega);
-      ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
-      ScalarT Eqp    = psidp + Xd2_ * id;
-      ScalarT ksat   = SB_ * Math::qramp(Eqp - SA_);
-      ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
-
-      ScalarT y[14]{};
-
-      y[0]  = delta;
-      y[1]  = omega;
-      y[2]  = Eqp;
-      y[3]  = psidp;
-      y[4]  = psiqpp;
-      y[5]  = psidpp;
-      y[6]  = ksat;
-      y[7]  = vd;
-      y[8]  = vq;
-      y[9]  = Te;
-      y[10] = id;
-      y[11] = iq;
-      y[12] = ir;
-      y[13] = ii;
-
-      return this->finishInitialization(*this, y, wb, ws);
+    template <typename scalar_type, typename index_type>
+    template <class State>
+    void Gensal<scalar_type, index_type>::steadyState(State& state) const
+    {
+      state.machine([this](double vr, double vi, double ir, double ii)
+                    { return equilibrium(vr, vi, ir, ii); });
     }
 
     /**

@@ -276,6 +276,36 @@ namespace GridKit
         return this->finishInitialization(*this, y, nullptr, ws);
       }
 
+      template <typename scalar_type, typename index_type>
+      template <class State>
+      void GastPti<scalar_type, index_type>::steadyState(State& state) const
+      {
+        using V = typename ModelDataT::InitialValues;
+        state.requireConnection(V::pmech);
+        state.defaultInput(V::speed, 0.0);
+        if (Vmin_ == Vmax_)
+        {
+          state.add("locked valve", [this](double pmech, double speed)
+                    { return this->toComponentBase(pmech) + Dturb_ * speed - Vmin_; },
+                    V::pmech,
+                    V::speed);
+          if (state.local(V::pref))
+            state.add("reference", [this](double pref, double speed)
+                      { return this->toComponentBase(pref) - speed / R_ - Vmin_; },
+                      V::pref,
+                      V::speed);
+          return;
+        }
+        const auto valve = [this](double pref, double pmech, double speed)
+        {
+          const auto flow        = this->toComponentBase(pmech) + Dturb_ * speed;
+          const auto demand      = this->toComponentBase(pref) - speed / R_;
+          const auto temperature = At_ + Kt_ * (At_ - flow);
+          return Math::min(demand, temperature) - flow;
+        };
+        state.add("valve", valve, V::pref, V::pmech, V::speed);
+      }
+
       /**
        * @brief Identify the differential variables
        *
