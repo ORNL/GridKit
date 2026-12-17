@@ -41,10 +41,18 @@ namespace GridKit
       i12, ///< Series current from terminal 1 to terminal 2 [A]
     };
 
+    enum class LineLumpedInitialValues : size_t
+    {
+      i12,
+    };
+
     /// Data of a `LineLumped`
     template <typename RealT, typename IdxT>
     struct LineLumpedData
     {
+      using InitialValues = LineLumpedInitialValues;
+      std::map<InitialValues, InitialValue<RealT>> initial_values;
+
       using Parameters = LineLumpedParameters;
 
       IdxT                       N{0};
@@ -63,13 +71,13 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `LineLumped`
-    using LineLumpedManifest = ComponentManifest<LineLumpedParameters, LineLumpedBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LineLumpedInternalVariables>;
+    using LineLumpedManifest = ComponentManifest<LineLumpedParameters, LineLumpedBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LineLumpedInternalVariables, LineLumpedInitialValues>;
 
     /// Units, symbols and descriptions of a `LineLumped`
     inline constexpr LineLumpedManifest LINELUMPED_MANIFEST{
-        .class_name  = "LineLumped",
-        .description = "Polyphase lumped line",
-        .parameters  = {{
+        .class_name     = "LineLumped",
+        .description    = "Polyphase lumped line",
+        .parameters     = {{
             {LineLumpedParameters::N, "-", "N", "Number of phases"},
             {LineLumpedParameters::K, "-", "K", "Number of conductors"},
             {LineLumpedParameters::conductors, "-", "\\mathbf{c}", "Phase of each conductor, from 1"},
@@ -77,14 +85,17 @@ namespace GridKit
             {LineLumpedParameters::Zp, "\\Omega/m", "\\mathbf{z}", "Series impedance per unit length per conductor pair"},
             {LineLumpedParameters::Yp, "S/m", "\\mathbf{y}", "Shunt admittance per unit length per conductor pair"},
         }},
-        .buses       = {{
+        .buses          = {{
             {LineLumpedBuses::bus1, "Bus at terminal 1"},
             {LineLumpedBuses::bus2, "Bus at terminal 2"},
         }},
-        .inputs      = {},
-        .outputs     = {},
-        .variables   = {{
+        .inputs         = {},
+        .outputs        = {},
+        .variables      = {{
             {LineLumpedInternalVariables::i12, "A", "Series current from terminal 1 to terminal 2"},
+        }},
+        .initial_values = {{
+            {LineLumpedInitialValues::i12, "A", "Series current from terminal 1 to terminal 2 per conductor"},
         }},
     };
 

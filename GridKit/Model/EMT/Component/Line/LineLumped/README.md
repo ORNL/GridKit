@@ -154,7 +154,7 @@ Each shunt carries half of the line admittance.
 
 ## Initialization
 
-None.
+Initial values are `i12` (series current from terminal 1 to terminal 2 per conductor).
 
 ## Monitors
 

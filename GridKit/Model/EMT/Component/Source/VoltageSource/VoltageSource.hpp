@@ -47,6 +47,7 @@ namespace GridKit
 
       VectorFitT& submodel(SubmodelsT symbol);
 
+      int                        initialize() override;
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        allocate() override;
@@ -60,6 +61,15 @@ namespace GridKit
       void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+
+      void setInitialValues(const ModelDataT& data);
+      int  initializeSignals(std::span<InitialState> state) override;
+
+      InitialValue<RealT> i_;
+      InitialValue<RealT> u_;
+      InitialValue<RealT> current_;
+
       IdxT        num_phases_{0};      ///< Number of phases
       IdxT        u_offset_{0};        ///< First local index of `u`
       IdxT        i_offset_{0};        ///< First local index of `i`

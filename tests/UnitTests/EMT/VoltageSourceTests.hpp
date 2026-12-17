@@ -34,12 +34,7 @@ namespace GridKit
                        "params": {"N": 1, "E": [1.0], "omega": 1.0, "Y": {"D": [[1.0]]}}}]
         })";
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"VS1": {"u": [0.5], "i": [0.125]}}
-        })";
-
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -49,27 +44,30 @@ namespace GridKit
 
         auto& source = system->device<VoltageSourceT>("VS1");
 
-        success *= system->evaluateResidual() == 0;
-        success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.125});
-        success *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::u), {std::numbers::sqrt2_v<RealT> - 1.5});
-        success *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::i), {0.375});
-        success *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
+        system->bus("1").y(EMT::BusInternalVariables::v)[0]  = 1.0;
+        source.y(EMT::VoltageSourceInternalVariables::u)[0]  = 0.5;
+        source.y(EMT::VoltageSourceInternalVariables::i)[0]  = 0.125;
+        success                                             *= system->evaluateResidual() == 0;
+        success                                             *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.125});
+        success                                             *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::u), {std::numbers::sqrt2_v<RealT> - 1.5});
+        success                                             *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::i), {0.375});
+        success                                             *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
         // The admittance differentiates the branch voltage, not the current.
         auto capacitive                               = nlohmann::json::parse(CASE);
         capacitive["devices"][0]["params"]["Y"]["E"]  = {{0.125}};
-        const auto shunted                            = makeSystem(capacitive.dump().c_str(), STATE);
+        const auto shunted                            = makeSystem(capacitive.dump().c_str());
         success                                      *= shunted && shunted->tagDifferentiable() == 0
                    && shunted->tag() == std::vector<bool>{false, true, false};
 
         // The admittance has the dimensions of the source
         auto misshaped                               = nlohmann::json::parse(CASE);
         misshaped["devices"][0]["params"]["Y"]["D"]  = {{1.0, 0.0}, {0.0, 1.0}};
-        success                                     *= makeSystem(misshaped.dump().c_str(), "{}") == nullptr;
+        success                                     *= makeSystem(misshaped.dump().c_str()) == nullptr;
 
         auto offsets                            = nlohmann::json::parse(CASE);
         offsets["devices"][0]["params"]["phi"]  = {0.0, 0.5};
-        success                                *= makeSystem(offsets.dump().c_str(), "{}") == nullptr;
+        success                                *= makeSystem(offsets.dump().c_str()) == nullptr;
 
         return success.report(__func__);
       }
@@ -93,11 +91,10 @@ namespace GridKit
         nlohmann::json state;
         state["frequency"]              = FREQUENCY;
         state["buses"]["1"]["v"][0]     = {HALF_PEAK, HALF_PEAK};
-        state["devices"]["VS1"]["u"][0] = {HALF_PEAK, -HALF_PEAK};
         state["devices"]["VS1"]["i"][0] = {HALF_PEAK, -HALF_PEAK};
         state["devices"]["LD1"]["i"][0] = {-HALF_PEAK, HALF_PEAK};
 
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        const auto system = makeSystem(CASE, state);
 
         success *= system != nullptr;
         if (!success)

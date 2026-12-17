@@ -13,6 +13,7 @@
 #include <numeric>
 #include <vector>
 
+#include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
 
@@ -70,6 +71,83 @@ namespace GridKit
         y2.connectInput(VectorFitInputs::u, *this, v2);
         y2.connectOutput(VectorFitOutputs::y, *this, v2);
       }
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LineLumped<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      i12_                = requireInitialValue(data, InitialValues::i12, num_conductors_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int LineLumped<scalar_type, index_type>::initialize()
+    {
+      const auto* bus1 = modelCast<Bus<scalar_type, index_type>>(&this->connectedBus(BusesT::bus1));
+      const auto* bus2 = modelCast<Bus<scalar_type, index_type>>(&this->connectedBus(BusesT::bus2));
+      if (!bus1 || !bus2 || i12_.initialize(this->y(InternalVariablesT::i12), this->yp(InternalVariablesT::i12)) != 0)
+      {
+        return 1;
+      }
+      const auto&         v1 = bus1->voltage();
+      const auto&         v2 = bus2->voltage();
+      InitialValue<RealT> drop;
+      if (submodel(SubmodelsT::z).initialize(i12_, drop) != 0)
+      {
+        return 1;
+      }
+      InitialValue<RealT> u1, u2;
+      u1.omega = v1.omega;
+      u2.omega = v2.omega;
+      for (IdxT k = 0; k < num_conductors_; ++k)
+      {
+        const auto  phase = c_[k];
+        const auto  a     = v1.values[phase];
+        const auto  b     = v2.values[phase];
+        const auto  z     = drop.values[k];
+        const RealT scale = std::max({ONE<RealT>, std::abs(a), std::abs(b), std::abs(z)});
+        const auto  dc    = (v1.omega == 0 ? a : 0) - (v2.omega == 0 ? b : 0) - (drop.omega == 0 ? z : 0);
+        const auto  ac    = (v1.omega != 0 ? a : 0) - (v2.omega != 0 ? b : 0) - (drop.omega != 0 ? z : 0);
+        if (!(std::max(std::abs(dc), std::abs(ac)) <= INITIAL_STATE_TOLERANCE<RealT> * scale))
+        {
+          Log::error() << this->id() << ": inconsistent voltage drop on conductor " << k << '\n';
+          return 1;
+        }
+        u1.values.push_back(a);
+        u2.values.push_back(b);
+      }
+      if (shunt_ && (submodel(SubmodelsT::y1).initialize(u1, shunt1_) != 0 || submodel(SubmodelsT::y2).initialize(u2, shunt2_) != 0))
+      {
+        return 1;
+      }
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int LineLumped<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      for (IdxT k = 0; k < num_conductors_; ++k)
+      {
+        const auto phase = c_[k];
+        auto&      i     = state[this->variable_indices_[i12_offset_ + k]];
+        auto&      v1    = state[this->residual_indices_[this->size() + bus1_offset_ + phase]];
+        auto&      v2    = state[this->residual_indices_[this->size() + bus2_offset_ + phase]];
+        i.value          = i12_.values[k];
+        i.omega          = i12_.omega;
+        i.scale          = std::abs(v1.value) + std::abs(v2.value);
+        v1.addCurrent(-i.value, i.omega);
+        v2.addCurrent(i.value, i.omega);
+        if (shunt_)
+        {
+          v1.addCurrent(shunt1_.values[k], shunt1_.omega);
+          v2.addCurrent(shunt2_.values[k], shunt2_.omega);
+        }
+      }
+      return 0;
     }
 
     /**

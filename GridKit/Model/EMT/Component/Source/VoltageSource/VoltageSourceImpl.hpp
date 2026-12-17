@@ -16,6 +16,7 @@
 #include <numeric>
 #include <vector>
 
+#include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Source/VoltageSource/VoltageSource.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
 
@@ -64,6 +65,65 @@ namespace GridKit
       auto& y = this->template addSubmodel<VectorFitT>(VoltageSourceSubmodels::y, data.Y);
       y.connectInput(VectorFitInputs::u, *this, voltage);
       y.connectOutput(VectorFitOutputs::y, *this, current);
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void VoltageSource<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      i_                  = requireInitialValue(data, InitialValues::i, num_phases_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int VoltageSource<scalar_type, index_type>::initialize()
+    {
+      const auto* bus = modelCast<Bus<scalar_type, index_type>>(&this->connectedBus(BusesT::bus));
+      if (!bus)
+      {
+        return 1;
+      }
+      const auto& v = bus->voltage();
+      u_            = v;
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
+      {
+        const RealT peak  = std::numbers::sqrt2_v<RealT> * E_.getData()[phase];
+        const RealT angle = phi_.getData()[phase];
+        if (peak != ZERO<RealT> && std::abs(omega_ - v.omega) > INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, omega_))
+        {
+          Log::error() << this->id() << ": source and bus frequencies disagree\n";
+          return 1;
+        }
+        const auto e     = std::polar(peak, angle);
+        u_.values[phase] = (omega_ == ZERO<RealT> ? e.real() : e) - v.values[phase];
+      }
+      if (submodel(SubmodelsT::y).initialize(u_, current_) != 0 || !current_.matches(i_))
+      {
+        Log::error() << this->id() << ": source current disagrees with the terminal admittance\n";
+        return 1;
+      }
+      return u_.initialize(this->y(InternalVariablesT::u), this->yp(InternalVariablesT::u)) || current_.initialize(this->y(InternalVariablesT::i), this->yp(InternalVariablesT::i));
+    }
+
+    template <typename scalar_type, typename index_type>
+    int VoltageSource<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      for (IdxT phase = 0; phase < num_phases_; ++phase)
+      {
+        auto& u = state[this->variable_indices_[u_offset_ + phase]];
+        auto& i = state[this->variable_indices_[i_offset_ + phase]];
+        u.value = u_.values[phase];
+        u.omega = u_.omega;
+        u.scale = std::abs(u.value) + std::abs(state[this->variable_indices_[this->size() + bus_offset_ + phase]].value);
+        i.value = current_.values[phase];
+        i.omega = current_.omega;
+        i.scale = std::abs(i.value);
+        state[this->residual_indices_[this->size() + bus_offset_ + phase]].addCurrent(i.value, i.omega);
+      }
+      return 0;
     }
 
     /**

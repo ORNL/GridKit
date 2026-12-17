@@ -35,12 +35,7 @@ namespace GridKit
                        "params": {"N": 1, "K": 1, "conductors": [1], "dx": 2.0, "Zp": {"D": [[0.5]]}, "Yp": {"D": [[0.25]]}}}]
         })";
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [2.0]}, "2": {"v": [1.0]}},
-          "devices": {"L1": {"i12": [0.5]}}
-        })";
-
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -49,6 +44,10 @@ namespace GridKit
         }
 
         auto& line = system->device<LineLumpedT>("L1");
+
+        system->bus("1").y(EMT::BusInternalVariables::v)[0]              = 2.0;
+        system->bus("2").y(EMT::BusInternalVariables::v)[0]              = 1.0;
+        system->device("L1").y(EMT::LineLumpedInternalVariables::i12)[0] = 0.5;
 
         // Half of the shunt conductance, 0.25, draws from each bus
         success *= system->evaluateResidual() == 0;
@@ -67,7 +66,7 @@ namespace GridKit
         // A line without a shunt admittance has no shunt operators
         auto series = nlohmann::json::parse(CASE);
         series["devices"][0]["params"].erase("Yp");
-        const auto series_system = makeSystem(series.dump().c_str(), STATE);
+        const auto series_system = makeSystem(series.dump().c_str());
 
         success *= series_system != nullptr;
         if (!success)
@@ -75,20 +74,23 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        series_system->bus("1").y(EMT::BusInternalVariables::v)[0]              = 2.0;
+        series_system->bus("2").y(EMT::BusInternalVariables::v)[0]              = 1.0;
+        series_system->device("L1").y(EMT::LineLumpedInternalVariables::i12)[0] = 0.5;
+
         success *= series_system->size() == 3;
         success *= series_system->evaluateResidual() == 0;
         success *= rowsEqual(series_system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
         success *= rowsEqual(series_system->bus("2").getResidual(EMT::BusInternalVariables::v), {0.5});
         success *= jacobianMatchesResidual(*series_system, ZERO<RealT>, ALPHA, kTol);
-        success *= rejected(series.dump().c_str(), R"({"devices": {"L1": {"y1": {"w": []}}}})");
 
         series["devices"][0]["params"]["conductors"]  = {1.5};
-        success                                      *= rejected(series.dump().c_str(), STATE);
+        success                                      *= rejected(series.dump().c_str());
 
         // A capacitive shunt tags the voltages at both terminals.
         auto capacitive                                = nlohmann::json::parse(CASE);
         capacitive["devices"][0]["params"]["Yp"]["E"]  = {{0.125}};
-        const auto shunted                             = makeSystem(capacitive.dump().c_str(), STATE);
+        const auto shunted                             = makeSystem(capacitive.dump().c_str());
         success                                       *= shunted != nullptr;
         if (shunted)
         {
@@ -113,12 +115,7 @@ namespace GridKit
                                   "Zp": {"D": [[0.5, 0.0], [0.0, 0.5]]}, "Yp": {"D": [[0.25, 0.0], [0.0, 0.25]]}}}]
         })";
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [2.0]}, "2": {"v": [1.0]}},
-          "devices": {"L1": {"i12": [0.5, 0.25]}}
-        })";
-
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -127,6 +124,11 @@ namespace GridKit
         }
 
         auto& line = system->device<LineLumpedT>("L1");
+
+        system->bus("1").y(EMT::BusInternalVariables::v)[0]              = 2.0;
+        system->bus("2").y(EMT::BusInternalVariables::v)[0]              = 1.0;
+        system->device("L1").y(EMT::LineLumpedInternalVariables::i12)[0] = 0.5;
+        line.y(EMT::LineLumpedInternalVariables::i12)[1]                 = 0.25;
 
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-1.75});
@@ -157,13 +159,13 @@ namespace GridKit
         // Current 1 + j from the load at bus 1, along the line and into the load at bus 2
         auto state         = nlohmann::json::parse(R"({
           "buses": {"1": {"v": [[-1.0, 1.0]]}, "2": {"v": [[1.0, -1.0]]}},
-          "devices": {"C1": {"i": [[1.0, 1.0]], "z": {"w": [[0.25, -0.25]]}},
+          "devices": {"C1": {"i": [[1.0, 1.0]]},
                       "L1": {"i12": [[1.0, 1.0]]},
-                      "C2": {"i": [[-1.0, -1.0]], "z": {"w": [[-0.25, 0.25]]}}}
+                      "C2": {"i": [[-1.0, -1.0]]}}
         })");
         state["frequency"] = FREQUENCY;
 
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        const auto system = makeSystem(CASE, state);
 
         success *= system != nullptr;
         if (!success)
@@ -190,6 +192,17 @@ namespace GridKit
           success    *= rowsEqual(load.submodel(EMT::LoadZSubmodels::z).getResidual(EMT::VectorFitInternalVariables::w), {0.0});
         }
 
+        auto shunted                                                  = nlohmann::json::parse(CASE);
+        shunted["devices"][1]["params"]["Yp"]["E"]                    = {{0.125}};
+        shunted["devices"][0]["params"]["Z"]["residues"][0][0][0][0]  = 8.0;
+        shunted["devices"][2]["params"]["Z"]["residues"][0][0][0][0]  = 8.0;
+        state["devices"]["C1"]["i"]                                   = {{0.5, 0.5}};
+        state["devices"]["C2"]["i"]                                   = {{-0.5, -0.5}};
+        success                                                      *= makeSystem(shunted.dump().c_str(), state) != nullptr;
+        state["devices"]["L1"]["i12"][0][1]                           = 0.5;
+        success                                                      *= failsInitialization(shunted.dump().c_str(), state);
+        state["devices"]["L1"]["z"]["w"]                              = {0.0};
+        success                                                      *= rejectedState(CASE, state);
         return success.report(__func__);
       }
 
@@ -210,10 +223,10 @@ namespace GridKit
         {
           auto line = nlohmann::json::parse(CASE);
           change(line["devices"][0]["params"]);
-          return makeSystem(line.dump().c_str(), "{}") == nullptr;
+          return makeSystem(line.dump().c_str()) == nullptr;
         };
 
-        success *= makeSystem(CASE, "{}") != nullptr;
+        success *= makeSystem(CASE) != nullptr;
         success *= invalid([](auto& params)
                            { params["conductors"] = {2}; });
         success *= invalid([](auto& params)

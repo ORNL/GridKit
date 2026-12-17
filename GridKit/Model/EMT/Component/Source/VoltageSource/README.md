@@ -125,7 +125,7 @@ The source is device $d$ of the [bus current balance](../../../Bus/README.md#mod
 
 ## Initialization
 
-None.
+Initial values are `i` (current injection into the bus).
 
 ## Monitors
 
