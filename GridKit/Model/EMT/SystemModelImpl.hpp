@@ -562,6 +562,7 @@ namespace GridKit
         Log::error() << "EMT::SystemModel: missing initial values\n";
         return 1;
       }
+      this->updateTime(ZERO<RealT>, ZERO<RealT>);
       if (y_.setToZero() != 0 || yp_.setToZero() != 0)
       {
         return 1;

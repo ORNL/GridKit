@@ -105,6 +105,9 @@ namespace GridKit
         auto& source = system->device<VoltageSourceT>("VS1");
         auto& load   = system->device<LoadZT>("LD1");
 
+        system->updateTime(0.25, ZERO<RealT>);
+        success *= system->initialize() == 0;
+
         // The state is the steady state of the case at time zero
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.0});
