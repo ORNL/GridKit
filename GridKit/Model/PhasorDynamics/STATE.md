@@ -26,7 +26,7 @@ For example `texas-summer2025.state.json` might be structured as:
 
 Bus entries are keyed by the case bus `number`. Device entries are keyed by the case device `id`.
 
-Each entry gives initial outputs and operating settings. Models use these values and connected inputs to initialize their own state.
+Each entry gives initial port values and operating settings.
 
 Buses own their voltage outputs. Devices own their terminal current outputs. These values support initialization across PowerFlow, OPF, PhasorDynamics, and EMT.
 
@@ -57,7 +57,8 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 
 ## Devices
 
-Device entries give initial outputs and settings such as `in_service`, `tap`, and `phase`.
+PhasorDynamics device entries accept signal inputs and outputs by port name.
+For example, `pmech` is an output of `Tgov1` and an input of `Genrou`.
 
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device

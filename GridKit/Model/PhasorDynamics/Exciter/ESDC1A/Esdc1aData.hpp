@@ -73,6 +73,11 @@ namespace GridKit
       /// Initial values for the ESDC1A exciter model.
       enum class Esdc1aInitialValues : size_t
       {
+        efd,
+        speed,
+        vs,
+        vuel,
+        vref,
       };
 
       /**
@@ -147,7 +152,13 @@ namespace GridKit
               {Esdc1aMonitorableVariables::se, "p.u.", "Scaled-quadratic saturation contribution"},
               {Esdc1aMonitorableVariables::vfe, "p.u.", "Exciter feedback drive"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {Esdc1aInitialValues::efd, "p.u.", "Initial field voltage"},
+              {Esdc1aInitialValues::speed, "p.u.", "Machine speed deviation"},
+              {Esdc1aInitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {Esdc1aInitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
+              {Esdc1aInitialValues::vref, "p.u.", "Voltage-control reference"},
+          }},
       };
 
       static_assert(ESDC1A_MANIFEST.complete());
