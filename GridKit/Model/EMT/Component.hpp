@@ -440,6 +440,7 @@ namespace GridKit
         std::complex<RealT> value{};
         RealT               omega{ZERO<RealT>};
         RealT               scale{ZERO<RealT>};
+        RealT               rate{ZERO<RealT>}; ///< Derivative of a rotating angle
         Injection           dc;
         Injection           ac;
 
@@ -465,6 +466,76 @@ namespace GridKit
       virtual int checkInitialState(std::span<InitialState>)
       {
         return 0;
+      }
+
+      /// Set only inputs for which the system supplied a constant.
+      template <Utilities::SizedEnum InputT>
+      int initializeInput(std::span<InitialState> state, InputT input, const InitialValue<RealT>& value) const
+      {
+        const auto first = size_ + inputOffset(input);
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          auto& row = state[variable_indices_[first + k]];
+          if (row.kind == InitialState::Kind::constant)
+          {
+            if (value.omega != ZERO<RealT>)
+            {
+              Log::error() << id() << ": constant input '" << Utilities::enum_name(input) << "' requires numbers\n";
+              return 1;
+            }
+            row.value = value.values[k];
+          }
+        }
+        return 0;
+      }
+
+      template <Utilities::SizedEnum InputT>
+      int checkInput(std::span<const InitialState> state, InputT input, const InitialValue<RealT>& value) const
+      {
+        const auto          first = size_ + inputOffset(input);
+        InitialValue<RealT> source;
+        source.omega = state[variable_indices_[first]].omega;
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          const auto& row = state[variable_indices_[first + k]];
+          if (row.omega != source.omega)
+          {
+            return 1;
+          }
+          source.values.push_back(row.value);
+        }
+        if (!value.matches(source))
+        {
+          Log::error() << id() << ": input '" << Utilities::enum_name(input) << "' disagrees with its source\n";
+          return 1;
+        }
+        return 0;
+      }
+
+      template <Utilities::SizedEnum OutputT>
+      void initializeOutput(std::span<InitialState> state, OutputT output, const InitialValue<RealT>& value, RealT rate = ZERO<RealT>) const
+      {
+        const auto first = size_ + buses_size_ + outputOffset(output);
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          const auto index = residual_indices_[first + k];
+          if (index == INVALID_INDEX<IdxT>)
+          {
+            continue;
+          }
+          auto& row = state[index];
+          if (row.kind == InitialState::Kind::signal)
+          {
+            row.value = value.values[k];
+            row.omega = value.omega;
+            row.rate  = rate;
+            row.scale = std::abs(row.value);
+          }
+          else
+          {
+            row.addCurrent(value.values[k], value.omega);
+          }
+        }
       }
 
       Component();

@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -34,7 +35,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -42,6 +43,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setVariables(*system);
         constexpr RealT REL_TOL    = 1.0e-3;
         constexpr RealT VQ         = TWO<RealT> / std::numbers::sqrt3_v<RealT>;
         constexpr RealT OMEGA_BASE = TWO<RealT> * std::numbers::pi_v<RealT> * 60.0;
@@ -90,7 +92,7 @@ namespace GridKit
               R"({{"class": "VectorFit", "id": "{0}", "inputs": {{"u": "PMU1.{0}"}}, "outputs": {{"y": 2}}, "params": {{"D": [[0.5]]}}}})",
               output)));
         }
-        const auto system = makeSystem(read.dump().c_str(), STATE);
+        const auto system = makeSystem(read.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -98,6 +100,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setVariables(*system);
         constexpr RealT REL_TOL    = 1.0e-3;
         constexpr RealT VQ         = TWO<RealT> / std::numbers::sqrt3_v<RealT>;
         constexpr RealT OMEGA_BASE = TWO<RealT> * std::numbers::pi_v<RealT> * 60.0;
@@ -128,12 +131,12 @@ namespace GridKit
         // The memory driven by vrms takes the signal tolerance divided by the pole magnitude.
         auto filter                         = read;
         filter["devices"].back()["params"]  = nlohmann::json::parse(R"({"poles": [[-4.0, 0.0]], "residues": [[[[1.0, 0.0]]]]})");
-        const auto filtered                 = makeSystem(filter.dump().c_str(), STATE);
+        const auto filtered                 = makeSystem(filter.dump().c_str());
         success                            *= filtered && filtered->setAbsoluteTolerance(REL_TOL) == 0
                    && rowsEqual(filtered->device<EMT::VectorFit<RealT, IdxT>>("vrms").absoluteTolerance(EMT::VectorFitInternalVariables::w), {0.5});
 
         // A dead bus has no RMS voltage
-        const auto dead  = makeSystem(read.dump().c_str(), "{}");
+        const auto dead  = makeSystem(read.dump().c_str());
         success         *= dead != nullptr && dead->evaluateResidual() == 0 && isEqual(dead->getResidual().getData()[VRMS], 0.0);
 
         return success.report(__func__);
@@ -165,19 +168,22 @@ namespace GridKit
         // The conductance and the load each take half of the peak source voltage, and the angle advances at the frequency
         auto state = nlohmann::json::parse(R"({
           "frequency": 60.0,
-          "devices": {"PMU1": {"vms": [0.75], "p": [0.75], "pll": {"theta": [[0.0, -1.0]]}}}
+          "devices": {"PMU1": {"p": [0.75], "q":[0.0], "theta": [0.0]}}
         })");
         for (IdxT phase = 0; phase < phi.size(); ++phase)
         {
-          const RealT real                    = HALF_PEAK * std::cos(phi[phase]);
-          const RealT imaginary               = HALF_PEAK * std::sin(phi[phase]);
-          state["buses"]["1"]["v"][phase]     = {real, imaginary};
-          state["devices"]["VS1"]["u"][phase] = {real, imaginary};
-          state["devices"]["VS1"]["i"][phase] = {real, imaginary};
-          state["devices"]["LD1"]["i"][phase] = {-real, -imaginary};
+          const RealT real                     = HALF_PEAK * std::cos(phi[phase]);
+          const RealT imaginary                = HALF_PEAK * std::sin(phi[phase]);
+          state["buses"]["1"]["v"][phase]      = {real, imaginary};
+          state["devices"]["PMU1"]["v"][phase] = {real, imaginary};
+          state["devices"]["VS1"]["i"][phase]  = {real, imaginary};
+          state["devices"]["LD1"]["i"][phase]  = {-real, -imaginary};
         }
 
-        const auto system = makeSystem(balanced.dump().c_str(), state.dump().c_str());
+        state["devices"]["PMU1"]["i"]     = state["devices"]["VS1"]["i"];
+        state["devices"]["PMU1"]["omega"] = {OMEGA_BASE};
+        state["devices"]["PMU1"]["vrms"]  = {std::sqrt(0.75)};
+        const auto system                 = makeSystem(balanced.dump().c_str(), state);
 
         success *= system != nullptr;
         if (!success)
@@ -197,7 +203,7 @@ namespace GridKit
         success *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::u), {0.0, 0.0, 0.0});
         success *= rowsEqual(source.getResidual(EMT::VoltageSourceInternalVariables::i), {0.0, 0.0, 0.0});
         success *= rowsEqual(load.getResidual(EMT::LoadZInternalVariables::i), {0.0, 0.0, 0.0});
-        success *= rowsEqual(pll.getResidual(EMT::PllInternalVariables::theta), {0.0});
+        success *= isEqual(pll.getResidual(EMT::PllInternalVariables::theta)[0], 0.0, std::numeric_limits<RealT>::epsilon() * OMEGA_BASE);
         success *= rowsEqual(pll.getResidual(EMT::PllInternalVariables::x), {0.0});
 
         // The means rest at 2.7e-14 from the rounding of the sums over the phases
@@ -218,11 +224,20 @@ namespace GridKit
         "devices": [{"class": "Pmu", "id": "PMU1", "inputs": {"v": 1}, "params": {"pll": {"Kp": 0.5, "Ki": 0.25}}}]
       })";
 
-      /// Mean-square voltage 4 on a bus at (0, 1, -1) with constant currents (3, 0, -3), and the Pll at angle 0.25
-      static constexpr const char* STATE = R"({
-        "buses": {"1": {"v": [0.0, 1.0, -1.0]}},
-        "devices": {"PMU1": {"vms": [4.0], "i": [3.0, 0.0, -3.0], "pll": {"theta": [0.25], "x": [0.5]}}}
-      })";
+      static void setVariables(SystemT& system)
+      {
+        auto v                                     = system.bus("1").y(EMT::BusInternalVariables::v);
+        v[1]                                       = 1.0;
+        v[2]                                       = -1.0;
+        auto& pmu                                  = system.device<PmuT>("PMU1");
+        pmu.y(EMT::PmuInternalVariables::vms)[0]   = 4.0;
+        auto i                                     = system.input(pmu, EMT::PmuInputs::i);
+        i[0]                                       = 3.0;
+        i[2]                                       = -3.0;
+        auto& pll                                  = pmu.submodel(EMT::PmuSubmodels::pll);
+        pll.y(EMT::PllInternalVariables::theta)[0] = 0.25;
+        pll.y(EMT::PllInternalVariables::x)[0]     = 0.5;
+      }
     };
   } // namespace Testing
 } // namespace GridKit

@@ -121,7 +121,7 @@ derivative is taken as zero on a dead bus.
 
 ## Initialization
 
-None.
+Initial values are `v` (phase voltages), `theta` (angle), `omega` (angular frequency), `i` (phase currents), `vrms` (line-to-line rms voltage), `p` (active power), `q` (reactive power).
 
 ## Monitors
 

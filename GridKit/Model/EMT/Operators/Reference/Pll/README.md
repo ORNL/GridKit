@@ -107,7 +107,7 @@ None.
 
 ## Initialization
 
-None.
+Initial values are `v` (phase voltages), `theta` (angle), `omega` (angular frequency).
 
 ## Monitors
 

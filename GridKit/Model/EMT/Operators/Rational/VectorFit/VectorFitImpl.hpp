@@ -145,18 +145,9 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int VectorFit<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
     {
-      for (IdxT entry = 0; entry < num_inputs_; ++entry)
+      if (this->initializeInput(state, InputsT::u, u_) != 0)
       {
-        auto& row = state[this->variable_indices_[this->y_.getSize() + u_offset_ + entry]];
-        if (row.kind == InitialState::Kind::constant)
-        {
-          if (u_.omega != ZERO<RealT>)
-          {
-            Log::error() << this->id() << ": constant input 'u' requires numbers\n";
-            return 1;
-          }
-          row.value = u_.values[entry];
-        }
+        return 1;
       }
       for (IdxT entry = 0; entry < num_outputs_; ++entry)
       {

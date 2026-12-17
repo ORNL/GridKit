@@ -597,7 +597,7 @@ namespace GridKit
           for (IdxT index : block->variable_indices_)
           {
             y_.getData()[index]  = state[index].value.real();
-            yp_.getData()[index] = -state[index].omega * state[index].value.imag();
+            yp_.getData()[index] = state[index].rate - state[index].omega * state[index].value.imag();
             if (!std::isfinite(yp_.getData()[index]))
             {
               Log::error() << "Nonfinite initial signal derivative at row " << index << '\n';

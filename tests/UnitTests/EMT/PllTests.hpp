@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <limits>
 #include <numbers>
 
 #include <nlohmann/json.hpp>
@@ -26,7 +27,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -34,6 +35,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setVariables(*system);
         constexpr RealT VQ         = TWO<RealT> / std::numbers::sqrt3_v<RealT>;
         constexpr RealT OMEGA_BASE = TWO<RealT> * std::numbers::pi_v<RealT> * 60.0;
 
@@ -64,7 +66,7 @@ namespace GridKit
         read["buses"].push_back(nlohmann::json::parse(R"({"number": 2, "class": "Bus", "params": {"N": 1, "kv": 1.0}})"));
         read["devices"].push_back(nlohmann::json::parse(
             R"({"class": "VectorFit", "id": "Y1", "inputs": {"u": "PLL1.omega"}, "outputs": {"y": 2}, "params": {"D": [[0.5]]}})"));
-        const auto system = makeSystem(read.dump().c_str(), STATE);
+        const auto system = makeSystem(read.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -72,6 +74,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setVariables(*system);
         constexpr RealT REL_TOL    = 1.0e-3;
         constexpr RealT VQ         = TWO<RealT> / std::numbers::sqrt3_v<RealT>;
         constexpr RealT OMEGA_BASE = TWO<RealT> * std::numbers::pi_v<RealT> * 60.0;
@@ -107,12 +110,16 @@ namespace GridKit
         auto state                  = nlohmann::json::parse(R"({
           "frequency": 60.0,
           "buses": {"1": {"v": [[2.0, 0.0]]}},
-          "devices": {"PLL1": {"theta": [[0.0, -1.0]]}}
+          "devices": {"PLL1": {"theta": [0.0]}}
         })");
         state["buses"]["1"]["v"][1] = {-1.0, -SQRT3};
         state["buses"]["1"]["v"][2] = {-1.0, SQRT3};
 
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        state["devices"]["PLL1"]["v"]      = state["buses"]["1"]["v"];
+        state["devices"]["PLL1"]["omega"]  = {OMEGA_BASE};
+        const auto system                  = makeSystem(CASE, state);
+        state["devices"]["PLL1"]["omega"]  = {OMEGA_BASE + 1};
+        success                           *= failsInitialization(CASE, state);
 
         success *= system != nullptr;
         if (!success)
@@ -126,7 +133,7 @@ namespace GridKit
         success *= rowsEqual(pll.yp(EMT::PllInternalVariables::theta), {OMEGA_BASE});
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {0.0, 0.0, 0.0});
-        success *= rowsEqual(pll.getResidual(EMT::PllInternalVariables::theta), {0.0});
+        success *= isEqual(pll.getResidual(EMT::PllInternalVariables::theta)[0], 0.0, std::numeric_limits<RealT>::epsilon() * OMEGA_BASE);
         success *= rowsEqual(pll.getResidual(EMT::PllInternalVariables::x), {0.0});
         success *= pll.evaluateOutputs() == 0;
         success *= rowsEqual(pll.getOutput(EMT::PllOutputs::omega), {OMEGA_BASE});
@@ -142,11 +149,14 @@ namespace GridKit
         "devices": [{"class": "Pll", "id": "PLL1", "inputs": {"v": 1}, "params": {"Kp": 0.5, "Ki": 0.25}}]
       })";
 
-      /// Angle zero on a bus at (0, 1, -1), whose q-axis voltage is 2/sqrt(3)
-      static constexpr const char* STATE = R"({
-        "buses": {"1": {"v": [0.0, 1.0, -1.0]}},
-        "devices": {"PLL1": {"x": [0.5]}}
-      })";
+      static void setVariables(SystemT& system)
+      {
+        auto v                                 = system.bus("1").y(EMT::BusInternalVariables::v);
+        v[1]                                   = 1.0;
+        v[2]                                   = -1.0;
+        auto& pll                              = system.device<PllT>("PLL1");
+        pll.y(EMT::PllInternalVariables::x)[0] = 0.5;
+      }
     };
   } // namespace Testing
 } // namespace GridKit

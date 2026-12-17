@@ -106,6 +106,17 @@ namespace GridKit
       return entry->second;
     }
 
+    template <typename DataT>
+    auto requireInitialScalar(const DataT& data, typename DataT::InitialValues key)
+    {
+      const auto& value = requireInitialValue(data, key, 1);
+      if (value.omega != 0)
+      {
+        throw std::invalid_argument(std::format("Initial value '{}' requires a number", Utilities::enum_name(key)));
+      }
+      return value.values.front().real();
+    }
+
     /// Units, symbols and descriptions of a model
     template <Utilities::SizedEnum parameters_type,
               Utilities::SizedEnum buses_type,

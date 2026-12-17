@@ -33,6 +33,74 @@ namespace GridKit
         Kp_(data.Kp),
         Ki_(data.Ki)
     {
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Pll<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      v_                  = requireInitialValue(data, InitialValues::v, 3);
+      theta_              = requireInitialScalar(data, InitialValues::theta);
+      omega_              = requireInitialScalar(data, InitialValues::omega);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pll<scalar_type, index_type>::initialize()
+    {
+      return initialize(v_, theta_, omega_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pll<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      auto& angle                                                               = state[this->variable_indices_[this->offset(InternalVariablesT::theta)]];
+      angle.value                                                               = theta_;
+      angle.rate                                                                = omega_;
+      state[this->variable_indices_[this->offset(InternalVariablesT::x)]].value = this->y(InternalVariablesT::x)[0];
+      this->initializeOutput(state, OutputsT::omega, {0, {omega_}});
+      return this->initializeInput(state, InputsT::v, v_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pll<scalar_type, index_type>::checkInitialState(std::span<InitialState> state)
+    {
+      if (!v_.values.empty() && this->checkInput(state, InputsT::v, v_) != 0)
+      {
+        return 1;
+      }
+      const auto& v     = state[this->variable_indices_[this->size()]];
+      auto&       angle = state[this->variable_indices_[this->offset(InternalVariablesT::theta)]];
+      auto&       x     = state[this->variable_indices_[this->offset(InternalVariablesT::x)]];
+      angle.scale       = std::abs(angle.rate) + Kp_ * std::abs(v.value);
+      x.scale           = Ki_ * std::abs(v.value);
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pll<scalar_type, index_type>::initialize(const InitialValue<RealT>& v, RealT theta, RealT omega)
+    {
+      if (v.values.size() != 3)
+      {
+        return 1;
+      }
+      const RealT shift = TWO<RealT> * std::numbers::pi_v<RealT> / THREE<RealT>;
+      const auto  peak  = std::abs(v.values[0]);
+      if (peak > ZERO<RealT> && std::abs(v.omega - omega) > INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, std::abs(omega)))
+      {
+        return 1;
+      }
+      if (!v.matches({v.omega, {std::polar(peak, theta), std::polar(peak, theta - shift), std::polar(peak, theta + shift)}}))
+      {
+        return 1;
+      }
+      this->y(InternalVariablesT::theta)[0]  = theta;
+      this->yp(InternalVariablesT::theta)[0] = omega;
+      this->y(InternalVariablesT::x)[0]      = omega - TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_;
+      return 0;
     }
 
     /**

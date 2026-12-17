@@ -41,6 +41,63 @@ namespace GridKit
       pll.connectInput(PllInputs::v, *this, v);
       this->connectInput(PmuInputs::pll, pll, {static_cast<IdxT>(PllInternalVariables::theta), static_cast<IdxT>(PllInternalVariables::x)});
       pll_ = &pll;
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Pmu<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      v_                  = requireInitialValue(data, InitialValues::v, 3);
+      theta_              = requireInitialScalar(data, InitialValues::theta);
+      omega_              = requireInitialScalar(data, InitialValues::omega);
+      i_                  = requireInitialValue(data, InitialValues::i, 3);
+      vrms_               = requireInitialScalar(data, InitialValues::vrms);
+      p_                  = requireInitialScalar(data, InitialValues::p);
+      q_                  = requireInitialScalar(data, InitialValues::q);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pmu<scalar_type, index_type>::initialize()
+    {
+      if (vrms_ < ZERO<RealT> || submodel(SubmodelsT::pll).initialize(v_, theta_, omega_) != 0)
+      {
+        return 1;
+      }
+      this->y(InternalVariablesT::vms)[0] = vrms_ * vrms_;
+      this->y(InternalVariablesT::p)[0]   = p_;
+      this->y(InternalVariablesT::q)[0]   = q_;
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pmu<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      const RealT rate  = TWO<RealT> * this->freq_system_base_;
+      RealT       power = ZERO<RealT>;
+      for (IdxT k = 0; k < 3; ++k)
+      {
+        power += std::abs(v_.values[k]) * std::abs(i_.values[k]);
+      }
+      for (auto variable : Utilities::enum_values<InternalVariablesT>())
+      {
+        auto& row = state[this->variable_indices_[this->offset(variable)]];
+        row.value = this->y(variable)[0];
+        row.scale = rate * (variable == InternalVariablesT::vms ? vrms_ * vrms_ : power);
+      }
+      this->initializeOutput(state, OutputsT::vrms, {0, {vrms_}});
+      this->initializeOutput(state, OutputsT::theta, {0, {theta_}}, omega_);
+      this->initializeOutput(state, OutputsT::omega, {0, {omega_}});
+      return this->initializeInput(state, InputsT::v, v_) || this->initializeInput(state, InputsT::i, i_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Pmu<scalar_type, index_type>::checkInitialState(std::span<InitialState> state)
+    {
+      return this->checkInput(state, InputsT::v, v_) || this->checkInput(state, InputsT::i, i_);
     }
 
     /**

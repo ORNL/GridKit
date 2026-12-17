@@ -41,10 +41,20 @@ namespace GridKit
       x,     ///< Integrator state [rad/s]
     };
 
+    enum class PllInitialValues : size_t
+    {
+      v,
+      theta,
+      omega,
+    };
+
     /// Data of a `Pll`
     template <typename RealT, typename IdxT>
     struct PllData
     {
+      using InitialValues = PllInitialValues;
+      std::map<InitialValues, InitialValue<RealT>> initial_values;
+
       using Parameters = PllParameters;
 
       RealT Kp{ZERO<RealT>};
@@ -54,26 +64,31 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `Pll`
-    using PllManifest = ComponentManifest<PllParameters, Utilities::EmptyEnum, PllInputs, PllOutputs, PllInternalVariables>;
+    using PllManifest = ComponentManifest<PllParameters, Utilities::EmptyEnum, PllInputs, PllOutputs, PllInternalVariables, PllInitialValues>;
 
     /// Units, symbols and descriptions of a `Pll`
     inline constexpr PllManifest PLL_MANIFEST{
-        .class_name  = "Pll",
-        .description = "Synchronous-reference-frame phase-locked loop on a three-phase bus",
-        .parameters  = {{
+        .class_name     = "Pll",
+        .description    = "Synchronous-reference-frame phase-locked loop on a three-phase bus",
+        .parameters     = {{
             {PllParameters::Kp, "rad/(V s)", "K_P", "Proportional gain"},
             {PllParameters::Ki, "rad/(V s^2)", "K_I", "Integral gain"},
         }},
-        .buses       = {},
-        .inputs      = {{
+        .buses          = {},
+        .inputs         = {{
             {PllInputs::v, "Voltage that is tracked, phases a, b and c"},
         }},
-        .outputs     = {{
+        .outputs        = {{
             {PllOutputs::omega, "Frequency"},
         }},
-        .variables   = {{
+        .variables      = {{
             {PllInternalVariables::theta, "rad", "Angle"},
             {PllInternalVariables::x, "rad/s", "Integrator state"},
+        }},
+        .initial_values = {{
+            {PllInitialValues::v, "V", "Phase voltages"},
+            {PllInitialValues::theta, "rad", "Angle"},
+            {PllInitialValues::omega, "rad/s", "Angular frequency"},
         }},
     };
 

@@ -41,6 +41,8 @@ namespace GridKit
 
       explicit Pll(const ModelDataT& data);
 
+      int                        initialize() override;
+      int                        initialize(const InitialValue<RealT>& v, RealT theta, RealT omega);
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        tagDifferentiable() override;
@@ -56,6 +58,16 @@ namespace GridKit
       [[gnu::always_inline]] void output(OutputsT output, const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+
+      void setInitialValues(const ModelDataT& data);
+      int  initializeSignals(std::span<InitialState> state) override;
+      int  checkInitialState(std::span<InitialState> state) override;
+
+      InitialValue<RealT> v_;
+      RealT               theta_{ZERO<RealT>};
+      RealT               omega_{ZERO<RealT>};
+
       RealT Kp_{ZERO<RealT>}; ///< Proportional gain [rad/(V s)]
       RealT Ki_{ZERO<RealT>}; ///< Integral gain [rad/(V s^2)]
     };

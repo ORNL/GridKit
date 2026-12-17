@@ -52,6 +52,7 @@ namespace GridKit
 
       PllT& submodel(SubmodelsT symbol);
 
+      int                        initialize() override;
       Model::ConfigurationChecks verify() const override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        tagDifferentiable() override;
@@ -67,6 +68,20 @@ namespace GridKit
       [[gnu::always_inline]] void output(OutputsT output, const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+
+      void setInitialValues(const ModelDataT& data);
+      int  initializeSignals(std::span<InitialState> state) override;
+      int  checkInitialState(std::span<InitialState> state) override;
+
+      InitialValue<RealT> v_;
+      RealT               theta_{ZERO<RealT>};
+      RealT               omega_{ZERO<RealT>};
+      InitialValue<RealT> i_;
+      RealT               vrms_{ZERO<RealT>};
+      RealT               p_{ZERO<RealT>};
+      RealT               q_{ZERO<RealT>};
+
       // Offsets of the external values, in PmuInputs order
       static constexpr IdxT V   = 0;
       static constexpr IdxT I   = V + NUM_INPUT_VARIABLES[static_cast<size_t>(PmuInputs::v)];
