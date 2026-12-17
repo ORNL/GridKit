@@ -56,6 +56,7 @@ Model | Required initial values
 `VoltageSource` | `i`, phase currents injected into the bus [A]
 `Pll` | `v`, `theta`, `omega`
 `Pmu` | `v`, `i`, `vrms`, `theta`, `omega`, `p`, `q`
+`Switch` | `i12`, `open` (0 closed, 1 open per phase)
 
 An input left out of the case requires constants. The parent device
 initializes its submodels. For a 2 Ω load and an operator of gain 0.5 S

@@ -52,6 +52,12 @@ namespace GridKit
       template <typename T>
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
+      /// Whether the signals are constant
+      bool constant() const
+      {
+        return constant_;
+      }
+
     private:
       using InitialState = typename ComponentT::InitialState;
       int initializeSignals(std::span<InitialState> state) override;
