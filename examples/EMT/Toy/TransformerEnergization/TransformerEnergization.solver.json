@@ -1,0 +1,10 @@
+{
+  "system_model_file": "TransformerEnergization.case.json",
+  "state_file": "TransformerEnergization.state.json",
+  "output_file": "TransformerEnergization.csv",
+  "dt_monitor": 2e-06,
+  "tmax": 0.102,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "events": [{"time": 0.002, "devices": {"S1": {"open": [0, 0, 0]}}}]
+}
