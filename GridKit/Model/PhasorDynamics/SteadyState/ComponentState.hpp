@@ -20,6 +20,18 @@ namespace GridKit::PhasorDynamics::steady
     double                guess{};
     std::optional<double> seed;
     std::optional<double> fixed;
+
+    double value() const
+    {
+      return fixed.value_or(seed.value_or(guess));
+    }
+  };
+
+  struct Line
+  {
+    size_t from, to;
+    double x;
+    size_t tap, phase; ///< Indices of the branch input signals.
   };
 
   struct Bus
@@ -37,15 +49,19 @@ namespace GridKit::PhasorDynamics::steady
     std::map<size_t, Bus>                                             buses;
     std::map<std::string, std::map<std::string, size_t, std::less<>>> fields;
     std::map<std::string, size_t>                                     terminals;
+    std::map<std::string, double>                                     active_power;
+    std::set<size_t>                                                  free_inputs;
+    std::vector<Line>                                                 lines;
     std::map<size_t, double>                                          angles;
     std::vector<Equation>                                             equations;
 
-    size_t              variable(std::string name, double guess = 0.0);
-    void                fix(size_t index, double value);
-    void                connect(size_t a, size_t b);
-    void                balance();
-    void                checkReferences() const;
-    std::vector<double> solve(double tolerance) const;
+    size_t                   variable(std::string name, double guess = 0.0);
+    void                     fix(size_t index, double value);
+    void                     connect(size_t a, size_t b);
+    void                     balance();
+    std::map<size_t, double> referenceAngles();
+    void                     guessVoltageAngles(const std::map<size_t, double>& reference);
+    std::vector<double>      solve(double tolerance);
   };
 
   using Models = std::vector<std::unique_ptr<Component<double, size_t>>>;
@@ -120,6 +136,14 @@ namespace GridKit::PhasorDynamics::steady
         fix(key, system_.variables[index(key)].seed.value_or(fallback));
     }
 
+    void adjustableInput(V key, double fallback)
+    {
+      if (local(key) && system_.free_inputs.erase(index(key)))
+        guess(key, fallback);
+      else
+        defaultInput(key, fallback);
+    }
+
     std::array<size_t, 2> voltage(size_t terminal = 0) const
     {
       const auto& bus = system_.buses.at(buses_.at(terminal));
@@ -133,9 +157,12 @@ namespace GridKit::PhasorDynamics::steady
       return bus;
     }
 
-    void connectBuses(size_t first, size_t second)
+    void connectBuses(size_t first, size_t second, double x, V tap, V phase)
     {
-      system_.connect(buses_.at(first), buses_.at(second));
+      const auto from = buses_.at(first);
+      const auto to   = buses_.at(second);
+      system_.connect(from, to);
+      system_.lines.push_back({from, to, x, index(tap), index(phase)});
     }
 
     template <class Function, class... Keys>

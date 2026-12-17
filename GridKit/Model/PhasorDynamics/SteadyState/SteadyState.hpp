@@ -34,6 +34,8 @@ namespace GridKit::PhasorDynamics
     }
 
     void fix(IdxT variable, RealT value);
+    /// Solve for a disconnected branch tap or phase using the study constraints.
+    void free(IdxT variable);
     void guess(IdxT variable, RealT value);
     void voltageMagnitude(IdxT bus, RealT magnitude);
     void voltageAngle(IdxT bus, RealT radians);

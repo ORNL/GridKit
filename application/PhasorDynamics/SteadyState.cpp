@@ -33,18 +33,25 @@ namespace
       {
         continue;
       }
-      if ((name != "fix" && name != "target") || !entries.is_array())
+      if ((name != "fix" && name != "free" && name != "target") || !entries.is_array())
       {
         throw std::invalid_argument("Invalid steady-state specification: " + name);
       }
       for (const auto& entry : entries)
       {
         const auto field = entry.at("field").get<std::string>();
-        const auto value = entry.at("value").get<double>();
         if (entry.contains("bus") == entry.contains("device"))
         {
           throw std::invalid_argument("Specify one bus or device for " + field);
         }
+        if (name == "free")
+        {
+          if (!entry.contains("device") || entry.contains("value"))
+            throw std::invalid_argument("A free input requires a device and field only");
+          flow.free(flow.field(entry.at("device").get<std::string>(), field));
+          continue;
+        }
+        const auto value = entry.at("value").get<double>();
         if (entry.contains("bus"))
         {
           const auto bus = entry.at("bus").get<size_t>();

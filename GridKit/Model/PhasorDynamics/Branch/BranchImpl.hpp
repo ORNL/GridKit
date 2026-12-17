@@ -113,15 +113,17 @@ namespace GridKit
       using V          = typename ModelDataT::InitialValues;
       const auto& from = state.terminal(0, V::ir1, V::ii1);
       const auto& to   = state.terminal(1, V::ir2, V::ii2);
-      state.defaultInput(V::tap, tap_);
-      state.defaultInput(V::phase, phase_);
       if (in_service_ == ZERO<RealT>)
       {
+        state.defaultInput(V::tap, tap_);
+        state.defaultInput(V::phase, phase_);
         for (auto key : {V::ir1, V::ii1, V::ir2, V::ii2})
           state.fix(key, 0.0);
         return;
       }
-      state.connectBuses(0, 1);
+      state.adjustableInput(V::tap, tap_);
+      state.adjustableInput(V::phase, phase_);
+      state.connectBuses(0, 1, X_, V::tap, V::phase);
       auto current = [&]<V key, size_t i>()
       {
         state.add(Utilities::enum_name(key), [this](double value, double vr1, double vi1, double vr2, double vi2, double tap, double phase)

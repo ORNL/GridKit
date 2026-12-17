@@ -92,6 +92,14 @@ namespace GridKit::PhasorDynamics
     impl_->system.fix(variable, value);
   }
 
+  void SteadyState::free(size_t variable)
+  {
+    auto&       system = impl_->system;
+    const auto& v      = system.variables.at(variable);
+    if (!system.free_inputs.insert(variable).second)
+      throw std::invalid_argument("Duplicate free input: " + v.name);
+  }
+
   void SteadyState::guess(size_t variable, double value)
   {
     if (!std::isfinite(value))
@@ -136,6 +144,7 @@ namespace GridKit::PhasorDynamics
                   b.vi,
                   field(id, "ir"),
                   field(id, "ii"));
+    impl_->system.active_power.emplace(id, p);
   }
 
   void SteadyState::reactivePower(const std::string& id, double q)
@@ -411,6 +420,11 @@ namespace GridKit::PhasorDynamics
       steady::Models models;
       auto           system = impl_->system;
       steady::addDevices(system, impl_->data, models);
+      if (!system.free_inputs.empty())
+      {
+        const auto& v = system.variables[*system.free_inputs.begin()];
+        throw std::invalid_argument("Cannot free " + v.name + ": expected an unfixed, disconnected tap or phase on an in-service branch");
+      }
       for (const auto& [number, bus] : system.buses)
         if (bus.type == BusType::SLACK)
           for (auto id : {bus.vr, bus.vi})

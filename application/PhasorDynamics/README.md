@@ -61,8 +61,14 @@ Paths are relative to the study file.
   one bus, specify `Vm` once and a `q` target for each additional generator.
 - `fix` uses the same entry syntax for `Vr`, `Vi`, terminal currents and signals.
   A connected signal has one value at both ends.
+- `"free": [{"device": "BR1", "field": "tap"}]` lets the solver determine a
+  disconnected `tap` or `phase` on an in-service branch. Supply one independent
+  constraint per free input. Its saved value or default becomes the initial guess.
 - An optional `state_file` provides starting values, service status and
   disconnected input settings. Unconstrained references are solved anew.
+- When active injections are specified, the solver estimates missing voltage
+  angles with a DC power flow using the initial branch tap and phase signals.
+  If that estimate is unavailable, the AC solve uses the original guesses.
 - Each island needs an angle reference. An infinite bus holds its prescribed
   phasor (default `1 + j0`) and balances the island.
 

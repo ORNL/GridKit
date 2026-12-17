@@ -186,8 +186,9 @@ Here $Y_{km}=G_{km}+jB_{km}$ and $k$ is the terminal number.
 
 Initialization checks all four supplied terminal currents against the branch admittance.
 The initial `tap` and `phase` signals must be finite, with `tap > 0`.
-Each disconnected input uses its saved operating setting. The defaults are
-`tap = 1` and `phase = 0` rad. A connected input shares its source's coordinate
+Disconnected inputs use their saved settings or default to `tap = 1` and
+`phase = 0` rad. For inputs marked `free` in a steady-state study, these values
+serve as initial guesses. A connected input shares its source's coordinate
 in steady state and uses its live signal during simulation. The current and
 power monitors use the same terminal voltages, tap, and phase as the residual.
 
