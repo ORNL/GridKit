@@ -1,0 +1,12 @@
+{
+  "system_model_file": "SlowEarth.case.json",
+  "state_file": "SlowEarth.state.json",
+  "dt_monitor": 1e-06,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.007,
+  "events": [{"time": 0.0001, "devices": {"src": {"u": [2.162314231135701]}}}],
+  "output_file": "SlowEarth.csv",
+  "reference_file": "reference/SlowEarth.v.ref.csv",
+  "error_tolerance": 0.0002
+}

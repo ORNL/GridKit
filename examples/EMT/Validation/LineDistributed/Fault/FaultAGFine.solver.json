@@ -1,0 +1,15 @@
+{
+  "system_model_file": "FaultAGFine.case.json",
+  "state_file": "FaultAGFine.state.json",
+  "dt_monitor": 2e-06,
+  "rel_tol": 1e-07,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.036,
+  "events": [
+    {"time": 0.004, "devices": {"S": {"open": [0, 1, 1]}}},
+    {"time": 0.015, "devices": {"S": {"open": [1, 1, 1]}}}
+  ],
+  "output_file": "FaultAGFine.csv",
+  "reference_file": "reference/FaultAGFine.v.ref.csv",
+  "error_tolerance": 0.005
+}

@@ -1,0 +1,12 @@
+{
+  "system_model_file": "FastCable.case.json",
+  "state_file": "FastCable.state.json",
+  "dt_monitor": 5e-08,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.001,
+  "events": [{"time": 0.0001, "devices": {"src": {"u": [26.650793478894432]}}}],
+  "output_file": "FastCable.csv",
+  "reference_file": "reference/FastCable.v.ref.csv",
+  "error_tolerance": 0.0002
+}

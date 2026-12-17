@@ -1,0 +1,12 @@
+{
+  "system_model_file": "SlowCable.case.json",
+  "state_file": "SlowCable.state.json",
+  "dt_monitor": 1e-06,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.007,
+  "events": [{"time": 0.0001, "devices": {"src": {"u": [26.650793478894432]}}}],
+  "output_file": "SlowCable.csv",
+  "reference_file": "reference/SlowCable.v.ref.csv",
+  "error_tolerance": 0.0002
+}

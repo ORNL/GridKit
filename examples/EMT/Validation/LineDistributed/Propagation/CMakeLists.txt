@@ -1,0 +1,12 @@
+line_validation(
+  Propagation
+  Aerial25R100
+  Aerial80R10
+  Aerial80R100
+  Aerial80R1000
+  Aerial200R100
+  Earth25R100
+  Earth80R10
+  Earth80R100
+  Earth80R1000
+  Earth200R100)

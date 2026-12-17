@@ -1,0 +1,12 @@
+{
+  "system_model_file": "Close105.case.json",
+  "state_file": "Close105.state.json",
+  "dt_monitor": 2e-06,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.022,
+  "events": [{"time": 0.001, "devices": {"S": {"open": [0, 0, 0]}}}],
+  "output_file": "Close105.csv",
+  "reference_file": "reference/Close105.v.ref.csv",
+  "error_tolerance": 0.01
+}

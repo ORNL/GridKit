@@ -1,0 +1,291 @@
+{
+  "params": {"freq_base": 60, "va_base": 3333.3333333333335},
+  "buses": [
+    {"class": "Bus", "number": 1, "params": {"N": 1, "kv": 1.0}, "mon": ["v"]},
+    {"class": "Bus", "number": 3, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 4, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 5, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 6, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 7, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 8, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 9, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 10, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 11, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 12, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 13, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 14, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 15, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 16, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 17, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 18, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 19, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 20, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 21, "params": {"N": 1, "kv": 1.0}, "mon": []},
+    {"class": "Bus", "number": 2, "params": {"N": 1, "kv": 1.0}, "mon": ["v"]}
+  ],
+  "devices": [
+    {"class": "VectorFit", "id": "src", "outputs": {"y": 1}, "params": {"D": [[1.0]]}},
+    {"class": "LoadZ", "id": "Rs", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[300.0]]}}},
+    {"class": "LoadZ", "id": "R", "buses": {"bus": 2}, "params": {"N": 1, "Z": {"D": [[300.0]]}}},
+    {
+      "class": "LineLumped",
+      "id": "L0",
+      "buses": {"bus1": 1, "bus2": 3},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L1",
+      "buses": {"bus1": 3, "bus2": 4},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L2",
+      "buses": {"bus1": 4, "bus2": 5},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L3",
+      "buses": {"bus1": 5, "bus2": 6},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L4",
+      "buses": {"bus1": 6, "bus2": 7},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L5",
+      "buses": {"bus1": 7, "bus2": 8},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L6",
+      "buses": {"bus1": 8, "bus2": 9},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L7",
+      "buses": {"bus1": 9, "bus2": 10},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L8",
+      "buses": {"bus1": 10, "bus2": 11},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L9",
+      "buses": {"bus1": 11, "bus2": 12},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L10",
+      "buses": {"bus1": 12, "bus2": 13},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L11",
+      "buses": {"bus1": 13, "bus2": 14},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L12",
+      "buses": {"bus1": 14, "bus2": 15},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L13",
+      "buses": {"bus1": 15, "bus2": 16},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L14",
+      "buses": {"bus1": 16, "bus2": 17},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L15",
+      "buses": {"bus1": 17, "bus2": 18},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L16",
+      "buses": {"bus1": 18, "bus2": 19},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L17",
+      "buses": {"bus1": 19, "bus2": 20},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L18",
+      "buses": {"bus1": 20, "bus2": 21},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L19",
+      "buses": {"bus1": 21, "bus2": 2},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 4500.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    }
+  ]
+}

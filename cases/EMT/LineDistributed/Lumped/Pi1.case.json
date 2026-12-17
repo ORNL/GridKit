@@ -1,0 +1,25 @@
+{
+  "params": {"freq_base": 60, "va_base": 3333.3333333333335},
+  "buses": [
+    {"class": "Bus", "number": 1, "params": {"N": 1, "kv": 1.0}, "mon": ["v"]},
+    {"class": "Bus", "number": 2, "params": {"N": 1, "kv": 1.0}, "mon": ["v"]}
+  ],
+  "devices": [
+    {"class": "VectorFit", "id": "src", "outputs": {"y": 1}, "params": {"D": [[1.0]]}},
+    {"class": "LoadZ", "id": "Rs", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[300.0]]}}},
+    {"class": "LoadZ", "id": "R", "buses": {"bus": 2}, "params": {"N": 1, "Z": {"D": [[300.0]]}}},
+    {
+      "class": "LineLumped",
+      "id": "L0",
+      "buses": {"bus1": 1, "bus2": 2},
+      "params": {
+        "N": 1,
+        "K": 1,
+        "conductors": [1],
+        "dx": 90000.0,
+        "Zp": {"E": [[1e-06]]},
+        "Yp": {"E": [[1.1111111111111111e-11]]}
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "system_model_file": "PhasePulse.case.json",
+  "state_file": "PhasePulse.state.json",
+  "dt_monitor": 1e-07,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.0014,
+  "events": [
+    {"time": 0.0001, "devices": {"src": {"u": [3.3333333333333335, 0, 0]}}},
+    {"time": 0.00022, "devices": {"src": {"u": [0, 0, 0]}}}
+  ],
+  "output_file": "PhasePulse.csv",
+  "reference_file": "reference/PhasePulse.v.ref.csv",
+  "error_tolerance": 0.002
+}

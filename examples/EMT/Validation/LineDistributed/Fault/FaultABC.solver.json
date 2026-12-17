@@ -1,0 +1,15 @@
+{
+  "system_model_file": "FaultABC.case.json",
+  "state_file": "FaultABC.state.json",
+  "dt_monitor": 2e-06,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.036,
+  "events": [
+    {"time": 0.004, "devices": {"S": {"open": [0, 0, 0]}}},
+    {"time": 0.015, "devices": {"S": {"open": [1, 1, 1]}}}
+  ],
+  "output_file": "FaultABC.csv",
+  "reference_file": "reference/FaultABC.v.ref.csv",
+  "error_tolerance": 0.005
+}

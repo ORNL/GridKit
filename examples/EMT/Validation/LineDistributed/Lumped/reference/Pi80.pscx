@@ -1,0 +1,2597 @@
+<project name="Pi80" version="5.1.0" schema="" Target="EMTDC">
+ <paramlist name="Settings">
+  <param name="time_duration" value="0.0014" />
+  <param name="time_step" value="0.01" />
+  <param name="sample_step" value="0.5" />
+  <param name="chatter_threshold" value=".001" />
+  <param name="branch_threshold" value=".0005" />
+  <param name="StartType" value="0" />
+  <param name="startup_filename" value="$(Namespace).snp" />
+  <param name="PlotType" value="2" />
+  <param name="output_filename" value="$(Namespace).out" />
+  <param name="SnapType" value="0" />
+  <param name="SnapTime" value="0" />
+  <param name="snapshot_filename" value="$(Namespace).snp" />
+  <param name="MrunType" value="0" />
+  <param name="Mruns" value="1" />
+  <param name="Scenario" value="" />
+  <param name="Advanced" value="14303" />
+  <param name="sparsity_threshold" value="200" />
+  <param name="Options" value="16" />
+  <param name="Build" value="18" />
+  <param name="Warn" value="0" />
+  <param name="Check" value="0" />
+  <param name="Debug" value="0" />
+  <param name="description" value="" />
+ </paramlist>
+ <Layers />
+ <List classid="Settings">
+  <Settings classid="GraphFrameSettings" id="100000556" link="100000545">
+   <path>
+    <ref link="100000003" />
+   </path>
+   <paramlist>
+    <param name="xmin" value="0" />
+    <param name="xmax" value="0.0014" />
+   </paramlist>
+  </Settings>
+ </List>
+ <bookmarks />
+ <GlobalSubstitutions name="Default">
+  <List classid="Sub" />
+  <List classid="ValueSet" />
+  <paramlist>
+   <param name="Current" value="" />
+  </paramlist>
+ </GlobalSubstitutions>
+ <definitions>
+  <Definition classid="StationDefn" name="DS" id="100000001" group="" url="" version="" build="" crc="0" view="false">
+   <paramlist name="">
+    <param name="Description" value="" />
+   </paramlist>
+   <schematic classid="StationCanvas">
+    <paramlist>
+     <param name="show_grid" value="0" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+     <param name="monitor_bus_voltage" value="0" />
+    </paramlist>
+    <grouping />
+    <Wire classid="Branch" id="100000002" name="Main" x="180" y="180" w="66" h="82" orient="0" disable="false" defn="Main" recv="-1" send="-1" back="-1">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+     <vertex x="54" y="54" />
+     <vertex x="54" y="72" />
+     <User classid="UserCmp" id="100000003" name="Pi80:Main" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="Pi80:Main" link="-1" q="4" disable="false">
+      <paramlist name="" link="-1" crc="0" />
+     </User>
+    </Wire>
+   </schematic>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="Excitation" group="" build="" id="100000004" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="" />
+   </paramlist>
+   <form name="Excitation" w="400" h="400" splitter="60" />
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000005" x="-36" y="-18" w="90" h="36">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000006" x="9" y="-24">
+     <paramlist>
+      <param name="text" value="Excitation" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000007" x="72" y="0">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000008" x="50" y="4">
+     <paramlist>
+      <param name="text" value="Out" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Port classid="Port" x="72" y="0" id="100000009">
+     <paramlist>
+      <param name="name" value="Out" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+   </graphics>
+   <script>
+    <segment name="Fortran" classid="CoreSegment" id="100000010">      $Out = 0.0D0
+      IF (TIME + 1.0D-12 .GE. 0.000100000000D0) THEN
+        $Out = 0.0033333333333333D0
+      ENDIF
+      IF (TIME + 1.0D-12 .GE. 0.000220000000D0) $Out = 0.0D0
+</segment>
+   </script>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="Main" group="" build="" id="100000011" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="" />
+   </paramlist>
+   <form name="Main" w="400" h="400" splitter="60" />
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000012" x="-36" y="-18" w="72" h="36">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000013" x="0" y="-24">
+     <paramlist>
+      <param name="text" value="Main" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+   </graphics>
+   <schematic classid="UserCanvas">
+    <paramlist>
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_grid" value="0" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <Sticky classid="Sticky" id="100000014" x="350" y="45" w="236" h="21" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 12world" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ff243746" />
+      <param name="bg_color_adv" value="#01ffffff" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#01ffffff" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>GridKit EMT   /   Lumped   /   Pi80</Sticky>
+    <User classid="UserCmp" id="100000015" x="288" y="252" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000016" x="792" y="252" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000017" x="342" y="252" w="18" h="18" z="-1" orient="0" defn="master:multimeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="MeasI" value="1" />
+      <param name="CurI" value="I1" />
+      <param name="MeasV" value="1" />
+      <param name="VolI" value="V1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000018" x="738" y="252" w="18" h="18" z="-1" orient="0" defn="master:multimeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="MeasI" value="1" />
+      <param name="CurI" value="I2" />
+      <param name="MeasV" value="1" />
+      <param name="VolI" value="V2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000019" x="126" y="126" w="18" h="18" z="-1" orient="0" defn="Pi80:Excitation" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000020" x="198" y="126" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Iref" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000021" x="126" y="252" w="18" h="18" z="-1" orient="1" defn="master:src_ccin_1" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Cntrl" value="1" />
+      <param name="Tc" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000022" x="90" y="252" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Iref" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000023" x="288" y="306" w="18" h="18" z="-1" orient="1" defn="master:resistor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="R" value="300.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000024" x="360" y="252" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000025" x="720" y="252" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi80" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000026" x="90" y="1296" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000027" x="90" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.0062499999999999995" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000028" x="108" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000029" x="180" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000030" x="198" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000031" x="270" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000032" x="288" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000033" x="360" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000034" x="378" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000035" x="450" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000036" x="468" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000037" x="540" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000038" x="558" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000039" x="630" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000040" x="648" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000041" x="720" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000042" x="738" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000043" x="810" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000044" x="828" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000045" x="900" y="1314" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000046" x="918" y="1296" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000047" x="990" y="1296" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi10" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000048" x="90" y="1440" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi10" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000049" x="90" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000050" x="108" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000051" x="180" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000052" x="198" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000053" x="270" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000054" x="288" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000055" x="360" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000056" x="378" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000057" x="450" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000058" x="468" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000059" x="540" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000060" x="558" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000061" x="630" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000062" x="648" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000063" x="720" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000064" x="738" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000065" x="810" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000066" x="828" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000067" x="900" y="1458" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000068" x="918" y="1440" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000069" x="990" y="1440" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi20" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000070" x="90" y="1584" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi20" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000071" x="90" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000072" x="108" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000073" x="180" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000074" x="198" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000075" x="270" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000076" x="288" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000077" x="360" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000078" x="378" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000079" x="450" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000080" x="468" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000081" x="540" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000082" x="558" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000083" x="630" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000084" x="648" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000085" x="720" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000086" x="738" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000087" x="810" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000088" x="828" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000089" x="900" y="1602" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000090" x="918" y="1584" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000091" x="990" y="1584" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi30" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000092" x="90" y="1728" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi30" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000093" x="90" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000094" x="108" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000095" x="180" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000096" x="198" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000097" x="270" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000098" x="288" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000099" x="360" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000100" x="378" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000101" x="450" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000102" x="468" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000103" x="540" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000104" x="558" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000105" x="630" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000106" x="648" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000107" x="720" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000108" x="738" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000109" x="810" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000110" x="828" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000111" x="900" y="1746" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000112" x="918" y="1728" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000113" x="990" y="1728" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi40" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000114" x="90" y="1872" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi40" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000115" x="90" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000116" x="108" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000117" x="180" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000118" x="198" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000119" x="270" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000120" x="288" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000121" x="360" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000122" x="378" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000123" x="450" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000124" x="468" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000125" x="540" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000126" x="558" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000127" x="630" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000128" x="648" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000129" x="720" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000130" x="738" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000131" x="810" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000132" x="828" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000133" x="900" y="1890" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000134" x="918" y="1872" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000135" x="990" y="1872" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi50" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000136" x="90" y="2016" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi50" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000137" x="90" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000138" x="108" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000139" x="180" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000140" x="198" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000141" x="270" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000142" x="288" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000143" x="360" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000144" x="378" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000145" x="450" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000146" x="468" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000147" x="540" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000148" x="558" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000149" x="630" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000150" x="648" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000151" x="720" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000152" x="738" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000153" x="810" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000154" x="828" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000155" x="900" y="2034" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000156" x="918" y="2016" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000157" x="990" y="2016" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi60" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000158" x="90" y="2160" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi60" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000159" x="90" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000160" x="108" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000161" x="180" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000162" x="198" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000163" x="270" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000164" x="288" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000165" x="360" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000166" x="378" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000167" x="450" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000168" x="468" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000169" x="540" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000170" x="558" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000171" x="630" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000172" x="648" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000173" x="720" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000174" x="738" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000175" x="810" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000176" x="828" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000177" x="900" y="2178" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000178" x="918" y="2160" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000179" x="990" y="2160" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi70" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000180" x="90" y="2304" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi70" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000181" x="90" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000182" x="108" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000183" x="180" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000184" x="198" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000185" x="270" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000186" x="288" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000187" x="360" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000188" x="378" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000189" x="450" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000190" x="468" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000191" x="540" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000192" x="558" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000193" x="630" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000194" x="648" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000195" x="720" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000196" x="738" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000197" x="810" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000198" x="828" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000199" x="900" y="2322" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.012499999999999999" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000200" x="918" y="2304" w="18" h="18" z="-1" orient="0" defn="master:inductor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="L" value="0.001125" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000201" x="990" y="2304" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi80" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000202" x="90" y="2448" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Pi80" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000203" x="90" y="2466" w="18" h="18" z="-1" orient="1" defn="master:capacitor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="C" value="0.0062499999999999995" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000204" x="792" y="306" w="18" h="18" z="-1" orient="1" defn="master:resistor" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="R" value="300.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000205" x="144" y="468" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="V1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000206" x="144" y="468" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="V1" />
+      <param name="Scale" value="1" />
+      <param name="Units" value="kV" />
+      <param name="Min" value="-2" />
+      <param name="Max" value="2" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000207" x="144" y="522" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="V2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000208" x="144" y="522" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="V2" />
+      <param name="Scale" value="1" />
+      <param name="Units" value="kV" />
+      <param name="Min" value="-2" />
+      <param name="Max" value="2" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000209" x="144" y="576" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="I1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000210" x="144" y="576" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="I1" />
+      <param name="Scale" value="1" />
+      <param name="Units" value="kA" />
+      <param name="Min" value="-0.02" />
+      <param name="Max" value="0.02" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000211" x="144" y="630" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="I2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000212" x="144" y="630" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="I2" />
+      <param name="Scale" value="1" />
+      <param name="Units" value="kA" />
+      <param name="Min" value="-0.02" />
+      <param name="Max" value="0.02" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000213" x="144" y="684" w="18" h="18" z="-1" orient="0" defn="master:datalabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Iref" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000214" x="144" y="684" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="Iref" />
+      <param name="Scale" value="1" />
+      <param name="Units" value="kA" />
+      <param name="Min" value="-0.04" />
+      <param name="Max" value="0.04" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <Wire classid="WireOrthogonal" id="100000215" name="" x="288" y="252" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000216" name="" x="756" y="252" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000217" name="" x="126" y="252" w="172" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="162" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000218" name="" x="288" y="252" w="10" h="64" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="54" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000219" name="" x="90" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000220" name="" x="90" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000221" name="" x="144" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000222" name="" x="180" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000223" name="" x="180" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000224" name="" x="234" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000225" name="" x="270" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000226" name="" x="270" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000227" name="" x="324" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000228" name="" x="360" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000229" name="" x="360" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000230" name="" x="414" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000231" name="" x="450" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000232" name="" x="450" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000233" name="" x="504" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000234" name="" x="540" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000235" name="" x="540" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000236" name="" x="594" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000237" name="" x="630" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000238" name="" x="630" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000239" name="" x="684" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000240" name="" x="720" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000241" name="" x="720" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000242" name="" x="774" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000243" name="" x="810" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000244" name="" x="810" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000245" name="" x="864" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000246" name="" x="900" y="1296" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000247" name="" x="900" y="1296" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000248" name="" x="954" y="1296" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000249" name="" x="90" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000250" name="" x="90" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000251" name="" x="144" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000252" name="" x="180" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000253" name="" x="180" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000254" name="" x="234" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000255" name="" x="270" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000256" name="" x="270" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000257" name="" x="324" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000258" name="" x="360" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000259" name="" x="360" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000260" name="" x="414" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000261" name="" x="450" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000262" name="" x="450" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000263" name="" x="504" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000264" name="" x="540" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000265" name="" x="540" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000266" name="" x="594" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000267" name="" x="630" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000268" name="" x="630" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000269" name="" x="684" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000270" name="" x="720" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000271" name="" x="720" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000272" name="" x="774" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000273" name="" x="810" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000274" name="" x="810" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000275" name="" x="864" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000276" name="" x="900" y="1440" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000277" name="" x="900" y="1440" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000278" name="" x="954" y="1440" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000279" name="" x="90" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000280" name="" x="90" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000281" name="" x="144" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000282" name="" x="180" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000283" name="" x="180" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000284" name="" x="234" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000285" name="" x="270" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000286" name="" x="270" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000287" name="" x="324" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000288" name="" x="360" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000289" name="" x="360" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000290" name="" x="414" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000291" name="" x="450" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000292" name="" x="450" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000293" name="" x="504" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000294" name="" x="540" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000295" name="" x="540" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000296" name="" x="594" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000297" name="" x="630" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000298" name="" x="630" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000299" name="" x="684" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000300" name="" x="720" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000301" name="" x="720" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000302" name="" x="774" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000303" name="" x="810" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000304" name="" x="810" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000305" name="" x="864" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000306" name="" x="900" y="1584" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000307" name="" x="900" y="1584" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000308" name="" x="954" y="1584" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000309" name="" x="90" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000310" name="" x="90" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000311" name="" x="144" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000312" name="" x="180" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000313" name="" x="180" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000314" name="" x="234" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000315" name="" x="270" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000316" name="" x="270" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000317" name="" x="324" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000318" name="" x="360" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000319" name="" x="360" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000320" name="" x="414" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000321" name="" x="450" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000322" name="" x="450" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000323" name="" x="504" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000324" name="" x="540" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000325" name="" x="540" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000326" name="" x="594" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000327" name="" x="630" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000328" name="" x="630" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000329" name="" x="684" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000330" name="" x="720" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000331" name="" x="720" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000332" name="" x="774" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000333" name="" x="810" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000334" name="" x="810" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000335" name="" x="864" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000336" name="" x="900" y="1728" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000337" name="" x="900" y="1728" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000338" name="" x="954" y="1728" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000339" name="" x="90" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000340" name="" x="90" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000341" name="" x="144" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000342" name="" x="180" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000343" name="" x="180" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000344" name="" x="234" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000345" name="" x="270" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000346" name="" x="270" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000347" name="" x="324" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000348" name="" x="360" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000349" name="" x="360" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000350" name="" x="414" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000351" name="" x="450" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000352" name="" x="450" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000353" name="" x="504" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000354" name="" x="540" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000355" name="" x="540" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000356" name="" x="594" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000357" name="" x="630" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000358" name="" x="630" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000359" name="" x="684" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000360" name="" x="720" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000361" name="" x="720" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000362" name="" x="774" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000363" name="" x="810" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000364" name="" x="810" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000365" name="" x="864" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000366" name="" x="900" y="1872" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000367" name="" x="900" y="1872" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000368" name="" x="954" y="1872" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000369" name="" x="90" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000370" name="" x="90" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000371" name="" x="144" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000372" name="" x="180" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000373" name="" x="180" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000374" name="" x="234" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000375" name="" x="270" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000376" name="" x="270" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000377" name="" x="324" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000378" name="" x="360" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000379" name="" x="360" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000380" name="" x="414" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000381" name="" x="450" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000382" name="" x="450" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000383" name="" x="504" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000384" name="" x="540" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000385" name="" x="540" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000386" name="" x="594" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000387" name="" x="630" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000388" name="" x="630" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000389" name="" x="684" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000390" name="" x="720" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000391" name="" x="720" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000392" name="" x="774" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000393" name="" x="810" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000394" name="" x="810" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000395" name="" x="864" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000396" name="" x="900" y="2016" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000397" name="" x="900" y="2016" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000398" name="" x="954" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000399" name="" x="90" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000400" name="" x="90" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000401" name="" x="144" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000402" name="" x="180" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000403" name="" x="180" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000404" name="" x="234" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000405" name="" x="270" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000406" name="" x="270" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000407" name="" x="324" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000408" name="" x="360" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000409" name="" x="360" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000410" name="" x="414" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000411" name="" x="450" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000412" name="" x="450" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000413" name="" x="504" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000414" name="" x="540" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000415" name="" x="540" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000416" name="" x="594" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000417" name="" x="630" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000418" name="" x="630" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000419" name="" x="684" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000420" name="" x="720" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000421" name="" x="720" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000422" name="" x="774" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000423" name="" x="810" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000424" name="" x="810" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000425" name="" x="864" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000426" name="" x="900" y="2160" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000427" name="" x="900" y="2160" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000428" name="" x="954" y="2160" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000429" name="" x="90" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000430" name="" x="90" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000431" name="" x="144" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000432" name="" x="180" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000433" name="" x="180" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000434" name="" x="234" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000435" name="" x="270" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000436" name="" x="270" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000437" name="" x="324" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000438" name="" x="360" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000439" name="" x="360" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000440" name="" x="414" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000441" name="" x="450" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000442" name="" x="450" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000443" name="" x="504" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000444" name="" x="540" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000445" name="" x="540" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000446" name="" x="594" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000447" name="" x="630" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000448" name="" x="630" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000449" name="" x="684" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000450" name="" x="720" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000451" name="" x="720" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000452" name="" x="774" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000453" name="" x="810" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000454" name="" x="810" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000455" name="" x="864" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000456" name="" x="900" y="2304" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000457" name="" x="900" y="2304" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000458" name="" x="954" y="2304" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000459" name="" x="90" y="2448" w="10" h="28" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000460" name="" x="792" y="252" w="10" h="64" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="54" />
+    </Wire>
+    <User classid="UserCmp" id="100000461" x="126" y="288" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000462" x="288" y="342" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000463" x="90" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000464" x="180" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000465" x="270" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000466" x="360" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000467" x="450" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000468" x="540" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000469" x="630" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000470" x="720" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000471" x="810" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000472" x="900" y="1350" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000473" x="90" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000474" x="180" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000475" x="270" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000476" x="360" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000477" x="450" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000478" x="540" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000479" x="630" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000480" x="720" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000481" x="810" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000482" x="900" y="1494" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000483" x="90" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000484" x="180" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000485" x="270" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000486" x="360" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000487" x="450" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000488" x="540" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000489" x="630" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000490" x="720" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000491" x="810" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000492" x="900" y="1638" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000493" x="90" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000494" x="180" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000495" x="270" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000496" x="360" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000497" x="450" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000498" x="540" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000499" x="630" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000500" x="720" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000501" x="810" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000502" x="900" y="1782" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000503" x="90" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000504" x="180" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000505" x="270" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000506" x="360" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000507" x="450" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000508" x="540" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000509" x="630" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000510" x="720" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000511" x="810" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000512" x="900" y="1926" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000513" x="90" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000514" x="180" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000515" x="270" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000516" x="360" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000517" x="450" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000518" x="540" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000519" x="630" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000520" x="720" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000521" x="810" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000522" x="900" y="2070" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000523" x="90" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000524" x="180" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000525" x="270" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000526" x="360" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000527" x="450" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000528" x="540" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000529" x="630" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000530" x="720" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000531" x="810" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000532" x="900" y="2214" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000533" x="90" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000534" x="180" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000535" x="270" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000536" x="360" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000537" x="450" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000538" x="540" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000539" x="630" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000540" x="720" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000541" x="810" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000542" x="900" y="2358" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000543" x="90" y="2502" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000544" x="792" y="342" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <Frame classid="GraphFrame" name="frame" id="100000545" link="-1" x="288" y="432" w="720" h="792">
+     <paramlist link="-1" name="">
+      <param name="state" value="1" />
+      <param name="title" value="Results" />
+      <param name="markers" value="false" />
+      <param name="pan_enable" value="false" />
+      <param name="xtitle" value="Simulation time [s]" />
+     </paramlist>
+     <paramlist link="100000545" name="">
+      <param name="xmin" value="0" />
+      <param name="xmax" value="0.0014" />
+     </paramlist>
+     <Graph classid="OverlayGraph" id="100000546" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Sending voltage (kV)" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000547" link="100000206">
+       <path />
+      </Curve>
+      <paramlist link="100000546" name="">
+       <param name="ymin" value="-2" />
+       <param name="ymax" value="2" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000548" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Receiving voltage (kV)" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000549" link="100000208">
+       <path />
+      </Curve>
+      <paramlist link="100000548" name="">
+       <param name="ymin" value="-2" />
+       <param name="ymax" value="2" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000550" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Sending current (kA)" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000551" link="100000210">
+       <path />
+      </Curve>
+      <paramlist link="100000550" name="">
+       <param name="ymin" value="-0.02" />
+       <param name="ymax" value="0.02" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000552" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Receiving current (kA)" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000553" link="100000212">
+       <path />
+      </Curve>
+      <paramlist link="100000552" name="">
+       <param name="ymin" value="-0.02" />
+       <param name="ymax" value="0.02" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000554" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Source injection (kA)" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000555" link="100000214">
+       <path />
+      </Curve>
+      <paramlist link="100000554" name="">
+       <param name="ymin" value="-0.04" />
+       <param name="ymax" value="0.04" />
+      </paramlist>
+     </Graph>
+    </Frame>
+   </schematic>
+  </Definition>
+ </definitions>
+ <List classid="Resource" />
+ <hierarchy />
+ <List classid="Template" />
+</project>

@@ -1,0 +1,12 @@
+{
+  "system_model_file": "SlowAerial.case.json",
+  "state_file": "SlowAerial.state.json",
+  "dt_monitor": 1e-06,
+  "rel_tol": 1e-06,
+  "suppress_algebraic_errors": false,
+  "tmax": 0.007,
+  "events": [{"time": 0.0001, "devices": {"src": {"u": [3.5406703885942794]}}}],
+  "output_file": "SlowAerial.csv",
+  "reference_file": "reference/SlowAerial.v.ref.csv",
+  "error_tolerance": 0.0002
+}
