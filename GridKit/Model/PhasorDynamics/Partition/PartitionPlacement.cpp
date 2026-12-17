@@ -120,6 +120,7 @@ namespace GridKit
       addDevices(data_.gastpti);
       addDevices(data_.hygov);
       addDevices(data_.exciter);
+      addDevices(data_.scrx);
       addDevices(data_.sexspti);
       addDevices(data_.stabilizer);
       addDevices(data_.constant_source);
@@ -212,6 +213,7 @@ namespace GridKit
       top.gastpti.clear();
       top.hygov.clear();
       top.exciter.clear();
+      top.scrx.clear();
       top.sexspti.clear();
       top.stabilizer.clear();
       top.constant_source.clear();
@@ -431,6 +433,7 @@ namespace GridKit
       copyDevices(data_.gastpti, leaf, system.gastpti, device);
       copyDevices(data_.hygov, leaf, system.hygov, device);
       copyDevices(data_.exciter, leaf, system.exciter, device);
+      copyDevices(data_.scrx, leaf, system.scrx, device);
       copyDevices(data_.sexspti, leaf, system.sexspti, device);
       copyDevices(data_.stabilizer, leaf, system.stabilizer, device);
       copyDevices(data_.constant_source, leaf, system.constant_source, device);
