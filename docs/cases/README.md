@@ -5,6 +5,13 @@
 ::::{grid} 1 1 2 2
 :gutter: 3
 
+:::{grid-item-card} ACTIVSg200
+:link: EMT/ACTIVSg200/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/ACTIVSg200/ACTIVSg200.png
+:class-card: gk-card
+:::
+
 :::{grid-item-card} Toy Cases
 :link: EMT/Toy/README
 :link-type: doc
@@ -20,6 +27,7 @@ Small cases of the EMT examples.
 :titlesonly:
 :hidden:
 
+ACTIVSg200 <EMT/ACTIVSg200/README>
 Toy Cases <EMT/Toy/README>
 ```
 
