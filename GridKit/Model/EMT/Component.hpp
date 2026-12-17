@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cassert>
+#include <complex>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -19,6 +20,7 @@
 #include <GridKit/Constants.hpp>
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
+#include <GridKit/Model/EMT/ComponentData.hpp>
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Errors.hpp>
@@ -395,6 +397,54 @@ namespace GridKit
     protected:
       using NotImplementedError = GridKit::Utilities::NotImplementedError;
 
+      /// Initial values and residual scales in the assembled system.
+      struct InitialState
+      {
+        enum class Kind
+        {
+          variable,
+          bus,
+          constant,
+          signal
+        };
+
+        struct Injection
+        {
+          std::complex<RealT> sum{};
+          RealT               scale{ZERO<RealT>};
+        };
+
+        Kind                kind{Kind::variable};
+        std::complex<RealT> value{};
+        RealT               omega{ZERO<RealT>};
+        RealT               scale{ZERO<RealT>};
+        Injection           dc;
+        Injection           ac;
+
+        void addCurrent(std::complex<RealT> current, RealT frequency)
+        {
+          scale += std::abs(current);
+          if (kind != Kind::bus)
+          {
+            return;
+          }
+          auto& injection  = frequency == ZERO<RealT> ? dc : ac;
+          injection.sum   += current;
+          injection.scale += std::abs(current);
+        }
+      };
+
+      /// Only the model knows which of its variables and signals are supplied by the case.
+      virtual int initializeSignals(std::span<InitialState>)
+      {
+        return 0;
+      }
+
+      virtual int checkInitialState(std::span<InitialState>)
+      {
+        return 0;
+      }
+
       Component();
 
       void setLayout(const std::vector<IdxT>& variables,
@@ -407,6 +457,12 @@ namespace GridKit
       IdxT offset(VariableT variable) const
       {
         return offsets_[static_cast<IdxT>(variable)];
+      }
+
+      template <Utilities::SizedEnum BusT>
+      Component& connectedBus(BusT bus) const
+      {
+        return *buses_[static_cast<IdxT>(bus)].component;
       }
 
       /// Index of the first external variable of `bus`, among the external values and the residuals at the buses
@@ -490,6 +546,10 @@ namespace GridKit
       RealT             freq_system_base_{ZERO<RealT>}; ///< System frequency base [Hz]
       RealT             va_system_base_{ZERO<RealT>};   ///< System power base [VA]
 
+      /// System indices of the internal and external values and residuals.
+      std::vector<IdxT> variable_indices_;
+      std::vector<IdxT> residual_indices_;
+
     private:
       /// Entries of internal variable `variable` in `vector`, a view of the internal block
       template <Utilities::SizedEnum VariableT>
@@ -517,16 +577,14 @@ namespace GridKit
       IdxT                                    buses_size_{0};  ///< Number of external variables of the buses
       std::vector<std::unique_ptr<Component>> submodels_;      ///< In the order of the parent's submodel enumeration
 
-      std::vector<IdxT> variable_indices_; ///< System variable of each local value: internal, buses, inputs
-      std::vector<IdxT> residual_indices_; ///< System residual of each local residual: internal, buses, outputs, none for an output that is not connected
-      VectorT           output_values_;    ///< Entries of each output, as evaluated last
-      VectorT           output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
-      VectorT           local_y_;          ///< External values, gathered from the system values
-      VectorT           local_yp_;         ///< External derivatives, gathered from the system derivatives
-      VectorT           local_f_;          ///< Local residuals: internal, buses, outputs
-      CooBuffer         jacobian_entries_; ///< Jacobian entries in system indices
-      RealVectorT       dfdy_;             ///< dF/dy of each entry
-      RealVectorT       dfdyp_;            ///< dF/dy' of each entry
+      VectorT     output_values_;    ///< Entries of each output, as evaluated last
+      VectorT     output_tol_;       ///< Absolute tolerance of each output entry, the relative tolerance unless the model sets it
+      VectorT     local_y_;          ///< External values, gathered from the system values
+      VectorT     local_yp_;         ///< External derivatives, gathered from the system derivatives
+      VectorT     local_f_;          ///< Local residuals: internal, buses, outputs
+      CooBuffer   jacobian_entries_; ///< Jacobian entries in system indices
+      RealVectorT dfdy_;             ///< dF/dy of each entry
+      RealVectorT dfdyp_;            ///< dF/dy' of each entry
 
       ScalarT* system_y_{nullptr};       ///< System values, once bound
       ScalarT* system_yp_{nullptr};      ///< System derivatives, once bound

@@ -17,6 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <GridKit/Model/EMT/ComponentLibrary.hpp>
 #include <GridKit/Model/EMT/StateJSONParser.hpp>
 #include <GridKit/Model/EMT/SystemModel.hpp>
 #include <GridKit/Model/EMT/SystemModelData.hpp>
@@ -56,35 +57,53 @@ namespace GridKit
       static constexpr RealT ALPHA = 0.5;
       static constexpr RealT kTol  = 1.0e-11;
 
-      /// System of the case at the state, or none if it cannot be allocated
-      static std::unique_ptr<SystemT> makeSystem(const char* case_json, const char* state_json)
+      /// Allocate a case, initializing it when a state is supplied.
+      static std::unique_ptr<SystemT> makeSystem(const char* case_json, const nlohmann::json& state = nullptr)
       {
         std::istringstream input(case_json);
-        auto               system = std::make_unique<SystemT>(EMT::parseSystemModelData(input));
-        if (system->allocate() != 0)
+        auto               data = EMT::parseSystemModelData(input);
+        if (!state.is_null())
         {
-          return nullptr;
+          EMT::applyState(state, data);
         }
-        EMT::applyState(nlohmann::json::parse(state_json), *system);
-        if (system->initialize() != 0)
+        auto system = std::make_unique<SystemT>(data);
+        if (system->allocate() != 0 || (data.has_state && system->initialize() != 0))
         {
           return nullptr;
         }
         return system;
       }
 
-      /// Building the case at the state throws `std::invalid_argument`
-      static bool rejected(const char* case_json, const char* state_json)
+      static bool rejected(const char* case_json)
       {
-        try
-        {
-          makeSystem(case_json, state_json);
-        }
-        catch (const std::invalid_argument&)
-        {
-          return true;
-        }
-        return false;
+        return throws<std::invalid_argument>([&]
+                                             { makeSystem(case_json); });
+      }
+
+      static bool rejectedState(const char* case_json, const nlohmann::json& state)
+      {
+        std::istringstream input(case_json);
+        auto               data = EMT::parseSystemModelData(input);
+        return throws<std::invalid_argument>([&]
+                                             { EMT::applyState(state, data); });
+      }
+
+      static bool failsInitialization(const char* case_json, const nlohmann::json& state)
+      {
+        std::istringstream input(case_json);
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(state, data);
+        SystemT system(data);
+        return system.allocate() == 0 && system.initialize() != 0;
+      }
+
+      /// Nonzero residuals for the load, its impedance operator and the bus.
+      static void setLoadVariables(SystemT& system)
+      {
+        auto& load                                                                     = system.device<EMT::LoadZ<RealT, IdxT>>("LD1");
+        system.bus("1").y(EMT::BusInternalVariables::v)[0]                             = 1.0;
+        load.y(EMT::LoadZInternalVariables::i)[0]                                      = -0.5;
+        load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::w)[0] = 0.25;
       }
 
       static bool rowsEqual(std::span<const RealT> rows, std::initializer_list<RealT> expected)

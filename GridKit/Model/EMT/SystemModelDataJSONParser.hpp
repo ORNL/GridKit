@@ -20,8 +20,8 @@ namespace GridKit
     using json = nlohmann::json;
 
     /// The caller sets the id
-    template <typename IdxT>
-    void from_json(const json& j, DeviceData<IdxT>& device)
+    template <typename RealT, typename IdxT>
+    void from_json(const json& j, DeviceData<RealT, IdxT>& device)
     {
       j.at("class").get_to(device.device_class);
       device.params = j.value("params", json::object());
@@ -58,12 +58,12 @@ namespace GridKit
 
       for (const auto& entry : j.at("buses"))
       {
-        auto& bus = data.buses.emplace_back(entry.get<DeviceData<IdxT>>());
+        auto& bus = data.buses.emplace_back(entry.get<DeviceData<RealT, IdxT>>());
         bus.id    = std::to_string(readIndex<IdxT>(entry.at("number"), "bus number"));
       }
       for (const auto& entry : j.at("devices"))
       {
-        auto& device = data.devices.emplace_back(entry.get<DeviceData<IdxT>>());
+        auto& device = data.devices.emplace_back(entry.get<DeviceData<RealT, IdxT>>());
         entry.at("id").get_to(device.id);
       }
     }

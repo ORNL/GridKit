@@ -31,12 +31,7 @@ namespace GridKit
                                                 "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}}}]
         })";
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25], "v": [0.125]}}}
-        })";
-
-        const auto system = makeSystem(CASE, STATE);
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -44,7 +39,10 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setLoadVariables(*system);
         auto& load = system->device<LoadZT>("LD1");
+
+        load.submodel(EMT::LoadZSubmodels::z).y(EMT::VectorFitInternalVariables::v)[0] = 0.125;
 
         success *= system->evaluateResidual() == 0;
         success *= rowsEqual(system->bus("1").getResidual(EMT::BusInternalVariables::v), {-0.5});
@@ -89,10 +87,10 @@ namespace GridKit
           "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}}]
         })";
 
-        success *= makeSystem(UNPAIRED, "{}") == nullptr;
-        success *= makeSystem(COMPLEX_RESIDUE, "{}") == nullptr;
-        success *= makeSystem(MISSHAPED, "{}") == nullptr;
-        success *= makeSystem(OMITTED, "{}") == nullptr;
+        success *= makeSystem(UNPAIRED) == nullptr;
+        success *= makeSystem(COMPLEX_RESIDUE) == nullptr;
+        success *= makeSystem(MISSHAPED) == nullptr;
+        success *= makeSystem(OMITTED) == nullptr;
 
         return success.report(__func__);
       }
@@ -102,13 +100,15 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(ADMITTANCE_CASE, R"({"buses": {"1": {"v": [2.0]}}})");
+        const auto system = makeSystem(ADMITTANCE_CASE);
 
         success *= system != nullptr;
         if (!success)
         {
           return success.report(__func__);
         }
+
+        system->bus("1").y(EMT::BusInternalVariables::v)[0] = 2.0;
 
         auto& admittance = system->device<VectorFitT>("Y1");
 

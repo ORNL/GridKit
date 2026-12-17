@@ -181,7 +181,20 @@ None.
 
 ## Initialization
 
-None.
+Supply `u` and `y` for a standalone operator. A parent supplies the input of
+an embedded operator. The response is $\hat{\mathbf{y}} = \mathbf{H}(s)\hat{\mathbf{u}}$
+with $s=0$ for constants and $s=\mathrm{j}2\pi f$ for sinusoids.
+
+For a real pole, $\hat{\mathbf{w}}_q = \hat{\mathbf{u}} / (s-a_q)$.
+For a conjugate pair, let $d_q=s-a_q$. The memory states are
+
+```math
+\hat{\mathbf{w}}_q = \frac{d_q\hat{\mathbf{u}}}{d_q^2+\omega_q^2},
+\qquad
+\hat{\mathbf{v}}_q = \frac{\omega_q\hat{\mathbf{u}}}{d_q^2+\omega_q^2}.
+```
+
+Initialization requires $s$ to differ from every pole.
 
 ## Monitors
 

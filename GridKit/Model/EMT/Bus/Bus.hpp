@@ -35,10 +35,23 @@ namespace GridKit
 
       explicit Bus(const ModelDataT& data);
 
+      const InitialValue<RealT>& voltage() const
+      {
+        return v_;
+      }
+
       Model::ConfigurationChecks verify() const override;
+      int                        initialize() override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+      int initializeSignals(std::span<InitialState> state) override;
+
+      void setInitialValues(const ModelDataT& data);
+
+      InitialValue<RealT> v_;
+
       IdxT  num_phases_{0};                ///< Number of phases, typically three
       RealT base_voltage_kv_{ZERO<RealT>}; ///< Base voltage [kV]
     };

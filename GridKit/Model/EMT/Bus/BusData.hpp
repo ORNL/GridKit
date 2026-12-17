@@ -28,34 +28,46 @@ namespace GridKit
       v, ///< Voltage of each phase [V]
     };
 
+    /// Initial values of a `Bus`
+    enum class BusInitialValues : size_t
+    {
+      v, ///< Bus voltage
+    };
+
     /// Data of a `Bus`
     template <typename RealT, typename IdxT>
     struct BusData
     {
-      using Parameters = BusParameters;
+      using Parameters    = BusParameters;
+      using InitialValues = BusInitialValues;
 
       IdxT  N{0};
       RealT kv{ZERO<RealT>};
+
+      std::map<InitialValues, InitialValue<RealT>> initial_values;
 
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &BusData::N}, Parameter{Parameters::kv, &BusData::kv}};
     };
 
     /// Type of the manifest of a `Bus`
-    using BusManifest = ComponentManifest<BusParameters, Utilities::EmptyEnum, Utilities::EmptyEnum, Utilities::EmptyEnum, BusInternalVariables>;
+    using BusManifest = ComponentManifest<BusParameters, Utilities::EmptyEnum, Utilities::EmptyEnum, Utilities::EmptyEnum, BusInternalVariables, BusInitialValues>;
 
     /// Units, symbols and descriptions of a `Bus`
     inline constexpr BusManifest BUS_MANIFEST{
-        .class_name  = "Bus",
-        .description = "Polyphase bus",
-        .parameters  = {{
+        .class_name     = "Bus",
+        .description    = "Polyphase bus",
+        .parameters     = {{
             {BusParameters::N, "-", "N", "Number of phases"},
             {BusParameters::kv, "kV", "V^\\mathrm{base}", "Base voltage"},
         }},
-        .buses       = {},
-        .inputs      = {},
-        .outputs     = {},
-        .variables   = {{
+        .buses          = {},
+        .inputs         = {},
+        .outputs        = {},
+        .variables      = {{
             {BusInternalVariables::v, "V", "Bus voltage"},
+        }},
+        .initial_values = {{
+            {BusInitialValues::v, "V", "Bus voltage"},
         }},
     };
 

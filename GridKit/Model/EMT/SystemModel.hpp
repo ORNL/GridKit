@@ -46,7 +46,8 @@ namespace GridKit
       using CsrMatrixT   = typename ComponentT::CsrMatrixT;
       using CooBufferT   = typename ComponentT::CooBuffer;
       using Connection   = typename ComponentT::Connection;
-      using DeviceDataT  = DeviceData<IdxT>;
+      using InitialState = typename ComponentT::InitialState;
+      using DeviceDataT  = DeviceData<RealT, IdxT>;
       using MonitorT     = Model::VariableMonitorController<ScalarT>;
 
       using ComponentT::abs_tol_;
@@ -157,6 +158,8 @@ namespace GridKit
       ComponentT& owner(const std::string& id) const;
       void        addSignals();
 
+      int checkInitialResidual(std::span<const InitialState> state);
+
       int compose();
       int allocateDerivatives();
 
@@ -175,6 +178,7 @@ namespace GridKit
       /// By reference: an output that inputs read, and those inputs
       std::map<std::string, std::pair<Connection*, std::vector<Connection*>>> signal_inputs_;
 
+      bool                   has_state_{false};
       Monitor<ScalarT, IdxT> monitored_;
 
       std::unique_ptr<CsrMatrixT> jacobian_;

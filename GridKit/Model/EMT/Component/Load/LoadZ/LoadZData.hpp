@@ -35,36 +35,48 @@ namespace GridKit
       i, ///< Current injected into each bus phase [A]
     };
 
+    /// Initial values of a `LoadZ`
+    enum class LoadZInitialValues : size_t
+    {
+      i, ///< Current injection into the bus
+    };
+
     /// Data of a `LoadZ`
     template <typename RealT, typename IdxT>
     struct LoadZData
     {
-      using Parameters = LoadZParameters;
+      using Parameters    = LoadZParameters;
+      using InitialValues = LoadZInitialValues;
 
       IdxT                       N{0};
       VectorFitData<RealT, IdxT> Z;
+
+      std::map<InitialValues, InitialValue<RealT>> initial_values;
 
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::N, &LoadZData::N}, Parameter{Parameters::Z, &LoadZData::Z}};
     };
 
     /// Type of the manifest of a `LoadZ`
-    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LoadZInternalVariables>;
+    using LoadZManifest = ComponentManifest<LoadZParameters, LoadZBuses, Utilities::EmptyEnum, Utilities::EmptyEnum, LoadZInternalVariables, LoadZInitialValues>;
 
     /// Units, symbols and descriptions of a `LoadZ`
     inline constexpr LoadZManifest LOADZ_MANIFEST{
-        .class_name  = "LoadZ",
-        .description = "Polyphase impedance load",
-        .parameters  = {{
+        .class_name     = "LoadZ",
+        .description    = "Polyphase impedance load",
+        .parameters     = {{
             {LoadZParameters::N, "-", "N", "Number of phases"},
             {LoadZParameters::Z, "\\Omega", "\\mathbf{z}", "Impedance matrix with one row and column per phase"},
         }},
-        .buses       = {{
+        .buses          = {{
             {LoadZBuses::bus, "Bus of the load"},
         }},
-        .inputs      = {},
-        .outputs     = {},
-        .variables   = {{
+        .inputs         = {},
+        .outputs        = {},
+        .variables      = {{
             {LoadZInternalVariables::i, "A", "Current injection into the bus"},
+        }},
+        .initial_values = {{
+            {LoadZInitialValues::i, "A", "Current injection into the bus"},
         }},
     };
 

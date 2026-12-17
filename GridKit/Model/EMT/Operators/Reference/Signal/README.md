@@ -101,7 +101,8 @@ None.
 
 ## Initialization
 
-None.
+Supply `s` for a signal listed in the case. A constant signal requires
+numbers. The system initializes shared signals from their producers.
 
 ## Monitors
 

@@ -103,7 +103,8 @@ The load is device $d$ of the [bus current balance](../../../Bus/README.md#model
 
 ## Initialization
 
-None.
+Supply the phase current injections `i` in amperes. The impedance operator
+initializes from `i`. Its voltage response must equal the negative bus voltage.
 
 ## Monitors
 

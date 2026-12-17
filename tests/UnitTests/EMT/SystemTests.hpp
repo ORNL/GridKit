@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -45,11 +46,11 @@ namespace GridKit
         // Current 1 + j through the inductance and back through the capacitance
         auto state         = nlohmann::json::parse(R"({
           "buses": {"1": {"v": [[1.0, -1.0]]}},
-          "devices": {"L1": {"i": [[1.0, 1.0]]}, "C1": {"i": [[-1.0, -1.0]], "z": {"w": [[-0.25, 0.25]]}}}
+          "devices": {"L1": {"i": [[1.0, 1.0]]}, "C1": {"i": [[-1.0, -1.0]]}}
         })");
         state["frequency"] = FREQUENCY;
 
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        const auto system = makeSystem(CASE, state);
 
         success *= system != nullptr;
         if (!success)
@@ -77,9 +78,241 @@ namespace GridKit
         success *= rowsEqual(capacitance.getResidual(EMT::LoadZInternalVariables::i), {0.0});
         success *= rowsEqual(memory.getResidual(EMT::VectorFitInternalVariables::w), {0.0});
 
-        // A sinusoid needs the frequency and two parts
-        success *= rejected(CASE, R"({"buses": {"1": {"v": [[1.0, -1.0]]}}})");
-        success *= rejected(CASE, R"({"frequency": 60.0, "buses": {"1": {"v": [[1.0, -1.0, 0.0]]}}})");
+        memory.y(EMT::VectorFitInternalVariables::w)[0]  = 12.0;
+        success                                         *= system->initialize() == 0;
+        success                                         *= rowsEqual(memory.y(EMT::VectorFitInternalVariables::w), {-0.25});
+
+        auto invalid                        = state;
+        invalid["devices"]["C1"]["z"]["w"]  = {{-0.25, 0.25}};
+        success                            *= rejectedState(CASE, invalid);
+        invalid                             = state;
+        invalid["buses"]["1"]["v"][0]       = {1.0, -1.0, 0.0};
+        success                            *= rejectedState(CASE, invalid);
+        invalid                             = state;
+        invalid["buses"]["1"]["v"][0][1]    = 1.0;
+        success                            *= failsInitialization(CASE, invalid);
+        state.erase("frequency");
+        success *= rejectedState(CASE, state);
+        for (const RealT frequency : {0.0, -FREQUENCY, std::numeric_limits<RealT>::infinity()})
+        {
+          state["frequency"]  = frequency;
+          success            *= rejectedState(CASE, state);
+        }
+
+        return success.report(__func__);
+      }
+
+      /// All case entries and all declared values are required, including zeros.
+      TestOutcome initialValues()
+      {
+        TestStatus success = true;
+
+        const auto system  = makeSystem(ADMITTANCE_CASE);
+        success           *= system && system->initialize() != 0;
+
+        const auto state  = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [0.0]}},
+          "devices": {"Y1": {"u": [0.0], "y": [0.0]}}
+        })");
+        success          *= makeSystem(ADMITTANCE_CASE, state) != nullptr;
+        for (const auto* name : {"u", "y"})
+        {
+          auto missing = state;
+          missing["devices"]["Y1"].erase(name);
+          success *= rejectedState(ADMITTANCE_CASE, missing);
+        }
+        auto invalid                   = state;
+        invalid["devices"]["Y1"]["w"]  = {0.0};
+        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
+        invalid                        = state;
+        invalid["devices"]["Y2"]       = invalid["devices"]["Y1"];
+        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
+        invalid["devices"].erase("Y1");
+        success *= rejectedState(ADMITTANCE_CASE, invalid);
+        invalid  = state;
+        invalid["buses"]["1"].erase("v");
+        success                    *= rejectedState(ADMITTANCE_CASE, invalid);
+        invalid                     = state;
+        invalid["buses"]["1"]["v"]  = {0.0, 0.0};
+        std::istringstream input(ADMITTANCE_CASE);
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(invalid, data);
+        success *= throws<std::invalid_argument>([&]
+                                                 { SystemT system(data); });
+
+        invalid                        = state;
+        invalid["devices"]["Y1"]["u"]  = {std::numeric_limits<RealT>::quiet_NaN()};
+        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
+        invalid["devices"]["Y1"]["u"]  = {false};
+        success                       *= rejectedState(ADMITTANCE_CASE, invalid);
+
+        // The operator is consistent, but its imaginary current has no return path.
+        invalid                        = state;
+        invalid["frequency"]           = FREQUENCY;
+        invalid["buses"]["1"]["v"]     = {{0.0, 2.0}};
+        invalid["devices"]["Y1"]["u"]  = {{0.0, 2.0}};
+        invalid["devices"]["Y1"]["y"]  = {{0.0, 1.0}};
+        success                       *= failsInitialization(ADMITTANCE_CASE, invalid);
+
+        auto reader = nlohmann::json::parse(ADMITTANCE_CASE);
+        reader["devices"][0].erase("outputs");
+        success                       *= makeSystem(reader.dump().c_str(), invalid) != nullptr;
+        invalid["devices"]["Y1"]["y"]  = {{0.0, -1.0}};
+        success                       *= failsInitialization(reader.dump().c_str(), invalid);
+
+        // The voltage and input agree at the initial instant but have different frequencies.
+        invalid["buses"]["1"]["v"]     = {{2.0, 0.0}};
+        invalid["devices"]["Y1"]["u"]  = {2.0};
+        invalid["devices"]["Y1"]["y"]  = {1.0};
+        success                       *= failsInitialization(reader.dump().c_str(), invalid);
+
+        return success.report(__func__);
+      }
+
+      /// A rejected state leaves the previous operating point intact.
+      TestOutcome replaceState()
+      {
+        TestStatus         success = true;
+        std::istringstream input(ADMITTANCE_CASE);
+        auto               data = EMT::parseSystemModelData(input);
+
+        auto state = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [0.0]}},
+          "devices": {"Y1": {"u": [0.0], "y": [0.0]}}
+        })");
+
+        auto invalid               = state;
+        invalid["buses"]["1"]["v"] = {2.0};
+        invalid["devices"]["Y1"].erase("y");
+        success *= throws<std::invalid_argument>([&]
+                                                 { EMT::applyState(invalid, data); });
+        success *= !data.has_state && data.buses.front().initial_values.empty();
+        EMT::applyState(state, data);
+        success *= throws<std::invalid_argument>([&]
+                                                 { EMT::applyState(invalid, data); });
+        SystemT system(data);
+        success *= data.has_state && system.allocate() == 0 && system.initialize() == 0;
+
+        return success.report(__func__);
+      }
+
+      /// Use the final connections, including their phase order, to evaluate the current.
+      TestOutcome connectedState()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 2, "kv": 115.0}}],
+          "devices": [{"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "outputs": {"y": 1},
+                       "params": {"D": [[100.0, -100.0], [-100.0, 100.0]]}},
+                      {"class": "VectorFit", "id": "Y2", "inputs": {"u": 1}, "outputs": {"y": 1},
+                       "params": {"D": [[-100.0, 100.0], [100.0, -100.0]]}}]
+        })";
+
+        auto state = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "buses": {"1": {"v": [[0.0, 2.0], [0.0, 1.0]]}},
+          "devices": {"Y1": {"u": [[0.0, 1.0], [0.0, 2.0]], "y": [[0.0, -100.0], [0.0, 100.0]]},
+                      "Y2": {"u": [[0.0, 2.0], [0.0, 1.0]], "y": [[0.0, -100.0], [0.0, 100.0]]}}
+        })");
+
+        std::istringstream input(CASE);
+        auto               data = EMT::parseSystemModelData(input);
+        EMT::applyState(state, data);
+        SystemT system(data);
+        auto&   fit  = system.device("Y1");
+        success     *= fit.connectInput(EMT::VectorFitInputs::u, system.bus("1"), {1, 0}) == 0;
+        success     *= fit.connectOutput(EMT::VectorFitOutputs::y, system.bus("1"), {1, 0}) == 0;
+        success     *= system.allocate() == 0 && system.initialize() == 0;
+
+        // The voltage discrepancy is within tolerance, but the imaginary current is 5 mA.
+        auto single = nlohmann::json::parse(CASE);
+        single["devices"].erase(1);
+        state["devices"].erase("Y2");
+        state["buses"]["1"]["v"]     = {{0.0, 100000.0}, {0.0, 100000.00005}};
+        state["devices"]["Y1"]["u"]  = {{0.0, 100000.0}, {0.0, 100000.0}};
+        state["devices"]["Y1"]["y"]  = {{0.0, 0.0}, {0.0, 0.0}};
+        success                     *= failsInitialization(single.dump().c_str(), state);
+
+        // Each imaginary current is below the absolute tolerance. Their sum exceeds it.
+        auto parallel = nlohmann::json::parse(ADMITTANCE_CASE);
+        auto second   = parallel["devices"][0];
+        second["id"]  = "Y2";
+        parallel["devices"].push_back(second);
+        state    = nlohmann::json::parse(R"({
+          "frequency": 60.0,
+          "buses": {"1": {"v": [[0.0, 1.5e-9]]}},
+          "devices": {"Y1": {"u": [[0.0, 1.5e-9]], "y": [[0.0, 0.0]]},
+                      "Y2": {"u": [[0.0, 1.5e-9]], "y": [[0.0, 0.0]]}}
+        })");
+        success *= failsInitialization(parallel.dump().c_str(), state);
+
+        return success.report(__func__);
+      }
+
+      /// Roundoff in the pole equation scales with the input in SI units.
+      TestOutcome poleResidual()
+      {
+        TestStatus success = true;
+
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "VectorFit", "id": "G",
+                       "params": {"poles": [[-7.0, 0.0]], "residues": [[[[7.0, 0.0]]]]}}]
+        })";
+
+        const auto state  = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [0.0]}},
+          "devices": {"G": {"u": [1000000000.01], "y": [1000000000.01]}}
+        })");
+        success          *= makeSystem(CASE, state) != nullptr;
+
+        return success.report(__func__);
+      }
+
+      /// A constant signal drives an operator whose memory is read by a second operator.
+      TestOutcome constantState()
+      {
+        TestStatus success = true;
+
+        // "1.v" names the memory of device 1. A bare 1 names the bus.
+        constexpr const char* CASE = R"({
+          "params": {"freq_base": 60.0, "va_base": 1.0e6},
+          "buses": [{"number": 1, "class": "Bus", "params": {"N": 1, "kv": 1.0}}],
+          "devices": [{"class": "VectorFit", "id": "Y2", "inputs": {"u": "1.v"}, "params": {"D": [[2.0]]}},
+                      {"class": "VectorFit", "id": "1", "inputs": {"u": "S.s"}, "outputs": {"y": 1},
+                       "params": {"D": [[1.0]], "poles": [[-1.0, 2.0], [-1.0, -2.0]],
+                                  "residues": [[[[1.0, 0.5], [1.0, -0.5]]]]}},
+                      {"class": "Signal", "id": "S", "params": {"N": 1, "constant": true}},
+                      {"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1, "Z": {"D": [[2.0]]}}}]
+        })";
+
+        auto state = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [1.0]}},
+          "devices": {"S": {"s": [0.5]}, "LD1": {"i": [-0.5]},
+                      "1": {"u": [0.5], "y": [0.5]}, "Y2": {"u": [0.2], "y": [0.4]}}
+        })");
+
+        const auto system  = makeSystem(CASE, state);
+        success           *= system != nullptr;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+        auto& fit  = system->device<VectorFitT>("1");
+        success   *= rowsEqual(fit.y(EMT::VectorFitInternalVariables::w), {0.1});
+        success   *= rowsEqual(fit.y(EMT::VectorFitInternalVariables::v), {0.2});
+        success   *= rowsEqual(fit.yp(EMT::VectorFitInternalVariables::w), {0.0});
+        success   *= rowsEqual(fit.yp(EMT::VectorFitInternalVariables::v), {0.0});
+
+        state["devices"]["Y2"]      = {{"u", {0.3}}, {"y", {0.6}}};
+        success                    *= failsInitialization(CASE, state);
+        state["devices"]["Y2"]      = {{"u", {0.2}}, {"y", {0.4}}};
+        state["frequency"]          = FREQUENCY;
+        state["devices"]["S"]["s"]  = {{0.5, 0.0}};
+        success                    *= failsInitialization(CASE, state);
 
         return success.report(__func__);
       }
@@ -113,23 +346,22 @@ namespace GridKit
           "devices": [{"class": "LoadZ", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 1}, "mon": ["v"]}]
         })";
 
-        success *= rejected(UNKNOWN_PARAMETER, "{}");
-        success *= rejected(UNKNOWN_BUS, "{}");
-        success *= rejected(MISSING_BUS, "{}");
-        success *= rejected(UNKNOWN_MONITOR, "{}");
-        success *= rejected(LOAD_CASE, R"({"devices": {"LD1": {"v": [1.0]}}})");
+        success *= rejected(UNKNOWN_PARAMETER);
+        success *= rejected(UNKNOWN_BUS);
+        success *= rejected(MISSING_BUS);
+        success *= rejected(UNKNOWN_MONITOR);
 
         for (const auto* path : {"/buses/0/number", "/devices/0/buses/bus", "/devices/0/params/N"})
         {
           auto invalid                                 = nlohmann::json::parse(LOAD_CASE);
           invalid[nlohmann::json::json_pointer{path}]  = 1.9;
-          success                                     *= rejected(invalid.dump().c_str(), "{}");
+          success                                     *= rejected(invalid.dump().c_str());
         }
         for (const auto* base : {"freq_base", "va_base"})
         {
           auto invalid             = nlohmann::json::parse(LOAD_CASE);
           invalid["params"][base]  = 0.0;
-          success                 *= makeSystem(invalid.dump().c_str(), "{}") == nullptr;
+          success                 *= makeSystem(invalid.dump().c_str()) == nullptr;
         }
 
         return success.report(__func__);
@@ -140,7 +372,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(LOAD_CASE, "{}");
+        const auto system = makeSystem(LOAD_CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -165,7 +397,7 @@ namespace GridKit
                        "params": {"D": [[0.5]], "poles": [[-4.0, 0.0]], "residues": [[[[8.0, 0.0]]]]}}]
         })";
 
-        const auto operators = makeSystem(OPERATOR_CASE, "{}");
+        const auto operators = makeSystem(OPERATOR_CASE);
 
         success *= operators != nullptr;
         if (!success)
@@ -189,7 +421,7 @@ namespace GridKit
         constexpr auto MEMORY = EMT::VectorFitInternalVariables::w;
         for (int order = 0; order < 2; ++order)
         {
-          const auto chain  = makeSystem(data.dump().c_str(), "{}");
+          const auto chain  = makeSystem(data.dump().c_str());
           success          *= chain && chain->setAbsoluteTolerance(REL_TOL) == 0
                      && rowsEqual(chain->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {0.25})
                      && rowsEqual(chain->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {0.0625});
@@ -198,7 +430,7 @@ namespace GridKit
 
         // A cycle has no independent scale.
         devices[0]["inputs"]["u"]  = "Y2.w";
-        const auto cycle           = makeSystem(data.dump().c_str(), "{}");
+        const auto cycle           = makeSystem(data.dump().c_str());
         success                   *= cycle && cycle->setAbsoluteTolerance(REL_TOL) == 0
                    && rowsEqual(cycle->device<VectorFitT>("Y1").absoluteTolerance(MEMORY), {REL_TOL})
                    && rowsEqual(cycle->device<VectorFitT>("Y2").absoluteTolerance(MEMORY), {REL_TOL});
@@ -220,7 +452,7 @@ namespace GridKit
                       {"class": "VectorFit", "id": "C1", "inputs": {"u": 1}, "outputs": {"y": 1}, "params": {"E": [[0.25]]}}]
         })";
 
-        const auto system = makeSystem(CASE, "{}");
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -251,7 +483,7 @@ namespace GridKit
                       {"class": "VectorFit", "id": "M1", "inputs": {"u": 1}, "mon": ["y"],
                        "params": {"E": [[0.0, 0.5]]}}]
         })";
-        const auto            phases      = makeSystem(PHASE_CASE, "{}");
+        const auto            phases      = makeSystem(PHASE_CASE);
         success                          *= phases != nullptr;
         if (phases)
         {
@@ -267,14 +499,9 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25]}}}
-        })";
-
         auto monitored                 = nlohmann::json::parse(LOAD_CASE);
         monitored["devices"][0]["mon"] = {"i", "z.w", "z.y"};
-        const auto system              = makeSystem(monitored.dump().c_str(), STATE);
+        const auto system              = makeSystem(monitored.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -282,6 +509,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setLoadVariables(*system);
         // The output of the impedance is 2 i + 8 w
         auto& z  = system->device<LoadZT>("LD1").submodel(EMT::LoadZSubmodels::z);
         success *= z.outputSize(EMT::VectorFitOutputs::y) == 1;
@@ -301,7 +529,7 @@ namespace GridKit
           {
             unknown["devices"][0][section][name] = 1;
           }
-          return rejected(unknown.dump().c_str(), "{}");
+          return rejected(unknown.dump().c_str());
         };
         success *= rejects("mon", "y");
         success *= rejects("mon", "z.i");
@@ -319,7 +547,7 @@ namespace GridKit
 
         auto unconnected = nlohmann::json::parse(ADMITTANCE_CASE);
         unconnected["devices"][0].erase("inputs");
-        const auto system = makeSystem(unconnected.dump().c_str(), R"({"devices": {"Y1": {"u": [0.25]}}})");
+        const auto system = makeSystem(unconnected.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -330,11 +558,12 @@ namespace GridKit
         // The bus voltage and the signal of the input
         constexpr IdxT SIGNAL = 1;
 
-        auto& admittance  = system->device<VectorFitT>("Y1");
-        success          *= system->size() == 2;
-        success          *= rowsEqual(system->input(admittance, EMT::VectorFitInputs::u), {0.25});
-        success          *= system->tagDifferentiable() == 0;
-        success          *= system->tag()[SIGNAL];
+        auto& admittance                                       = system->device<VectorFitT>("Y1");
+        system->input(admittance, EMT::VectorFitInputs::u)[0]  = 0.25;
+        success                                               *= system->size() == 2;
+        success                                               *= rowsEqual(system->input(admittance, EMT::VectorFitInputs::u), {0.25});
+        success                                               *= system->tagDifferentiable() == 0;
+        success                                               *= system->tag()[SIGNAL];
 
         // The residual of a constant signal is minus its derivative
         system->yp().getData()[SIGNAL]  = 0.5;
@@ -343,9 +572,14 @@ namespace GridKit
         success                        *= isEqual(system->getResidual().getData()[SIGNAL], -0.5);
         success                        *= jacobianMatchesResidual(*system, ZERO<RealT>, ALPHA, kTol);
 
-        // The state cannot set an input that reads the bus, and a constant signal is not a sinusoid
-        success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"u": [1.0]}}})");
-        success *= rejected(unconnected.dump().c_str(), R"({"frequency": 60.0, "devices": {"Y1": {"u": [[0.25, 0.0]]}}})");
+        unconnected["devices"][0].erase("outputs");
+        auto       state        = nlohmann::json::parse(R"({"buses": {"1": {"v": [0.0]}}, "devices": {"Y1": {"u": [0.25], "y": [0.125]}}})");
+        const auto initialized  = makeSystem(unconnected.dump().c_str(), state);
+        success                *= initialized && rowsEqual(initialized->input(initialized->device("Y1"), EMT::VectorFitInputs::u), {0.25});
+
+        state["frequency"]      = FREQUENCY;
+        state["devices"]["Y1"]  = {{"u", {{0.25, 0.0}}}, {"y", {{0.125, 0.0}}}};
+        success                *= failsInitialization(unconnected.dump().c_str(), state);
 
         return success.report(__func__);
       }
@@ -361,10 +595,7 @@ namespace GridKit
         auto read = nlohmann::json::parse(LOAD_CASE);
         read["devices"].insert(read["devices"].begin(), nlohmann::json::parse(READER));
 
-        const auto system = makeSystem(read.dump().c_str(), R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25]}}}
-        })");
+        const auto system = makeSystem(read.dump().c_str());
 
         success *= system != nullptr;
         if (!success)
@@ -372,6 +603,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setLoadVariables(*system);
         // The bus voltage, the load current and its memory state: the reader adds no variable.
         // The bus collects the load current and half of it again from the reader.
         success *= system->size() == 3;
@@ -384,7 +616,7 @@ namespace GridKit
         {
           auto unknown                         = read;
           unknown["devices"][0]["inputs"]["u"] = reference;
-          return rejected(unknown.dump().c_str(), "{}");
+          return rejected(unknown.dump().c_str());
         };
         success *= rejects("LD2.i");
         success *= rejects("LD1.q");
@@ -393,14 +625,14 @@ namespace GridKit
         // Only an input reads an output
         auto bus                           = read;
         bus["devices"][1]["buses"]["bus"]  = "Y1.y";
-        success                           *= rejected(bus.dump().c_str(), "{}");
+        success                           *= rejected(bus.dump().c_str());
 
         // A bus and an output name a bus
         bus["devices"][1]["buses"]["bus"]     = "LD1.i";
-        success                              *= rejected(bus.dump().c_str(), "{}");
+        success                              *= rejected(bus.dump().c_str());
         auto output                           = read;
         output["devices"][0]["outputs"]["y"]  = "LD1.i";
-        success                              *= rejected(output.dump().c_str(), "{}");
+        success                              *= rejected(output.dump().c_str());
 
         return success.report(__func__);
       }
@@ -418,10 +650,7 @@ namespace GridKit
                       {"class": "VectorFit", "id": "Y1", "inputs": {"u": 1}, "params": {"D": [[0.5]]}}]
         })";
 
-        auto state         = nlohmann::json::parse(R"({"buses": {"1": {"v": [2.0]}}, "devices": {"Y1": {"y": [[0.5, 0.25]]}}})");
-        state["frequency"] = FREQUENCY;
-
-        const auto system = makeSystem(CASE, state.dump().c_str());
+        const auto system = makeSystem(CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -435,12 +664,14 @@ namespace GridKit
         constexpr IdxT SIGNAL  = 1;
         success               *= system->size() == 2;
 
-        // The state gives the signal under the output it follows
-        auto& followed  = system->device<VectorFitT>("Y1");
-        success        *= rowsEqual(system->output(followed, EMT::VectorFitOutputs::y), {0.5});
-        success        *= rowsEqual(system->outputDerivative(followed, EMT::VectorFitOutputs::y), {-1.0});
-        success        *= system->tagDifferentiable() == 0;
-        success        *= !system->tag()[SIGNAL];
+        auto& followed                                                   = system->device<VectorFitT>("Y1");
+        system->bus("1").y(EMT::BusInternalVariables::v)[0]              = 2.0;
+        system->output(followed, EMT::VectorFitOutputs::y)[0]            = 0.5;
+        system->outputDerivative(followed, EMT::VectorFitOutputs::y)[0]  = -1.0;
+        success                                                         *= rowsEqual(system->output(followed, EMT::VectorFitOutputs::y), {0.5});
+        success                                                         *= rowsEqual(system->outputDerivative(followed, EMT::VectorFitOutputs::y), {-1.0});
+        success                                                         *= system->tagDifferentiable() == 0;
+        success                                                         *= !system->tag()[SIGNAL];
 
         // The signal is 0.5 and the output it follows is 1, and the readers add 4 + 1 times the signal to the bus
         success *= system->evaluateResidual() == 0;
@@ -455,25 +686,44 @@ namespace GridKit
         // A reader with nonzero E uses the derivative of the shared signal.
         auto derivative                          = nlohmann::json::parse(CASE);
         derivative["devices"][0]["params"]["E"]  = {{0.25}};
-        const auto differentiated                = makeSystem(derivative.dump().c_str(), state.dump().c_str());
+        const auto differentiated                = makeSystem(derivative.dump().c_str());
         success                                 *= differentiated && differentiated->tagDifferentiable() == 0
                    && differentiated->tag()[SIGNAL]
                    && jacobianMatchesResidual(*differentiated, ZERO<RealT>, ALPHA, kTol);
 
-        // The state cannot set an output that no input reads
-        success *= rejected(ADMITTANCE_CASE, R"({"devices": {"Y1": {"y": [1.0]}}})");
+        // Both readers supply the same input as their producer, in either device order.
+        auto balanced                         = nlohmann::json::parse(CASE);
+        balanced["devices"][1]["params"]["D"] = {{-4.0}};
+        auto state                            = nlohmann::json::parse(R"({
+          "buses": {"1": {"v": [[1.0, 0.5]]}},
+          "devices": {"Y1": {"u": [[1.0, 0.5]], "y": [[0.5, 0.25]]},
+                      "Y2": {"u": [[0.5, 0.25]], "y": [[2.0, 1.0]]},
+                      "Y3": {"u": [[0.5, 0.25]], "y": [[-2.0, -1.0]]}}
+        })");
+        state["frequency"]                    = FREQUENCY;
+        for (int order = 0; order < 2; ++order)
+        {
+          const auto initialized  = makeSystem(balanced.dump().c_str(), state);
+          success                *= initialized && rowsEqual(initialized->output(initialized->device("Y1"), EMT::VectorFitOutputs::y), {0.5})
+                     && rowsEqual(initialized->outputDerivative(initialized->device("Y1"), EMT::VectorFitOutputs::y), {-1.0});
+          std::swap(balanced["devices"][0], balanced["devices"][2]);
+        }
+        state["devices"]["Y1"]["u"]  = {{2.0, 0.5}};
+        state["devices"]["Y1"]["y"]  = {{1.0, 0.25}};
+        state["buses"]["1"]["v"]     = {{2.0, 0.5}};
+        success                     *= failsInitialization(balanced.dump().c_str(), state);
 
         // An input fits the output it reads
         auto misfit                          = nlohmann::json::parse(CASE);
         misfit["devices"][0]["params"]["D"]  = {{4.0, 4.0}};
-        success                             *= rejected(misfit.dump().c_str(), "{}");
+        success                             *= rejected(misfit.dump().c_str());
 
         // An output is added to one residual, whichever device the case lists first
         auto twice                           = nlohmann::json::parse(CASE);
         twice["devices"][2]["outputs"]["y"]  = 1;
-        success                             *= rejected(twice.dump().c_str(), "{}");
+        success                             *= rejected(twice.dump().c_str());
         std::swap(twice["devices"][0], twice["devices"][2]);
-        success *= rejected(twice.dump().c_str(), "{}");
+        success *= rejected(twice.dump().c_str());
 
         return success.report(__func__);
       }

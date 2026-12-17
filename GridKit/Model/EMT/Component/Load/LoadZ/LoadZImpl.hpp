@@ -12,6 +12,7 @@
 #include <numeric>
 #include <vector>
 
+#include <GridKit/Model/EMT/Bus/Bus.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/EMT/ComponentImpl.hpp>
 
@@ -41,6 +42,57 @@ namespace GridKit
       auto& z = this->template addSubmodel<VectorFitT>(LoadZSubmodels::z, data.Z);
       z.connectInput(VectorFitInputs::u, *this, current);
       z.connectOutput(VectorFitOutputs::y, *this, current);
+
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      i_                  = requireInitialValue(data, InitialValues::i, num_phases_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int LoadZ<scalar_type, index_type>::initialize()
+    {
+      if (i_.initialize(this->y(InternalVariablesT::i), this->yp(InternalVariablesT::i)) != 0)
+      {
+        return 1;
+      }
+      InitialValue<RealT> voltage;
+      if (submodel(SubmodelsT::z).initialize(i_, voltage) != 0)
+      {
+        return 1;
+      }
+      for (auto& value : voltage.values)
+      {
+        value = -value;
+      }
+      const auto* bus = modelCast<Bus<scalar_type, index_type>>(&this->connectedBus(BusesT::bus));
+      if (bus == nullptr || !voltage.matches(bus->voltage()))
+      {
+        Log::error() << this->id() << ": current injection is inconsistent with the bus voltage and impedance\n";
+        return 1;
+      }
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int LoadZ<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      for (IdxT entry = 0; entry < i_.values.size(); ++entry)
+      {
+        auto& row = state[this->variable_indices_[entry]];
+        row.value = i_.values[entry];
+        row.omega = i_.omega;
+        row.scale = std::abs(state[this->variable_indices_[num_phases_ + bus_offset_ + entry]].value);
+        state[this->residual_indices_[num_phases_ + entry]].addCurrent(row.value, row.omega);
+      }
+      return 0;
     }
 
     /**

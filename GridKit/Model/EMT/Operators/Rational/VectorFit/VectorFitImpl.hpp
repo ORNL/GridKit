@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <new>
 #include <vector>
 
@@ -42,6 +43,208 @@ namespace GridKit
       w_offset_ = this->offset(VectorFitInternalVariables::w);
       v_offset_ = this->offset(VectorFitInternalVariables::v);
       u_offset_ = this->inputOffset(VectorFitInputs::u);
+
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void VectorFit<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      u_                  = requireInitialValue(data, InitialValues::u, num_inputs_);
+      output_             = requireInitialValue(data, InitialValues::y, num_outputs_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::initialize()
+    {
+      InitialValue<RealT> y;
+      if (initialize(u_, y) != 0)
+      {
+        return 1;
+      }
+      if (!y.matches(output_))
+      {
+        Log::error() << this->id() << ": output is inconsistent with the input and transfer matrix\n";
+        return 1;
+      }
+      return 0;
+    }
+
+    /// Recover the pole states for a constant input or a sinusoid, then evaluate the output.
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::initialize(const InitialValue<RealT>& u, InitialValue<RealT>& y)
+    {
+      InitialValue<RealT> memory;
+      if (response(u, memory, y) != 0)
+      {
+        return 1;
+      }
+      return memory.initialize({this->y_.getData(), memory.values.size()}, {this->yp_.getData(), memory.values.size()});
+    }
+
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::response(const InitialValue<RealT>& u, InitialValue<RealT>& memory, InitialValue<RealT>& y) const
+    {
+      using ComplexT = std::complex<RealT>;
+      if (u.values.size() != num_inputs_)
+      {
+        return 1;
+      }
+
+      const ComplexT s{ZERO<RealT>, u.omega};
+      const RealT*   ar = ar_.getData();
+      const RealT*   ac = ac_.getData();
+      const RealT*   wc = wc_.getData();
+      memory.omega      = u.omega;
+      memory.values.resize(this->y_.getSize());
+
+      for (IdxT pole = 0; pole < num_real_poles_; ++pole)
+      {
+        if (s == ar[pole])
+        {
+          Log::error() << this->id() << ": input frequency coincides with a pole\n";
+          return 1;
+        }
+        for (IdxT input = 0; input < num_inputs_; ++input)
+        {
+          memory.values[w_offset_ + pole * num_inputs_ + input] = u.values[input] / (s - ar[pole]);
+        }
+      }
+      for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
+      {
+        const ComplexT d           = s - ac[pair];
+        const ComplexT denominator = d * d + wc[pair] * wc[pair];
+        if (denominator == ZERO<RealT>)
+        {
+          Log::error() << this->id() << ": input frequency coincides with a pole\n";
+          return 1;
+        }
+        for (IdxT input = 0; input < num_inputs_; ++input)
+        {
+          const IdxT real     = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT imag     = v_offset_ + pair * num_inputs_ + input;
+          memory.values[real] = d * u.values[input] / denominator;
+          memory.values[imag] = wc[pair] * u.values[input] / denominator;
+        }
+      }
+      std::vector<ComplexT> up(num_inputs_);
+      for (IdxT input = 0; input < num_inputs_; ++input)
+      {
+        up[input] = s * u.values[input];
+      }
+      y.omega = u.omega;
+      y.values.assign(num_outputs_, ComplexT{});
+      output<ComplexT>(OutputsT::y, memory.values.data(), nullptr, u.values.data(), up.data(), y.values.data());
+      return 0;
+    }
+
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      for (IdxT entry = 0; entry < num_inputs_; ++entry)
+      {
+        auto& row = state[this->variable_indices_[this->y_.getSize() + u_offset_ + entry]];
+        if (row.kind == InitialState::Kind::constant)
+        {
+          if (u_.omega != ZERO<RealT>)
+          {
+            Log::error() << this->id() << ": constant input 'u' requires numbers\n";
+            return 1;
+          }
+          row.value = u_.values[entry];
+        }
+      }
+      for (IdxT entry = 0; entry < num_outputs_; ++entry)
+      {
+        const auto index = this->residual_indices_[this->y_.getSize() + entry];
+        if (index != INVALID_INDEX<IdxT> && state[index].kind == InitialState::Kind::signal)
+        {
+          state[index].value = output_.values[entry];
+          state[index].omega = output_.omega;
+          state[index].scale = std::abs(state[index].value);
+        }
+      }
+      for (IdxT entry = 0; entry < this->y_.getSize(); ++entry)
+      {
+        auto& row = state[this->variable_indices_[entry]];
+        row.omega = u_.omega;
+        row.value = {this->y_.getData()[entry], row.omega == ZERO<RealT> ? ZERO<RealT> : -this->yp_.getData()[entry] / row.omega};
+      }
+      return 0;
+    }
+
+    /// Check the transfer matrix against the source the input actually reads.
+    template <typename scalar_type, typename index_type>
+    int VectorFit<scalar_type, index_type>::checkInitialState(std::span<InitialState> state)
+    {
+      InitialValue<RealT> u;
+      const auto          first = this->y_.getSize() + u_offset_;
+      for (IdxT entry = 0; entry < num_inputs_; ++entry)
+      {
+        const auto& source = state[this->variable_indices_[first + entry]];
+        if (entry == 0)
+        {
+          u.omega = source.omega;
+        }
+        if (source.omega != u.omega)
+        {
+          Log::error() << this->id() << ": input 'u' has inconsistent frequencies\n";
+          return 1;
+        }
+        u.values.push_back(source.value);
+      }
+      // Scale the pole equations by their terms, including those of an embedded operator.
+      const RealT* w  = this->y_.getData();
+      const RealT* wp = this->yp_.getData();
+      const RealT* ar = ar_.getData();
+      const RealT* ac = ac_.getData();
+      const RealT* wc = wc_.getData();
+      for (IdxT input = 0; input < num_inputs_; ++input)
+      {
+        for (IdxT pole = 0; pole < num_real_poles_; ++pole)
+        {
+          const IdxT real                            = w_offset_ + pole * num_inputs_ + input;
+          state[this->residual_indices_[real]].scale = std::abs(wp[real]) + std::abs(ar[pole] * w[real]) + std::abs(u.values[input]);
+        }
+        for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
+        {
+          const IdxT real                            = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT imag                            = v_offset_ + pair * num_inputs_ + input;
+          state[this->residual_indices_[real]].scale = std::abs(wp[real]) + std::abs(ac[pair] * w[real]) + std::abs(wc[pair] * w[imag]) + std::abs(u.values[input]);
+          state[this->residual_indices_[imag]].scale = std::abs(wp[imag]) + std::abs(wc[pair] * w[real]) + std::abs(ac[pair] * w[imag]);
+        }
+      }
+
+      // The parent checks the response of an embedded operator.
+      if (u_.values.empty())
+      {
+        return 0;
+      }
+      if (!u.matches(u_))
+      {
+        Log::error() << this->id() << ": input 'u' disagrees with its source\n";
+        return 1;
+      }
+
+      InitialValue<RealT> memory, y;
+      if (response(u, memory, y) != 0 || !y.matches(output_))
+      {
+        Log::error() << this->id() << ": output 'y' disagrees with the connected input\n";
+        return 1;
+      }
+      for (IdxT entry = 0; entry < num_outputs_; ++entry)
+      {
+        const auto index = this->residual_indices_[this->y_.getSize() + entry];
+        if (index != INVALID_INDEX<IdxT>)
+        {
+          state[index].addCurrent(y.values[entry], y.omega);
+        }
+      }
+      return 0;
     }
 
     /**
