@@ -19,8 +19,10 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
+#include <GridKit/Model/EMT/Operators/Reference/Park/Park.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pmu/Pmu.hpp>
 #endif
@@ -43,8 +45,10 @@ namespace GridKit
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
 #ifdef GRIDKIT_ENABLE_ENZYME
         visit(std::type_identity<Machine<ScalarT, IdxT>>{}, MACHINE_MANIFEST);
+        visit(std::type_identity<Park<ScalarT, IdxT>>{}, PARK_MANIFEST);
         visit(std::type_identity<Pll<ScalarT, IdxT>>{}, PLL_MANIFEST);
         visit(std::type_identity<Pmu<ScalarT, IdxT>>{}, PMU_MANIFEST);
+        visit(std::type_identity<Regca<ScalarT, IdxT>>{}, REGCA_MANIFEST);
         visit(std::type_identity<Transformer<ScalarT, IdxT>>{}, TRANSFORMER_MANIFEST);
 #endif
         visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
