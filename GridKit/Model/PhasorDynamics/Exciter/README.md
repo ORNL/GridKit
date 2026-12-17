@@ -1,6 +1,6 @@
 # Exciter Models
 
-Exciters regulate machine field voltage. IEEET1, SEXS-PTI, and ESDC1A are implemented.
+Exciters regulate machine field voltage. ESDC1A, IEEET1, SCRX, and SEXS-PTI are implemented.
 
 ## Types
 

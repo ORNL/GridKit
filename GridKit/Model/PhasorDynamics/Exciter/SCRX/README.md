@@ -6,14 +6,8 @@ either terminal voltage or a constant source.
 
 ## Notes
 
-- Internal voltage signals are on model base unless otherwise stated.
-- The source diagram shows a shared SCRX/SCRX1-style selector. In the diagram,
-  `C_SWITCH = 0` selects the bus-fed multiplier $E_T$, and `C_SWITCH = 1`
-  selects the solid-fed multiplier 1.
-- Some source material labels the lead–lag numerator input as `TA/TB`; the
-  model equations below use explicit time constants $T_A$ and $T_B$.
-- `Rc_Rfd` is a source-data parameter for input compatibility, but it is not an
-  active block in Fig. 1 and is not used by the equations below.
+- Signals are on system base.
+- Convert ratio-format data with $T_A=(T_A/T_B)T_B$.
 
 ## Block Diagram
 
@@ -23,7 +17,7 @@ Figure 1: Exciter SCRX model. Figure courtesy of [PowerWorld](https://www.powerw
 
 ## Model Parameters
 
-Symbol                   | Units    | JSON      | Description                                             | Typical Value | Note
+Symbol                   | Units    | JSON      | Description                                             | Default Value | Note
 -------------------------|----------|-----------|---------------------------------------------------------|---------------|----------------------------------------------------------------------
 $T_A$                    | [s]      | `Ta`      | Lead–lag numerator time constant                        | 0.0           | Source label: `TA/TB` in some SCRX source data
 $T_B$                    | [s]      | `Tb`      | Lead–lag denominator time constant                      | 0.0           | Source label: `TB`; if zero, the lead–lag block is algebraic
@@ -42,32 +36,29 @@ A valid SCRX parameter set must satisfy the following conditions:
 \begin{aligned}
   &T_A \ge 0,\quad T_B \ge 0,\quad T_E \ge 0 \\
   &T_B > 0\quad\text{or}\quad(T_B = 0\ \text{and}\ T_A = 0) \\
-  &E_{\mathrm{fd}}^{\min} \le E_{\mathrm{fd}}^{\max} \\
+  &K \ne 0,\quad E_{\mathrm{fd}}^{\min} < E_{\mathrm{fd}}^{\max} \\
   &C_{\mathrm{sw}} \in \{0,1\}
 \end{aligned}
 ```
 
 ### Model Derived Parameters
 
-The source multiplier is:
-
-```math
-\begin{aligned}
-  M_{\mathrm{src}} &= (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}}
-\end{aligned}
-```
+None.
 
 ## Model Ports
 
-Name   | Port   | Init | Description
--------|--------|------|------------
-`ec`   | Input  | TBD  | Compensated terminal voltage magnitude $E_C$
-`et`   | Input  | TBD  | Terminal-voltage source multiplier $E_T$
-`vref` | Input  | TBD  | Voltage-control reference $V_{\mathrm{ref}}$
-`vuel` | Input  | TBD  | Under-excitation limiter input $V_{\mathrm{uel}}$
-`vs`   | Input  | TBD  | Stabilizer input signal $V_S$
-`voel` | Input  | TBD  | Over-excitation limiter input $V_{\mathrm{oel}}$
-`efd`  | Output | TBD  | Field-voltage output $E_{\mathrm{fd}}$
+Name   | Port   | Init    | Description
+-------|--------|---------|------------
+`bus`  | Bus    | Known   | Terminal bus supplying any missing voltage input
+`ec`   | Input  | Known   | Compensated terminal voltage magnitude $E_C$
+`et`   | Input  | Known   | Terminal voltage $E_T$ for the bus-fed source
+`vref` | Input  | Unknown | Optional voltage reference initialized by SCRX
+`vuel` | Input  | Known   | Under-excitation limiter input $V_{\mathrm{uel}}$
+`vs`   | Input  | Known   | Stabilizer input signal $V_S$
+`voel` | Input  | Known   | Over-excitation limiter input $V_{\mathrm{oel}}$
+`efd`  | Output | Known   | Required field voltage seeded by the machine
+
+An unconnected $E_C$ or bus-fed $E_T$ uses $\sqrt{V_r^2+V_i^2}$ from `bus`.
 
 ## Model Variables
 
@@ -77,7 +68,7 @@ Name   | Port   | Init | Description
 
 Symbol             | Units  | Description                                     | Note
 -------------------|--------|-------------------------------------------------|------------------------------------------
-$x_{\mathrm{LL}}$  | [p.u.] | Lead–lag block state                            | State 1 in Fig. 1
+$x_{\mathrm{LL}}$  | [p.u.] | Lead–lag block state                            | State 1 in Fig. 1, algebraic when $T_B=0$
 $E_{\mathrm{fd}}'$ | [p.u.] | Limited exciter output before source multiplier | State 2 in Fig. 1; algebraic when $T_E=0$
 
 #### Algebraic
@@ -99,6 +90,7 @@ None.
 
 Symbol                              | Units  | Description                                             | Note
 ------------------------------------|--------|---------------------------------------------------------|------
+$V_r, V_i$                          | [p.u.] | Terminal voltage, real and imaginary components         | Bus input
 $E_C$                               | [p.u.] | Compensated terminal voltage magnitude                  | Source label: `EC`
 $E_T$                               | [p.u.] | Terminal-voltage source multiplier                      | Source label: `ET`; used only when $C_{\mathrm{sw}}=0$
 $V_{\mathrm{ref}}$                  | [p.u.] | Voltage-control reference                               | Source label: `VREF`
@@ -108,7 +100,7 @@ $V_{\mathrm{oel}}$                  | [p.u.] | Over-excitation limiter input    
 
 ## Model Equations
 
-Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
+Smooth functions include [`antiwindup`](../../../../CommonMath.md#antiwindup) and [`clamp`](../../../../CommonMath.md#clamp).
 
 ### Internal Equations
 
@@ -117,14 +109,20 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 ```math
 \begin{aligned}
   0 &= -T_B\dot x_{\mathrm{LL}} - x_{\mathrm{LL}} + e_V \\
+  0 &= T_A\dot x_{\mathrm{LL}} - V_{\mathrm{LL}} + x_{\mathrm{LL}} \\
   0 &=
     -T_E\dot E_{\mathrm{fd}}'
-    + \text{antiwindup}\!(
-        E_{\mathrm{fd}}',
-        -E_{\mathrm{fd}}' + K V_{\mathrm{LL}};
-        E_{\mathrm{fd}}^{\min},
-        E_{\mathrm{fd}}^{\max}
-      )
+    + \begin{cases}
+        \text{antiwindup}\!(
+          E_{\mathrm{fd}}', K V_{\mathrm{LL}} - E_{\mathrm{fd}}';
+          E_{\mathrm{fd}}^{\min}, E_{\mathrm{fd}}^{\max}
+        )
+          & T_E > 0 \\
+        -E_{\mathrm{fd}}' + \text{clamp}\!(
+          K V_{\mathrm{LL}}; E_{\mathrm{fd}}^{\min}, E_{\mathrm{fd}}^{\max}
+        )
+          & T_E = 0
+      \end{cases}
 \end{aligned}
 ```
 
@@ -133,13 +131,10 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 ```math
 \begin{aligned}
   0 &= -e_V + V_{\mathrm{ref}} + V_{\mathrm{uel}} + V_S + V_{\mathrm{oel}} - E_C \\
-  0 &= -T_B(V_{\mathrm{LL}} - x_{\mathrm{LL}}) + T_A(e_V - x_{\mathrm{LL}}) \\
   0 &= -M_{\mathrm{src}} + (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
   0 &= -E_{\mathrm{fd}} + M_{\mathrm{src}}E_{\mathrm{fd}}'
 \end{aligned}
 ```
-
-When $T_B=0$, SCRX bypasses the lead–lag block so $V_{\mathrm{LL}}=e_V$.
 
 ### External Equations
 
@@ -147,15 +142,22 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. For a standard unsaturated
-start, SCRX reads that value along with $E_C$, $E_T$, and any attached limiter
-or stabilizer inputs, sets all internal derivatives to zero, and evaluates:
+The machine initializes $E_{\mathrm{fd}}$ first. SCRX sets all internal
+derivatives to zero and computes the steady-state voltage reference.
 
 ```math
 \begin{aligned}
   M_{\mathrm{src}} &\leftarrow (1 - C_{\mathrm{sw}})E_T + C_{\mathrm{sw}} \\
   E_{\mathrm{fd}}' &\leftarrow \dfrac{E_{\mathrm{fd}}}{M_{\mathrm{src}}} \\
-  V_{\mathrm{LL}} &\leftarrow \dfrac{E_{\mathrm{fd}}'}{K} \\
+  V_{\mathrm{LL}} &\leftarrow \dfrac{1}{K}
+    \begin{cases}
+      E_{\mathrm{fd}}'
+        & T_E > 0 \\
+      \text{iclamp}\!(
+        E_{\mathrm{fd}}'; E_{\mathrm{fd}}^{\min}, E_{\mathrm{fd}}^{\max}
+      )
+        & T_E = 0
+    \end{cases} \\
   e_V &\leftarrow V_{\mathrm{LL}} \\
   x_{\mathrm{LL}} &\leftarrow e_V \\
   V_{\mathrm{ref}}
@@ -164,9 +166,10 @@ or stabilizer inputs, sets all internal derivatives to zero, and evaluates:
 \end{aligned}
 ```
 
-This closed-form start requires $M_{\mathrm{src}}\ne 0$, $K\ne 0$, and
+Initialization requires $M_{\mathrm{src}}\ne 0$ and
 $E_{\mathrm{fd}}^{\min}\le E_{\mathrm{fd}}'\le E_{\mathrm{fd}}^{\max}$.
-Starts that bind the exciter limit are outside these closed-form equations.
+`iclamp` inverts the smooth clamp. At either limit it returns a finite
+input that reproduces $E_{\mathrm{fd}}'$ to roundoff.
 
 ## Monitors
 

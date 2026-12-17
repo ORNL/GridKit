@@ -190,6 +190,12 @@ namespace GridKit
           raw_component.get_to(exciter);
           sm.esdc1a.push_back(exciter);
         }
+        else if (kind == "Scrx")
+        {
+          typename SystemModelData<RealT, IdxT>::ScrxDataT exciter;
+          raw_component.get_to(exciter);
+          sm.scrx.push_back(exciter);
+        }
         else if (kind == "SexsPti")
         {
           typename SystemModelData<RealT, IdxT>::SexsPtiDataT exciter;
@@ -322,6 +328,7 @@ namespace GridKit
       applyDeviceState(devices, sm.gastpti);
       applyDeviceState(devices, sm.hygov);
       applyDeviceState(devices, sm.exciter);
+      applyDeviceState(devices, sm.scrx);
       applyDeviceState(devices, sm.sexspti);
       applyDeviceState(devices, sm.stabilizer);
       applyDeviceState(devices, sm.constant_source);
