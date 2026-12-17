@@ -302,8 +302,11 @@ namespace GridKit
         set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.05012562893380035;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ir]    = 1.0;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ii]    = 0.05012562893380035;
+        set_data.genrou[0].initial_values[GenrouInitialValues::pmech] = 1.0;
+        set_data.genrou[0].initial_values[GenrouInitialValues::efd]   = 1.9140319990757353;
+        set_data.genrou[0].initial_values[GenrouInitialValues::speed] = 0.0;
 
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -776,39 +779,61 @@ namespace GridKit
         converter.parameters[RegcaParameters::Vhvmax]         = static_cast<RealT>(1.2);
 
         // The bus is at 1 + j0, where the terminal current is P - jQ.
-        converter.initial_values[RegcaInitialValues::ir] = INITIAL_ACTIVE_POWER;
-        converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::ir]      = INITIAL_ACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::ii]      = -INITIAL_REACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::ipcmd]   = INITIAL_ACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::iqcmd]   = INITIAL_REACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::pbranch] = INITIAL_ACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::qbranch] = INITIAL_REACTIVE_POWER;
 
-        auto& controller                                     = data.reecb.emplace_back();
-        controller.buses[ReecbBuses::bus]                    = RENEWABLE_BUS_ID;
-        controller.signal_inputs[ReecbSignalInputs::pe]      = signalId(LoopSignal::PBRANCH);
-        controller.signal_inputs[ReecbSignalInputs::qgen]    = signalId(LoopSignal::QBRANCH);
-        controller.signal_inputs[ReecbSignalInputs::qext]    = signalId(LoopSignal::QEXT);
-        controller.signal_inputs[ReecbSignalInputs::pref]    = signalId(LoopSignal::PEXT);
-        controller.signal_outputs[ReecbSignalOutputs::ipcmd] = signalId(LoopSignal::IPCMD);
-        controller.signal_outputs[ReecbSignalOutputs::iqcmd] = signalId(LoopSignal::IQCMD);
-        controller.parameters[ReecbParameters::mva]          = COMPONENT_MVA;
-        controller.parameters[ReecbParameters::Trv]          = FAST_TIME_CONSTANT;
-        controller.parameters[ReecbParameters::Tp]           = FAST_TIME_CONSTANT;
-        controller.parameters[ReecbParameters::Kvi]          = static_cast<RealT>(5.0);
-        controller.parameters[ReecbParameters::QFlag]        = true;
-        controller.parameters[ReecbParameters::VFlag]        = true;
+        auto& controller                                      = data.reecb.emplace_back();
+        controller.initial_values[ReecbInitialValues::ipcmd]  = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::iqcmd]  = INITIAL_REACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pe]     = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::qgen]   = INITIAL_REACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pref]   = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pfaref] = ZERO<RealT>;
+        controller.initial_values[ReecbInitialValues::qext]   = INITIAL_REACTIVE_POWER;
+        controller.buses[ReecbBuses::bus]                     = RENEWABLE_BUS_ID;
+        controller.signal_inputs[ReecbSignalInputs::pe]       = signalId(LoopSignal::PBRANCH);
+        controller.signal_inputs[ReecbSignalInputs::qgen]     = signalId(LoopSignal::QBRANCH);
+        controller.signal_inputs[ReecbSignalInputs::qext]     = signalId(LoopSignal::QEXT);
+        controller.signal_inputs[ReecbSignalInputs::pref]     = signalId(LoopSignal::PEXT);
+        controller.signal_outputs[ReecbSignalOutputs::ipcmd]  = signalId(LoopSignal::IPCMD);
+        controller.signal_outputs[ReecbSignalOutputs::iqcmd]  = signalId(LoopSignal::IQCMD);
+        controller.parameters[ReecbParameters::mva]           = COMPONENT_MVA;
+        controller.parameters[ReecbParameters::Trv]           = FAST_TIME_CONSTANT;
+        controller.parameters[ReecbParameters::Tp]            = FAST_TIME_CONSTANT;
+        controller.parameters[ReecbParameters::Kvi]           = static_cast<RealT>(5.0);
+        controller.parameters[ReecbParameters::QFlag]         = true;
+        controller.parameters[ReecbParameters::VFlag]         = true;
 
-        auto& plant                                    = data.repca.emplace_back();
-        plant.buses[RepcaBuses::bus]                   = RENEWABLE_BUS_ID;
-        plant.signal_inputs[RepcaSignalInputs::ir]     = signalId(LoopSignal::IR);
-        plant.signal_inputs[RepcaSignalInputs::ii]     = signalId(LoopSignal::II);
-        plant.signal_inputs[RepcaSignalInputs::p]      = signalId(LoopSignal::PBRANCH);
-        plant.signal_inputs[RepcaSignalInputs::q]      = signalId(LoopSignal::QBRANCH);
-        plant.signal_inputs[RepcaSignalInputs::pref]   = signalId(LoopSignal::PLANT_PREF);
-        plant.signal_outputs[RepcaSignalOutputs::qext] = signalId(LoopSignal::QEXT);
-        plant.signal_outputs[RepcaSignalOutputs::pext] = signalId(LoopSignal::PEXT);
-        plant.parameters[RepcaParameters::mva]         = COMPONENT_MVA;
-        plant.parameters[RepcaParameters::Freqflag]    = true;
-        plant.parameters[RepcaParameters::Ddn]         = ZERO<RealT>;
-        plant.parameters[RepcaParameters::Dup]         = ZERO<RealT>;
-        plant.parameters[RepcaParameters::Tp]          = FAST_TIME_CONSTANT;
-        plant.parameters[RepcaParameters::Tlag]        = PLANT_TIME_CONSTANT;
+        auto& plant                                       = data.repca.emplace_back();
+        plant.initial_values[RepcaInitialValues::qext]    = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::pext]    = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::ir]      = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::ii]      = -INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::p]       = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::q]       = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::freq]    = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::freqref] = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::vref]    = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::pref]    = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::qref]    = INITIAL_REACTIVE_POWER;
+        plant.buses[RepcaBuses::bus]                      = RENEWABLE_BUS_ID;
+        plant.signal_inputs[RepcaSignalInputs::ir]        = signalId(LoopSignal::IR);
+        plant.signal_inputs[RepcaSignalInputs::ii]        = signalId(LoopSignal::II);
+        plant.signal_inputs[RepcaSignalInputs::p]         = signalId(LoopSignal::PBRANCH);
+        plant.signal_inputs[RepcaSignalInputs::q]         = signalId(LoopSignal::QBRANCH);
+        plant.signal_inputs[RepcaSignalInputs::pref]      = signalId(LoopSignal::PLANT_PREF);
+        plant.signal_outputs[RepcaSignalOutputs::qext]    = signalId(LoopSignal::QEXT);
+        plant.signal_outputs[RepcaSignalOutputs::pext]    = signalId(LoopSignal::PEXT);
+        plant.parameters[RepcaParameters::mva]            = COMPONENT_MVA;
+        plant.parameters[RepcaParameters::Freqflag]       = true;
+        plant.parameters[RepcaParameters::Ddn]            = ZERO<RealT>;
+        plant.parameters[RepcaParameters::Dup]            = ZERO<RealT>;
+        plant.parameters[RepcaParameters::Tp]             = FAST_TIME_CONSTANT;
+        plant.parameters[RepcaParameters::Tlag]           = PLANT_TIME_CONSTANT;
 
         auto& reference                                          = data.constant_source.emplace_back();
         reference.parameters[ConstantSignalSourceParameters::Sr] = INITIAL_ACTIVE_POWER;

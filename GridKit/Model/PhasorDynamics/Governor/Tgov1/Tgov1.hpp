@@ -75,12 +75,13 @@ namespace GridKit
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
-        int setGridKitComponentID(IdxT) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT) override final;
-        int evaluateResidual() override final;
+        int  setGridKitComponentID(IdxT) override final;
+        int  allocate() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT) override final;
+        int  evaluateResidual() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -108,9 +109,6 @@ namespace GridKit
         RealT T3_{static_cast<RealT>(7.5)};
         RealT Dt_{ZERO<RealT>};
 
-        // Input States (which can be parameters)
-        ScalarT pref_set_{0};
-
         // Component ports
         SignalPortsT ports_;
 
@@ -120,6 +118,11 @@ namespace GridKit
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
+
+        // Boundary values on system base
+        RealT pmech_{};
+        RealT speed_{};
+        RealT pref_{};
       };
 
     } // namespace Governor

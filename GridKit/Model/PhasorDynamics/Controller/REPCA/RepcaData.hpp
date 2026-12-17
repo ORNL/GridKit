@@ -53,28 +53,28 @@ namespace GridKit
       /// Buses for `Repca`.
       enum class RepcaBuses : size_t
       {
-        bus, ///< \f$V_\mathrm{r},V_\mathrm{i}\f$ Required Known regulated-bus voltage [p.u.]
+        bus, ///< \f$V_\mathrm{r},V_\mathrm{i}\f$ Required regulated-bus voltage [p.u.]
       };
 
       /// Signal inputs for the `Repca`.
       enum class RepcaSignalInputs : size_t
       {
-        ir,      ///< \f$I_\mathrm{r}\f$ Required Known branch-current real input on system base [p.u.]
-        ii,      ///< \f$I_\mathrm{i}\f$ Required Known branch-current imaginary input on system base [p.u.]
-        p,       ///< \f$P\f$ Required Known branch active-power input on system base [p.u.]
-        q,       ///< \f$Q\f$ Required Known branch reactive-power input on system base [p.u.]
-        freq,    ///< \f$f\f$ Optional Known frequency input [p.u.]
-        vref,    ///< \f$V^\mathrm{ref}\f$ Optional Unknown voltage-reference input [p.u.]
-        pref,    ///< \f$P_\mathrm{plant}^\mathrm{ref}\f$ Optional Unknown plant active-power reference on system base [p.u.]
-        qref,    ///< \f$Q^\mathrm{ref}\f$ Optional Unknown reactive-power reference on system base [p.u.]
-        freqref, ///< \f$f^\mathrm{ref}\f$ Optional Unknown frequency-reference input [p.u.]
+        ir,      ///< \f$I_\mathrm{r}\f$ Required branch-current real input on system base [p.u.]
+        ii,      ///< \f$I_\mathrm{i}\f$ Required branch-current imaginary input on system base [p.u.]
+        p,       ///< \f$P\f$ Required branch active-power input on system base [p.u.]
+        q,       ///< \f$Q\f$ Required branch reactive-power input on system base [p.u.]
+        freq,    ///< \f$f\f$ Optional frequency input [p.u.]
+        vref,    ///< \f$V^\mathrm{ref}\f$ Optional voltage-reference input [p.u.]
+        pref,    ///< \f$P_\mathrm{plant}^\mathrm{ref}\f$ Optional plant active-power reference on system base [p.u.]
+        qref,    ///< \f$Q^\mathrm{ref}\f$ Optional reactive-power reference on system base [p.u.]
+        freqref, ///< \f$f^\mathrm{ref}\f$ Optional frequency-reference input [p.u.]
       };
 
       /// Signal outputs for `Repca`.
       enum class RepcaSignalOutputs : size_t
       {
-        qext, ///< \f$Q^\mathrm{ext}\f$ Optional Known reactive-power command output on system base [p.u.]
-        pext, ///< \f$P^\mathrm{ext}\f$ Optional Known active-power command output on system base [p.u.]
+        qext, ///< \f$Q^\mathrm{ext}\f$ Optional reactive-power command output on system base [p.u.]
+        pext, ///< \f$P^\mathrm{ext}\f$ Optional active-power command output on system base [p.u.]
       };
 
       /// Variables available through the monitor interface.
@@ -175,7 +175,7 @@ namespace GridKit
               {RepcaSignalInputs::ii, "Branch-current imaginary component on system base"},
               {RepcaSignalInputs::p, "Branch active power on system base"},
               {RepcaSignalInputs::q, "Branch reactive power on system base"},
-              {RepcaSignalInputs::freq, "Optional absolute frequency, defaults to 1.0 p.u."},
+              {RepcaSignalInputs::freq, "Optional absolute frequency in p.u."},
               {RepcaSignalInputs::vref, "Voltage-control reference"},
               {RepcaSignalInputs::pref, "Plant active-power reference on system base"},
               {RepcaSignalInputs::qref, "Reactive-power reference on system base"},

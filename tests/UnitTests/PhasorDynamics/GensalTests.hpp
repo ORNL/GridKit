@@ -51,8 +51,11 @@ namespace GridKit
         data.parameters[Parameter::S12]   = RealT{0.0};
 
         // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{-0.05013};
+        data.initial_values[InitialValue::ir]    = RealT{1.0};
+        data.initial_values[InitialValue::ii]    = RealT{-0.05013};
+        data.initial_values[InitialValue::pmech] = 1.0;
+        data.initial_values[InitialValue::efd]   = 1.9140390706197896;
+        data.initial_values[InitialValue::speed] = 0.0;
 
         return data;
       }
@@ -99,7 +102,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -131,9 +134,12 @@ namespace GridKit
         data.parameters[Parameter::S10] = RealT{0.0};
         data.parameters[Parameter::S12] = RealT{0.0};
 
-        // Terminal current of 0.8 + j0.2 p.u. at the bus with voltage 1 + j0.1
-        data.initial_values[InitialValue::ir] = RealT{0.82} / RealT{1.01};
-        data.initial_values[InitialValue::ii] = RealT{-0.12} / RealT{1.01};
+        // Terminal power of 0.8 + j0.2 p.u. at the bus with voltage 1 + j0.1
+        data.initial_values[InitialValue::ir]    = RealT{0.82} / RealT{1.01};
+        data.initial_values[InitialValue::ii]    = RealT{-0.12} / RealT{1.01};
+        data.initial_values[InitialValue::pmech] = 0.8336633663366336;
+        data.initial_values[InitialValue::efd]   = 1.918898485078243;
+        data.initial_values[InitialValue::speed] = 0.0;
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.1);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);
@@ -144,7 +150,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -204,8 +210,9 @@ namespace GridKit
         using Parameter = typename GensalDataT::Parameters;
         using Variable  = typename GensalDataT::MonitorableVariables;
 
-        auto data                       = makeGensalData();
-        data.parameters[Parameter::mva] = RealT{50.0};
+        auto data                                                     = makeGensalData();
+        data.parameters[Parameter::mva]                               = RealT{50.0};
+        data.initial_values[PhasorDynamics::GensalInitialValues::efd] = 3.7730175699690047;
         data.monitored_variables.insert(Variable::ir);
         data.monitored_variables.insert(Variable::p);
 
@@ -219,7 +226,7 @@ namespace GridKit
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -270,6 +277,7 @@ namespace GridKit
 
         ScalarT Vr1{1.0};
         ScalarT Vi1{1.0};
+        data.initial_values.clear();
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(Vr1, Vi1);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);

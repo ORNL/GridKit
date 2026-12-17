@@ -26,7 +26,7 @@ For example `texas-summer2025.state.json` might be structured as:
 
 Bus entries are keyed by the case bus `number`. Device entries are keyed by the case device `id`.
 
-Each entry gives initial port values and operating settings.
+For PhasorDynamics, supply terminal currents and all signal inputs and outputs, including unconnected ports. Both ends of each connected signal must agree. Power and current signals use the system base.
 
 Buses own their voltage outputs. Devices own their terminal current outputs. These values support initialization across PowerFlow, OPF, PhasorDynamics, and EMT.
 
@@ -60,6 +60,8 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 PhasorDynamics device entries accept signal inputs and outputs by port name.
 For example, `pmech` is an output of `Tgov1` and an input of `Genrou`.
 
+Each model's `<Model>InitialValues` enum lists its fields. The settings `in_service`, `tap`, and `phase` are optional.
+
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device
 contributes no terminal current to its connected buses.
@@ -69,15 +71,21 @@ Use `ir`/`ii` for one terminal and `ir1`/`ii1`, `ir2`/`ii2` for multiple termina
 > At nonzero voltage, convert terminal power to initial current with `I = conj((P + jQ) / V)`.
 
 ```json
-"2_1_genrou":{
-    "in_service": false,
-    "ir": 0.0,
-    "ii": 0.0
+"DV1": {
+    "ir": 1.0,
+    "ii": 0.05012562893380035,
+    "speed": 0.0,
+    "pmech": 1.0,
+    "efd": 1.9140319990757353
 },
-"branch_1_2_1":{
-    "tap": 1,
-    "phase": 0
+"BR1": {
+    "ir1": -1.0,
+    "ii1": -0.05012562893380035,
+    "ir2": 1.0,
+    "ii2": 0.05012562893380035,
+    "tap": 1.0,
+    "phase": 0.0
 }
 ```
 
-Each model's `<Model>InitialValues` enum lists the state entries it accepts. A model initializes from these values and its terminal voltage, derives anything missing, and checks its initialization equations.
+Each device solves its internal equations at zero derivatives using its own boundary values and the initial bus voltages. Initialization rejects inconsistent operating points and leaves configured limits unchanged. During simulation, connected inputs follow their sources and unconnected inputs retain their supplied values.

@@ -24,6 +24,10 @@ namespace GridKit
     LoadZ<scalar_type, index_type>::LoadZ(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
       using Parameter = typename ModelDataT::Parameters;
 
       const Model::ParameterReader reader(data, "LoadZ");
@@ -34,6 +38,18 @@ namespace GridKit
       size_ = 2;
       setDerivedParams();
       initializeMonitor();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZ<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader initial_values(data, "LoadZ");
+
+      this->has_initial_values_ = false;
+      ir_                       = initial_values.requireReal(InitialValue::ir);
+      ii_                       = initial_values.requireReal(InitialValue::ii);
+      this->has_initial_values_ = true;
     }
 
     template <typename scalar_type, typename index_type>
@@ -84,36 +100,25 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * Initialization of the load model
-     *
-     */
+    /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = -(g_ * vr - b_ * vi);
-      ScalarT ii = -(b_ * vr + g_ * vi);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir;
-      y[1]  = ii;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+      if (!this->allocated_ || !this->verifyAndLog())
       {
-        this->initializeDependencyTrackingVariableNumbers();
+        return 1;
       }
 
-      return 0;
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+
+      const ScalarT ir  = this->has_initial_values_ ? ScalarT{ir_} : -(g_ * vr - b_ * vi);
+      const ScalarT ii  = this->has_initial_values_ ? ScalarT{ii_} : -(b_ * vr + g_ * vi);
+      const ScalarT y[] = {ScalarT{ir}, ScalarT{ii}};
+
+      return this->finishInitialization(*this, y, wb, nullptr);
     }
 
     /**

@@ -12,6 +12,7 @@ int main()
   GridKit::Testing::TestingResults                      result;
   GridKit::Testing::SubsystemModelTests<double, size_t> test;
 
+  result += test.stateValidation();
   result += test.flatVsHierarchical();
   result += test.hierarchicalInput();
   result += test.hierarchicalLookup();

@@ -61,6 +61,7 @@ namespace GridKit
 
       virtual int setGridKitComponentID(IdxT) override final;
       virtual int allocate() override final;
+      void        setInitialValues(const ModelDataT& data);
       virtual int initialize() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT) override final;
@@ -129,6 +130,10 @@ namespace GridKit
       RealT g_;
 
       std::unique_ptr<MonitorT> monitor_;
+
+      // Boundary values on system base
+      RealT ir_{};
+      RealT ii_{};
     };
 
   } // namespace PhasorDynamics

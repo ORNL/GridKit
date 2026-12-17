@@ -41,22 +41,22 @@ namespace GridKit
       /// Buses for the ESDC1A exciter model.
       enum class Esdc1aBuses : size_t
       {
-        bus, ///< \f$V_{\mathrm{r}},V_{\mathrm{i}}\f$ Required Known terminal-bus voltage [p.u.]
+        bus, ///< \f$V_{\mathrm{r}},V_{\mathrm{i}}\f$ Required terminal-bus voltage [p.u.]
       };
 
       /// Signal inputs for the ESDC1A exciter model.
       enum class Esdc1aSignalInputs : size_t
       {
-        speed, ///< \f$\omega\f$ Known machine speed-deviation input [p.u.]; required when \f$s_{\mathrm{spd}}=1\f$
-        vref,  ///< \f$V_{\mathrm{ref}}\f$ Optional Unknown voltage-reference input [p.u.]
-        vs,    ///< \f$V_S\f$ Optional Known stabilizer input [p.u.]
-        vuel,  ///< \f$V_{\mathrm{UEL}}\f$ Optional Known UEL input [p.u.]
+        speed, ///< \f$\omega\f$ machine speed-deviation input [p.u.]; required when \f$s_{\mathrm{spd}}=1\f$
+        vref,  ///< \f$V_{\mathrm{ref}}\f$ Optional voltage-reference input [p.u.]
+        vs,    ///< \f$V_S\f$ Optional stabilizer input [p.u.]
+        vuel,  ///< \f$V_{\mathrm{UEL}}\f$ Optional UEL input [p.u.]
       };
 
       /// Signal outputs for the ESDC1A exciter model.
       enum class Esdc1aSignalOutputs : size_t
       {
-        efd, ///< \f$E_{\mathrm{fd}}\f$ Required Known field-voltage output [p.u.]
+        efd, ///< \f$E_{\mathrm{fd}}\f$ Required field-voltage output [p.u.]
       };
 
       /// Variables available through the monitor interface.

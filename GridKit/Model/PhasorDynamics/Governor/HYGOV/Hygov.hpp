@@ -97,13 +97,14 @@ namespace GridKit
         Hygov(const ModelDataT& data);
         ~Hygov();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -145,13 +146,10 @@ namespace GridKit
         /// Solve the gate at the configured dam head.
         RealT solveInitialGate(RealT pmech) const;
 
-        /// Solve the dam head that reproduces mechanical power at Gv5.
-        RealT solveInitialDamHead(RealT pmech) const;
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
-        /// Accepted seed distance beyond the achievable-power range edge.
+        /// Tolerance at the gate and power bounds.
         static constexpr RealT INITIALIZATION_TOLERANCE =
             static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
@@ -175,14 +173,14 @@ namespace GridKit
         std::array<RealT, 6> Gv_{};
         std::array<RealT, 6> Pgv_{};
 
-        RealT   Gmin_response_{Gmin_};
-        RealT   Gmax_response_{Gmax_};
-        RealT   Hdam_eff_{Hdam_};
-        ScalarT pref_set_{0};
-        ScalarT paux_set_{0};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        // Boundary values on system base
+        RealT pmech_{};
+        RealT speed_{};
+        RealT paux_{};
+        RealT pref_{};
       };
     } // namespace Governor
   } // namespace PhasorDynamics

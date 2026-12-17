@@ -59,13 +59,14 @@ namespace GridKit
 
       ~LoadZIP();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
-      int evaluateJacobian() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      void setInitialValues(const ModelDataT& data);
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
+      int  evaluateResidual() override final;
+      int  evaluateJacobian() override final;
 
       Model::ConfigurationChecks verify() const override final
       {
@@ -123,8 +124,6 @@ namespace GridKit
     private:
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
       /// Initial terminal current on system base
-      RealT                               ir_{0};
-      RealT                               ii_{0};
       /// ZIP anchor voltage, derived from the bus voltage at initialization
       RealT                               Vnom_{1.0};
       RealT                               alphaI_{0};
@@ -134,6 +133,10 @@ namespace GridKit
       RealT                               alphaZ_{1.0};
 
       std::unique_ptr<MonitorT> monitor_;
+
+      // Boundary values on system base
+      RealT ir_{};
+      RealT ii_{};
     };
 
   } // namespace PhasorDynamics

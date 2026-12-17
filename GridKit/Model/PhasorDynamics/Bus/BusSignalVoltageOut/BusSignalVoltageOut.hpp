@@ -81,6 +81,16 @@ namespace GridKit
         return BusTypeT::SIGNAL_VOLTAGE_OUT;
       }
 
+      const ScalarT& initialVr() const override
+      {
+        return Vr_;
+      }
+
+      const ScalarT& initialVi() const override
+      {
+        return Vi_;
+      }
+
       virtual ScalarT& Vr() override final
       {
         return y_.getData()[0];

@@ -50,8 +50,11 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.0};
         data.parameters[Parameter::Xdp] = RealT{0.5};
 
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{0.0};
+        data.initial_values[InitialValue::ir]    = RealT{1.0};
+        data.initial_values[InitialValue::ii]    = RealT{0.0};
+        data.initial_values[InitialValue::pmech] = RealT{1.0};
+        data.initial_values[InitialValue::efd]   = std::sqrt(RealT{1.25});
+        data.initial_values[InitialValue::speed] = RealT{0.0};
 
         return data;
       }
@@ -97,8 +100,10 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.1};
         data.parameters[Parameter::Xdp] = RealT{2.3};
 
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{2.0};
+        data.initial_values[InitialValue::ir]    = RealT{1.0};
+        data.initial_values[InitialValue::ii]    = RealT{2.0};
+        data.initial_values[InitialValue::pmech] = 3.5;
+        data.initial_values[InitialValue::efd]   = std::sqrt(RealT{24.5});
 
         const std::vector<ScalarT> var_answer = {
             3.0 * std::numbers::pi_v<RealT> / 4.0, // delta
@@ -115,7 +120,7 @@ namespace GridKit
         bus.allocate();
         bus.initialize();
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
 
         const auto* y  = gen.y().getData();
         const auto* yp = gen.yp().getData();
@@ -158,7 +163,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -191,8 +196,10 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.6};
         data.parameters[Parameter::Xdp] = RealT{0.2};
 
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{2.0};
+        data.initial_values[InitialValue::ir]    = RealT{1.0};
+        data.initial_values[InitialValue::ii]    = RealT{2.0};
+        data.initial_values[InitialValue::pmech] = 6.0;
+        data.initial_values[InitialValue::efd]   = std::hypot(RealT{1.2}, RealT{2.4});
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
@@ -203,7 +210,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         const auto& f      = gen.getResidual();
@@ -212,6 +219,7 @@ namespace GridKit
         {
           if (!isEqual(f_data[i], 0.0, tol_))
           {
+
             success = false;
             break;
           }
@@ -263,8 +271,9 @@ namespace GridKit
         using Parameter = typename GenClassicalDataT::Parameters;
         using Variable  = typename GenClassicalDataT::MonitorableVariables;
 
-        auto data                       = makeGenClassicalData();
-        data.parameters[Parameter::mva] = RealT{50.0};
+        auto data                                                           = makeGenClassicalData();
+        data.parameters[Parameter::mva]                                     = RealT{50.0};
+        data.initial_values[PhasorDynamics::GenClassicalInitialValues::efd] = std::sqrt(RealT{2.0});
         data.monitored_variables.insert(Variable::ir);
         data.monitored_variables.insert(Variable::p);
 
@@ -278,7 +287,7 @@ namespace GridKit
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -304,7 +313,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Checks the speed output and the seeded pmech and efd inputs.
+       * @brief Checks the speed output and read-only pmech and efd inputs.
        */
       TestOutcome signals()
       {
@@ -314,8 +323,9 @@ namespace GridKit
         using Inputs    = PhasorDynamics::GenClassicalSignalInputs;
         using Outputs   = PhasorDynamics::GenClassicalSignalOutputs;
 
-        auto data                       = makeGenClassicalData();
-        data.parameters[Parameter::mva] = RealT{50.0};
+        auto data                                                           = makeGenClassicalData();
+        data.parameters[Parameter::mva]                                     = RealT{50.0};
+        data.initial_values[PhasorDynamics::GenClassicalInitialValues::efd] = std::sqrt(RealT{2.0});
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         PhasorDynamics::SignalNode<ScalarT, IdxT>   speed;
@@ -343,10 +353,13 @@ namespace GridKit
         success *= gen.verify().passed();
         success *= speed.linked();
 
-        gen.initialize();
+        success     *= (gen.initialize() == 0);
+        success     *= isEqual(pmech.read(), 0.0, tol_);
+        success     *= isEqual(efd.read(), 0.0, tol_);
+        pmech_value  = 1.0;
+        efd_value    = std::sqrt(RealT{2.0});
         gen.evaluateResidual();
 
-        // With Ra = 0 the seeded system-base mechanical power equals the terminal power.
         success *= isEqual(speed.read(), 0.0, tol_);
         success *= isEqual(pmech.read(), 1.0, tol_);
         success *= isEqual(efd.read(), std::sqrt(RealT{2.0}), tol_);
@@ -463,7 +476,7 @@ namespace GridKit
       std::vector<DependencyTracking::Variable::DependencyMap> DependencyTrackingJacobian()
       {
         DependencyTracking::Variable                                     Vr1{1.0};
-        DependencyTracking::Variable                                     Vi1{1.0};
+        DependencyTracking::Variable                                     Vi1{0.0};
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT>          bus(Vr1, Vi1);
         auto                                                             data = makeGenClassicalData();
         PhasorDynamics::GenClassical<DependencyTracking::Variable, IdxT> gen(data);
@@ -498,7 +511,7 @@ namespace GridKit
       std::vector<DependencyTracking::Variable::DependencyMap> EnzymeJacobian()
       {
         ScalarT                                     Vr1{1.0};
-        ScalarT                                     Vi1{1.0};
+        ScalarT                                     Vi1{0.0};
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(Vr1, Vi1);
         auto                                        data = makeGenClassicalData();
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);

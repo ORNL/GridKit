@@ -21,9 +21,25 @@ namespace GridKit
     LoadZIP<scalar_type, index_type>::LoadZIP(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
       initializeParameters(data);
       initializeMonitor();
       size_ = 2;
+    }
+
+    template <typename scalar_type, typename index_type>
+    void LoadZIP<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader initial_values(data, "LoadZIP");
+
+      this->has_initial_values_ = false;
+      ir_                       = initial_values.requireReal(InitialValue::ir);
+      ii_                       = initial_values.requireReal(InitialValue::ii);
+      this->has_initial_values_ = true;
     }
 
     template <typename scalar_type, typename index_type>
@@ -34,14 +50,10 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void LoadZIP<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
+      using Parameter = typename ModelDataT::Parameters;
 
-      const Model::ParameterReader    parameters(data, "LoadZIP");
-      const Model::InitialValueReader initial_values(data, "LoadZIP");
+      const Model::ParameterReader parameters(data, "LoadZIP");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
       alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
       alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
 
@@ -91,43 +103,36 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * Initialization of the load model
-     *
-     */
+    /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
-      const ScalarT vr = Vr();
-      const ScalarT vi = Vi();
-
-      const RealT vm0 = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
-      if (!(vm0 > RealT{0}) || !std::isfinite(vm0))
+      if (!this->allocated_ || !this->verifyAndLog())
       {
         return 1;
       }
-      Vnom_ = vm0;
-
-      G_ = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (Vnom_ * Vnom_);
-      B_ = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (Vnom_ * Vnom_);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir_;
-      y[1]  = ii_;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+      if (!this->has_initial_values_)
       {
-        this->initializeDependencyTrackingVariableNumbers();
+        Log::error() << "LoadZIP: missing initial values\n";
+        return 1;
       }
 
-      return 0;
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+
+      const RealT vm = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
+      if (!(vm > ZERO<RealT>) || !std::isfinite(vm))
+      {
+        return 1;
+      }
+      Vnom_             = vm;
+      G_                = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (vm * vm);
+      B_                = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (vm * vm);
+      const ScalarT y[] = {ScalarT{ir_}, ScalarT{ii_}};
+
+      return this->finishInitialization(*this, y, wb, nullptr);
     }
 
     /**

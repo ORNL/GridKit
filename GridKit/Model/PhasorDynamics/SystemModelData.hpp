@@ -93,6 +93,7 @@ namespace GridKit
       /// Additional comments about the case being described by this model
       std::string case_comments;
 
+      bool  has_state{false}; ///< A complete operating point was supplied.
       RealT freq_base{60.0};  ///< System frequency base in Hz
       RealT va_base{100.0e6}; ///< System power base in VA
 

@@ -62,8 +62,8 @@ System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage and current-balance residuals
-`pmech` | Input  | Unknown | Mechanical-power input; held constant when unconnected
-`efd`   | Input  | Unknown | Field-voltage input; held constant when unconnected
+`pmech` | Input  | Known   | Mechanical-power input; held constant when unconnected
+`efd`   | Input  | Known   | Field-voltage input; held constant when unconnected
 `speed` | Output | Known   | Machine speed-deviation output
 
 ## Model Variables
@@ -163,8 +163,7 @@ I_i^{\mathrm{bus}}
 
 ## Initialization
 
-The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
-zero. The remaining variables are initialized from the steady-state GENSAL
+The supplied terminal current, mechanical power, field voltage, and speed must agree at the initial bus voltage. The remaining variables are initialized from the steady-state GENSAL
 equations.
 
 ```math

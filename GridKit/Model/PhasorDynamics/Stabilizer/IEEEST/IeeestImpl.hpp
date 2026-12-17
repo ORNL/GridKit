@@ -28,9 +28,25 @@ namespace GridKit
       Ieeest<scalar_type, index_type>::Ieeest(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
       {
+        if (!data.initial_values.empty())
+        {
+          setInitialValues(data);
+        }
         initializeParameters(data);
         initializeMonitor();
         size_ = 12;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Ieeest<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "Ieeest");
+
+        this->has_initial_values_ = false;
+        input_                    = initial_values.requireReal(InitialValue::input);
+        output_                   = initial_values.requireReal(InitialValue::output);
+        this->has_initial_values_ = true;
       }
 
       template <typename scalar_type, typename index_type>
@@ -157,48 +173,29 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::initialize()
       {
-        if (!this->verifyAndLog())
+        if (!this->allocated_ || !this->verifyAndLog())
         {
-          Log::error() << "Ieeest: cannot initialize with invalid configuration\n";
           return 1;
         }
-
-        auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
-        const ScalarT u          = input_port.readSignal();
-
-        auto* y  = y_.getData();
-        auto* yp = yp_.getData();
-
-        for (IdxT i = 0; i < size_; ++i)
+        if (!this->has_initial_values_)
         {
-          y[static_cast<size_t>(i)]  = 0.0;
-          yp[static_cast<size_t>(i)] = 0.0;
+          Log::error() << "Ieeest: missing initial values\n";
+          return 1;
         }
+        using External = IeeestExternalVariables;
+        ScalarT ws[Utilities::enum_size<External>()]{};
+        ws[static_cast<size_t>(External::U)] = input_;
 
-        ws_.getData()[0] = u;
-
-        y[0] = use_notch_ * u;
-        y[4] = u;
-        y[5] = u;
-        y[6] = u;
-        y[7] = u;
-        y[8] = u;
-        y[9] = u;
-
-        // Preserve the current T6 = 0 bypass behavior.
-        y[10] = bypass_T6_block_ * Ks_ * u;
-        y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+        ScalarT y[12]{};
+        y[0] = use_notch_ * input_;
+        for (size_t i = 4; i <= 9; ++i)
         {
-          this->initializeDependencyTrackingVariableNumbers();
+          y[i] = input_;
         }
+        y[10] = bypass_T6_block_ * Ks_ * input_;
+        y[11] = output_;
 
-        y_.setDataUpdated();
-        yp_.setDataUpdated();
-
-        return 0;
+        return this->finishInitialization(*this, y, nullptr, ws);
       }
 
       template <typename scalar_type, typename index_type>

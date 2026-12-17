@@ -87,12 +87,13 @@ namespace GridKit
 
       ~GenClassical();
 
-      int setGridKitComponentID(IdxT) override final;
-      int allocate() override final;
-      int initialize() override final;
-      int tagDifferentiable() override final;
-      int setAbsoluteTolerance(RealT rel_tol) override final;
-      int evaluateResidual() override final;
+      int  setGridKitComponentID(IdxT) override final;
+      int  allocate() override final;
+      void setInitialValues(const ModelDataT& data);
+      int  initialize() override final;
+      int  tagDifferentiable() override final;
+      int  setAbsoluteTolerance(RealT rel_tol) override final;
+      int  evaluateResidual() override final;
 
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;
@@ -147,8 +148,6 @@ namespace GridKit
       SignalPortsT ports_;
 
       /* Initial terminal current on system base */
-      RealT ir_{0.0};
-      RealT ii_{0.0};
 
       /* Input parameters */
       RealT H_{3.0};
@@ -162,11 +161,16 @@ namespace GridKit
       RealT B_;
 
       /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0};
-      ScalarT efd_set_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
+
+      // Boundary values on system base
+      RealT ir_{};
+      RealT ii_{};
+      RealT pmech_{};
+      RealT efd_{};
+      RealT speed_{};
     };
 
   } // namespace PhasorDynamics

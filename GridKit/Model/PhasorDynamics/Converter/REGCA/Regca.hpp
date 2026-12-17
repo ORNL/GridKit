@@ -114,13 +114,14 @@ namespace GridKit
 
         ~Regca();
 
-        int setGridKitComponentID(IdxT component_id) override final;
-        int allocate() override final;
-        int initialize() override final;
-        int tagDifferentiable() override final;
-        int setAbsoluteTolerance(RealT rel_tol) override final;
-        int evaluateResidual() override final;
-        int evaluateJacobian() override final;
+        int  setGridKitComponentID(IdxT component_id) override final;
+        int  allocate() override final;
+        void setInitialValues(const ModelDataT& data);
+        int  initialize() override final;
+        int  tagDifferentiable() override final;
+        int  setAbsoluteTolerance(RealT rel_tol) override final;
+        int  evaluateResidual() override final;
+        int  evaluateJacobian() override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -217,10 +218,6 @@ namespace GridKit
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
-        // Initial terminal current on system base
-        RealT ir_{0};
-        RealT ii_{0};
-
         // Input parameters
         RealT mva_base_{0};
         RealT Tg_{0};
@@ -244,12 +241,16 @@ namespace GridKit
         RealT use_rqmax_{0};
         RealT use_rqmin_{0};
 
-        // Unattached command setpoints
-        ScalarT ipcmd_set_{0};
-        ScalarT iqcmd_set_{0};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        // Boundary values on system base
+        RealT ir_{};
+        RealT ii_{};
+        RealT ipcmd_{};
+        RealT iqcmd_{};
+        RealT pbranch_{};
+        RealT qbranch_{};
       };
     } // namespace Converter
   } // namespace PhasorDynamics

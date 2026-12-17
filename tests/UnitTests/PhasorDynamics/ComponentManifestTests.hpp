@@ -144,6 +144,19 @@ namespace GridKit
                                                          std::type_identity<data_type>,
                                                          const auto& model_manifest)
             {
+              constexpr auto covered = []<typename Ports>()
+              {
+                for (const auto port : Utilities::enum_values<Ports>())
+                {
+                  if (!Utilities::enum_cast<typename data_type::InitialValues>(Utilities::enum_name(port)))
+                  {
+                    return false;
+                  }
+                }
+                return true;
+              };
+              static_assert(covered.template operator()<typename data_type::SignalInputs>());
+              static_assert(covered.template operator()<typename data_type::SignalOutputs>());
               class_names.insert(model_manifest.class_name);
               ++visited;
 

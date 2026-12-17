@@ -69,6 +69,8 @@ namespace GridKit
 
       virtual ~Branch();
 
+      void setInitialValues(const ModelDataT& data);
+
       virtual int setGridKitComponentID(IdxT) override final;
       virtual int allocate() override final;
       virtual int initialize() override final;
@@ -201,6 +203,11 @@ namespace GridKit
       RealT                               in_service_{1.0}; ///< 1 in service, 0 out of service
       IdxT                                bus1_id_{0};
       IdxT                                bus2_id_{0};
+
+      RealT ir1_{};
+      RealT ii1_{};
+      RealT ir2_{};
+      RealT ii2_{};
 
       RealT g11_{0.0};
       RealT b11_{0.0};

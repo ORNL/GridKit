@@ -9,6 +9,7 @@ int main()
   result += test.validation();
   result += test.initializationAndSignals();
   result += test.initializationDomain();
+  result += test.initializationRepeatability();
   result += test.residualEquations();
   result += test.reactiveControl();
   result += test.activePowerControl();

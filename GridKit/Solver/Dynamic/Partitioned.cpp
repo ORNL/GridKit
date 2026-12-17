@@ -83,7 +83,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Partitioned<ScalarT, IdxT>::configureSimulation()
     {
-      checkOutput(model_->initialize(), "Evaluator::initialize");
+      if (model_->initialize() != 0)
+      {
+        throw std::runtime_error("Model initialization failed");
+      }
       checkOutput(model_->tagDifferentiable(), "Evaluator::tagDifferentiable");
       validateAndBuildIndices();
       allocateStateVectors();

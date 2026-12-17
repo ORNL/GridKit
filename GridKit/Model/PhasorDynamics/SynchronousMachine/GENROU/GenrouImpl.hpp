@@ -24,11 +24,30 @@ namespace GridKit
     Genrou<scalar_type, index_type>::Genrou(const ModelDataT& data)
       : monitor_(std::make_unique<MonitorT>(data))
     {
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
       initializeParameters(data);
       initializeMonitor();
 
       size_ = 17;
       setDerivedParams();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Genrou<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValue = typename ModelDataT::InitialValues;
+      const Model::InitialValueReader initial_values(data, "Genrou");
+
+      this->has_initial_values_ = false;
+      ir_                       = initial_values.requireReal(InitialValue::ir);
+      ii_                       = initial_values.requireReal(InitialValue::ii);
+      pmech_                    = initial_values.requireReal(InitialValue::pmech);
+      efd_                      = initial_values.requireReal(InitialValue::efd);
+      speed_                    = initial_values.requireReal(InitialValue::speed);
+      this->has_initial_values_ = true;
     }
 
     template <typename scalar_type, typename index_type>
@@ -40,15 +59,11 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void Genrou<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
     {
-      using Parameter    = typename ModelDataT::Parameters;
-      using InitialValue = typename ModelDataT::InitialValues;
-      using Buses        = typename ModelDataT::Buses;
+      using Parameter = typename ModelDataT::Parameters;
+      using Buses     = typename ModelDataT::Buses;
 
-      const Model::ParameterReader    parameters(data, "Genrou");
-      const Model::InitialValueReader initial_values(data, "Genrou");
+      const Model::ParameterReader parameters(data, "Genrou");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -177,21 +192,28 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the branch model
-     *
-     */
+    /// Solve the internal steady state at the supplied boundary values.
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::initialize()
     {
-      // Network Frame Terminal Values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      if (!this->allocated_ || !this->verifyAndLog())
+      {
+        return 1;
+      }
+      if (!this->has_initial_values_)
+      {
+        Log::error() << "Genrou: missing initial values\n";
+        return 1;
+      }
 
-      // The subtransient-flux magnitude is invariant under the rotor-frame
-      // rotation, so saturation is available directly from network quantities.
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+      const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
+
+      const ScalarT ir{this->toComponentBase(ir_)};
+      const ScalarT ii{this->toComponentBase(ii_)};
       const ScalarT Vint_r = vr + Ra_ * ir - Xqpp_ * ii;
       const ScalarT Vint_i = vi + Ra_ * ii + Xqpp_ * ir;
       ScalarT       psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
@@ -210,9 +232,8 @@ namespace GridKit
       ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
       ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
 
-      ScalarT omega(0.0);
-      auto*   y  = y_.getData();
-      auto*   yp = yp_.getData();
+      const ScalarT omega{speed_};
+      ScalarT       y[17]{};
 
       y[0]           = delta;
       y[1]           = omega;
@@ -236,38 +257,7 @@ namespace GridKit
       y[15]       = ir;
       y[16]       = ii;
 
-      // TODO: Writing to an input signal seems very wrong. Check to see if this
-      //       could be handled differently
-
-      // Convert Te to system base for governor PM signal.
-      ScalarT Te = y[12];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
-
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
-      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
-
-      for (IdxT i = 0; i < size_; ++i)
-      {
-        yp[static_cast<size_t>(i)] = 0.0;
-      }
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-      {
-        this->initializeDependencyTrackingVariableNumbers();
-      }
-
-      return 0;
+      return this->finishInitialization(*this, y, wb, ws);
     }
 
     /**
@@ -428,14 +418,14 @@ namespace GridKit
       auto* ws = ws_.getData();
 
       // Mechanical Power
-      ws[0] = pmech_set_;
+      ws[0] = pmech_;
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         ws[0] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      ws[1] = efd_set_;
+      ws[1] = efd_;
       if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         ws[1] = efd_port.readSignal();
