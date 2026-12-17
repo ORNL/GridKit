@@ -112,7 +112,7 @@ namespace GridKit
      * @param[in] input Input to connect.
      * @param[in] component Component whose values the input reads.
      * @param[in] indices Local index in `component` of each of those values.
-     * @return 0 on success, 1 if `indices` has the wrong size or an index is out of range.
+     * @return 0 on success, 1 if the connection is fixed, `indices` has the wrong size or an index is out of range.
      *
      * @pre `setLayout` has sized both components.
      */
@@ -148,12 +148,12 @@ namespace GridKit
      * @param[in] component Component to connect to.
      * @param[in] indices Local index in `component` of each variable.
      * @param[in] limit Number of local variables of `component` that the connection may name.
-     * @return 0 on success, 1 if `indices` has the wrong size or an index reaches `limit`.
+     * @return 0 on success, 1 for a fixed connection or invalid indices.
      */
     template <typename scalar_type, typename index_type>
     int Component<scalar_type, index_type>::connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit)
     {
-      if (indices.size() != connection.indices.size())
+      if (connection.fixed || indices.size() != connection.indices.size())
       {
         return 1;
       }

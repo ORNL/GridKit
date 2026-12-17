@@ -21,23 +21,14 @@
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/ComponentManifest.hpp>
+#include <GridKit/Model/Parameter.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
   namespace EMT
   {
-    /// Parameter `key` of the model data, and its member
-    template <typename KeyT, typename DataT, typename MemberT>
-    struct Parameter
-    {
-      KeyT    key;
-      MemberT DataT::* member;
-    };
-
-    /// Clang 16 has no aggregate deduction
-    template <typename KeyT, typename DataT, typename MemberT>
-    Parameter(KeyT, MemberT DataT::*) -> Parameter<KeyT, DataT, MemberT>;
+    using Model::Parameter;
 
     template <typename T>
     using Matrix = std::vector<std::vector<T>>;
@@ -123,7 +114,8 @@ namespace GridKit
               Utilities::SizedEnum inputs_type,
               Utilities::SizedEnum outputs_type,
               Utilities::SizedEnum variables_type,
-              Utilities::SizedEnum initial_values_type>
+              Utilities::SizedEnum initial_values_type,
+              Utilities::SizedEnum ratings_type = Utilities::EmptyEnum>
     struct ComponentManifest
     {
     private:
@@ -132,6 +124,7 @@ namespace GridKit
       using InputsT        = inputs_type;
       using OutputsT       = outputs_type;
       using VariablesT     = variables_type;
+      using RatingsT       = ratings_type;
       using InitialValuesT = initial_values_type;
 
       template <typename entry_type, typename enum_type>
@@ -141,6 +134,7 @@ namespace GridKit
       std::string_view                                                 class_name;
       std::string_view                                                 description;
       TableT<Model::ParameterEntry<ParametersT>, ParametersT>          parameters;
+      TableT<Model::ParameterEntry<RatingsT>, RatingsT>                ratings{};
       TableT<Model::PortEntry<BusesT>, BusesT>                         buses;
       TableT<Model::PortEntry<InputsT>, InputsT>                       inputs;
       TableT<Model::PortEntry<OutputsT>, OutputsT>                     outputs;
@@ -151,6 +145,7 @@ namespace GridKit
       consteval bool complete() const
       {
         return !class_name.empty() && !description.empty() && Model::entriesComplete(parameters)
+               && Model::entriesComplete(ratings) && Utilities::enum_names_distinct<ParametersT, RatingsT>()
                && Model::entriesComplete(buses) && Model::entriesComplete(inputs)
                && Model::entriesComplete(outputs) && Model::entriesComplete(variables)
                && Model::entriesComplete(initial_values);

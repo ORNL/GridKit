@@ -160,7 +160,7 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 
 ```math
 \begin{aligned}
-  0 &= -\dot V_M + \dfrac{1}{T_M} (V_T - V_M) \\
+  0 &= -\dot V_M + \dfrac{1}{T_M} s_L (V_T - V_M) \\
   0 &= -\dot I_q +
     \begin{cases}
       \text{min}(f_q, R_q^{\max})

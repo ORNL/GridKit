@@ -56,6 +56,13 @@ Model | Required initial values
 `VoltageSource` | `i`, phase currents injected into the bus [A]
 `Pll` | `v`, `theta`, `omega`
 `Pmu` | `v`, `i`, `vrms`, `theta`, `omega`, `p`, `q`
+`Switch` | `i12`, `open` (0 closed, 1 open per phase)
+`LoadRLC` | `i`, phase currents injected into the bus [A]
+`Machine` | `theta`, `omega`, `pm`, `efd`, `i`, `id`, `iq`, `i0`, `ifd`, `i1d`, `i1q`, `i2q`, `te`
+`Transformer` | `i1`, `i2`, `e1`, `e2`, `im1`, `im2`, `iw1`, `iw2`
+`Park` | `abc`, `theta`, `dq`, `axis`
+`Regca` | `vt`, `theta`, `ipcmd`, `iqcmd`, `i`
+[Controllers](Component/Controller/README.md) | All inputs and the variables listed under “Read by other models”
 
 An input left out of the case requires constants. The parent device
 initializes its submodels. For a 2 Ω load and an operator of gain 0.5 S

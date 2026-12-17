@@ -1,5 +1,60 @@
 # Cases
 
+## EMT
+
+::::{grid} 1 1 2 2
+:gutter: 3
+
+:::{grid-item-card} ACTIVSg200
+:link: EMT/ACTIVSg200/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/ACTIVSg200/ACTIVSg200.png
+:class-card: gk-card
+:::
+
+:::{grid-item-card} Hawaii
+:link: EMT/Hawaii/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/Hawaii/hawaii.png
+:class-card: gk-card
+:::
+
+:::{grid-item-card} Hawaii Complete
+:link: EMT/HawaiiComplete/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/Hawaii/hawaii.png
+:class-card: gk-card
+:::
+
+:::{grid-item-card} WECC240
+:link: EMT/WECC240/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/WECC240/WECC240.jpg
+:class-card: gk-card
+:::
+
+:::{grid-item-card} Toy Cases
+:link: EMT/Toy/README
+:link-type: doc
+:class-card: gk-card
+
+Small cases of the EMT examples.
+:::
+
+::::
+
+```{toctree}
+:maxdepth: 1
+:titlesonly:
+:hidden:
+
+ACTIVSg200 <EMT/ACTIVSg200/README>
+Hawaii <EMT/Hawaii/README>
+Hawaii Complete <EMT/HawaiiComplete/README>
+WECC240 <EMT/WECC240/README>
+Toy Cases <EMT/Toy/README>
+```
+
 ## OptimalPowerFlow
 
 ::::{grid} 1 1 2 2

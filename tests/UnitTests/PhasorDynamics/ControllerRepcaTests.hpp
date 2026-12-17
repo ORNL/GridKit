@@ -234,14 +234,12 @@ namespace GridKit
 
         auto* y                = floored.repca.y().getData();
         y[index(Vars::VMEAS)] -= 0.001;
-        y[index(Vars::QMEAS)] -= 0.002;
         y[index(Vars::PMEAS)] -= 0.003;
         y[index(Vars::PREF)]  -= 0.004;
         floored.repca.y().setDataUpdated();
         success *= (floored.repca.evaluateResidual() == 0);
-        const std::array<VariableValue, 4> floored_residuals{{
+        const std::array<VariableValue, 3> floored_residuals{{
             {Vars::VMEAS, 1.0},
-            {Vars::QMEAS, 2.0},
             {Vars::PMEAS, 3.0},
             {Vars::PREF, 4.0},
         }};
@@ -811,7 +809,7 @@ namespace GridKit
 
         const std::array<VariableValue, Utilities::enum_size<Vars>()> expected_residuals{{
             {Vars::VMEAS, 0.4},
-            {Vars::QMEAS, 0.45},
+            {Vars::QMEAS, 0.2},
             {Vars::XQPI, -0.225},
             {Vars::XQLAG, 0.46},
             {Vars::PMEAS, 0.5},
@@ -1210,7 +1208,7 @@ namespace GridKit
         success *= (fixture.repca.evaluateResidual() == 0);
         const std::array<VariableValue, 7> expected_residuals{{
             {Vars::VMEAS, 0.3},
-            {Vars::QMEAS, 0.35},
+            {Vars::QMEAS, 0.1},
             {Vars::XQPI, -0.325},
             {Vars::XQLAG, 0.36},
             {Vars::PMEAS, 0.4},
@@ -2189,7 +2187,7 @@ namespace GridKit
       {
         return {
             {{index(Vars::VMEAS), -6.0}, {index(Vars::VCTRL), 5.0}},
-            {{index(Vars::QMEAS), -6.0}, {externalColumn(index(Ext::q)), 10.0}},
+            {{index(Vars::QMEAS), -1.0}, {externalColumn(index(Ext::q)), 0.0}},
             {{index(Vars::XQPI), -1.75},
              {index(Vars::SFRZ), 0.15},
              {index(Vars::ERQLIM), 0.0},
@@ -2236,6 +2234,9 @@ namespace GridKit
       std::vector<DependencyTracking::Variable::DependencyMap> expectedJacobianAllFlagsOff() const
       {
         auto expected                = expectedJacobian();
+        expected[index(Vars::VMEAS)] = {{index(Vars::VMEAS), -1.0}, {index(Vars::VCTRL), 0.0}};
+        expected[index(Vars::QMEAS)] = {{index(Vars::QMEAS), -6.0}, {externalColumn(index(Ext::q)), 10.0}};
+        expected[index(Vars::PMEAS)] = {{index(Vars::PMEAS), -1.0}, {externalColumn(index(Ext::p)), 0.0}};
         expected[index(Vars::VCTRL)] = {
             {index(Vars::VLDC), 0.0},
             {index(Vars::VDROOP), 1.0},
@@ -2265,7 +2266,7 @@ namespace GridKit
       {
         auto expected                                    = expectedJacobian();
         expected[index(Vars::VMEAS)][index(Vars::VMEAS)] = -7.5;
-        expected[index(Vars::QMEAS)][index(Vars::QMEAS)] = -7.5;
+        expected[index(Vars::QMEAS)][index(Vars::QMEAS)] = -2.5;
         expected[index(Vars::XQPI)][index(Vars::XQPI)]   = -3.25;
         expected[index(Vars::XQLAG)][index(Vars::XQLAG)] = -2.9;
         expected[index(Vars::PMEAS)][index(Vars::PMEAS)] = -5.0;

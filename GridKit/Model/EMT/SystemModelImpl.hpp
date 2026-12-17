@@ -242,7 +242,36 @@ namespace GridKit
             ComponentT& component = model;
             wire(std::type_identity<typename ModelT::BusesT>{}, "bus", component.buses_, device.buses, &SystemModel::connectBus, [&device](Connection&, std::string_view name)
                  { throw std::invalid_argument(std::format("{}: bus '{}' is not connected", device.id, name)); });
-            wire(std::type_identity<typename ModelT::InputsT>{}, "input", component.inputs_, device.inputs, &SystemModel::connect, [this](Connection& input, std::string_view)
+
+            // An input with a `ZERO_CROSSING` reads constant signals of its own, which take the command that the case names
+            std::map<std::string, std::string> inputs = device.inputs;
+            if constexpr (requires { ModelT::ZERO_CROSSING; })
+            {
+              auto& input          = component.inputs_[static_cast<IdxT>(ModelT::ZERO_CROSSING.input)];
+              input.fixed          = true;
+              const auto name      = Utilities::enum_name(ModelT::ZERO_CROSSING.input);
+              const auto reference = inputs.extract(std::string{name});
+              if (!reference.empty())
+              {
+                Command command{{}, &input, &component, component.offset(ModelT::ZERO_CROSSING.variable)};
+                command.source.indices.resize(command.input->indices.size());
+                if (connect(command.source, reference.mapped()) != 0)
+                {
+                  throw std::invalid_argument(
+                      std::format("{}: input '{}' does not fit '{}'", device.id, name, reference.mapped()));
+                }
+
+                const auto* signal = modelCast<Signal<ScalarT, IdxT>>(command.source.component);
+                if (signal == nullptr || !signal->constant())
+                {
+                  throw std::invalid_argument(
+                      std::format("{}: input '{}' needs a constant signal", device.id, name));
+                }
+                commands_.push_back(std::move(command));
+              }
+            }
+
+            wire(std::type_identity<typename ModelT::InputsT>{}, "input", component.inputs_, inputs, &SystemModel::connect, [this](Connection& input, std::string_view)
                  {
                    if (input.component == nullptr)
                    {
@@ -567,6 +596,7 @@ namespace GridKit
       {
         return 1;
       }
+      waiting_.clear();
       std::vector<InitialState> state(size());
       for (const auto* block : {constants_, signals_})
       {
@@ -608,6 +638,19 @@ namespace GridKit
       }
       y_.setDataUpdated();
       yp_.setDataUpdated();
+
+      // A shared command and the contact positions must agree before any event.
+      for (const auto& command : commands_)
+      {
+        for (IdxT k = 0; k < command.source.indices.size(); ++k)
+        {
+          if (command.source.component->y_.getData()[command.source.indices[k]] != constants_->y_.getData()[command.input->indices[k]])
+          {
+            Log::error() << command.model->id() << ": initial contact position disagrees with its command\n";
+            return 1;
+          }
+        }
+      }
 
       // An input may read a variable initialized by a later component.
       for (auto* component : blocks_)
