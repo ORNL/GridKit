@@ -96,7 +96,8 @@ None.
 
 ## Initialization
 
-None.
+Supply the phase voltages `v` in volts. The current injections must sum to
+zero in each phase.
 
 ## Monitors
 

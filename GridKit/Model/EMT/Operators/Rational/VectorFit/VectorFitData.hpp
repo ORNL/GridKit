@@ -44,16 +44,26 @@ namespace GridKit
       v, ///< Imaginary memory states for conjugate pairs
     };
 
+    /// Initial values of a `VectorFit`
+    enum class VectorFitInitialValues : size_t
+    {
+      u, ///< Input vector
+      y, ///< Output vector
+    };
+
     /// Data of a `VectorFit`
     template <typename RealT, typename IdxT>
     struct VectorFitData
     {
-      using Parameters = VectorFitParameters;
+      using Parameters    = VectorFitParameters;
+      using InitialValues = VectorFitInitialValues;
 
       Matrix<RealT>                    D;
       Matrix<RealT>                    E;
       std::vector<Pair<RealT>>         poles;
       Matrix<std::vector<Pair<RealT>>> residues;
+
+      std::map<InitialValues, InitialValue<RealT>> initial_values;
 
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::D, &VectorFitData::D},
                                              Parameter{Parameters::E, &VectorFitData::E},
@@ -62,28 +72,32 @@ namespace GridKit
     };
 
     /// Type of the manifest of a `VectorFit`
-    using VectorFitManifest = ComponentManifest<VectorFitParameters, Utilities::EmptyEnum, VectorFitInputs, VectorFitOutputs, VectorFitInternalVariables>;
+    using VectorFitManifest = ComponentManifest<VectorFitParameters, Utilities::EmptyEnum, VectorFitInputs, VectorFitOutputs, VectorFitInternalVariables, VectorFitInitialValues>;
 
     /// Units, symbols and descriptions of a `VectorFit`
     inline constexpr VectorFitManifest VECTORFIT_MANIFEST{
-        .class_name  = "VectorFit",
-        .description = "Vector-fitted rational operator",
-        .parameters  = {{
+        .class_name     = "VectorFit",
+        .description    = "Vector-fitted rational operator",
+        .parameters     = {{
             {VectorFitParameters::D, "[y]/[u]", "\\mathbf{D}", "Input coefficients by output and input"},
             {VectorFitParameters::E, "\\mathrm{s}[y]/[u]", "\\mathbf{E}", "Input derivative coefficients by output and input"},
             {VectorFitParameters::poles, "\\mathrm{s}^{-1}", "\\mathbf{p}", "Poles"},
             {VectorFitParameters::residues, "[y]/(\\mathrm{s}[u])", "\\mathbf{R}", "Residues by output, input and pole"},
         }},
-        .buses       = {},
-        .inputs      = {{
+        .buses          = {},
+        .inputs         = {{
             {VectorFitInputs::u, "Input vector"},
         }},
-        .outputs     = {{
+        .outputs        = {{
             {VectorFitOutputs::y, "Output vector"},
         }},
-        .variables   = {{
+        .variables      = {{
             {VectorFitInternalVariables::w, "\\mathrm{s}[u]", "Real memory states"},
             {VectorFitInternalVariables::v, "\\mathrm{s}[u]", "Imaginary memory states"},
+        }},
+        .initial_values = {{
+            {VectorFitInitialValues::u, "[u]", "Input vector"},
+            {VectorFitInitialValues::y, "[y]", "Output vector"},
         }},
     };
 

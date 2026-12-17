@@ -45,6 +45,7 @@ namespace GridKit
       explicit Signal(const ModelDataT& data);
 
       Model::ConfigurationChecks verify() const override;
+      int                        initialize() override;
       int                        allocate() override;
       int                        tagDifferentiable() override;
 
@@ -52,6 +53,13 @@ namespace GridKit
       void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+      int initializeSignals(std::span<InitialState> state) override;
+
+      void setInitialValues(const ModelDataT& data);
+
+      InitialValue<RealT> s_;
+
       IdxT num_signals_{0};  ///< Number of scalar signals
       IdxT s_offset_{0};     ///< First local index of `s`
       bool constant_{false}; ///< Whether the signals are constant

@@ -38,15 +38,30 @@ signal that the system adds.
 
 ## State File
 
-Initial values by bus number and device id: internal variables, inputs that
-the case leaves out, outputs that an input reads, and submodels nested by
-symbol. A number is a constant. A complex value is the peak phasor, at the
-initial time, of a sinusoid at `frequency` [Hz]. Omitted values are zero.
+Supply every bus by number and every device by id, including zero values.
+Both ends of a connection must agree. Each vector contains either constants
+or peak phasors `[re, im]` at the initial time. Phasors require a positive
+`frequency` $f$ in Hz. For each phasor $\hat{x}$ the initial value is
+$\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x}$.
+
+Model | Required initial values
+----- | -----------------------
+`Bus` | `v`, phase voltages [V]
+`LoadZ` | `i`, phase currents injected into the bus [A]
+`Signal` | `s`, signal values
+`VectorFit` | `u` and `y`, input and output vectors, including unconnected ports
+
+An input left out of the case requires constants. The parent device
+initializes its submodels. For a 2 Ω load and an operator of gain 0.5 S
+injecting at the same bus, a consistent state is
 
 ```json
 {
   "frequency": 60.0,
-  "buses": {"1": {"v": [[7.0, -6.5]]}},
-  "devices": {"LD1": {"i": [[-2.5, 1.25]], "z": {"w": [[-0.25, 0.5]]}}, "Y1": {"u": [1.0]}}
+  "buses": {"1": {"v": [[2.0, -1.0]]}},
+  "devices": {
+    "LD1": {"i": [[-1.0, 0.5]]},
+    "Y1": {"u": [[2.0, -1.0]], "y": [[1.0, -0.5]]}
+  }
 }
 ```

@@ -12,6 +12,11 @@ int main()
   GridKit::Testing::SystemTests    test;
 
   result += test.sinusoidalState();
+  result += test.initialValues();
+  result += test.replaceState();
+  result += test.connectedState();
+  result += test.poleResidual();
+  result += test.constantState();
   result += test.invalidInput();
   result += test.absoluteTolerances();
   result += test.differentialVariables();

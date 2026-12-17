@@ -41,7 +41,8 @@ namespace GridKit
      */
     template <typename scalar_type, typename index_type>
     SystemModel<scalar_type, index_type>::SystemModel(const SystemModelData<RealT, IdxT>& data)
-      : monitor_(std::make_unique<MonitorT>(this->time()))
+      : has_state_(data.has_state),
+        monitor_(std::make_unique<MonitorT>(this->time()))
     {
       this->id_ = "SystemModel";
       this->setSystemBase(data.freq_base, data.va_base);
@@ -117,7 +118,14 @@ namespace GridKit
       std::unique_ptr<ModelT> model;
       try
       {
-        model = std::make_unique<ModelT>(device.params.template get<typename ModelT::ModelDataT>());
+        using ModelDataT = typename ModelT::ModelDataT;
+        auto data        = device.params.template get<ModelDataT>();
+        for (const auto& [name, value] : device.initial_values)
+        {
+          const auto key = Utilities::enumKey<typename ModelDataT::InitialValues>(name, "initial value", device.id);
+          data.initial_values.emplace(key, value);
+        }
+        model = std::make_unique<ModelT>(data);
       }
       catch (const std::exception& error)
       {
@@ -218,6 +226,10 @@ namespace GridKit
                 {
                   absent(connection, Utilities::enum_name(symbol));
                   continue;
+                }
+                if (connection.component != nullptr)
+                {
+                  throw std::invalid_argument(std::format("{}: {} '{}' is connected by the model", device.id, kind, Utilities::enum_name(symbol)));
                 }
                 if ((this->*resolve)(connection, reference->second) != 0)
                 {
@@ -541,21 +553,104 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * @brief Mark the values and derivatives that the state has set.
-     *
-     * The initial values come from the state, so no component initializes
-     * itself.
-     *
-     * @return 0.
-     *
-     * @pre `allocate` has succeeded.
-     */
+    /// Buses precede devices. Each device initializes its own submodels.
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      if (!has_state_)
+      {
+        Log::error() << "EMT::SystemModel: missing initial values\n";
+        return 1;
+      }
+      if (y_.setToZero() != 0 || yp_.setToZero() != 0)
+      {
+        return 1;
+      }
+      std::vector<InitialState> state(size());
+      for (const auto* block : {constants_, signals_})
+      {
+        if (block != nullptr)
+        {
+          for (IdxT index : block->variable_indices_)
+          {
+            state[index].kind = block == constants_ ? InitialState::Kind::constant : InitialState::Kind::signal;
+          }
+        }
+      }
+      for (const auto& component : components_)
+      {
+        if (component.get() == constants_ || component.get() == signals_)
+        {
+          continue;
+        }
+        if (component->initialize() != 0 || component->initializeSignals(state) != 0)
+        {
+          Log::error() << "Failed to initialize " << component->id() << '\n';
+          return 1;
+        }
+      }
+      for (const auto* block : {constants_, signals_})
+      {
+        if (block != nullptr)
+        {
+          for (IdxT index : block->variable_indices_)
+          {
+            y_.getData()[index]  = state[index].value.real();
+            yp_.getData()[index] = -state[index].omega * state[index].value.imag();
+            if (!std::isfinite(yp_.getData()[index]))
+            {
+              Log::error() << "Nonfinite initial signal derivative at row " << index << '\n';
+              return 1;
+            }
+          }
+        }
+      }
       y_.setDataUpdated();
       yp_.setDataUpdated();
+
+      // An input may read a variable initialized by a later component.
+      for (auto* component : blocks_)
+      {
+        if (component->checkInitialState(state) != 0)
+        {
+          return 1;
+        }
+      }
+      return checkInitialResidual(state);
+    }
+
+    /// Check constant and sinusoidal injections separately, then the assembled DAE at the initial time.
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::checkInitialResidual(std::span<const InitialState> state)
+    {
+      for (const auto& [number, bus] : system_buses_)
+      {
+        for (IdxT phase = 0; phase < bus->size_; ++phase)
+        {
+          const auto& row = state[bus->residual_indices_[phase]];
+          for (const auto& balance : {row.dc, row.ac})
+          {
+            if (!std::isfinite(balance.scale) || !(std::abs(balance.sum) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, balance.scale)))
+            {
+              Log::error() << "Inconsistent current balance at bus " << number << ", phase " << phase << '\n';
+              return 1;
+            }
+          }
+        }
+      }
+      if (evaluateResidual() != 0)
+      {
+        return 1;
+      }
+      for (IdxT row = 0; row < size(); ++row)
+      {
+        const auto residual = f_.getData()[row];
+        if (!std::isfinite(state[row].scale) || !(std::abs(residual) <= INITIAL_STATE_TOLERANCE<RealT> * std::max(ONE<RealT>, state[row].scale)))
+        {
+          Log::error() << "Inconsistent initial state at row " << row << ", residual " << residual << '\n';
+          return 1;
+        }
+      }
       return 0;
     }
 

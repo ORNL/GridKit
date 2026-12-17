@@ -4,7 +4,7 @@ gridkit_add_library(
   HEADERS LoadZ.hpp LoadZData.hpp
   LINK_LIBRARIES
     PUBLIC
-    GridKit::emt_core
+    GridKit::emt_bus
     PUBLIC
     GridKit::emt_vector_fit)
 

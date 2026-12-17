@@ -59,7 +59,10 @@ namespace GridKit
         return num_inputs_;
       }
 
+      int initialize(const InitialValue<RealT>& u, InitialValue<RealT>& y);
+
       Model::ConfigurationChecks verify() const override;
+      int                        initialize() override;
       int                        setAbsoluteTolerance(RealT rel_tol) override;
       int                        allocate() override;
       int                        tagDifferentiable() override;
@@ -73,6 +76,17 @@ namespace GridKit
       void output(OutputsT output, const T* y, const T* yp, const T* u, const T* up, T* f) const;
 
     private:
+      using InitialState = typename ComponentT::InitialState;
+      int initializeSignals(std::span<InitialState> state) override;
+      int checkInitialState(std::span<InitialState> state) override;
+
+      void setInitialValues(const ModelDataT& data);
+
+      InitialValue<RealT> u_;
+      InitialValue<RealT> output_;
+
+      int response(const InitialValue<RealT>& u, InitialValue<RealT>& memory, InitialValue<RealT>& y) const;
+
       void initializeParameters(const ModelDataT& data);
 
       void coefficients(const Matrix<RealT>& matrix, RealVectorT& values) const;

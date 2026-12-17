@@ -9,6 +9,7 @@
 #include <fstream>
 #include <stdexcept>
 
+#include <GridKit/Model/EMT/StateJSONParser.hpp>
 #include <GridKit/Model/EMT/SystemModelDataJSONParser.hpp>
 
 namespace GridKit
@@ -28,6 +29,16 @@ namespace GridKit
         throw std::runtime_error("Could not open file " + file.string());
       }
       return parseSystemModelData(stream);
+    }
+
+    void applyState(const std::filesystem::path& file, SystemModelData<double, size_t>& data)
+    {
+      std::ifstream stream(file);
+      if (!stream)
+      {
+        throw std::runtime_error("Could not open file " + file.string());
+      }
+      applyState(json::parse(stream), data);
     }
   } // namespace EMT
 } // namespace GridKit

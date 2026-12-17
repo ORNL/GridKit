@@ -30,6 +30,48 @@ namespace GridKit
     {
       this->setLayout({num_signals_}, {}, {}, {});
       s_offset_ = this->offset(SignalInternalVariables::s);
+
+      if (!data.initial_values.empty())
+      {
+        setInitialValues(data);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void Signal<scalar_type, index_type>::setInitialValues(const ModelDataT& data)
+    {
+      using InitialValues = typename ModelDataT::InitialValues;
+      s_                  = requireInitialValue(data, InitialValues::s, num_signals_);
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Signal<scalar_type, index_type>::initialize()
+    {
+      if (constant_ && s_.omega != ZERO<RealT>)
+      {
+        Log::error() << this->id() << ": constant signals require numbers\n";
+        return 1;
+      }
+      // A signal listed in the case has no producer contributing to its residual.
+      if (!constant_ && std::ranges::any_of(s_.values, [](const auto& value)
+                                            { return std::abs(value) > INITIAL_STATE_TOLERANCE<RealT>; }))
+      {
+        Log::error() << this->id() << ": a nonzero signal needs a constant value or a connected output\n";
+        return 1;
+      }
+      return s_.initialize(this->y(InternalVariablesT::s), this->yp(InternalVariablesT::s));
+    }
+
+    template <typename scalar_type, typename index_type>
+    int Signal<scalar_type, index_type>::initializeSignals(std::span<InitialState> state)
+    {
+      for (IdxT entry = 0; entry < s_.values.size(); ++entry)
+      {
+        auto& row = state[this->variable_indices_[entry]];
+        row.value = s_.values[entry];
+        row.omega = s_.omega;
+      }
+      return 0;
     }
 
     /**

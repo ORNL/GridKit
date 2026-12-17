@@ -6,22 +6,17 @@
 
 #pragma once
 
-#include <algorithm>
+#include <cmath>
 #include <format>
+#include <map>
 #include <numbers>
-#include <optional>
-#include <span>
 #include <stdexcept>
-#include <vector>
+#include <string>
 
 #include <nlohmann/json.hpp>
 
-#include <GridKit/Constants.hpp>
-#include <GridKit/Model/EMT/ComponentData.hpp>
 #include <GridKit/Model/EMT/ComponentLibrary.hpp>
-#include <GridKit/Model/EMT/SystemModel.hpp>
-#include <GridKit/ScalarTraits.hpp>
-#include <GridKit/Utilities/Enum.hpp>
+#include <GridKit/Model/EMT/SystemModelData.hpp>
 
 namespace GridKit
 {
@@ -29,122 +24,133 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
-    /**
-     * @brief Internal variables, inputs that the case leaves out, outputs that an input reads and submodels of `model` by enumerator name
-     *
-     * A number is a constant. A complex value is the phasor, at the initial time,
-     * of a sinusoid of angular frequency `omega`.
-     */
-    template <typename ScalarT, typename IdxT, typename ModelT>
-    void applyEntries(const json&                                          entries,
-                      const SystemModel<ScalarT, IdxT>&                    system,
-                      ModelT&                                              model,
-                      std::optional<typename ScalarTraits<ScalarT>::RealT> omega)
+    /// Read a vector of constants or a vector of peak phasors.
+    template <typename RealT>
+    InitialValue<RealT> readInitialValue(const json& entries, RealT omega, const std::string& id, const std::string& name)
     {
-      using RealT = typename ScalarTraits<ScalarT>::RealT;
-
-      static_assert(Utilities::enum_names_distinct<typename ModelT::InputsT, typename ModelT::InternalVariablesT>(),
-                    "an input cannot share its name with an internal variable");
-      static_assert(Utilities::enum_names_distinct<typename ModelT::OutputsT, typename ModelT::InternalVariablesT>(),
-                    "an output cannot share its name with an internal variable");
-      static_assert(Utilities::enum_names_distinct<typename ModelT::InputsT, typename ModelT::OutputsT>(),
-                    "an input cannot share its name with an output");
-
-      for (const auto& [name, value] : entries.items())
+      if (!entries.is_array() || entries.empty())
       {
-        if constexpr (requires { typename ModelT::SubmodelsT; })
+        throw std::invalid_argument(std::format("{}: '{}' needs a nonempty array", id, name));
+      }
+      const auto number = [&](const json& value)
+      {
+        if (!value.is_number() || !std::isfinite(value.get<RealT>()))
         {
-          if (value.is_object())
-          {
-            applyEntries(value, system, model.submodel(Utilities::enumKey<typename ModelT::SubmodelsT>(name, "submodel", model.id())), omega);
-            continue;
-          }
+          throw std::invalid_argument(std::format("{}: '{}' needs finite numbers", id, name));
         }
+        return value.get<RealT>();
+      };
 
-        const auto input = Utilities::enum_cast<typename ModelT::InputsT>(name);
-        if (input.has_value())
+      InitialValue<RealT> result;
+      if (entries.front().is_array())
+      {
+        if (omega == ZERO<RealT>)
         {
-          const auto s       = system.input(model, input.value());
-          const auto numbers = std::ranges::all_of(value, [](const json& entry)
-                                                   { return entry.is_number(); });
-          if (value.size() != s.size() || !numbers)
-          {
-            throw std::invalid_argument(std::format("{}: input '{}' needs {} numbers", model.id(), name, s.size()));
-          }
-          std::ranges::copy(value.template get<std::vector<RealT>>(), s.begin());
-          continue;
+          throw std::invalid_argument(std::format("{}: '{}' needs the frequency of the state", id, name));
         }
-
-        auto       y      = std::span<ScalarT>{};
-        auto       yp     = std::span<ScalarT>{};
-        const auto output = Utilities::enum_cast<typename ModelT::OutputsT>(name);
-        if (output.has_value())
+        result.omega = omega;
+      }
+      for (const auto& entry : entries)
+      {
+        if (result.omega == ZERO<RealT>)
         {
-          y  = system.output(model, output.value());
-          yp = system.outputDerivative(model, output.value());
+          result.values.emplace_back(number(entry));
         }
         else
         {
-          const auto variable = Utilities::enumKey<typename ModelT::InternalVariablesT>(name, "variable", model.id());
-          y                   = model.y(variable);
-          yp                  = model.yp(variable);
-        }
-
-        if (value.size() != y.size())
-        {
-          throw std::invalid_argument(std::format("{}: '{}' needs {} values", model.id(), name, y.size()));
-        }
-
-        for (IdxT entry = 0; entry < y.size(); ++entry)
-        {
-          const json& element = value[entry];
-          if (element.is_number())
+          if (!entry.is_array() || entry.size() != 2)
           {
-            y[entry]  = element.template get<RealT>();
-            yp[entry] = ZERO<RealT>;
-            continue;
+            throw std::invalid_argument(std::format("{}: '{}' needs pairs of real and imaginary parts", id, name));
           }
-
-          if (!omega.has_value())
-          {
-            throw std::invalid_argument(std::format("{}: '{}' needs the frequency of the state", model.id(), name));
-          }
-          if (element.size() != 2)
-          {
-            throw std::invalid_argument(std::format("{}: '{}' needs numbers or complex values", model.id(), name));
-          }
-
-          const auto phasor = element.template get<Pair<RealT>>();
-          y[entry]          = phasor[0];
-          yp[entry]         = -omega.value() * phasor[1];
+          result.values.emplace_back(number(entry[0]), number(entry[1]));
         }
       }
+      return result;
     }
 
-    /// Buses by number and devices by id; omitted values are unchanged
-    template <typename ScalarT, typename IdxT>
-    void applyState(const json& state, SystemModel<ScalarT, IdxT>& system)
+    /// Each bus and device supplies exactly the initial values in its manifest.
+    template <typename RealT, typename IdxT>
+    void applyState(const json& state, SystemModelData<RealT, IdxT>& data)
     {
-      using RealT = typename ScalarTraits<ScalarT>::RealT;
-
-      std::optional<RealT> omega;
+      RealT omega = ZERO<RealT>;
       if (state.contains("frequency"))
       {
-        omega = TWO<RealT> * std::numbers::pi_v<RealT> * state.at("frequency").template get<RealT>();
+        const auto& frequency = state.at("frequency");
+        if (!frequency.is_number())
+        {
+          throw std::invalid_argument("State frequency must be a number in Hz");
+        }
+        omega = TWO<RealT> * std::numbers::pi_v<RealT> * frequency.template get<RealT>();
+        if (!std::isfinite(omega) || omega <= ZERO<RealT>)
+        {
+          throw std::invalid_argument("State frequency must be finite and positive");
+        }
       }
 
-      const json buses   = state.value("buses", json::object());
-      const json devices = state.value("devices", json::object());
-      for (const auto& bus : buses.items())
+      using Values    = std::map<std::string, InitialValue<RealT>>;
+      const auto read = [&](const char* section, const auto& devices)
       {
-        ComponentLibrary<ScalarT, IdxT>::visit(system.bus(bus.key()), [&](auto& model)
-                                               { applyEntries(bus.value(), system, model, omega); });
-      }
-      for (const auto& device : devices.items())
+        if (!state.contains(section) || !state.at(section).is_object() || state.at(section).size() != devices.size())
+        {
+          throw std::invalid_argument(std::format("State '{}' must contain each case entry exactly once", section));
+        }
+        const auto&                   entries = state.at(section);
+        std::map<std::string, Values> result;
+        for (const auto& device : devices)
+        {
+          if (!entries.contains(device.id) || !entries.at(device.id).is_object())
+          {
+            throw std::invalid_argument(std::format("Missing initial values for {} in '{}'", device.id, section));
+          }
+          const auto& values  = entries.at(device.id);
+          auto&       initial = result[device.id];
+          bool        found   = false;
+          ComponentLibrary<RealT, IdxT>::forEach(
+              [&](auto, const auto& manifest)
+              {
+                if (manifest.class_name != device.device_class)
+                {
+                  return;
+                }
+                found = true;
+                for (const auto& entry : manifest.initial_values)
+                {
+                  const std::string name(entry.name());
+                  if (!values.contains(name))
+                  {
+                    throw std::invalid_argument(std::format("{}: missing initial value '{}'", device.id, name));
+                  }
+                  initial.emplace(name, readInitialValue(values.at(name), omega, device.id, name));
+                }
+              });
+          if (!found)
+          {
+            throw std::invalid_argument(std::format("{}: unknown class '{}'", device.id, device.device_class));
+          }
+          for (const auto& [name, value] : values.items())
+          {
+            if (!initial.contains(name))
+            {
+              throw std::invalid_argument(std::format("{}: unknown initial value '{}'", device.id, name));
+            }
+          }
+        }
+        return result;
+      };
+
+      auto buses   = read("buses", data.buses);
+      auto devices = read("devices", data.devices);
+
+      // Install a new operating point only after the entire state file has passed validation.
+      for (auto& bus : data.buses)
       {
-        ComponentLibrary<ScalarT, IdxT>::visit(system.device(device.key()), [&](auto& model)
-                                               { applyEntries(device.value(), system, model, omega); });
+        bus.initial_values.swap(buses.at(bus.id));
       }
+      for (auto& device : data.devices)
+      {
+        device.initial_values.swap(devices.at(device.id));
+      }
+      data.has_state = true;
     }
   } // namespace EMT
 } // namespace GridKit

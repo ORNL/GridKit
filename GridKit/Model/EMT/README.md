@@ -27,8 +27,7 @@ and reusable operators in instantaneous phase coordinates.
   is added to the residual of the variable it is connected to.
 - An input that names an output reads a signal that follows it, a variable
   with residual $0 = -s + y$ to which the model adds its output $y$.
-- An output that no input reads and no case connects is evaluated only for a
-  monitor.
+- During simulation an unconnected output is evaluated only for a monitor.
 - An input that the case leaves out reads a constant signal, a variable with
   residual $0 = -\mathrm{d}s/\mathrm{d}t$, whose value the state gives.
 - A monitor is an internal variable or an output.
@@ -54,22 +53,33 @@ depends on the interconnection.
 
 ## Initialization
 
-EMT models are initialized using real-valued, instantaneous phase-coordinate
-quantities in $\mathbb{R}^N$. RMS or phasor calculations, when used by an
-upstream initialization workflow, are outside the EMT model specification.
+Apply the [state file](INPUT_FORMAT.md#state-file) to the case before
+constructing the system.
 
-Initial differential states, algebraic variables, derivatives, and discrete
-inputs must be consistent with the assembled EMT equations at $t_0$. Models
-that require additional history document that requirement locally.
+```cpp
+auto data = GridKit::EMT::parseSystemModelData(case_file);
+GridKit::EMT::applyState(state_file, data);
+GridKit::EMT::SystemModel<double, size_t> system(data);
+if (system.allocate() != 0 || system.initialize() != 0)
+{
+  return 1;
+}
+```
+
+`applyState` checks the fields and numbers before replacing the previous
+values. Model constructors check vector sizes. Buses initialize first,
+then each device initializes its variables and submodels. `initialize`
+checks the resolved connections, phase current balances and assembled
+residual.
 
 ## Modeling checklist
 
 Each model is implemented in four files:
 - `MyModel.hpp`: declaration, with its submodels if it has any.
-- `MyModelData.hpp`: parameters, buses, inputs, outputs and internal
-  variables, and its `MYMODEL_MANIFEST` holding their units, symbols and
-  descriptions.
-- `MyModelImpl.hpp`: constructor, `verify`, tolerances and kernels.
+- `MyModelData.hpp`: parameters, buses, inputs, outputs, internal
+  variables and initial values. The `MYMODEL_MANIFEST` lists their units,
+  symbols and descriptions.
+- `MyModelImpl.hpp`: constructor, `verify`, `initialize`, tolerances and kernels.
 - `MyModelDependencyTracking.cpp`: forwards `allocate`, and
   `evaluateResidual`, `evaluateJacobian` and `evaluateOutputs` where they
   apply, to `Component`.

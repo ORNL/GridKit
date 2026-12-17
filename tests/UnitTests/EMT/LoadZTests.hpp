@@ -22,12 +22,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        constexpr const char* STATE = R"({
-          "buses": {"1": {"v": [1.0]}},
-          "devices": {"LD1": {"i": [-0.5], "z": {"w": [0.25]}}}
-        })";
-
-        const auto system = makeSystem(LOAD_CASE, STATE);
+        const auto system = makeSystem(LOAD_CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -35,6 +30,7 @@ namespace GridKit
           return success.report(__func__);
         }
 
+        setLoadVariables(*system);
         auto& load = system->device<LoadZT>("LD1");
 
         success *= system->evaluateResidual() == 0;
