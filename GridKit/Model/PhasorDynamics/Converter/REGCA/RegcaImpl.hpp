@@ -565,7 +565,7 @@ namespace GridKit
         // The LVPL ceiling moves with sensed voltage. Its rate is the exact
         // chain rule (inside() is the linseg slope mask and ramp' = sigmoid);
         // a pinned Ip tracks the moving ceiling.
-        const ScalarT vm_rate = (vt - vm) / TM_;
+        const ScalarT vm_rate = use_lvpl_ * (vt - vm) / TM_;
         const ScalarT il_rate = (IL1_ / (VL1_ - VL0_) * Math::inside(vm, VL0_, VL1_)
                                  + KL_ * Math::sigmoid(vm - VL1_))
                                 * vm_rate;

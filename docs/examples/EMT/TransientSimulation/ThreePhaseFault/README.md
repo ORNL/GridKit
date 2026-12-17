@@ -1,4 +1,4 @@
-# ACTIVSg200 Three-Phase Fault
+# Three-Phase Fault
 
 ```{include} ../../../../../examples/EMT/TransientSimulation/ThreePhaseFault/README.md
 :start-line: 1

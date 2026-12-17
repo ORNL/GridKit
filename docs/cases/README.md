@@ -12,6 +12,20 @@
 :class-card: gk-card
 :::
 
+:::{grid-item-card} Hawaii
+:link: EMT/Hawaii/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/Hawaii/hawaii.png
+:class-card: gk-card
+:::
+
+:::{grid-item-card} WECC240
+:link: EMT/WECC240/README
+:link-type: doc
+:img-top: ../../cases/PhasorDynamics/WECC240/WECC240.jpg
+:class-card: gk-card
+:::
+
 :::{grid-item-card} Toy Cases
 :link: EMT/Toy/README
 :link-type: doc
@@ -28,6 +42,8 @@ Small cases of the EMT examples.
 :hidden:
 
 ACTIVSg200 <EMT/ACTIVSg200/README>
+Hawaii <EMT/Hawaii/README>
+WECC240 <EMT/WECC240/README>
 Toy Cases <EMT/Toy/README>
 ```
 

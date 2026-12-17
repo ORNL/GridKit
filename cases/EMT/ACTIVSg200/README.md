@@ -3,7 +3,8 @@
 Three-phase EMT case of the
 [PhasorDynamics ACTIVSg200 case](../../PhasorDynamics/ACTIVSg200/README.md):
 200 buses, 180 lumped lines, 66 transformers, 109 loads and 40 synchronous
-machines with constant field voltage and mechanical power.
+machines, each with the `Tgov1` governor and the `SexsPti` exciter of the
+PhasorDynamics case and a `Pmu` at its bus.
 
 ## Development
 
@@ -16,9 +17,11 @@ machines with constant field voltage and mechanical power.
   path: 1 ohm and 1 mH in series, in parallel with 1 kilohm.
 
 The [state](./ACTIVSg200.state.json) is the balanced 60 Hz operating point
-with the generator bus voltages of the PhasorDynamics state, and has the
-switch open. The case is used by the
-[ThreePhaseFault](../../../examples/EMT/TransientSimulation/ThreePhaseFault/README.md)
+with the generator bus voltages of the PhasorDynamics state and the
+controllers at rest, and has the switch open. The case is used by the
+[ThreePhaseFault](../../../examples/EMT/TransientSimulation/ThreePhaseFault/README.md),
+[LineToGroundFault](../../../examples/EMT/TransientSimulation/LineToGroundFault/README.md),
+[LoadReferenceStep](../../../examples/EMT/TransientSimulation/LoadReferenceStep/README.md)
 and
-[LineToGroundFault](../../../examples/EMT/TransientSimulation/LineToGroundFault/README.md)
+[VoltageReferenceStep](../../../examples/EMT/TransientSimulation/VoltageReferenceStep/README.md)
 examples.
