@@ -221,6 +221,17 @@ namespace GridKit
         flat_data.genrou[0].signal_outputs[PhasorDynamics::GenrouSignalOutputs::speed] = 10;
         flat_data.genrou[1].signal_inputs[PhasorDynamics::GenrouSignalInputs::pmech]   = 10;
 
+        // The relay has no buses of its own and follows the branch on buses 0 and 2.
+        using namespace PhasorDynamics::Relay;
+        flat_data.signal.push_back({"ir1", 11});
+        flat_data.signal.push_back({"trip", 12});
+        flat_data.branch[1].signal_outputs[PhasorDynamics::BranchSignalOutputs::ir1] = 11;
+        flat_data.branch[1].signal_inputs[PhasorDynamics::BranchSignalInputs::trip1] = 12;
+
+        auto& relay                                                = flat_data.definite_time_relay.emplace_back();
+        relay.signal_inputs[DefiniteTimeRelaySignalInputs::mr]     = 11;
+        relay.signal_outputs[DefiniteTimeRelaySignalOutputs::trip] = 12;
+
         const DataT top_data = apply(flat_data, R"({
           "name": "root",
           "partitions": [
@@ -230,13 +241,15 @@ namespace GridKit
         })");
 
         success *= top_data.signal.empty();
+        success *= top_data.definite_time_relay.empty();
         success *= top_data.subsystems.size() == 2;
         if (top_data.subsystems.size() == 2)
         {
           success *= top_data.subsystems[0].genrou.empty();
           success *= top_data.subsystems[0].signal.empty();
           success *= top_data.subsystems[1].genrou.size() == 2;
-          success *= top_data.subsystems[1].signal.size() == 1;
+          success *= top_data.subsystems[1].definite_time_relay.size() == 1;
+          success *= top_data.subsystems[1].signal.size() == 3;
         }
 
         return success.report(__func__);

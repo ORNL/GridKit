@@ -159,6 +159,7 @@ are specified:
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
+  [DefiniteTimeRelay](Relay/DefiniteTimeRelay/README.md) | Definite-time relay with optional lockout
 
 ### Subsystems
 

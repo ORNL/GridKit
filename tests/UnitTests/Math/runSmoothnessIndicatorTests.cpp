@@ -17,6 +17,7 @@ int main()
   result += test.minMax();
   result += test.antiWindupIndicator();
   result += test.antiWindup();
+  result += test.latch();
 
   return result.summary();
 }

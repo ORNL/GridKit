@@ -7,6 +7,7 @@
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/Tgov1/Tgov1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Relay/DefiniteTimeRelay/DefiniteTimeRelayData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/ConstantSignalSourceData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
@@ -681,6 +682,60 @@ namespace GridKit
         applyState("ThreeBusClassical/ThreeBusClassical.state.json", file_data);
 
         auto success = compare(set_data, file_data);
+        return success.report(__func__);
+      }
+
+      /// Sustained overcurrent trips the branch and lockout holds it open.
+      TestOutcome definiteTimeRelay()
+      {
+        using namespace GridKit::PhasorDynamics::Relay;
+        TestStatus       success = true;
+        SystemModelDataT data;
+        data.bus.resize(2);
+        data.bus[0].bus_id                               = 1;
+        data.bus[1].bus_id                               = 2;
+        data.bus[0].bus_type                             = BusDataT::BusType::SLACK;
+        data.bus[1].bus_type                             = BusDataT::BusType::SLACK;
+        data.bus[0].initial_values[BusInitialValues::Vr] = 1.0;
+        data.bus[1].initial_values[BusInitialValues::Vr] = 0.6;
+        data.signal                                      = {{"ir1", 1}, {"ii1", 2}, {"trip", 3}};
+
+        auto& branch                                    = data.branch.emplace_back();
+        branch.buses[BranchBuses::bus1]                 = 1;
+        branch.buses[BranchBuses::bus2]                 = 2;
+        branch.parameters[BranchParameters::X]          = 0.1;
+        branch.signal_outputs[BranchSignalOutputs::ir1] = 1;
+        branch.signal_outputs[BranchSignalOutputs::ii1] = 2;
+        branch.signal_inputs[BranchSignalInputs::trip1] = 3;
+
+        auto& relay                                                = data.definite_time_relay.emplace_back();
+        relay.signal_inputs[DefiniteTimeRelaySignalInputs::mr]     = 1;
+        relay.signal_inputs[DefiniteTimeRelaySignalInputs::mi]     = 2;
+        relay.signal_outputs[DefiniteTimeRelaySignalOutputs::trip] = 3;
+        relay.parameters[DefiniteTimeRelayParameters::Mpickup]     = 2.0;
+        relay.parameters[DefiniteTimeRelayParameters::Mref]        = 0.0;
+        relay.parameters[DefiniteTimeRelayParameters::Ttrip]       = 0.1;
+        relay.parameters[DefiniteTimeRelayParameters::Tr]          = 0.2;
+        relay.parameters[DefiniteTimeRelayParameters::Ts]          = 0.005;
+
+        SystemModel<RealT, IdxT> system(data);
+        success *= system.allocate() == 0;
+
+        AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&system);
+        success *= ida.configureSimulation() == 0;
+        success *= ida.initializeSimulation(0.0) == 0;
+
+        const auto* ii   = system.getSignalNode(2);
+        const auto* trip = system.getSignalNode(3);
+
+        success *= ida.runSimulation(0.09) == 0;
+        success *= trip->read() < 0.01;
+        success *= isEqual(ii->read(), 4.0, 1e-6);
+        success *= ida.runSimulation(0.11) == 0;
+        success *= trip->read() > 0.5;
+        success *= ida.runSimulation(0.2) == 0;
+        success *= trip->read() > 0.99;
+        success *= isEqual(ii->read(), 0.0, 1e-6);
         return success.report(__func__);
       }
 

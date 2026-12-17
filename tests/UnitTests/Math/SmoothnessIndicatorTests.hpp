@@ -330,6 +330,22 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome latch()
+      {
+        TestStatus success = true;
+
+        const auto zero = scalar(0.0);
+        const auto one  = scalar(1.0);
+
+        success *= Math::latch(zero, one, zero) == one;
+        success *= Math::latch(one, zero, one) == -one;
+        success *= Math::latch(one, one, one) == -one;
+        success *= Math::latch(scalar(0.25), zero, zero) < zero;
+        success *= Math::latch(scalar(0.75), zero, zero) > zero;
+
+        return success.report(__func__);
+      }
+
       TestOutcome antiWindup()
       {
         TestStatus success = true;

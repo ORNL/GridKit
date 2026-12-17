@@ -62,6 +62,7 @@ namespace GridKit
       using namespace Stabilizer;
       using namespace Controller;
       using namespace Converter;
+      using namespace Relay;
 
       owns_components_ = true;
       id_              = data.id;
@@ -260,6 +261,14 @@ namespace GridKit
         auto* source = new FunctionSignalSource<ScalarT, IdxT>(srcdata);
         addComponent(source, srcdata.label());
         source->getPorts().connect(srcdata, signal_nodes_);
+      }
+
+      // Initialize relays after their measurement sources.
+      for (const auto& relaydata : data.definite_time_relay)
+      {
+        auto* relay = new DefiniteTimeRelay<ScalarT, IdxT>(relaydata);
+        addComponent(relay, relaydata.label());
+        relay->getPorts().connect(relaydata, signal_nodes_);
       }
 
       // Add subsystems; they may use this system's buses and its external
@@ -637,6 +646,13 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::initialize()
     {
       int status = 0;
+
+      // Start from the same state as a fresh allocation. In particular, both
+      // trip commands must be clear before either relay reads branch current.
+      if (!is_subsystem_ && size_ > 0)
+      {
+        y_.setToZero();
+      }
 
       for (const auto& bus : buses_)
       {
