@@ -49,6 +49,7 @@ Supply angles in radians as real numbers. The model sets the angle derivative fr
 Model | Required initial values
 ----- | -----------------------
 `Bus` | `v`, phase voltages [V]
+`LineDistributed` | `i_ref1` and `i_ref2`, reflected conductor currents at terminals 1 and 2 [A]
 `LineLumped` | `i12`, conductor currents from bus 1 to bus 2 [A]
 `LoadZ` | `i`, phase currents injected into the bus [A]
 `Signal` | `s`, signal values

@@ -51,12 +51,10 @@ P_{\phi,nk} =
 
 ## Model Ports
 
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{v}_1$ | `v1` | Input | [V] | Terminal 1 bus voltage | $\mathbf{v}_1 \in \mathbb{R}^N$
-$\mathbf{v}_2$ | `v2` | Input | [V] | Terminal 2 bus voltage | $\mathbf{v}_2 \in \mathbb{R}^N$
-$\mathbf{i}_1$ | `i1` | Output | [A] | Current injection at terminal 1 | $\mathbf{i}_1 \in \mathbb{R}^N$
-$\mathbf{i}_2$ | `i2` | Output | [A] | Current injection at terminal 2 | $\mathbf{i}_2 \in \mathbb{R}^N$
+Symbol | Bus | Units | Description | Note
+------ | --- | ----- | ----------- | ----
+$\mathbf{v}_1,\mathbf{i}_1$ | `bus1` | [V], [A] | Terminal 1 voltage and current injection | $N$ phases
+$\mathbf{v}_2,\mathbf{i}_2$ | `bus2` | [V], [A] | Terminal 2 voltage and current injection | $N$ phases
 
 ## Submodels
 
@@ -81,8 +79,9 @@ directional propagation instances maintain independent states and histories.
 
 ### Submodel Validation
 
-The characteristic-admittance fits must be stable, proper, and positive real.
-Together with the propagation fits, they must produce a passive line model.
+The model checks the dimensions, stable poles and properness of the fits.
+Verify positive realness of $\mathbf Y^\mathrm{c}$ and passivity of the
+complete line during fitting.
 
 ### Submodel Wiring
 
@@ -161,12 +160,17 @@ None.
 
 ## Initialization
 
-Initialize the characteristic-admittance and propagation submodels.
+Supply `i_ref1` and `i_ref2` in conductor order. Initialize each `Yc` from
+its terminal voltage and each `H` from the opposite reflected current.
+Both reflection equations must hold for the constant and sinusoidal
+parts separately.
 
 ## Monitors
 
 Monitor | Units | Description | Note
 ------- | ----- | ----------- | ----
+`i_ref1` | [A] | Reflected current at terminal 1 | $\mathbf{i}_1^\mathrm{ref} \in \mathbb{R}^K$
+`i_ref2` | [A] | Reflected current at terminal 2 | $\mathbf{i}_2^\mathrm{ref} \in \mathbb{R}^K$
 `i_c1` | [A] | Characteristic-admittance current at terminal 1 | $\mathbf{i}_1^\mathrm{c} \in \mathbb{R}^K$
 `i_c2` | [A] | Characteristic-admittance current at terminal 2 | $\mathbf{i}_2^\mathrm{c} \in \mathbb{R}^K$
 `i_inc1` | [A] | Incident current at terminal 1 | $\mathbf{i}_1^\mathrm{inc} \in \mathbb{R}^K$

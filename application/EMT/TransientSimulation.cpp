@@ -40,7 +40,8 @@ int runApplication(int argc, const char* argv[])
   ida.setFixedStep(solver_data.dt_fixed);
   ida.setMaxSteps(solver_data.max_steps);
   ida.setMaxOrder(solver_data.max_order);
-  ida.setSuppressAlgebraicErrors(solver_data.suppress_algebraic_errors);
+  // A delayed wave can be entirely algebraic, including both terminal voltages.
+  ida.setSuppressAlgebraicErrors(solver_data.suppress_algebraic_errors.value_or(!sys.hasHistory()));
   ida.setJacobianUpdateThreshold(JACOBIAN_UPDATE_THRESHOLD);
   ida.setConsistentICType(solver_data.consistent_ic_type);
   // The state is consistent, so the integration starts from it as given

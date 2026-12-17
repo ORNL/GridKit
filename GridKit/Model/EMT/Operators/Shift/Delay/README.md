@@ -1,10 +1,11 @@
 # Delay Model
 
-`Delay` applies a constant transport delay to each of $M$ input channels:
+`Delay` shifts a vector signal in time. Each path of
+[Propagation](../Propagation/README.md) shares one travel time across all
+$K$ entries of its fitted response.
 
 ```math
-\mathbf{D}_{\boldsymbol{\tau}}(s)
-  = \mathrm{diag}(\exp(-s\tau_1),\ldots,\exp(-s\tau_M))
+\mathbf{y}(t)=\mathbf{u}(t-\tau)
 ```
 
 ## Block Diagram
@@ -17,129 +18,26 @@ Figure 1: Delay model
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
-$M$ | [-] | `M` | Channel count | Required, positive integer
-$\boldsymbol{\tau}$ | [s] | `tau` | Channel delays | Required, each positive
-
-### Parameter Validation
-
-```math
-\begin{aligned}
-M &\in \mathbb{Z}_{>0} \\
-\tau_m &> 0
-\end{aligned}
-```
-
-### Model Derived Parameters
-
-```math
-\tau_{\min} = \min(\boldsymbol{\tau}),
-\qquad
-\tau_{\max} = \max(\boldsymbol{\tau})
-```
-
-## Model Ports
-
-Symbol | Port | Type | Units | Description | Note
------- | ---- | ---- | ----- | ----------- | ----
-$\mathbf{u}$ | `input` | Input | $[u]$ | Input vector port | $\mathbf{u} \in \mathbb{R}^M$
-$\mathbf{y}$ | `out` | Output | $[u]$ | Delayed output port | $\mathbf{y} \in \mathbb{R}^M$
-
-The output provides both value and time derivative.
-
-## Submodels
-
-None.
-
-### Submodel Validation
-
-None.
-
-### Submodel Wiring
-
-None.
-
-## Model Variables
-
-History samples are implementation data, not DAE variables or residual rows.
-
-### Internal Variables
-
-#### Differential
-
-None.
-
-#### Algebraic
-
-None.
-
-### External Variables
-
-#### Differential
-
-None.
-
-#### Algebraic
-
-Symbol | Units | Description | Note
------- | ----- | ----------- | ----
-$\mathbf{u}$ | $[u]$ | Input vector | $\mathbf{u} \in \mathbb{R}^M$
-
-## Model Equations
-
-### Internal Equations
-
-#### Differential
-
-None.
-
-#### Algebraic
-
-None.
-
-### External Equations
-
-Each channel satisfies $y_m(t)=u_m(t-\tau_m)$.
-
-```math
-\mathbf{y} \leftarrow \mathbf{u}(t-\boldsymbol{\tau})
-```
+$\tau$ | [s] | `tau` | Travel time | Finite and positive
 
 ## History Realization
 
-### History Record
-
-Accepted input history is stored as the knot sequence
-
-```math
-(t_j,\ \mathbf{u}_j,\ \mathbf{u}'_j),
-\qquad 0 = t_0 < t_1 < \cdots < t_n
-```
-
-where $\mathbf{u}_j$ and $\mathbf{u}'_j$ are the input value and derivative at
-$t_j$. The first knot holds the initialized values. Channels share knot times
-and read the record at $t-\tau_m$ independently.
+Each accepted step records $(t_j,\mathbf u_j,\mathbf u'_j)$. The history
+retains the bracket of the current lookup and all later samples. It adds
+no DAE rows. Monitor samples and rejected trials leave the history unchanged.
 
 ![Delay history record and per-channel taps](../../../../../../docs/Figures/EMT/DelayHistory/diagram.png)
 
-Figure 2: Delay history record and channel taps
-
-> [!WARNING]
-> Later knots are appended only at accepted steps, and the solver step size
-> must not exceed $\tau_{\min}$. These constraints keep every lookup at or
-> behind the accepted frontier; the realization must not extrapolate beyond
-> it.
+Figure 2: History lookups at different travel times
 
 ### Interpolation
 
-Suppressing the channel index, a lookup at $\xi \le 0$ uses the analytic
-prehistory. For $\xi \in (t_j,t_{j+1}]$, the bracketing knots define the cubic
-Hermite interpolant
+For $\xi=t-\tau$ between accepted times $t_j$ and $t_{j+1}$, use cubic
+Hermite interpolation in each entry of the vector.
 
 ```math
 \begin{aligned}
-h_j &= t_{j+1}-t_j,
-\qquad
-\theta = \dfrac{\xi-t_j}{h_j} \\
+h_j &= t_{j+1}-t_j,\qquad \theta = (\xi-t_j)/h_j \\
 u(\xi)
   &= (1-\theta)^2(1+2\theta)\,u_j
    + \theta(1-\theta)^2\,h_j\,u'_j \\
@@ -149,33 +47,37 @@ u(\xi)
 \end{aligned}
 ```
 
-Its derivative comes from the same polynomial. For smooth input and exact
-knot data, the interpolant is $C^1$ with nominal fourth-order value accuracy
-and third-order derivative accuracy in the knot spacing.
+When $\xi>t_n$, the latest accepted time, the trial step spans the delay.
+With $h=t-t_n$ and $\theta=1-\tau/h$, the interpolant uses the trial value
+directly.
+
+```math
+u(\xi) = (1-\theta^2)u_n + h\theta(1-\theta)u'_n + \theta^2 u(t)
+```
+
+The Jacobian includes the factor $\theta^2$ multiplying the trial response.
+The accepted interval keeps this polynomial so a restart sees the same
+delayed value.
+
+### Events
+
+A restart records both limits at the event time. A jump at $t_e$ reaches
+the output at $t_e+\tau$. The solver lands on the left limit and resumes
+from the right limit. Paths arriving together share a restart.
+
+A sampled extremum also sets a target time, so the error test sees a
+narrow pulse even after a long quiet interval. Integration continues
+through that target without a restart.
+
+The first interval after a restart uses its secant and final slope to
+recover the initial slope. If that step spans the delay, use linear
+interpolation with trial weight $\theta$.
 
 ## Initialization
 
-A prehistory for $\mathbf{u}(t)$ and
-$\mathrm{d}\mathbf{u}/\mathrm{d}t$ must be specified over
+For $\xi \leq 0$, evaluate the initial constant or peak phasor analytically.
 
 ```math
-t \in [t_0-\tau_{\max},t_0]
+\mathbf{u}(\xi)=\operatorname{Re}\!\left(\hat{\mathbf u}
+  \exp(\mathrm j\omega\xi)\right)
 ```
-
-Its endpoint value and derivative must match the initialized input at $t_0$.
-The delay does not synthesize prehistory. At $t_0$,
-
-```math
-\begin{aligned}
-\mathbf{y}
-  &\leftarrow \mathbf{u}(t_0-\boldsymbol{\tau}) \\
-\dfrac{\mathrm{d}\mathbf{y}}{\mathrm{d}t}
-  &\leftarrow
-  \left.\dfrac{\mathrm{d}\mathbf{u}}{\mathrm{d}t}
-  \right|_{t_0-\boldsymbol{\tau}}
-\end{aligned}
-```
-
-## Monitors
-
-None.

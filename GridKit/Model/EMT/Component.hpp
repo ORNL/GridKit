@@ -605,6 +605,28 @@ namespace GridKit
       template <typename ModelT, Utilities::SizedEnum SymbolT, typename... Args>
       ModelT& addSubmodel(SymbolT symbol, Args&&... args);
 
+      /// Append one of a parameter-sized series of submodels.
+      template <typename ModelT, typename... Args>
+      ModelT& addSubmodel(std::string name, Args&&... args)
+      {
+        auto model  = std::make_unique<ModelT>(std::forward<Args>(args)...);
+        model->id_  = std::move(name);
+        auto& added = *model;
+        submodels_.push_back(std::move(model));
+        return added;
+      }
+
+      /// Scale the cached partials of a linear function of values only.
+      void setScaledJacobian(RealT factor)
+      {
+        const RealT* dfdy   = dfdy_.getData();
+        RealT*       values = jacobian_entries_.values.getData();
+        for (IdxT entry = 0; entry < jacobian_entries_.nnz; ++entry)
+        {
+          values[entry] = factor * dfdy[entry];
+        }
+      }
+
       template <typename ModelT, Utilities::SizedEnum SymbolT>
       ModelT& submodel(SymbolT symbol);
 

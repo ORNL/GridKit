@@ -26,6 +26,13 @@ target_include_directories(
   test_emt_voltage_source
   PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
 
+add_executable(test_emt_line_distributed runLineDistributedTests.cpp)
+target_link_libraries(
+  test_emt_line_distributed GridKit::emt_systemmodel GridKit::testing)
+target_include_directories(
+  test_emt_line_distributed
+  PRIVATE ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/include)
+
 add_executable(test_emt_line_lumped runLineLumpedTests.cpp)
 target_link_libraries(
   test_emt_line_lumped GridKit::emt_systemmodel GridKit::testing)
@@ -51,6 +58,7 @@ add_test(NAME EMTLoadZTest COMMAND test_emt_loadz)
 add_test(NAME EMTLoadRLCTest COMMAND test_emt_loadrlc)
 add_test(NAME EMTVectorFitTest COMMAND test_emt_vector_fit)
 add_test(NAME EMTVoltageSourceTest COMMAND test_emt_voltage_source)
+add_test(NAME EMTLineDistributedTest COMMAND test_emt_line_distributed)
 add_test(NAME EMTLineLumpedTest COMMAND test_emt_line_lumped)
 add_test(NAME EMTSwitchTest COMMAND test_emt_switch)
 add_test(NAME EMTSystemTest COMMAND test_emt_system)
@@ -60,6 +68,7 @@ install(
           test_emt_loadrlc
           test_emt_vector_fit
           test_emt_voltage_source
+          test_emt_line_distributed
           test_emt_line_lumped
           test_emt_switch
           test_emt_system

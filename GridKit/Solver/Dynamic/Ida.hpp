@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <exception>
 #include <functional>
 #include <iostream>
@@ -205,7 +206,14 @@ namespace AnalysisManager
       RealT getMonitorTime(RealT tf, RealT dt_monitor, int step, int nsteps) const;
       int   getIDAConsistentICType() const;
       void  updateModelState(RealT t);
-      int   restart(RealT t0, bool findConsistent, RealT first_step = 0);
+
+      static RealT arrivalTolerance(RealT t)
+      {
+        return 100 * std::numeric_limits<RealT>::epsilon() * std::abs(t);
+      }
+
+      int runWithHistory(RealT tf, RealT dt, int nsteps, const std::optional<StepCallback>& callback);
+      int restart(RealT t0, bool findConsistent, RealT first_step = 0);
 
     private:
       static constexpr ScalarT DEFAULT_REL_TOL = 1e-5;
@@ -241,6 +249,9 @@ namespace AnalysisManager
 
       NewtonSolver    newton_solver_;
       SUNLinearSolver linearSolverB_{};
+
+      IdaStats history_stats_; ///< Work before restarts in a simulation with delay history
+      bool     history_{false};
 
       RealT t_init_{};
       RealT time_{}; ///< Time that the last integration reached

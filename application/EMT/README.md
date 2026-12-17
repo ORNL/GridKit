@@ -13,7 +13,7 @@
   `dt_fixed`                    | Fixed solver time step size (default: 0, adaptive)
   `max_steps`                   | Maximum solver steps per output interval (default: unlimited)
   `max_order`                   | Maximum IDA integration method order (default: 2)
-  `suppress_algebraic_errors`   | Leave the algebraic variables out of the error test (default: true)
+  `suppress_algebraic_errors`   | Leave algebraic variables out of the error test (default: false for systems with delays, true otherwise)
   `events`                      | Array of [events](#events)
   `output_file`                 | Path to output (CSV) file (optional)
   `output_layout`               | One of { "wide", "long" } (default: "wide")

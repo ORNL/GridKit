@@ -476,6 +476,10 @@ namespace GridKit
     void SystemModel<scalar_type, index_type>::addBlocks(ComponentT& component)
     {
       blocks_.push_back(&component);
+      if (component.hasHistory())
+      {
+        histories_.push_back(&component);
+      }
       for (const auto& submodel : component.submodels_)
       {
         if (submodel)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <vector>
 
 #include <GridKit/Constants.hpp>
@@ -95,6 +96,29 @@ namespace GridKit
        * @see getCsrJacobian()
        */
       virtual IdxT nnz()  = 0;
+
+      /// A model with delay history samples the solution at accepted steps only.
+      virtual bool hasHistory() const
+      {
+        return false;
+      }
+
+      /// At a restart the solution is the right limit at the last accepted time.
+      virtual void acceptStep(RealT, bool)
+      {
+      }
+
+      /// Next jump or extremum of a delayed signal.
+      virtual RealT nextArrival() const
+      {
+        return std::numeric_limits<RealT>::infinity();
+      }
+
+      /// Consume all coincident arrivals and report whether any signal jumps.
+      virtual bool applyArrival(RealT)
+      {
+        return false;
+      }
 
       /// How many values stop the integration when they cross zero
       virtual IdxT sizeRoots()

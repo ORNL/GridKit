@@ -189,6 +189,8 @@ namespace AnalysisManager
     {
       int retval = 0;
 
+      history_ = model_->hasHistory();
+
       // Allocate solution vectors
       yy_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yy_, "N_VNew_Serial");
@@ -376,7 +378,12 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
     {
-      t_init_ = t0;
+      if (history_ && t0 != 0)
+      {
+        throw std::invalid_argument("Delay history starts at zero");
+      }
+      history_stats_ = {};
+      t_init_        = t0;
       return restart(t0, findConsistent);
     }
 
@@ -386,6 +393,18 @@ namespace AnalysisManager
     {
       copyVec(model_->y(), yy_);
       copyVec(model_->yp(), yp_);
+      if (history_)
+      {
+        if (t0 != time_)
+        {
+          throw std::invalid_argument("History requires a restart at the accepted time");
+        }
+        history_stats_ = getStats();
+        if (model_->nextArrival() <= t0 + arrivalTolerance(t0))
+        {
+          findConsistent |= model_->applyArrival(t0);
+        }
+      }
       t_init_    = t0;
       RealT step = 0;
       if (!findConsistent)
@@ -436,6 +455,12 @@ namespace AnalysisManager
 
         copyVec(yy_, model_->y());
         copyVec(yp_, model_->yp());
+      }
+
+      if (history_ && (findConsistent || t0 > 0))
+      {
+        updateModelState(t0);
+        model_->acceptStep(t0, true);
       }
 
       if (model_->monitoring())
@@ -521,6 +546,10 @@ namespace AnalysisManager
     {
       int retval = 0;
       int nsteps = getStepCount(tf, dt_monitor);
+      if (history_)
+      {
+        return runWithHistory(tf, dt_monitor, nsteps, step_callback);
+      }
 
       for (int i = 1; i <= nsteps; i++)
       {
@@ -560,8 +589,12 @@ namespace AnalysisManager
         RealT tf, RealT dt_monitor, int step, int nsteps, const std::optional<StepCallback> callback)
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
-      RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      if (history_)
+      {
+        return runWithHistory(tout, 0, 1, callback);
+      }
+      RealT tret;
+      auto  retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
       checkOutput(retval, "IDASolve");
       time_ = tret;
 
@@ -583,6 +616,127 @@ namespace AnalysisManager
       }
 
       return retval;
+    }
+
+    /// Keep every accepted step for delayed signals. Dense output must never become a history knot.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::runWithHistory(RealT tf, RealT dt, int nsteps, const std::optional<StepCallback>& callback)
+    {
+      if (tf < time_)
+      {
+        throw std::invalid_argument("History requires increasing time");
+      }
+      const RealT requested = newton_solver_.stop_time;
+      const bool  external  = requested == tf;
+      const auto  nextStop  = [&]()
+      {
+        const RealT arrival = model_->nextArrival();
+        return arrival < tf - arrivalTolerance(tf) ? arrival : tf;
+      };
+      RealT      stop   = nextStop();
+      int        output = 1;
+      long       steps  = 0;
+      const long limit  = max_steps_ == 0 ? 500L : static_cast<long>(max_steps_);
+      while (output < nsteps && getMonitorTime(tf, dt, output, nsteps) <= time_)
+      {
+        ++output;
+      }
+      if (tf > time_)
+      {
+        setStopTime(stop);
+      }
+
+      while (time_ < tf)
+      {
+        if (limit > 0 && steps >= limit)
+        {
+          checkOutput(IDA_TOO_MUCH_WORK, "IDASolve");
+        }
+        RealT     t;
+        const int flag = IDASolve(solver_, stop, &t, yy_, yp_, IDA_ONE_STEP);
+        checkOutput(flag, "IDASolve");
+        if (!(t > time_))
+        {
+          throw std::runtime_error("History step did not advance");
+        }
+        ++steps;
+
+        // Emit monitor samples while IDA still holds the interpolant for this step.
+        bool restore = false;
+        while (output <= nsteps)
+        {
+          const RealT tout = getMonitorTime(tf, dt, output, nsteps);
+          if (tout > t)
+          {
+            break;
+          }
+          if (callback || model_->monitoring())
+          {
+            if (tout != t || restore)
+            {
+              checkOutput(IDAGetDky(solver_, tout, 0, yy_), "IDAGetDky");
+              checkOutput(IDAGetDky(solver_, tout, 1, yp_), "IDAGetDky");
+              restore = tout != t;
+            }
+            updateModelState(tout);
+            if (model_->monitoring())
+            {
+              model_->printMonitoredVariables();
+            }
+            if (callback)
+            {
+              (*callback)(tout);
+            }
+          }
+          ++output;
+          steps = 0;
+        }
+        if (restore)
+        {
+          checkOutput(IDAGetDky(solver_, t, 0, yy_), "IDAGetDky");
+          checkOutput(IDAGetDky(solver_, t, 1, yp_), "IDAGetDky");
+        }
+        time_ = t;
+        updateModelState(t);
+        model_->acceptStep(t, false);
+
+        // A current zero changes the switch position continuously. A delayed jump needs a right limit.
+        const bool root    = flag == IDA_ROOT_RETURN;
+        const bool arrival = model_->nextArrival() <= t + arrivalTolerance(t);
+        if (root)
+        {
+          std::vector<int> found(static_cast<size_t>(model_->sizeRoots()));
+          checkOutput(IDAGetRootInfo(solver_, found.data()), "IDAGetRootInfo");
+          model_->applyRoots({found.begin(), found.end()});
+        }
+        if (t == tf && external)
+        {
+          // The caller groups its events and simultaneous arrivals into one restart.
+          break;
+        }
+        const bool jump = arrival && model_->applyArrival(t);
+        if (root || jump)
+        {
+          RealT h = 0;
+          if (!jump)
+          {
+            checkOutput(IDAGetLastStep(solver_, &h), "IDAGetLastStep");
+          }
+          copyVec(model_->y(), yy_);
+          copyVec(model_->yp(), yp_);
+          history_stats_ = getStats();
+          restart(t, jump, h);
+        }
+        // A newly accepted sample can reveal an earlier turning point.
+        const RealT next = nextStop();
+        if (t < tf && (root || jump || next != stop))
+        {
+          stop = next;
+          setStopTime(stop);
+        }
+      }
+      newton_solver_.stop_time = requested;
+      return 0;
     }
 
     /**
@@ -615,6 +769,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureQuadrature()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("Delay history is supported by the forward DAE simulation only");
+      }
       int retval = 0;
 
       // Create and initialize quadratures
@@ -714,6 +872,10 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::configureAdjoint()
     {
+      if (model_->hasHistory())
+      {
+        throw std::logic_error("Delay history is supported by the forward DAE simulation only");
+      }
       // Allocate adjoint vector, derivatives and quadrature
       yyB_ = N_VNew_Serial(static_cast<sunindextype>(model_->size()), context_);
       checkAllocation((void*) yyB_, "N_VNew_Serial");
@@ -1272,6 +1434,7 @@ namespace AnalysisManager
       retval = IDAGetNonlinSolvStats(solver_, &stats.num_nonlinear_iters_, &stats.num_nonlinear_convergence_fails_);
       checkOutput(retval, "IDAGetNonlinSolvStats");
 
+      stats += history_stats_;
       return stats;
     }
 

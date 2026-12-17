@@ -368,21 +368,9 @@ namespace GridKit
       }
     }
 
-    /**
-     * @brief Write the output `y`.
-     *
-     * @tparam T Scalar type of the kernel.
-     * @param[in] output,yp Unused.
-     * @param[in] y Internal values, `w` from `w_offset_` and `v` from `v_offset_`.
-     * @param[in] u External values, the input from `u_offset_`.
-     * @param[in] up External derivatives, at the same indices.
-     * @param[in,out] f Entries of the output.
-     *
-     * @pre The entries of `f` are zero on entry.
-     */
     template <typename scalar_type, typename index_type>
     template <typename T>
-    void VectorFit<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* u, const T* up, T* f) const
+    T VectorFit<scalar_type, index_type>::outputEntry(IdxT row, const T* y, const T* u, const T* up, std::span<const IdxT> c) const
     {
       const RealT* D           = D_.getData();
       const RealT* E           = E_.getData();
@@ -391,23 +379,37 @@ namespace GridKit
       const RealT* Bc          = Bc_.getData();
       const IdxT   num_entries = num_outputs_ * num_inputs_;
 
+      T value{};
+      for (IdxT input = 0; input < num_inputs_; ++input)
+      {
+        const IdxT entry   = row * num_inputs_ + input;
+        const IdxT column  = c.empty() ? input : c[input];
+        value             += D[entry] * u[column];
+        if (up != nullptr)
+        {
+          value += E[entry] * up[column];
+        }
+        for (IdxT pole = 0; pole < num_real_poles_; ++pole)
+        {
+          value += Ar[pole * num_entries + entry] * y[w_offset_ + pole * num_inputs_ + input];
+        }
+        for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
+        {
+          const IdxT real  = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
+          const IdxT imag  = v_offset_ + pair * num_inputs_ + input;
+          value           += TWO<RealT> * (Ac[pair * num_entries + entry] * y[real] - Bc[pair * num_entries + entry] * y[imag]);
+        }
+      }
+      return value;
+    }
+
+    template <typename scalar_type, typename index_type>
+    template <typename T>
+    void VectorFit<scalar_type, index_type>::output(OutputsT, const T* y, const T*, const T* u, const T* up, T* f) const
+    {
       for (IdxT row = 0; row < num_outputs_; ++row)
       {
-        for (IdxT input = 0; input < num_inputs_; ++input)
-        {
-          const IdxT entry  = row * num_inputs_ + input;
-          f[row]           += D[entry] * u[u_offset_ + input] + E[entry] * up[u_offset_ + input];
-          for (IdxT pole = 0; pole < num_real_poles_; ++pole)
-          {
-            f[row] += Ar[pole * num_entries + entry] * y[w_offset_ + pole * num_inputs_ + input];
-          }
-          for (IdxT pair = 0; pair < num_conjugate_pairs_; ++pair)
-          {
-            const IdxT real  = w_offset_ + (num_real_poles_ + pair) * num_inputs_ + input;
-            const IdxT imag  = v_offset_ + pair * num_inputs_ + input;
-            f[row]          += TWO<RealT> * (Ac[pair * num_entries + entry] * y[real] - Bc[pair * num_entries + entry] * y[imag]);
-          }
-        }
+        f[row] += outputEntry(row, y, u + u_offset_, up + u_offset_);
       }
     }
 
