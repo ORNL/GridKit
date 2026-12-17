@@ -64,13 +64,16 @@ namespace GridKit
       }
     }
 
-    template <typename KeyT, typename DataT, typename MemberT>
-    void readParameter(const json& value, KeyT key, const Parameter<KeyT, DataT, MemberT>& parameter, DataT& data)
+    /// True if `parameter` is named `name`, and then its member of `data` is read from `value`
+    template <typename KeyT, typename OwnerT, typename MemberT, typename DataT>
+    bool readParameter(const json& value, std::string_view name, const Parameter<KeyT, OwnerT, MemberT>& parameter, DataT& data)
     {
-      if (parameter.key == key)
+      if (Utilities::enum_name(parameter.key) != name)
       {
-        readParameterValue(value, Utilities::enum_name(key), data.*parameter.member);
+        return false;
       }
+      readParameterValue(value, name, data.*parameter.member);
+      return true;
     }
 
     /// An omitted parameter keeps its default
@@ -80,10 +83,13 @@ namespace GridKit
     {
       for (const auto& [name, value] : j.items())
       {
-        const auto key = Utilities::enumKey<typename DataT::Parameters>(name, "parameter", "params");
-        std::apply([&](const auto&... parameter)
-                   { (readParameter(value, key, parameter, data), ...); },
-                   DataT::PARAMETERS);
+        const bool known = std::apply([&](const auto&... parameter)
+                                      { return (readParameter(value, name, parameter, data) || ...); },
+                                      DataT::PARAMETERS);
+        if (!known)
+        {
+          throw std::invalid_argument(std::format("params: unknown parameter '{}'", name));
+        }
       }
     }
   } // namespace EMT

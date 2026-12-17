@@ -8,6 +8,7 @@ Browse models by family, or see the shared mathematical functions.
 :class: gk-index
 
 CommonMath <../CommonMath>
+Controller <Controller/README>
 EMT <EMT/README>
 OptimalPowerFlow <OptimalPowerFlow/README>
 PhasorDynamics <PhasorDynamics/README>

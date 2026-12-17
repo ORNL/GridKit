@@ -239,11 +239,12 @@ namespace GridKit
         success *= unlinkedSignalRejected<Ext::pfaref>();
         success *= unlinkedSignalRejected<Ext::pref>();
 
-        auto floor_data                      = makeData();
-        floor_data.parameters[Params::Trv]   = 0.0;
-        floor_data.parameters[Params::Tp]    = 0.0;
-        floor_data.parameters[Params::Tiq]   = 0.0;
-        floor_data.parameters[Params::Tpord] = 0.0;
+        auto floor_data                       = makeData();
+        floor_data.parameters[Params::PfFlag] = true;
+        floor_data.parameters[Params::Trv]    = 0.0;
+        floor_data.parameters[Params::Tp]     = 0.0;
+        floor_data.parameters[Params::Tiq]    = 0.0;
+        floor_data.parameters[Params::Tpord]  = 0.0;
 
         Fixture<ScalarT> floored(floor_data);
         success *= floored.initialize(kInitialIqcmd, kInitialIpcmd);
@@ -781,7 +782,7 @@ namespace GridKit
         const RealT                                                   ideal_circle_leg = circleLeg(1.76);
         const std::array<VariableValue, Utilities::enum_size<Vars>()> expected_residuals{{
             {Vars::VMEAS, 0.99},
-            {Vars::PMEAS, 0.145},
+            {Vars::PMEAS, 0.02},
             {Vars::XPIQ, 0.21},
             {Vars::XPIV, 0.13},
             {Vars::QV, -0.05},
@@ -1043,6 +1044,10 @@ namespace GridKit
           setState(fixture.reecb, {{Vars::SDIP, 0.0}});
           success *= (fixture.evaluate() == 0);
           success *= residualsMatch(fixture.reecb, {{Vars::QV, 0.0}}, "gated constant-reactive lag");
+
+          setState(fixture.reecb, {{Vars::EQ, 0.25}});
+          success *= (fixture.evaluate() == 0);
+          success *= residualsMatch(fixture.reecb, {{Vars::EQ, -0.25}}, "reactive error without the reactive PI");
         }
 
         {
@@ -1087,11 +1092,13 @@ namespace GridKit
         }
 
         {
-          // The direct-voltage reference bypasses the reactive PI.
-          auto data                      = makeResidualData();
-          data.parameters[Params::QFlag] = true;
-          data.parameters[Params::VFlag] = false;
-          data.parameters[Params::kqv]   = 0.0;
+          // The direct-voltage reference bypasses the reactive PI and the
+          // power-factor branch.
+          auto data                       = makeResidualData();
+          data.parameters[Params::PfFlag] = true;
+          data.parameters[Params::QFlag]  = true;
+          data.parameters[Params::VFlag]  = false;
+          data.parameters[Params::kqv]    = 0.0;
           Fixture<ScalarT> fixture(data);
           fixture.attachAllInputs();
           fixture.input(Ext::qext)  = 1.05;
@@ -1099,7 +1106,7 @@ namespace GridKit
           setControlState(fixture.reecb);
           success *= (fixture.evaluate() == 0);
           success *= residualsMatch(fixture.reecb,
-                                    {{Vars::EPIV, 0.05}},
+                                    {{Vars::PMEAS, 0.0}, {Vars::EPIV, 0.05}},
                                     "direct-voltage error");
 
           setState(fixture.reecb, {{Vars::EPIV, 0.05}});

@@ -5,6 +5,7 @@
 #    - Cameron Rutherford <cameron.rutherford@pnnl.gov>
 #]]
 
+add_subdirectory(Controller)
 add_subdirectory(EMT)
 add_subdirectory(PhasorDynamics)
 add_subdirectory(PowerFlow)
@@ -17,6 +18,7 @@ install(
         DataReader.hpp
         Evaluator.hpp
         OptimizationEvaluator.hpp
+        Parameter.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp
   DESTINATION include/GridKit/Model)

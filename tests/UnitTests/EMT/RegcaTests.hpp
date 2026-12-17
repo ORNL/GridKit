@@ -28,7 +28,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        const auto system = makeSystem(CASE);
+        const auto system = makeSystem(REGCA_CASE);
 
         success *= system != nullptr;
         if (!success)
@@ -70,7 +70,7 @@ namespace GridKit
         success *= rowsEqual(converter.absoluteTolerance(Variables::i), {REL_TOL, REL_TOL, REL_TOL});
 
         // A rate limit of zero is none
-        auto unlimited_case                              = nlohmann::json::parse(CASE);
+        auto unlimited_case                              = nlohmann::json::parse(REGCA_CASE);
         unlimited_case["devices"][0]["params"]["Rqmax"]  = 0.0;
         const auto unlimited                             = makeSystem(unlimited_case.dump().c_str());
         success                                         *= unlimited != nullptr;
@@ -81,7 +81,7 @@ namespace GridKit
           success *= rowsEqual(unlimited->device<RegcaT>("GEN").getResidual(Variables::iq), {0.75});
         }
 
-        auto invalid                              = nlohmann::json::parse(CASE);
+        auto invalid                              = nlohmann::json::parse(REGCA_CASE);
         invalid["devices"][0]["params"]["Rqmin"]  = 1.0;
         success                                  *= makeSystem(invalid.dump().c_str()) == nullptr;
 
@@ -96,7 +96,7 @@ namespace GridKit
         const RealT PEAK = std::sqrt(TWO<RealT> / THREE<RealT>);
 
         // The resistor takes the active current 0.25 at the bus voltage, and the angle of the Pll advances at the frequency
-        auto data                             = nlohmann::json::parse(CASE);
+        auto data                             = nlohmann::json::parse(REGCA_CASE);
         data["devices"][0]["inputs"]["theta"] = "PLL1.theta";
         data["devices"].push_back(nlohmann::json::parse(
             R"({"class": "LoadRLC", "id": "LD1", "buses": {"bus": 1}, "params": {"N": 3, "R": [3000.0, 3000.0, 3000.0]}})"));
@@ -150,16 +150,6 @@ namespace GridKit
         system.input(converter, EMT::RegcaInputs::ipcmd)[0] = 0.5;
         system.input(converter, EMT::RegcaInputs::iqcmd)[0] = 0.5;
       }
-
-      /// Regca of rating 2 on the system base, on a three-phase bus
-      static constexpr const char* CASE = R"({
-        "params": {"freq_base": 60.0, "va_base": 1.0e3},
-        "buses": [{"number": 1, "class": "Bus", "params": {"N": 3, "kv": 1.0}}],
-        "devices": [{"class": "Regca", "id": "GEN", "buses": {"bus": 1},
-                     "params": {"V": 1000.0, "mva": 0.002, "Tg": 0.5, "TM": 0.5, "Rqmax": 0.125, "Rqmin": -0.125,
-                                "Rpmax": 5.0, "IL1": 0.5, "VL0": 0.5, "VL1": 1.0, "VA0": 0.25, "VA1": 1.25,
-                                "Vhvmax": 1.25, "Khv": 1.0, "Qmin": -0.5}}]
-      })";
     };
   } // namespace Testing
 } // namespace GridKit

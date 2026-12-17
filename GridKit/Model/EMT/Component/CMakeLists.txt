@@ -1,3 +1,6 @@
+if(GRIDKIT_ENABLE_ENZYME)
+  add_subdirectory(Controller)
+endif()
 add_subdirectory(Converter)
 add_subdirectory(Line)
 add_subdirectory(Load)

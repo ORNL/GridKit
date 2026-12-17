@@ -19,6 +19,15 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
+#include <GridKit/Model/EMT/Component/Controller/GastPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Hygov.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Reecb.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Repca.hpp>
+#include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
+#include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
@@ -44,11 +53,20 @@ namespace GridKit
         visit(std::type_identity<LoadRLC<ScalarT, IdxT>>{}, LOADRLC_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
 #ifdef GRIDKIT_ENABLE_ENZYME
+        visit(std::type_identity<Esdc1a<ScalarT, IdxT>>{}, ESDC1A_MANIFEST);
+        visit(std::type_identity<GastPti<ScalarT, IdxT>>{}, GASTPTI_MANIFEST);
+        visit(std::type_identity<Hygov<ScalarT, IdxT>>{}, HYGOV_MANIFEST);
+        visit(std::type_identity<Ieeest<ScalarT, IdxT>>{}, IEEEST_MANIFEST);
+        visit(std::type_identity<Ieeet1<ScalarT, IdxT>>{}, IEEET1_MANIFEST);
         visit(std::type_identity<Machine<ScalarT, IdxT>>{}, MACHINE_MANIFEST);
         visit(std::type_identity<Park<ScalarT, IdxT>>{}, PARK_MANIFEST);
         visit(std::type_identity<Pll<ScalarT, IdxT>>{}, PLL_MANIFEST);
         visit(std::type_identity<Pmu<ScalarT, IdxT>>{}, PMU_MANIFEST);
+        visit(std::type_identity<Reecb<ScalarT, IdxT>>{}, REECB_MANIFEST);
         visit(std::type_identity<Regca<ScalarT, IdxT>>{}, REGCA_MANIFEST);
+        visit(std::type_identity<Repca<ScalarT, IdxT>>{}, REPCA_MANIFEST);
+        visit(std::type_identity<SexsPti<ScalarT, IdxT>>{}, SEXSPTI_MANIFEST);
+        visit(std::type_identity<Tgov1<ScalarT, IdxT>>{}, TGOV1_MANIFEST);
         visit(std::type_identity<Transformer<ScalarT, IdxT>>{}, TRANSFORMER_MANIFEST);
 #endif
         visit(std::type_identity<Signal<ScalarT, IdxT>>{}, SIGNAL_MANIFEST);
