@@ -8,6 +8,10 @@ Figure 1: One-line diagram of the ACTIVSg10k case.[^1]
 
 ## Development
 
+> **Developer note**
+>
+> Once initialization stops expanding limits, revert the increases made to preserve the current operating point (`Vrmax` for `20453_1_ieeet1`, `21757_1_ieeet1`, `28771_1_ieeet1`, `28855_1_ieeet1`, and `30460_1_ieeet1`) and generate a new operating point and reference solution.
+
 Unimplemented models:
 
 - `ESAC1A`
