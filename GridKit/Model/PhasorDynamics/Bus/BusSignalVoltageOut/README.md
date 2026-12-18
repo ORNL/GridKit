@@ -68,6 +68,15 @@ Both signal inlets must be connected; see `verify()`.
 
 ## Initialization
 
+### Initial Values
+
+Symbol | Units | JSON | Description | Note
+-------|-------|------|-------------|-----
+$V_r$ | [p.u.] | `Vr` | Initial real bus voltage | Defaults to one
+$V_i$ | [p.u.] | `Vi` | Initial imaginary bus voltage | Defaults to zero
+
+### Procedure
+
 Same as `Bus`.
 
 ## Monitors

@@ -307,6 +307,10 @@ None.
 
 ## Initialization
 
+### Initial Values
+
+None.
+
 ### Input Initialization
 
 ```math
