@@ -115,7 +115,7 @@ namespace GridKit
           .buses          = {},
           .inputs         = {{
               {Tgov1SignalInputs::speed, "Optional machine speed deviation, defaults to zero"},
-              {Tgov1SignalInputs::pref, "Optional governor reference on component base"},
+              {Tgov1SignalInputs::pref, "Optional governor reference on system base"},
           }},
           .outputs        = {{
               {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},

@@ -209,7 +209,7 @@ namespace GridKit
         const ScalarT pmech0 = y[PM];
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref0  = omega0 + R_ * pv0;
+        const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
 
         const RealT pv0_value       = static_cast<RealT>(pv0);
         const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
@@ -223,7 +223,7 @@ namespace GridKit
         y[XTURB] = pv0;
         y[PV]    = pv0;
 
-        pref_set_ = static_cast<RealT>(pref0);
+        pref_set_ = static_cast<RealT>(pref);
         if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
@@ -300,7 +300,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = ws[PREF];
+        const ScalarT pref  = this->toComponentBase(ws[PREF]);
         const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
