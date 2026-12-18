@@ -225,6 +225,15 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
+      for (const auto& excitedata : data.scrx)
+      {
+        auto* exciter = new Scrx<ScalarT, IdxT>(excitedata);
+        addComponent(exciter, excitedata.label());
+        exciter->getBusPorts().connect(excitedata, lookup_bus);
+
+        exciter->getPorts().connect(excitedata, signal_nodes_);
+      }
+
       for (const auto& excitedata : data.sexspti)
       {
         auto* exciter = new SexsPti<ScalarT, IdxT>(excitedata);

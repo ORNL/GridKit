@@ -13,6 +13,7 @@
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/SCRX/ScrxData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPtiData.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/HygovData.hpp>
@@ -52,6 +53,7 @@ namespace GridKit
       using GastPtiDataT      = Governor::GastPtiData<RealT, IdxT>;
       using HygovDataT        = Governor::HygovData<RealT, IdxT>;
       using Ieeet1DataT       = Exciter::Ieeet1Data<RealT, IdxT>;
+      using ScrxDataT         = Exciter::ScrxData<RealT, IdxT>;
       using SexsPtiDataT      = Exciter::SexsPtiData<RealT, IdxT>;
       using IeeestDataT       = Stabilizer::IeeestData<RealT, IdxT>;
       using GenrouDataT       = GenrouData<RealT, IdxT>;
@@ -116,6 +118,7 @@ namespace GridKit
       std::vector<GastPtiDataT>      gastpti;         ///< GASTPTI governors within the model
       std::vector<HygovDataT>        hygov;           ///< HYGOV governors within the model
       std::vector<Ieeet1DataT>       exciter;         ///< Exciters within the model
+      std::vector<ScrxDataT>         scrx;            ///< SCRX exciters within the model
       std::vector<SexsPtiDataT>      sexspti;         ///< SEXS-PTI exciters within the model
       std::vector<IeeestDataT>       stabilizer;      ///< Stabilizers within the model
       std::vector<ConstantSourceT>   constant_source; ///< Constant signal sources within the model

@@ -1,0 +1,221 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ThreeBusScrx",
+    "case_description": "Two GENROU machines with bus-fed and solid-fed SCRX exciters supply a constant-impedance load.",
+    "case_comments": ""
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "Generator 1",
+      "params": {
+        "kv": 115.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "Generator 2",
+      "params": {
+        "kv": 115.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "Load",
+      "params": {
+        "kv": 115.0
+      },
+      "mon": [
+        "Vm"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": 1,
+      "name": "Field Voltage 1"
+    },
+    {
+      "signal_id": 2,
+      "name": "Field Voltage 2"
+    }
+  ],
+  "devices": [
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 1,
+        "bus2": 2
+      },
+      "id": "BR_1_2",
+      "params": {
+        "R": 0.0,
+        "X": 0.1,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 1,
+        "bus2": 3
+      },
+      "id": "BR_1_3",
+      "params": {
+        "R": 0.0,
+        "X": 0.1,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "Branch",
+      "ports": {
+        "bus1": 2,
+        "bus2": 3
+      },
+      "id": "BR_2_3",
+      "params": {
+        "R": 0.0,
+        "X": 0.1,
+        "G": 0.0,
+        "B": 0.0
+      }
+    },
+    {
+      "class": "LoadZ",
+      "ports": {
+        "bus": 3
+      },
+      "id": "3_1_load",
+      "params": {
+        "R": 0.8,
+        "X": 0.4
+      }
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 1,
+        "efd": 1
+      },
+      "id": "1_1_genrou",
+      "params": {
+        "mva": 100.0,
+        "H": 3.0,
+        "D": 2.0,
+        "Ra": 0.0,
+        "Tdop": 7.0,
+        "Tdopp": 0.04,
+        "Tqop": 0.75,
+        "Tqopp": 0.05,
+        "Xd": 1.8,
+        "Xdp": 0.3,
+        "Xdpp": 0.2,
+        "Xq": 1.7,
+        "Xqp": 0.55,
+        "Xqpp": 0.2,
+        "Xl": 0.15,
+        "S10": 0.0,
+        "S12": 0.0
+      },
+      "mon": [
+        "speed"
+      ]
+    },
+    {
+      "class": "Genrou",
+      "ports": {
+        "bus": 2,
+        "efd": 2
+      },
+      "id": "2_1_genrou",
+      "params": {
+        "mva": 100.0,
+        "H": 3.0,
+        "D": 2.0,
+        "Ra": 0.0,
+        "Tdop": 7.0,
+        "Tdopp": 0.04,
+        "Tqop": 0.75,
+        "Tqopp": 0.05,
+        "Xd": 1.8,
+        "Xdp": 0.3,
+        "Xdpp": 0.2,
+        "Xq": 1.7,
+        "Xqp": 0.55,
+        "Xqpp": 0.2,
+        "Xl": 0.15,
+        "S10": 0.0,
+        "S12": 0.0
+      },
+      "mon": [
+        "speed"
+      ]
+    },
+    {
+      "class": "Scrx",
+      "ports": {
+        "bus": 1,
+        "efd": 1
+      },
+      "id": "1_1_scrx",
+      "params": {
+        "Ta": 0.1,
+        "Tb": 1.0,
+        "K": 50.0,
+        "Te": 0.05,
+        "Efdmax": 5.0,
+        "Efdmin": -5.0,
+        "Cswitch": 0,
+        "Rc_Rfd": 0.0
+      },
+      "mon": [
+        "efd",
+        "efd_pre",
+        "vll",
+        "msrc"
+      ]
+    },
+    {
+      "class": "Scrx",
+      "ports": {
+        "bus": 2,
+        "efd": 2
+      },
+      "id": "2_1_scrx",
+      "params": {
+        "Ta": 0.1,
+        "Tb": 1.0,
+        "K": 50.0,
+        "Te": 0.05,
+        "Efdmax": 5.0,
+        "Efdmin": -5.0,
+        "Cswitch": 1,
+        "Rc_Rfd": 0.0
+      },
+      "mon": [
+        "efd",
+        "efd_pre",
+        "vll",
+        "msrc"
+      ]
+    }
+  ]
+}
