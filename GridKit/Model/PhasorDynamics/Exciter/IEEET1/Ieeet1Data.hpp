@@ -66,6 +66,12 @@ namespace GridKit
       /// Initial values for a IEEET1 Exciter model
       enum class Ieeet1InitialValues : size_t
       {
+        efd,
+        speed,
+        vs,
+        vuel,
+        voel,
+        vref,
       };
 
       /**
@@ -132,7 +138,14 @@ namespace GridKit
               {Ieeet1MonitorableVariables::efd, "p.u.", "Field winding voltage"},
               {Ieeet1MonitorableVariables::ksat, "p.u.", "Scaled-quadratic saturation contribution"},
           }},
-          .initial_values = {},
+          .initial_values = {{
+              {Ieeet1InitialValues::efd, "p.u.", "Initial field voltage"},
+              {Ieeet1InitialValues::speed, "p.u.", "Machine speed deviation"},
+              {Ieeet1InitialValues::vs, "p.u.", "Stabilizer voltage"},
+              {Ieeet1InitialValues::vuel, "p.u.", "Underexcitation limiter voltage"},
+              {Ieeet1InitialValues::voel, "p.u.", "Overexcitation limiter voltage"},
+              {Ieeet1InitialValues::vref, "p.u.", "Voltage-control reference"},
+          }},
       };
 
       static_assert(IEEET1_MANIFEST.complete());

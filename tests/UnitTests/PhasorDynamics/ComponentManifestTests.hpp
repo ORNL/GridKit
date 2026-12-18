@@ -146,6 +146,12 @@ namespace GridKit
             {
               class_names.insert(model_manifest.class_name);
               ++visited;
+
+              using InitialValues = typename data_type::InitialValues;
+              for (const auto& input : model_manifest.inputs)
+                success *= Utilities::enum_cast<InitialValues>(input.name()).has_value();
+              for (const auto& output : model_manifest.outputs)
+                success *= Utilities::enum_cast<InitialValues>(output.name()).has_value();
             });
 
         // Every model has its own class, so the parser can dispatch on it

@@ -32,6 +32,8 @@ namespace GridKit
 
     enum class ConstantSignalSourceInitialValues : size_t
     {
+      sr,
+      si,
     };
 
     template <typename real_type, typename index_type>
@@ -68,7 +70,10 @@ namespace GridKit
             {ConstantSignalSourceSignalOutputs::si, "Constant imaginary component"},
         }},
         .monitors       = {},
-        .initial_values = {},
+        .initial_values = {{
+            {ConstantSignalSourceInitialValues::sr, "p.u.", "Real signal value"},
+            {ConstantSignalSourceInitialValues::si, "p.u.", "Imaginary signal value"},
+        }},
     };
 
     static_assert(CONSTANT_SIGNAL_SOURCE_MANIFEST.complete());
