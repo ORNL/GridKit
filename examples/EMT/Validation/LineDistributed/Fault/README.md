@@ -14,3 +14,13 @@ C | 21.6562 | 21.656
 
 ![faults](figures/faults.png)
 ![clearing](figures/clearing.png)
+
+## Adaptive steps
+
+In `FaultAG`, the earth-return and aerial modes reach the sending end
+500.69 and 502.49 µs after the fault. IDA reduces its step at each arrival.
+
+![Sending-end phase A voltage and accepted step size at the two wavefronts](figures/wave-arrivals.png)
+
+Phase A opens at 18.951 ms. The [first step after current zero](figures/current-zero-steps.png)
+spans 7.49 ns and takes 14 Newton iterations, including retries.

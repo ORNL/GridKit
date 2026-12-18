@@ -16,6 +16,8 @@
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
+#include "IdaDiagnostics.hpp"
+
 namespace AnalysisManager
 {
 
@@ -626,9 +628,10 @@ namespace AnalysisManager
       {
         throw std::invalid_argument("History requires increasing time");
       }
-      const RealT requested = newton_solver_.stop_time;
-      const bool  external  = requested == tf;
-      const auto  nextStop  = [&]()
+      IdaStepHistoryRecorder diagnostics(solver_, yy_, time_);
+      const RealT            requested = newton_solver_.stop_time;
+      const bool             external  = requested == tf;
+      const auto             nextStop  = [&]()
       {
         const RealT arrival = model_->nextArrival();
         return arrival < tf - arrivalTolerance(tf) ? arrival : tf;
@@ -652,8 +655,10 @@ namespace AnalysisManager
         {
           checkOutput(IDA_TOO_MUCH_WORK, "IDASolve");
         }
-        RealT     t;
+        RealT t;
+        diagnostics.beginStep();
         const int flag = IDASolve(solver_, stop, &t, yy_, yp_, IDA_ONE_STEP);
+        diagnostics.endStep();
         checkOutput(flag, "IDASolve");
         if (!(t > time_))
         {
@@ -703,6 +708,7 @@ namespace AnalysisManager
         // A current zero changes the switch position continuously. A delayed jump needs a right limit.
         const bool root    = flag == IDA_ROOT_RETURN;
         const bool arrival = model_->nextArrival() <= t + arrivalTolerance(t);
+        diagnostics.record(root ? "root" : "step", t, true, arrival);
         if (root)
         {
           std::vector<int> found(static_cast<size_t>(model_->sizeRoots()));
@@ -726,6 +732,7 @@ namespace AnalysisManager
           copyVec(model_->yp(), yp_);
           history_stats_ = getStats();
           restart(t, jump, h);
+          diagnostics.record(jump ? "jump" : "zero", t);
         }
         // A newly accepted sample can reveal an earlier turning point.
         const RealT next = nextStop();
@@ -736,6 +743,12 @@ namespace AnalysisManager
         }
       }
       newton_solver_.stop_time = requested;
+      if (diagnostics.enabled())
+      {
+        std::clog << "SUNDIALS " << SUNDIALS_VERSION << " logging " << SUNDIALS_LOGGING_LEVEL
+                  << " through " << time_ << '\n'
+                  << getStats().report() << '\n';
+      }
       return 0;
     }
 

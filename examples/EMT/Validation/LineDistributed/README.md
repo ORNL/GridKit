@@ -90,6 +90,8 @@ and 7.8 V for the phase A fault. The script also checks the lossless
 reflection sequence and reconstructs the phase voltages from separate
 modal simulations.
 
+[IDA steps during pulse and 60 Hz excitation](Propagation#adaptive-steps) · [Wave arrivals and current zero](Fault#adaptive-steps)
+
 ## Run
 
 From a configured Enzyme build, run the 73 voltage checks and compare
