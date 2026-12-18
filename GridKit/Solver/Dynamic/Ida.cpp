@@ -1,6 +1,4 @@
 
-#include "Ida.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -13,6 +11,8 @@
 
 #include <GridKit/Model/Evaluator.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
+
+#include "Ida.hpp"
 
 namespace AnalysisManager
 {
@@ -227,6 +227,12 @@ namespace AnalysisManager
      *
      * @tparam ScalarT
      * @tparam IdxT
+     *
+     * @param[in] t0 Initial time.
+     * @param[in] findConsistent Whether or not to find a consistent set of
+     *                           initial conditions.
+     *
+     * @return Return code.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
@@ -248,6 +254,12 @@ namespace AnalysisManager
      *
      * @tparam ScalarT
      * @tparam IdxT
+     *
+     * @param[in] t0 Initial time.
+     * @param[in] findConsistent Whether or not to find a consistent set of
+     *                           initial conditions.
+     *
+     * @return Return code.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::restartSimulation(RealT t0, bool findConsistent)
@@ -279,6 +291,8 @@ namespace AnalysisManager
 
     /**
      * @brief Set the stopping time for IDA.
+     *
+     * @param[in] time Stopping time to set.
      */
     template <class ScalarT, typename IdxT>
     void Ida<ScalarT, IdxT>::setStopTime(RealT time)
