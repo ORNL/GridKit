@@ -19,7 +19,9 @@
     "buses": [
         {
             "number": 1,
-            "class": "Bus",
+            "class": "SignalVoltageOut",
+            "ports_in": {"ir": 3, "ii": 4},
+            "ports_out": {"vr": 1, "vi": 2},
             "name": "1",
             "params": {"kv": 138.0},
             "mon": [
@@ -28,9 +30,7 @@
         },
         {
             "number": 2,
-            "class": "SignalVoltageOut",
-            "ports_in": {"ir": 3, "ii": 4},
-            "ports_out": {"vr": 1, "vi": 2},
+            "class": "Bus",
             "name": "2",
             "params": {"kv": 138.0},
             "mon": [
@@ -60,32 +60,15 @@
             }
         },
         {
-            "class": "Genrou",
+            "class": "LoadZ",
             "ports": {
-                "bus": 1
+                "bus": 2
             },
-            "id": "genrou_1_1",
+            "id": "load_2_0",
             "params": {
-                "H": 2.7,
-                "D": 0.0,
-                "Ra": 0.0,
-                "Tdop": 7.0,
-                "Tdopp": 0.04,
-                "Tqopp": 0.05,
-                "Tqop": 0.75,
-                "Xd": 1.9,
-                "Xdp": 0.17,
-                "Xdpp": 0.15,
-                "Xq": 0.4,
-                "Xqp": 0.35,
-                "Xqpp": 0.15,
-                "Xl": 0.14999,
-                "S10": 0.0,
-                "S12": 0.0
-            },
-            "mon": [
-                "speed"
-            ]
+                "R": 0.1,
+                "X": 0.0
+            }
         }
     ]
 }

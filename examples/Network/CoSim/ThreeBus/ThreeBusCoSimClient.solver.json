@@ -1,0 +1,19 @@
+{
+    "system_model_file": "partition/ThreeBusCoSimClient.case.json",
+    "state_file": "partition/ThreeBusCoSimClient.state.json",
+    "dt_monitor": 0.0010416666666666667,
+    "tmax": 1.0,
+    "events": [
+        {
+            "time": 0.0,
+            "type": "connect",
+            "bus": 2,
+            "address": "tcp://127.0.0.1:5555",
+            "inputs": "1_ir,1_ii"
+        }
+    ],
+    "output_file": "client_mon.csv",
+    "reference_file": "reference/ThreeBusCoSimClient.ref.csv",
+    "error_type": "absolute",
+    "error_tolerance": 0.003
+}

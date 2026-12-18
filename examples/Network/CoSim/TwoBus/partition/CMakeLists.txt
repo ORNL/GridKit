@@ -1,0 +1,8 @@
+gridkit_example_add_file(TwoBusCoSimClient.case.json)
+gridkit_example_add_file(TwoBusCoSimClient.state.json)
+gridkit_example_add_file(TwoBusCoSimClient.solo.case.json)
+gridkit_example_add_file(TwoBusCoSimClient.solo.state.json)
+gridkit_example_add_file(TwoBusCoSimServer.case.json)
+gridkit_example_add_file(TwoBusCoSimServer.state.json)
+gridkit_example_add_file(TwoBusCoSimServer.solo.case.json)
+gridkit_example_add_file(TwoBusCoSimServer.solo.state.json)

@@ -1,38 +1,44 @@
-gridkit_example_add_file(TwoBusCoSimClient.case.json)
-gridkit_example_add_file(TwoBusCoSimClient.state.json)
-gridkit_example_add_file(TwoBusCoSimClient.solo.case.json)
-gridkit_example_add_file(TwoBusCoSimClient.solo.state.json)
-gridkit_example_add_file(TwoBusCoSimClient.solver.json)
-gridkit_example_add_file(TwoBusCoSimServer.case.json)
-gridkit_example_add_file(TwoBusCoSimServer.state.json)
-gridkit_example_add_file(TwoBusCoSimServer.solo.case.json)
-gridkit_example_add_file(TwoBusCoSimServer.solo.state.json)
-gridkit_example_add_file(TwoBusCoSimServer.solver.json)
-gridkit_example_add_file(ThreeBusCoSimClient.case.json)
-gridkit_example_add_file(ThreeBusCoSimClient.state.json)
-gridkit_example_add_file(ThreeBusCoSimServer.case.json)
-gridkit_example_add_file(ThreeBusCoSimServer.state.json)
-gridkit_example_add_file(run_cosim.sh)
+foreach(_target CoSimClient CoSimServer)
+  add_executable(${_target} ${_target}.cpp)
+  target_link_libraries(
+    ${_target}
+    PRIVATE GridKit::phasor_dynamics_systemmodel
+            GridKit::solvers_dyn
+            GridKit::testing
+            GridKit::Utilities
+            cppzmq)
+  target_include_directories(
+    ${_target} PRIVATE ${PROJECT_SOURCE_DIR}/application/PhasorDynamics
+                       ${GRIDKIT_THIRD_PARTY_DIR}/nlohmann-json/single_include)
+  install(
+    TARGETS ${_target}
+    EXPORT gridkit-targets
+    RUNTIME)
+endforeach()
 
-add_executable(CoSimClient CoSimClient.cpp)
-target_link_libraries(
-  CoSimClient
-  PUBLIC GridKit::utilities_cli_args
-         GridKit::phasor_dynamics_systemmodel
-         GridKit::solvers_dyn
-         cppzmq)
+if(UNIX)
+  find_package(Threads REQUIRED)
+  target_compile_definitions(CoSimClient PRIVATE GRIDKIT_COSIM_ARCADE)
+  target_link_libraries(CoSimClient PRIVATE Threads::Threads)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(CoSimClient PRIVATE rt)
+  endif()
+endif()
 
-add_executable(CoSimServer CoSimServer.cpp)
-target_link_libraries(
-  CoSimServer
-  PUBLIC GridKit::utilities_cli_args
-         GridKit::phasor_dynamics_systemmodel
-         GridKit::solvers_dyn
-         cppzmq)
+function(
+  add_cosim_test
+  name
+  server
+  client)
+  add_test(
+    NAME ${name}
+    COMMAND
+      sh -c
+      "'$<TARGET_FILE:CoSimServer>' ${server}.solver.json & pid=$!; '$<TARGET_FILE:CoSimClient>' ${client}.solver.json || { kill $pid; exit 1; }; wait $pid"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+endfunction()
 
-add_test(
-  NAME CoSimExample
-  COMMAND bash run_cosim.sh
-  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-
-set_tests_properties(CoSimExample PROPERTIES TIMEOUT 30)
+add_subdirectory(TwoBus)
+add_subdirectory(ThreeBus)
+add_subdirectory(IEEE39)

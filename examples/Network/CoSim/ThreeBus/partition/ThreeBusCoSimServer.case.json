@@ -2,56 +2,44 @@
     "header": {
         "format_version": 0.2,
         "format_revision": 0,
-        "case_name": "ThreeBusCoSimClient",
-        "case_description": "3-bus test case sending voltage and receiving current",
+        "case_name": "ThreeBusCoSimServer",
+        "case_description": "3-bus test case receiving voltage and sending current",
         "case_comments": "None"
     },
     "params": {
         "freq_base": 60.0,
         "va_base": 100000000.0
     },
-    "monitors": [
-        {
-            "file_name": "client_mon.csv",
-            "format":"csv"
-        }
-    ],
     "buses": [
         {
             "number": 1,
-            "class": "Bus",
+            "class": "SignalVoltageIn",
+            "ports_in": {"vr": 3, "vi": 4},
+            "ports_out": {"ir": 1, "ii": 2},
             "name": "1",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         },
         {
             "number": 2,
-            "class": "SignalVoltageOut",
-            "ports_in": {"ir": 3, "ii": 4},
-            "ports_out": {"vr": 1, "vi": 2},
+            "class": "Bus",
             "name": "2",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         },
         {
             "number": 3,
             "class": "Bus",
             "name": "3",
             "params": {"kv": 138.0},
-            "mon": [
-                "Vm"
-            ]
+            "mon": []
         }
     ],
     "signals": [
-        { "signal_id": 1, "name": "vr"},
-        { "signal_id": 2, "name": "vi"},
-        { "signal_id": 3, "name": "ir"},
-        { "signal_id": 4, "name": "ii"}
+        { "signal_id": 1, "name": "ir"},
+        { "signal_id": 2, "name": "ii"},
+        { "signal_id": 3, "name": "vr"},
+        { "signal_id": 4, "name": "vi"}
     ],
     "devices": [
         {
