@@ -45,13 +45,11 @@ RMS voltages use real and imaginary parts:
 
 ### ABC State (EMT)
 
-EMT bus entries give instantaneous phase voltages. Device entries give currents. Each model defines any other initial states or history it needs.
+The [EMT state file](../EMT/INPUT_FORMAT.md#state-file) gives phase voltages, current injections and signal values as constants or peak phasors.
 
 ```json
 "2533":{
-    "va": 0.9289638822595822,
-    "vb": -0.39534548980249884,
-    "vc": -0.39534548980249884
+    "v": [0.9289638822595822, -0.39534548980249884, -0.39534548980249884]
 }
 ```
 
