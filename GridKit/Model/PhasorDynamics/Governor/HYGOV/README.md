@@ -39,7 +39,7 @@ $T_\mathrm{n}$                   | [s]      | `Tn`          | Speed lead–lag n
 $T_{\mathrm{np}}$       | [s]      | `Tnp`         | Speed lead–lag denominator time constant | 0.0           |
 $D_{\omega}$            | [p.u.]   | `db1`         | Type 1 speed deadband threshold          | 0.0           |
 $D_2$                   | [p.u.]   | `db2`         | Unsupported mechanical backlash deadband | 0.0           | Nonzero values warn and are ignored
-$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           | Lower bound on effective head
+$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           |
 $G_V^{(k)}$             | [p.u.]   | `Gv0`-`Gv5`   | Gate point $k$ of the gain curve         | 0.0           | $k=0,\ldots,5$
 $P_{\mathrm{GV}}^{(k)}$ | [p.u.]   | `Pgv0`-`Pgv5` | Power point $k$ of the gain curve        | 0.0           | $k=0,\ldots,5$
 
