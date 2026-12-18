@@ -29,6 +29,14 @@ namespace GridKit
       using real_type               = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
       static constexpr ScalarT tol_ = 10 * std::numeric_limits<ScalarT>::epsilon();
 
+      static auto makeTgov1Data()
+      {
+        PhasorDynamics::Governor::Tgov1Data<RealT, IdxT> data;
+        using IV            = typename decltype(data)::InitialValues;
+        data.initial_values = {{IV::pmech, 1.0}, {IV::pref, 0.05}, {IV::speed, 0.0}};
+        return data;
+      }
+
     public:
       GovernorTgov1Tests()  = default;
       ~GovernorTgov1Tests() = default;
@@ -98,12 +106,16 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
+        gendata.initial_values[InitialValue::pmech] = 1.0;
+        gendata.initial_values[InitialValue::efd]   = 1.9140390706197896;
+        gendata.initial_values[InitialValue::speed] = 0.0;
+
         PhasorDynamics::Bus<ScalarT, IdxT>        bus(busdata);
         PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
         PhasorDynamics::SignalNode<ScalarT, IdxT> omega;
         PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
-        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
+        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(makeTgov1Data());
         gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
         gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
@@ -117,8 +129,8 @@ namespace GridKit
         gov.allocate();
 
         bus.initialize();
-        gen.initialize();
-        gov.initialize();
+        success *= (gen.initialize() == 0);
+        success *= (gov.initialize() == 0);
 
         bus.evaluateResidual();
         gen.evaluateResidual();
@@ -156,17 +168,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /**
-       * @brief Checks residual evaluation.
-       *
-       * The test instantiates and initializes Genrou model. Properly
-       * initialized model should have residual equal to zero within machine
-       * precision.
-       *
-       * @return TestOutcome - whether test was successful
-       *
-       * (Verifies the residual evaluates to zero for the initial conditions)
-       */
+      /// Check that TGOV1 can initialize before GENROU.
       TestOutcome zeroInitialResidual()
       {
         TestStatus success = true;
@@ -208,13 +210,17 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
+        gendata.initial_values[InitialValue::pmech] = 1.0;
+        gendata.initial_values[InitialValue::efd]   = 1.9140390706197896;
+        gendata.initial_values[InitialValue::speed] = 0.0;
+
         PhasorDynamics::Bus<ScalarT, IdxT>        bus(busdata);
         PhasorDynamics::SignalNode<ScalarT, IdxT> pmech;
         PhasorDynamics::SignalNode<ScalarT, IdxT> omega;
         PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
-        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
+        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(makeTgov1Data());
         gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
         gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
@@ -224,13 +230,15 @@ namespace GridKit
         gov.allocate();
         gen.allocate();
 
-        bus.initialize();
-        gen.initialize();
-        gov.initialize();
+        success *= (bus.initialize() == 0);
+        success *= (gov.initialize() == 0);
+        success *= isEqual(pmech.read(), 1.0, tol_);
+        success *= (gen.initialize() == 0);
 
-        bus.evaluateResidual();
-        gen.evaluateResidual();
-        gov.evaluateResidual();
+        success *= (bus.evaluateResidual() == 0);
+        success *= (gov.evaluateResidual() == 0);
+        success *= (gen.evaluateResidual() == 0);
+        success *= isEqual(pmech.read(), 1.0, tol_);
 
         // Require results to be within machine precision
         auto tol = 10 * std::numeric_limits<RealT>::epsilon();
@@ -299,6 +307,10 @@ namespace GridKit
         gendata.initial_values[InitialValue::ir] = 1.;
         gendata.initial_values[InitialValue::ii] = -0.05013;
 
+        gendata.initial_values[InitialValue::pmech] = 1.0;
+        gendata.initial_values[InitialValue::efd]   = 1.9140390706197896;
+        gendata.initial_values[InitialValue::speed] = 0.0;
+
         /// Jacobian via DependencyTracking
         std::vector<DependencyTracking::Variable::DependencyMap> dependency_tracking_jacobian = DependencyTrackingJacobian(busdata, gendata);
 
@@ -325,7 +337,7 @@ namespace GridKit
         PhasorDynamics::Genrou<DependencyTracking::Variable, IdxT>     gen(gendata);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
-        PhasorDynamics::Governor::Tgov1<DependencyTracking::Variable, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
+        PhasorDynamics::Governor::Tgov1<DependencyTracking::Variable, IdxT> gov(makeTgov1Data());
         gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
         gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
@@ -366,7 +378,7 @@ namespace GridKit
         PhasorDynamics::Genrou<ScalarT, IdxT>     gen(gendata);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenrouBuses::bus>().connect(&bus);
         // Create governor to be tested
-        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>{});
+        PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(makeTgov1Data());
         gen.getPorts().in.template get<PhasorDynamics::GenrouSignalInputs::pmech>().connect(&pmech);
         gen.getPorts().out.template get<PhasorDynamics::GenrouSignalOutputs::speed>().connect(&omega);
         gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);

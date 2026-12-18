@@ -65,13 +65,6 @@ namespace GridKit
       /**
        * @brief Allocate the model vectors and wire the mechanical-power output
        *
-       * Sizes the state, residual, and signal-interface buffers, seeds the
-       * identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases GASTPTI storage from
-       * here on, which is how initialize() reads the seed the machine wrote.
-       * Repeated allocation by this model reuses its existing link.
-       * GASTPTI attaches to no bus, so the bus-interface buffer stays empty.
-       *
        */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::allocate()
@@ -225,164 +218,36 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialize GASTPTI from the seeded mechanical-power port
-       *
-       * Reads the required system-base `pmech` seed and optional speed input,
-       * resolves the response limits and valve mask, and seats every
-       * algebraic row. For an active response interval, it inverts the smooth
-       * low-value selector so its output reproduces the initialized flow; this
-       * requires a positive temperature margin. A collapsed response interval
-       * holds the valve at its initial position, so its algebraic selector is
-       * seated without that active-flow constraint.
-       * Every seed, candidate, response bound, and mask is checked before
-       * state, response limits, latches, derivatives, or attached signals are
-       * modified.
-       *
-       * @pre allocate() has completed.
-       * @pre The machine model has seeded the assigned `pmech` node.
-       *
-       * @return int 0 on success; nonzero when allocation, configuration,
-       *             seed, candidate, response-limit, or active temperature-
-       *             gate checks fail.
-       */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
       {
-        const auto XVALVE = static_cast<size_t>(GastPtiInternalVariables::XVALVE);
-        const auto XFLOW  = static_cast<size_t>(GastPtiInternalVariables::XFLOW);
-        const auto XTEMP  = static_cast<size_t>(GastPtiInternalVariables::XTEMP);
-        const auto VLOAD  = static_cast<size_t>(GastPtiInternalVariables::VLOAD);
-        const auto VTEMP  = static_cast<size_t>(GastPtiInternalVariables::VTEMP);
-        const auto VLV    = static_cast<size_t>(GastPtiInternalVariables::VLV);
-        const auto PMECH  = static_cast<size_t>(GastPtiInternalVariables::PMECH);
-
-        if (!allocated_)
+        if (!this->readyToInitialize("GastPti"))
         {
-          Log::error() << "GastPti: allocate must complete before initialize\n";
+          return 1;
+        }
+        const ScalarT ws[] = {ScalarT{speed_}, ScalarT{pref_}};
+
+        const RealT flow = this->toComponentBase(pmech_) + Dturb_ * speed_;
+        if (flow < Vmin_ || flow > Vmax_)
+        {
+          Log::error() << "GastPti: fuel flow outside [Vmin, Vmax]\n";
           return 1;
         }
 
-        if (!this->verifyAndLog())
-        {
-          Log::error() << "GastPti: cannot initialize with invalid configuration\n";
-          return 1;
-        }
+        const RealT vload = this->toComponentBase(pref_) - speed_ / R_;
+        const RealT vtemp = At_ + Kt_ * (At_ - flow);
+        const RealT valve = Math::min(vload, vtemp);
+        using Internal    = GastPtiInternalVariables;
+        ScalarT y[Utilities::enum_size<Internal>()]{};
+        y[static_cast<size_t>(Internal::XVALVE)] = flow;
+        y[static_cast<size_t>(Internal::XFLOW)]  = flow;
+        y[static_cast<size_t>(Internal::XTEMP)]  = flow;
+        y[static_cast<size_t>(Internal::VLOAD)]  = vload;
+        y[static_cast<size_t>(Internal::VTEMP)]  = vtemp;
+        y[static_cast<size_t>(Internal::VLV)]    = valve;
+        y[static_cast<size_t>(Internal::PMECH)]  = pmech_;
 
-        auto*         y             = y_.getData();
-        const ScalarT pmech_system0 = y[PMECH];
-        if (!std::isfinite(static_cast<RealT>(pmech_system0)))
-        {
-          Log::error() << "GastPti: initial pmech seed must be finite\n";
-          return 1;
-        }
-
-        RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          omega0 = static_cast<RealT>(omega_port.readSignal());
-        }
-
-        if (!std::isfinite(omega0))
-        {
-          Log::error() << "GastPti: initial speed input must be finite\n";
-          return 1;
-        }
-
-        const ScalarT pmech0       = this->toComponentBase(pmech_system0);
-        const RealT   pmech0_value = static_cast<RealT>(pmech0);
-        const RealT   xflow0       = pmech0_value + Dturb_ * omega0;
-        const RealT   vtemp0       = At_ + Kt_ * (At_ - xflow0);
-        if (!std::isfinite(pmech0_value) || !std::isfinite(xflow0)
-            || !std::isfinite(vtemp0))
-        {
-          Log::error() << "GastPti: initial power, fuel-flow, and temperature candidates must be finite\n";
-          return 1;
-        }
-
-        const RealT Vmin_response = std::min(Vmin_, xflow0);
-        const RealT Vmax_response = std::max(Vmax_, xflow0);
-
-        if (!std::isfinite(Vmin_response) || !std::isfinite(Vmax_response)
-            || Vmin_response > Vmax_response)
-        {
-          Log::error() << "GastPti: initial response limits must be finite and ordered\n";
-          return 1;
-        }
-
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
-        {
-          Log::warning() << "GastPti: initial fuel flow is outside [Vmin, Vmax]; "
-                            "response limits are adjusted to include the initialized value\n";
-        }
-
-        const bool valve_active = Vmin_response < Vmax_response;
-        RealT      vload0       = xflow0;
-        RealT      vlv0         = ZERO<RealT>;
-        if (valve_active)
-        {
-          const RealT margin = vtemp0 - xflow0;
-          if (!std::isfinite(margin) || margin <= ZERO<RealT>)
-          {
-            Log::error()
-                << "GastPti: active initial temperature-gate margin must be finite and positive\n";
-            return 1;
-          }
-
-          // Invert the smooth LV gate so its output reproduces the active
-          // initial fuel flow. This stable form avoids subtracting two large,
-          // nearly equal values when the temperature margin is large.
-          vload0 = xflow0 + (margin - iramp(margin));
-          vlv0   = xflow0;
-        }
-        else
-        {
-          // A fixed valve does not require the selector output to equal xflow.
-          // Seat the selector and reference equations at the operating point.
-          vlv0 = static_cast<RealT>(Math::min(vload0, vtemp0));
-        }
-
-        const RealT pref_component0 = vload0 + omega0 / R_;
-        const RealT pref0           = this->toSystemBase(pref_component0);
-        if (!std::isfinite(vload0) || !std::isfinite(vlv0)
-            || !std::isfinite(pref_component0) || !std::isfinite(pref0))
-        {
-          Log::error()
-              << "GastPti: initial selector, load-demand, and reference candidates must be finite\n";
-          return 1;
-        }
-
-        Vmin_response_ = Vmin_response;
-        Vmax_response_ = Vmax_response;
-        s_valve_       = ZERO<RealT>;
-        if (valve_active)
-        {
-          s_valve_ = ONE<RealT>;
-        }
-
-        y[XVALVE] = static_cast<ScalarT>(xflow0);
-        y[XFLOW]  = static_cast<ScalarT>(xflow0);
-        y[XTEMP]  = static_cast<ScalarT>(xflow0);
-        y[VLOAD]  = static_cast<ScalarT>(vload0);
-        y[VTEMP]  = static_cast<ScalarT>(vtemp0);
-        y[VLV]    = static_cast<ScalarT>(vlv0);
-
-        pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-
-        y_.setDataUpdated();
-        yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-        {
-          this->initializeDependencyTrackingVariableNumbers();
-        }
-
-        return 0;
+        return this->finishInitialization(*this, y, nullptr, ws);
       }
 
       /**
@@ -449,8 +314,7 @@ namespace GridKit
        *
        * Refreshes the signal interface buffers and evaluates the internal
        * residual. GASTPTI attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference port falls back to the value latched
-       * by initialize(); an unattached speed port reads zero deviation.
+       * refresh. Unconnected inputs retain their supplied values.
        *
        */
       template <typename scalar_type, typename index_type>
@@ -461,8 +325,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = ZERO<RealT>;
-        ws[PREF]  = pref_set_;
+        ws[OMEGA] = speed_;
+        ws[PREF]  = pref_;
 
         if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
         {
@@ -500,8 +364,7 @@ namespace GridKit
        * Evaluates the three turbine states and the four algebraic rows
        * documented in the model README. The body is kept free of branches
        * and loops so that sparse automatic differentiation resolves a fixed
-       * structure; effective valve limits and the valve mask are resolved
-       * before residual evaluation.
+       * structure.
        *
        * @param[in] y Internal variables in `GastPtiInternalVariables` order;
        *              each variable uses the base documented by its enum.
@@ -550,7 +413,7 @@ namespace GridKit
         const ScalarT pref  = this->toComponentBase(ws[PREF]);
 
         const ScalarT valve_target =
-            Math::antiwindup(xvalve, vlv - xvalve, Vmin_response_, Vmax_response_);
+            Math::antiwindup(xvalve, vlv - xvalve, Vmin_, Vmax_);
 
         f[XVALVE] = -xvalve_dot + s_valve_ * valve_target / T1_;
         f[XFLOW]  = -xflow_dot + (-xflow + xvalve) / T2_;
@@ -614,6 +477,17 @@ namespace GridKit
           this->setComponentBase(*trate * static_cast<RealT>(1.0e6));
         }
 
+        if (!data.initial_values.empty())
+        {
+          using InitialValue = typename ModelDataT::InitialValues;
+          const Model::InitialValueReader initial_values(data, "GastPti");
+
+          pmech_                    = initial_values.requireReal(InitialValue::pmech);
+          speed_                    = initial_values.requireReal(InitialValue::speed);
+          pref_                     = initial_values.requireReal(InitialValue::pref);
+          this->has_initial_values_ = true;
+        }
+
         setDerivedParameters();
       }
 
@@ -661,9 +535,7 @@ namespace GridKit
        * @brief Resolve the parameter-derived constants
        *
        * Raises each turbine lag in place so every explicit differential row
-       * retains a nonzero denominator and resets the parameter-only response
-       * defaults. initialize() transactionally finalizes the
-       * operating-point-dependent response bounds and valve mask.
+       * retains a nonzero denominator. The valve mask handles equal limits.
        */
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::setDerivedParameters()
@@ -683,30 +555,7 @@ namespace GridKit
           }
         }
 
-        Vmin_response_ = Vmin_;
-        Vmax_response_ = Vmax_;
-
-        s_valve_ = ONE<RealT>;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * This initialization-only helper is not called by the differentiated
-       * residual path.
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals `value`.
-       *
-       * @pre `value` is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      auto GastPti<scalar_type, index_type>::iramp(RealT value) -> RealT
-      {
-        assert(std::isfinite(value) && value > ZERO<RealT>);
-
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
+        s_valve_ = Vmin_ < Vmax_ ? ONE<RealT> : ZERO<RealT>;
       }
 
     } // namespace Governor

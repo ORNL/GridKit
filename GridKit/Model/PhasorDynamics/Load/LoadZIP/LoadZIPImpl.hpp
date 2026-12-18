@@ -40,8 +40,13 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "LoadZIP");
       const Model::InitialValueReader initial_values(data, "LoadZIP");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      if (!data.initial_values.empty())
+      {
+        ir_                       = initial_values.requireReal(InitialValue::ir);
+        ii_                       = initial_values.requireReal(InitialValue::ii);
+        this->has_initial_values_ = true;
+      }
+
       alphaI_ = parameters.readReal(Parameter::alphaI).value_or(alphaI_);
       alphaP_ = parameters.readReal(Parameter::alphaP).value_or(alphaP_);
 
@@ -91,43 +96,30 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * Initialization of the load model
-     *
-     */
     template <typename scalar_type, typename index_type>
     int LoadZIP<scalar_type, index_type>::initialize()
     {
-      const ScalarT vr = Vr();
-      const ScalarT vi = Vi();
-
-      const RealT vm0 = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
-      if (!(vm0 > RealT{0}) || !std::isfinite(vm0))
+      if (!this->readyToInitialize("LoadZIP"))
       {
         return 1;
       }
-      Vnom_ = vm0;
 
-      G_ = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (Vnom_ * Vnom_);
-      B_ = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (Vnom_ * Vnom_);
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
 
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir_;
-      y[1]  = ii_;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+      const RealT vm = static_cast<RealT>(std::sqrt(vr * vr + vi * vi));
+      if (!(vm > ZERO<RealT>) || !std::isfinite(vm))
       {
-        this->initializeDependencyTrackingVariableNumbers();
+        return 1;
       }
+      Vnom_             = vm;
+      G_                = -(static_cast<RealT>(vr) * ir_ + static_cast<RealT>(vi) * ii_) / (vm * vm);
+      B_                = (static_cast<RealT>(vi) * ir_ - static_cast<RealT>(vr) * ii_) / (vm * vm);
+      const ScalarT y[] = {ScalarT{ir_}, ScalarT{ii_}};
 
-      return 0;
+      return this->finishInitialization(*this, y, wb, nullptr);
     }
 
     /**

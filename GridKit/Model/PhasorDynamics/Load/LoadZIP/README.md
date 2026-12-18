@@ -107,8 +107,6 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 \end{aligned}
 ```
 
-The state `ir` and `ii` default to zero.
-
 The derivative vector entries initialize to zero.
 
 ## Monitors

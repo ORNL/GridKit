@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -225,10 +226,9 @@ namespace GridKit
         floor_data.parameters[Params::Tp]    = 0.0;
         floor_data.parameters[Params::Tlag]  = 0.0;
 
-        Fixture<ScalarT> floored(floor_data);
+        Fixture<ScalarT> floored(floor_data, 0.8, 0.6);
         floored.attachAllInputs();
-        setInitializationInputs(floored);
-        success *= floored.initialize(0.25, 0.45);
+        success *= floored.initialize();
         success *= (floored.repca.evaluateResidual() == 0);
         success *= allResidualsWithinInitTolerance(floored.repca);
 
@@ -259,9 +259,8 @@ namespace GridKit
         TestStatus success = true;
 
         Fixture<ScalarT> fixture(makeInitializationData(), 0.8, 0.6);
-        fixture.attachAllInputs(99.0);
-        setInitializationInputs(fixture);
-        success *= fixture.initialize(0.25, 0.45);
+        fixture.attachAllInputs();
+        success *= fixture.initialize();
         success *= (fixture.repca.tagDifferentiable() == 0);
         success *= (fixture.repca.evaluateResidual() == 0);
 
@@ -298,10 +297,10 @@ namespace GridKit
         success *= scalarPreserved(fixture.input(Ext::freq), 0.99, "preserved freq");
         success *= scalarPreserved(fixture.qext(), 0.25, "preserved qext");
         success *= scalarPreserved(fixture.pext(), 0.45, "preserved pext");
-        success *= scalarMatches(fixture.input(Ext::vref), 0.984002032518226, "published vref");
-        success *= scalarMatches(fixture.input(Ext::pref), 0.4, "published pref");
-        success *= scalarMatches(fixture.input(Ext::qref), 0.1, "published qref");
-        success *= scalarMatches(fixture.input(Ext::freqref), 0.99, "published freqref");
+        success *= scalarMatches(fixture.input(Ext::vref), 0.984002032518226, "supplied vref");
+        success *= scalarMatches(fixture.input(Ext::pref), 0.4, "supplied pref");
+        success *= scalarMatches(fixture.input(Ext::qref), 0.1, "supplied qref");
+        success *= scalarMatches(fixture.input(Ext::freqref), 0.99, "supplied freqref");
 
         for (size_t row = 0; row < Utilities::enum_size<Vars>(); ++row)
         {
@@ -337,15 +336,25 @@ namespace GridKit
 
         success *= allResidualsWithinInitTolerance(fixture.repca);
 
+        const auto y             = copyVector(fixture.repca.y());
+        fixture.input(Ext::pref) = 99.0;
+        fixture.repca.y().setToConst(ScalarT{10.0});
+        fixture.repca.yp().setToConst(ScalarT{1.0});
+        success *= (fixture.repca.initialize() == 0);
+        success *= scalarPreserved(fixture.input(Ext::pref), 99.0, "input reference");
+        success *= vectorUnchanged(fixture.repca.y(), y, "state");
+        success *= (fixture.repca.yp().getData()[0] == 0.0);
+
         {
           auto exact_data                    = makeInitializationData();
           exact_data.parameters[Params::mva] = 73.0;
 
+          exact_data.initial_values[Data::InitialValues::vref] = 0.9890420445485527;
+
           // This non-binary base ratio exposes any component-base round trip.
           Fixture<ScalarT> exact_commands(exact_data, 0.8, 0.6);
           exact_commands.attachAllInputs();
-          setInitializationInputs(exact_commands);
-          success *= exact_commands.initialize(0.25, 0.45);
+          success *= exact_commands.initialize();
           success *= scalarPreserved(exact_commands.qext(), 0.25, "qext signal");
           success *= scalarPreserved(exact_commands.pext(), 0.45, "pext signal");
           success *= scalarPreserved(exact_commands.input(Ext::qref), 0.1, "qref signal");
@@ -354,15 +363,9 @@ namespace GridKit
         }
 
         Fixture<ScalarT> fallback(makeInitializationData(), 0.8, 0.6);
-        fallback.attachAllInputs(0.0, false);
-        setInitializationInputs(fallback);
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress the expected missing-frequency warning for this fallback case.
-        // Use EVERYTHING to inspect the diagnostic.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        success *= fallback.initialize(0.25, 0.45);
-        Log::setVerbosity(previous_verbosity);
-        success *= scalarMatches(fallback.input(Ext::freqref), 1.0, "default frequency");
+        fallback.attachAllInputs(false);
+        success *= fallback.initialize();
+        success *= scalarMatches(fallback.input(Ext::freqref), 0.99, "supplied frequency reference");
         success *= (fallback.repca.evaluateResidual() == 0);
         success *= allResidualsWithinInitTolerance(fallback.repca);
 
@@ -372,8 +375,7 @@ namespace GridKit
                                     100.0e6,
                                     false);
         outputless.attachAllInputs();
-        setInitializationInputs(outputless);
-        success *= outputless.initialize(0.25, 0.45);
+        success *= outputless.initialize();
         success *= (outputless.repca.evaluateResidual() == 0);
         const std::array<VariableValue, 2> outputless_state{{
             {Vars::QEXT, 0.25},
@@ -415,10 +417,11 @@ namespace GridKit
           data.parameters[Params::RefFlag]   = test_case.voltage_reference;
           data.parameters[Params::Freqflag]  = test_case.frequency_control;
 
+          data.initial_values[Data::InitialValues::vref] = test_case.voltage;
+          data.initial_values[Data::InitialValues::pext] = test_case.pext;
           Fixture<ScalarT> scenario(data, 0.8, 0.6);
-          scenario.attachAllInputs(99.0);
-          setInitializationInputs(scenario);
-          success *= scenario.initialize(0.25, 0.45);
+          scenario.attachAllInputs();
+          success *= scenario.initialize();
           success *= (scenario.repca.evaluateResidual() == 0);
 
           const std::array<VariableValue, 5> expected_state{{
@@ -439,360 +442,42 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check initialization domains, adjusted limits, and atomicity.
       TestOutcome initializationDomain()
       {
-        TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and limit-adjustment warnings from the cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        const auto data = makeInitializationData();
-
-        struct RejectionCase
+        TestStatus success  = true;
+        const auto rejected = [&](const Data& data)
         {
-          const char* label;
-          RealT       qext;
-          RealT       pext;
+          Fixture<ScalarT> fixture(data, 0.8, 0.6);
+          fixture.attachAllInputs();
+          auto& model  = fixture.repca;
+          success     *= (fixture.bus.allocate() == 0);
+          success     *= (fixture.bus.initialize() == 0);
+          success     *= (model.allocate() == 0);
+          model.y().setToConst(ScalarT{3.0});
+          model.yp().setToConst(ScalarT{4.0});
+          const auto y  = copyVector(model.y());
+          const auto yp = copyVector(model.yp());
+
+          success *= (model.initialize() != 0);
+          success *= (y == copyVector(model.y()));
+          success *= (yp == copyVector(model.yp()));
         };
 
-        const RealT                        nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const RealT                        infinity = std::numeric_limits<RealT>::infinity();
-        const std::array<RejectionCase, 4> rejection_cases{{
-            {"nonfinite qext", infinity, 0.45},
-            {"nonfinite pext", 0.25, infinity},
-            {"nan qext", nan, 0.45},
-            {"nan pext", 0.25, nan},
-        }};
-        for (const auto& test_case : rejection_cases)
+        using IV = typename Data::InitialValues;
+        for (RealT command : {-2.0, 2.0})
         {
-          success *= initializationRejectedAtomically(data,
-                                                      test_case.qext,
-                                                      test_case.pext,
-                                                      test_case.label);
-        }
-        const std::array<Ext, 5>   required_ports{{
-            Ext::ir,
-            Ext::ii,
-            Ext::p,
-            Ext::q,
-            Ext::freq,
-        }};
-        const std::array<RealT, 3> nonfinite_values{{infinity, -infinity, nan}};
-        for (const Ext port : required_ports)
-        {
-          for (const RealT value : nonfinite_values)
-          {
-            success *= initializationRejectedAtomically(data,
-                                                        0.25,
-                                                        0.45,
-                                                        "nonfinite required signal",
-                                                        NonfiniteTarget::INPUT,
-                                                        0.8,
-                                                        0.6,
-                                                        port,
-                                                        value);
-          }
-        }
-        success *= initializationRejectedAtomically(data,
-                                                    0.25,
-                                                    0.45,
-                                                    "nonfinite bus voltage",
-                                                    NonfiniteTarget::BUS_VOLTAGE);
+          auto reactive                     = makeInitializationData();
+          reactive.initial_values[IV::qext] = command;
+          rejected(reactive);
 
-        auto collapsed_data = data;
-
-        collapsed_data.parameters[Params::Qmin] = 0.5;
-        collapsed_data.parameters[Params::Qmax] = 0.5;
-        collapsed_data.parameters[Params::Pmin] = 0.9;
-        collapsed_data.parameters[Params::Pmax] = 0.9;
-
-        auto reactive_aw_data                         = makeInitializationData();
-        reactive_aw_data.parameters[Params::dbdupper] = 0.03;
-        reactive_aw_data.parameters[Params::emin]     = 0.0;
-
-        const std::array<bool, 2>                    voltage_reference_values{{false, true}};
-        const std::array<std::pair<RealT, RealT>, 2> voltage_cases{{
-            {0.8, 0.6},
-            {0.2, 0.0},
-        }};
-        const std::array<VariableValue, 2>           asymmetric_reactive_state{{
-            {Vars::ERQDB, -0.1},
-            {Vars::ERQLIM, 0.0},
-        }};
-        for (const bool voltage_reference : voltage_reference_values)
-        {
-          auto data                        = reactive_aw_data;
-          data.parameters[Params::RefFlag] = voltage_reference;
-          for (const auto& voltage : voltage_cases)
-          {
-            Fixture<ScalarT> asymmetric_reactive(data,
-                                                 voltage.first,
-                                                 voltage.second);
-            asymmetric_reactive.attachAllInputs();
-            setInitializationInputs(asymmetric_reactive);
-            success *= asymmetric_reactive.initialize(0.25, 0.45);
-            success *= (asymmetric_reactive.repca.evaluateResidual() == 0);
-            success *= stateMatches(asymmetric_reactive.repca,
-                                    asymmetric_reactive_state,
-                                    "asymmetric reactive initialization");
-            success *= allResidualsWithinInitTolerance(asymmetric_reactive.repca);
-          }
+          auto active                     = makeInitializationData();
+          active.initial_values[IV::pext] = command;
+          rejected(active);
         }
 
-        auto frozen_data                     = reactive_aw_data;
-        frozen_data.parameters[Params::Vfrz] = 0.9;
-
-        {
-          Fixture<ScalarT> frozen_reactive_rate(frozen_data, 0.05, 0.0);
-          frozen_reactive_rate.attachAllInputs();
-          setInitializationInputs(frozen_reactive_rate);
-          success *= frozen_reactive_rate.initialize(0.25, 0.45);
-          success *= (frozen_reactive_rate.repca.evaluateResidual() == 0);
-          success *= allResidualsWithinInitTolerance(frozen_reactive_rate.repca);
-        }
-
-        {
-          auto active_aw_data                      = makeInitializationData();
-          active_aw_data.parameters[Params::fdbd2] = 0.025;
-          active_aw_data.parameters[Params::femin] = 0.0;
-          Fixture<ScalarT> asymmetric_active(active_aw_data, 0.8, 0.6);
-          asymmetric_active.attachAllInputs();
-          setInitializationInputs(asymmetric_active);
-          success *= asymmetric_active.initialize(0.25, 0.45);
-          success *= (asymmetric_active.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 3> lower_active_state{{
-              {Vars::EF, 0.0},
-              {Vars::EP, -0.1},
-              {Vars::EPLIM, 0.0},
-          }};
-          success *= stateMatches(asymmetric_active.repca,
-                                  lower_active_state,
-                                  "lower active-error boundary");
-          success *= scalarMatches(asymmetric_active.input(Ext::freqref),
-                                   0.995,
-                                   "asymmetric frequency reference");
-          success *= scalarMatches(asymmetric_active.input(Ext::pref),
-                                   0.35,
-                                   "lower-bound plant reference");
-          success *= allResidualsWithinInitTolerance(asymmetric_active.repca);
-        }
-
-        {
-          auto active_aw_data                      = makeInitializationData();
-          active_aw_data.parameters[Params::fdbd1] = -0.025;
-          active_aw_data.parameters[Params::femax] = 0.0;
-          Fixture<ScalarT> asymmetric_active(active_aw_data, 0.8, 0.6);
-          asymmetric_active.attachAllInputs();
-          setInitializationInputs(asymmetric_active);
-          success *= asymmetric_active.initialize(0.25, 0.45);
-          success *= (asymmetric_active.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 3> upper_active_state{{
-              {Vars::EF, 0.0},
-              {Vars::EP, 0.1},
-              {Vars::EPLIM, 0.0},
-          }};
-          success *= stateMatches(asymmetric_active.repca,
-                                  upper_active_state,
-                                  "upper active-error boundary");
-          success *= scalarMatches(asymmetric_active.input(Ext::freqref),
-                                   0.985,
-                                   "asymmetric frequency reference");
-          success *= scalarMatches(asymmetric_active.input(Ext::pref),
-                                   0.45,
-                                   "upper-bound plant reference");
-          success *= allResidualsWithinInitTolerance(asymmetric_active.repca);
-        }
-
-        auto overflow_data                    = makeInitializationData();
-        overflow_data.parameters[Params::Rc]  = std::numeric_limits<RealT>::max();
-        success                              *= initializationRejectedAtomically(overflow_data,
-                                                    0.25,
-                                                    0.45,
-                                                    "nonfinite derived initialization candidate");
-
-        // An invalid configuration is rejected before any state is written.
-        {
-          auto invalid_data                    = data;
-          invalid_data.parameters[Params::Ddn] = -0.1;
-          Fixture<ScalarT> invalid_fixture(invalid_data);
-          invalid_fixture.attachAllInputs();
-          setInitializationInputs(invalid_fixture);
-          success *= (invalid_fixture.repca.allocate() == 0);
-          poisonState(invalid_fixture, 0.25, 0.45);
-          const auto invalid_y  = copyVector(invalid_fixture.repca.y());
-          const auto invalid_yp = copyVector(invalid_fixture.repca.yp());
-          if (invalid_fixture.repca.initialize() == 0)
-          {
-            std::cout << "Expected REPCA initialization rejection: invalid configuration\n";
-            success = false;
-          }
-          success *= vectorUnchanged(invalid_fixture.repca.y(), invalid_y, "state");
-          success *= vectorUnchanged(invalid_fixture.repca.yp(), invalid_yp, "derivative");
-        }
-
-        // A command exactly on a limit is reconstructed through the offset
-        // branch of the limiter inverse, which leaves a smoothing-scaled
-        // residual, so only the reconstructed state is checked.
-        {
-          Fixture<ScalarT> qmax_pmin_boundary(data, 0.8, 0.6);
-          qmax_pmin_boundary.attachAllInputs();
-          setInitializationInputs(qmax_pmin_boundary);
-          success *= qmax_pmin_boundary.initialize(0.75, 0.0);
-          success *= (qmax_pmin_boundary.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> qmax_pmin_state{{
-              {Vars::QPI, 1.5},
-              {Vars::XQLAG, 1.5},
-              {Vars::XQPI, 1.6},
-              {Vars::QEXT, 0.75},
-              {Vars::PREF, 0.0},
-              {Vars::PPI, 0.0},
-              {Vars::XPPI, -0.1},
-              {Vars::PEXT, 0.0},
-          }};
-          success *= stateMatches(qmax_pmin_boundary.repca,
-                                  qmax_pmin_state,
-                                  "Qmax/Pmin command boundary");
-        }
-
-        {
-          Fixture<ScalarT> qmin_pmax_boundary(data, 0.8, 0.6);
-          qmin_pmax_boundary.attachAllInputs();
-          setInitializationInputs(qmin_pmax_boundary);
-          success *= qmin_pmax_boundary.initialize(-0.4, 1.0);
-          success *= (qmin_pmax_boundary.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> qmin_pmax_state{{
-              {Vars::QPI, -0.8},
-              {Vars::XQLAG, -0.8},
-              {Vars::XQPI, -0.9},
-              {Vars::QEXT, -0.4},
-              {Vars::PREF, 2.0},
-              {Vars::PPI, 2.0},
-              {Vars::XPPI, 2.1},
-              {Vars::PEXT, 1.0},
-          }};
-          success *= stateMatches(qmin_pmax_boundary.repca,
-                                  qmin_pmax_state,
-                                  "Qmin/Pmax command boundary");
-        }
-
-        {
-          Fixture<ScalarT> collapsed_limits(collapsed_data, 0.8, 0.6);
-          collapsed_limits.attachAllInputs();
-          setInitializationInputs(collapsed_limits);
-          success *= collapsed_limits.initialize(0.25, 0.45);
-          success *= (collapsed_limits.repca.evaluateResidual() == 0);
-          const std::array<VariableValue, 8> collapsed_state{{
-              {Vars::XQPI, 0.5},
-              {Vars::XQLAG, 0.5},
-              {Vars::QPI, 0.5},
-              {Vars::QEXT, 0.25},
-              {Vars::XPPI, 0.9},
-              {Vars::PREF, 0.9},
-              {Vars::PPI, 0.9},
-              {Vars::PEXT, 0.45},
-          }};
-          success *= stateMatches(collapsed_limits.repca,
-                                  collapsed_state,
-                                  "collapsed Q/P limits");
-          success *= allResidualsWithinInitTolerance(collapsed_limits.repca);
-        }
-
-        struct LimitCase
-        {
-          const char* label;
-          RealT       qext;
-          RealT       pext;
-          Vars        output;
-          RealT       expected;
-        };
-
-        const std::array<LimitCase, 4> limit_cases{{
-            {"adjusted Qmin", -0.5, 0.45, Vars::QPI, -1.0},
-            {"adjusted Qmax", 0.9, 0.45, Vars::QPI, 1.8},
-            {"adjusted Pmin", 0.25, -0.1, Vars::PPI, -0.2},
-            {"adjusted Pmax", 0.25, 1.1, Vars::PPI, 2.2},
-        }};
-
-        for (const auto& test_case : limit_cases)
-        {
-          Fixture<ScalarT> adjusted(data, 0.8, 0.6);
-          adjusted.attachAllInputs();
-          setInitializationInputs(adjusted);
-          success *= adjusted.initialize(test_case.qext, test_case.pext);
-          success *= stateMatches(adjusted.repca,
-                                  {{test_case.output, test_case.expected}},
-                                  test_case.label);
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= allResidualsWithinInitTolerance(adjusted.repca);
-        }
-
-        {
-          auto disabled_data                         = data;
-          disabled_data.parameters[Params::Freqflag] = false;
-          disabled_data.parameters[Params::Pmax]     = 0.5;
-
-          Fixture<ScalarT> disabled_frequency(disabled_data, 0.8, 0.6);
-          disabled_frequency.attachAllInputs();
-          setInitializationInputs(disabled_frequency);
-          success *= disabled_frequency.initialize(0.25, 0.45);
-          success *= stateMatches(disabled_frequency.repca,
-                                  {{Vars::PREF, 0.8},
-                                   {Vars::PPI, 0.8},
-                                   {Vars::PEXT, 0.0}},
-                                  "measured-power limit");
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= allResidualsWithinInitTolerance(disabled_frequency.repca);
-
-          setState(disabled_frequency.repca,
-                   {{Vars::XPPI, 0.6}, {Vars::PPI, 0.77}});
-          setDerivative(disabled_frequency.repca, {{Vars::XPPI, 0.0}});
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= residualsMatch(disabled_frequency.repca,
-                                    {{Vars::XPPI, 0.18}},
-                                    "measured-power limit");
-
-          setState(disabled_frequency.repca, {{Vars::PMEAS, 0.5}});
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= residualsMatch(disabled_frequency.repca,
-                                    {{Vars::EP, 0.0}},
-                                    "disabled active-power error");
-        }
-
-        {
-          Fixture<ScalarT> adjusted(data, 0.8, 0.6);
-          adjusted.attachAllInputs();
-          setInitializationInputs(adjusted);
-          success *= adjusted.initialize(1.0, 1.25);
-
-          setState(adjusted.repca,
-                   {{Vars::QPI, 1.75},
-                    {Vars::XQPI, 1.55},
-                    {Vars::SFRZ, 1.0},
-                    {Vars::PPI, 2.25},
-                    {Vars::XPPI, 2.08}});
-          setDerivative(adjusted.repca, {{Vars::XQPI, 0.0}, {Vars::XPPI, 0.0}});
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= residualsMatch(adjusted.repca,
-                                    {{Vars::XQPI, 0.3}, {Vars::XPPI, 0.18}},
-                                    "adjusted antiwindup limits");
-
-          setState(adjusted.repca,
-                   {{Vars::QPI, 0.0},
-                    {Vars::ERQLIM, 0.0},
-                    {Vars::XQPI, 1.75},
-                    {Vars::PPI, 0.0},
-                    {Vars::EPLIM, 0.0},
-                    {Vars::XPPI, 2.25}});
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= residualsMatch(adjusted.repca,
-                                    {{Vars::QPI, 1.75}, {Vars::PPI, 2.25}},
-                                    "adjusted command limits");
-        }
-
-        Log::setVerbosity(previous_verbosity);
+        auto inconsistent                     = makeInitializationData();
+        inconsistent.initial_values[IV::pref] = 0.1;
+        rejected(inconsistent);
         return success.report(__func__);
       }
 
@@ -1362,6 +1047,20 @@ namespace GridKit
           : bus(static_cast<T>(vr), static_cast<T>(vi)),
             repca(data)
         {
+          if (!data.initial_values.empty())
+          {
+            using IV            = typename Data::InitialValues;
+            input(Ext::ir)      = std::get<RealT>(data.initial_values.at(IV::ir));
+            input(Ext::ii)      = std::get<RealT>(data.initial_values.at(IV::ii));
+            input(Ext::p)       = std::get<RealT>(data.initial_values.at(IV::p));
+            input(Ext::q)       = std::get<RealT>(data.initial_values.at(IV::q));
+            input(Ext::freq)    = std::get<RealT>(data.initial_values.at(IV::freq));
+            input(Ext::freqref) = std::get<RealT>(data.initial_values.at(IV::freqref));
+            input(Ext::pref)    = std::get<RealT>(data.initial_values.at(IV::pref));
+            input(Ext::qref)    = std::get<RealT>(data.initial_values.at(IV::qref));
+            input(Ext::vref)    = std::get<RealT>(data.initial_values.at(IV::vref));
+          }
+
           repca.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
           repca.setSystemBase(60.0, system_va_base);
           if (assign_command_outputs)
@@ -1374,13 +1073,12 @@ namespace GridKit
         Fixture(const Fixture&)            = delete;
         Fixture& operator=(const Fixture&) = delete;
 
-        void attachRequiredInputs(RealT initial_value = 0.0)
+        void attachRequiredInputs()
         {
           const IdxT external_index_base = repca.size() + bus.size();
           for (auto variant : Utilities::enum_values<Ext>())
           {
             const auto port      = static_cast<size_t>(variant);
-            input_values_[port]  = static_cast<T>(initial_value);
             input_indices_[port] = external_index_base + static_cast<IdxT>(port);
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
@@ -1391,10 +1089,9 @@ namespace GridKit
           repca.getPorts().in.template get<Data::SignalInputs::q>().connect(&input_nodes_[index(Ext::q)]);
         }
 
-        void attachAllInputs(RealT initial_value    = 0.0,
-                             bool  attach_frequency = true)
+        void attachAllInputs(bool attach_frequency = true)
         {
-          attachRequiredInputs(initial_value);
+          attachRequiredInputs();
 
           if (attach_frequency)
           {
@@ -1404,14 +1101,6 @@ namespace GridKit
           repca.getPorts().in.template get<Data::SignalInputs::pref>().connect(&input_nodes_[index(Ext::pref)]);
           repca.getPorts().in.template get<Data::SignalInputs::qref>().connect(&input_nodes_[index(Ext::qref)]);
           repca.getPorts().in.template get<Data::SignalInputs::freqref>().connect(&input_nodes_[index(Ext::freqref)]);
-        }
-
-        void setCommands(RealT qext, RealT pext)
-        {
-          auto* y              = repca.y().getData();
-          y[index(Vars::QEXT)] = static_cast<T>(qext);
-          y[index(Vars::PEXT)] = static_cast<T>(pext);
-          repca.y().setDataUpdated();
         }
 
         /// Arrange the allocation, verification, bus, and command prerequisites.
@@ -1424,22 +1113,16 @@ namespace GridKit
             std::cout << "REPCA fixture preparation failed\n";
             return false;
           }
-          setCommands(qext, pext);
+          auto* y              = repca.y().getData();
+          y[index(Vars::QEXT)] = qext;
+          y[index(Vars::PEXT)] = pext;
+          repca.y().setDataUpdated();
           return true;
         }
 
-        bool initialize(RealT qext, RealT pext)
+        bool initialize()
         {
-          if (!prepare(qext, pext))
-          {
-            return false;
-          }
-          if (repca.initialize() != 0)
-          {
-            std::cout << "REPCA initialization failed\n";
-            return false;
-          }
-          return true;
+          return bus.allocate() == 0 && repca.allocate() == 0 && bus.initialize() == 0 && repca.initialize() == 0;
         }
 
         T qext() const
@@ -1585,17 +1268,22 @@ namespace GridKit
         data.parameters[Params::fdbd1]    = -0.015;
         data.parameters[Params::Dup]      = 2.0;
         data.parameters[Params::femin]    = -0.6;
-        return data;
-      }
 
-      template <typename T>
-      void setInitializationInputs(Fixture<T>& fixture) const
-      {
-        fixture.input(Ext::ir)   = static_cast<T>(0.2);
-        fixture.input(Ext::ii)   = static_cast<T>(-0.1);
-        fixture.input(Ext::p)    = static_cast<T>(0.4);
-        fixture.input(Ext::q)    = static_cast<T>(0.1);
-        fixture.input(Ext::freq) = static_cast<T>(0.99);
+        using IV            = typename Data::InitialValues;
+        data.initial_values = {
+            {IV::qext, 0.25},
+            {IV::pext, 0.45},
+            {IV::ir, 0.2},
+            {IV::ii, -0.1},
+            {IV::p, 0.4},
+            {IV::q, 0.1},
+            {IV::freq, 0.99},
+            {IV::freqref, 0.99},
+            {IV::vref, 0.984002032518226},
+            {IV::pref, 0.4},
+            {IV::qref, 0.1},
+        };
+        return data;
       }
 
       template <typename T>
@@ -1653,20 +1341,31 @@ namespace GridKit
 
       bool defaultsMatchDocumentedValues() const
       {
-        Fixture<ScalarT> implicit_defaults(makeMinimalData(), 0.9, 0.4);
-        Fixture<ScalarT> explicit_defaults(makeExplicitDefaultData(), 0.9, 0.4);
+        auto implicit_data           = makeMinimalData();
+        auto explicit_data           = makeExplicitDefaultData();
+        using IV                     = typename Data::InitialValues;
+        implicit_data.initial_values = {
+            {IV::qext, 0.1},
+            {IV::pext, 0.0},
+            {IV::ir, 0.0},
+            {IV::ii, 0.0},
+            {IV::p, 0.2},
+            {IV::q, 0.1},
+            {IV::freq, 1.0},
+            {IV::freqref, 1.0},
+            {IV::vref, std::hypot(kStateVr, kStateVi)},
+            {IV::qref, 0.1},
+            {IV::pref, 0.2},
+        };
+        explicit_data.initial_values = implicit_data.initial_values;
+
+        Fixture<ScalarT> implicit_defaults(implicit_data, kStateVr, kStateVi);
+        Fixture<ScalarT> explicit_defaults(explicit_data, kStateVr, kStateVi);
         implicit_defaults.attachAllInputs();
         explicit_defaults.attachAllInputs();
 
-        implicit_defaults.input(Ext::p)    = 0.2;
-        implicit_defaults.input(Ext::q)    = 0.1;
-        implicit_defaults.input(Ext::freq) = 1.0;
-        explicit_defaults.input(Ext::p)    = 0.2;
-        explicit_defaults.input(Ext::q)    = 0.1;
-        explicit_defaults.input(Ext::freq) = 1.0;
-
-        bool success = implicit_defaults.initialize(0.1, 0.2)
-                       && explicit_defaults.initialize(0.1, 0.2);
+        bool success = implicit_defaults.initialize()
+                       && explicit_defaults.initialize();
         if (!success)
         {
           std::cout << "REPCA documented-default comparison failed to initialize\n";
@@ -1756,103 +1455,6 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> unlinked_node;
         fixture.repca.getPorts().in.template get<variable>().connect(&unlinked_node);
         return !fixture.repca.verify().passed();
-      }
-
-      /// Fill state and derivative with a recognizable ramp, restoring the
-      /// aliased commands, so any write by a rejected initialization shows.
-      void poisonState(Fixture<ScalarT>& fixture, RealT qext, RealT pext) const
-      {
-        auto* y  = fixture.repca.y().getData();
-        auto* yp = fixture.repca.yp().getData();
-        for (size_t row = 0; row < Utilities::enum_size<Vars>(); ++row)
-        {
-          y[row]  = 0.125 + 0.01 * static_cast<RealT>(row);
-          yp[row] = -0.25 - 0.01 * static_cast<RealT>(row);
-        }
-        fixture.setCommands(qext, pext);
-        fixture.repca.yp().setDataUpdated();
-      }
-
-      bool initializationRejectedAtomically(const Data&     data,
-                                            RealT           qext,
-                                            RealT           pext,
-                                            const char*     label,
-                                            NonfiniteTarget target        = NonfiniteTarget::NONE,
-                                            RealT           initial_vr    = 0.8,
-                                            RealT           initial_vi    = 0.6,
-                                            Ext             poisoned_port = Ext::freq,
-                                            RealT           poison_value =
-                                                std::numeric_limits<RealT>::infinity()) const
-      {
-        Fixture<ScalarT> fixture(data, initial_vr, initial_vi);
-        fixture.attachAllInputs(77.0);
-        setInitializationInputs(fixture);
-        if (!fixture.prepare(qext, pext))
-        {
-          return false;
-        }
-
-        if (target == NonfiniteTarget::INPUT)
-        {
-          fixture.input(poisoned_port) = poison_value;
-        }
-        if (target == NonfiniteTarget::BUS_VOLTAGE)
-        {
-          fixture.bus.Vr() = poison_value;
-          fixture.bus.y().setDataUpdated();
-        }
-
-        poisonState(fixture, qext, pext);
-
-        const auto                                     y_before   = copyVector(fixture.repca.y());
-        const auto                                     yp_before  = copyVector(fixture.repca.yp());
-        const auto                                     bus_before = copyVector(fixture.bus.y());
-        std::array<RealT, Utilities::enum_size<Ext>()> inputs_before{};
-        for (auto variant : Utilities::enum_values<Ext>())
-        {
-          const auto port     = static_cast<size_t>(variant);
-          inputs_before[port] = fixture.input(static_cast<Ext>(port));
-        }
-
-        bool success = true;
-        if (fixture.repca.initialize() == 0)
-        {
-          std::cout << "Expected REPCA initialization rejection: " << label << '\n';
-          success = false;
-        }
-
-        if (!scalarPreserved(fixture.qext(), qext, "rejected qext preservation"))
-        {
-          success = false;
-        }
-        if (!scalarPreserved(fixture.pext(), pext, "rejected pext preservation"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.repca.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.repca.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.bus.y(), bus_before, "bus state"))
-        {
-          success = false;
-        }
-        for (auto variant : Utilities::enum_values<Ext>())
-        {
-          const auto port = static_cast<size_t>(variant);
-          if (!valueUnchanged(fixture.input(static_cast<Ext>(port)),
-                              inputs_before[port],
-                              "external signal",
-                              port))
-          {
-            success = false;
-          }
-        }
-        return success;
       }
 
       template <typename T>

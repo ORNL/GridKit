@@ -85,6 +85,29 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Branch<scalar_type, index_type>::initialize()
     {
+      if (!this->has_initial_values_)
+      {
+        return 0;
+      }
+      if (!this->allocated_ || !this->verifyAndLog())
+      {
+        return 1;
+      }
+      const auto left  = bus_ports_.template get<ModelDataT::Buses::bus1>();
+      const auto right = bus_ports_.template get<ModelDataT::Buses::bus2>();
+      ScalarT    ir1{}, ii1{}, ir2{}, ii2{};
+      addAdmittanceContribution(g11_, b11_, left->initialVr(), left->initialVi(), ir1, ii1);
+      addAdmittanceContribution(g12_, b12_, right->initialVr(), right->initialVi(), ir1, ii1);
+      addAdmittanceContribution(g21_, b21_, left->initialVr(), left->initialVi(), ir2, ii2);
+      addAdmittanceContribution(g22_, b22_, right->initialVr(), right->initialVi(), ir2, ii2);
+      if (!(std::abs(static_cast<RealT>(ir1) - ir1_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(ii1) - ii1_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(ir2) - ir2_) <= INITIAL_STATE_TOLERANCE<RealT>
+            && std::abs(static_cast<RealT>(ii2) - ii2_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "Branch: currents inconsistent with terminal voltages and admittance\n";
+        return 1;
+      }
       return 0;
     }
 
@@ -110,10 +133,10 @@ namespace GridKit
       checks.check(std::isfinite(B_), "B must be finite");
       checks.check(std::isfinite(Gmag_), "Gmag must be finite");
       checks.check(std::isfinite(Bmag_), "Bmag must be finite");
-      checks.check(std::isfinite(tap_), "tap must be finite");
-      checks.check(std::isfinite(phase_), "phase must be finite");
       checks.check(R_ * R_ + X_ * X_ > RealT{0.0}, "R and X cannot both be zero");
-      checks.check(tap_ > RealT{0.0}, "tap must be positive");
+
+      checks.check(std::isfinite(tap_) && tap_ > ZERO<RealT>, "initial tap must be finite and positive");
+      checks.check(std::isfinite(phase_), "initial phase must be finite");
 
       return checks;
     }
@@ -313,6 +336,18 @@ namespace GridKit
       Bmag_  = parameters.readReal(Parameter::Bmag).value_or(Bmag_);
       tap_   = initial_values.readReal(InitialValue::tap).value_or(tap_);
       phase_ = initial_values.readReal(InitialValue::phase).value_or(phase_);
+
+      in_service_ = initial_values.readBool(InitialValue::in_service).value_or(true) ? ONE<RealT> : ZERO<RealT>;
+
+      if (data.initial_values.contains(InitialValue::ir1) || data.initial_values.contains(InitialValue::ii1)
+          || data.initial_values.contains(InitialValue::ir2) || data.initial_values.contains(InitialValue::ii2))
+      {
+        ir1_                      = initial_values.requireReal(InitialValue::ir1);
+        ii1_                      = initial_values.requireReal(InitialValue::ii1);
+        ir2_                      = initial_values.requireReal(InitialValue::ir2);
+        ii2_                      = initial_values.requireReal(InitialValue::ii2);
+        this->has_initial_values_ = true;
+      }
 
       if (data.buses.contains(Buses::bus1))
       {

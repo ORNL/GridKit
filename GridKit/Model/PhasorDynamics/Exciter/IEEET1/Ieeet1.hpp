@@ -148,16 +148,6 @@ namespace GridKit
         RealT SA_{0};
         RealT SB_{0};
 
-        // Runtime connection masks keep the summing junction Enzyme sparse-solvable
-        RealT uel_on_{0};
-        RealT oel_on_{0};
-
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
-
         /// Component ports
         SignalPortsT ports_;
 
@@ -170,6 +160,18 @@ namespace GridKit
 
         /// Associate variable getter functions with enum values
         void initializeMonitor();
+
+        // Runtime masks keep the limiter terms distinct in Enzyme's sparse Jacobian.
+        RealT uel_on_{};
+        RealT oel_on_{};
+
+        // Boundary values on system base
+        RealT efd_{};
+        RealT speed_{};
+        RealT vs_{};
+        RealT vuel_{};
+        RealT voel_{};
+        RealT vref_{};
       };
 
     } // namespace Exciter

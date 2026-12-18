@@ -161,16 +161,12 @@ Name    | Port   | Init    | Description
 --------|--------|---------|------
 `bus`   | Bus    | Known   | Terminal bus voltage
 `speed` | Input  | Known   | Machine speed deviation
-`vref`  | Input  | Unknown | Voltage-control reference
+`vref`  | Input  | Known   | Voltage-control reference
 `vs`    | Input  | Known   | Stabilizer input signal
 `vuel`  | Input  | Known   | Under-excitation limiter input
 `efd`   | Output | Known   | Field-voltage output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
-`efd` output must be assigned. The `speed` input is required when
-$s_{\mathrm{spd}} = 1$; every other signal input is optional. Unattached `speed`,
-`vs`, and `vuel` inputs default to zero.
+The `efd` output must be assigned. The `speed` input is required when $s_{\mathrm{spd}}=1$.
 
 ## Model Variables
 
@@ -307,91 +303,20 @@ None.
 
 ## Initialization
 
-### Input Initialization
+Use the supplied field voltage and speed to determine the exciter feedback and regulator output. The supplied reference and limiter inputs determine the lead-lag state.
 
 ```math
 \begin{aligned}
-  V_r, V_i
-    &\leftarrow \text{terminal-bus voltage} \\
-  E_{\mathrm{fd}}
-    &\leftarrow \text{machine field voltage} \\
-  \omega
-    &\leftarrow \text{machine speed deviation or }0 \\
-  V_S
-    &\leftarrow \text{stabilizer signal or }0 \\
-  V_{\mathrm{uel}}
-    &\leftarrow \text{under-excitation limiter input or }0
+  V_C &= \sqrt{V_r^2+V_i^2} \\
+  E_{\mathrm{fd}}' &= \dfrac{E_{\mathrm{fd}}}{1+s_{\mathrm{spd}}\omega} \\
+  V_R=V_{\mathrm{FE}} &= K_E^{\mathrm{eff}}E_{\mathrm{fd}}'+S_B\text{qramp}(E_{\mathrm{fd}}'-S_A) \\
+  V_F &= 0 \\
+  e_V=x_{\mathrm{LL}}=V_{\mathrm{LL}} &= V_{\mathrm{ref}}+V_S+s_{\mathrm{uel}}V_{\mathrm{uel}}-V_C \\
+  V_{\mathrm{HV}} &= V_R/K_A
 \end{aligned}
 ```
 
-Initialization never replaces the seeded value held in $E_{\mathrm{fd}}$.
-
-### Internal Initialization
-
-All internal derivatives initialize to zero. The UEL high-value gate uses the
-inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
-
-```math
-\begin{aligned}
-  V_C
-    &\leftarrow \sqrt{V_r^2+V_i^2} \\
-  E_{\mathrm{fd}}'
-    &\leftarrow
-      \dfrac{E_{\mathrm{fd}}}{1 + s_{\mathrm{spd}}\omega} \\
-  s_e
-    &\leftarrow S_B \text{qramp}(E_{\mathrm{fd}}' - S_A) \\
-  V_{\mathrm{FE}}
-    &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + s_e \\
-  V_R
-    &\leftarrow V_{\mathrm{FE}} \\
-  V_{\mathrm{HV}}
-    &\leftarrow \dfrac{V_R}{K_A} \\
-  V_{\mathrm{LL}}
-    &\leftarrow
-      \begin{cases}
-        V_{\mathrm{uel}}
-          + \rho^{-1}
-            (V_{\mathrm{HV}}-V_{\mathrm{uel}})
-          & s_{\mathrm{uel}} = 0 \\
-        V_{\mathrm{HV}}
-          & s_{\mathrm{uel}} = 1
-      \end{cases} \\
-  V_F
-    &\leftarrow 0 \\
-  e_V
-    &\leftarrow V_{\mathrm{LL}} \\
-  x_{\mathrm{LL}}
-    &\leftarrow e_V
-\end{aligned}
-```
-
-Initialization rejects a non-finite or zero bus-voltage magnitude, a
-non-finite field-voltage seed, non-finite Known signal inputs, a nonpositive
-speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
-$s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
-$V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
-
-A rejected initialization leaves states and signals unchanged.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_{\mathrm{ref}}
-    &\leftarrow
-      e_V
-      + V_C
-      + V_F
-      - V_S
-      - s_{\mathrm{uel}}V_{\mathrm{uel}}
-\end{aligned}
-```
-
-ESDC1A writes the resolved voltage-control reference to an attached `vref`
-signal input. If no controller is connected, that value is used as a constant
-reference input.
+The selected UEL path must reproduce $V_{\mathrm{HV}}$. Initialization rejects nonpositive terminal voltage or speed multiplier, negative field voltage with the lower limit enabled, and regulator output outside its configured limits.
 
 ## Monitors
 

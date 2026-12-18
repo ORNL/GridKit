@@ -49,6 +49,64 @@ namespace GridKit
       SubsystemModelTests()  = default;
       ~SubsystemModelTests() = default;
 
+      TestOutcome stateValidation()
+      {
+        TestStatus success  = true;
+        const auto input    = readJson("SubsystemFlat.json");
+        const auto state    = readJson("Subsystem.state.json");
+        const auto rejected = [&](const json& point)
+        {
+          auto data = input.template get<DataT>();
+          try
+          {
+            PhasorDynamics::applyState(point, data);
+          }
+          catch (const std::invalid_argument&)
+          {
+            return true;
+          }
+          return false;
+        };
+
+        auto invalid = state;
+        invalid["devices"]["5"].erase("efd");
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["5"]["speed"]       = true;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["6"]["pmech"]       = 0.3;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["6"]["unknown"]     = 0.0;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["4"]["in_service"]  = false;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["buses"]["1"]["Vr"]            = false;
+        success                               *= rejected(invalid);
+
+        // An offline load with zero current is locally valid but breaks network balance.
+        auto data               = input.template get<DataT>();
+        invalid                 = state;
+        invalid["devices"]["4"] = {{"in_service", false}, {"ir", 0.0}, {"ii", 0.0}};
+        PhasorDynamics::applyState(invalid, data);
+        SystemT system(data);
+        bool    failed = false;
+        try
+        {
+          system.allocate();
+          failed = system.initialize() != 0;
+        }
+        catch (const std::runtime_error&)
+        {
+          failed = true;
+        }
+        success *= failed;
+        return success.report(__func__);
+      }
+
       /**
        * @brief Compare a flat system with the same system split into
        * hierarchical subsystems built programmatically.

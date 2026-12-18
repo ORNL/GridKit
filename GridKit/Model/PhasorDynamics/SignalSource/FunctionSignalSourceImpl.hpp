@@ -1,4 +1,4 @@
-
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSource.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalSource/FunctionSignalSourceData.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -16,6 +16,14 @@ namespace GridKit
     FunctionSignalSource<scalar_type, index_type>::FunctionSignalSource(const ModelDataT& data)
     {
       initializeParameters(data);
+      if (!data.initial_values.empty())
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "FunctionSignalSource");
+        sr_                       = initial_values.requireReal(InitialValue::sr);
+        si_                       = initial_values.requireReal(InitialValue::si);
+        this->has_initial_values_ = true;
+      }
       size_ = 0;
     }
 
@@ -109,6 +117,17 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int FunctionSignalSource<scalar_type, index_type>::initialize()
     {
+      const auto real = f_real_(this->time_);
+      const auto imag = f_imag_(this->time_);
+      if (this->has_initial_values_
+          && !(std::abs(static_cast<RealT>(real) - sr_) <= INITIAL_STATE_TOLERANCE<RealT>
+               && std::abs(static_cast<RealT>(imag) - si_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "FunctionSignalSource: supplied output disagrees with source\n";
+        return 1;
+      }
+      s_real_ = real;
+      s_imag_ = imag;
       return 0;
     }
 

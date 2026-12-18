@@ -85,7 +85,7 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
-The initial bus voltage determines the terminal currents:
+The supplied terminal currents must agree with the admittance at the initial bus voltage.
 
 ```math
 \begin{aligned}

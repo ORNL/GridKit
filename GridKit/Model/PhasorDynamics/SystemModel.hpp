@@ -160,8 +160,9 @@ namespace GridKit
       std::map<IdxT, BusT*> external_buses_;         ///< Parent's buses by bus_id, not owned
       std::vector<BusT*>    ordered_external_buses_; ///< External buses in construction order, not owned
 
-      std::string id_;                  ///< Subsystem ID from the input data, empty if none
-      IdxT        offset_{0};           ///< Global index of this system's first variable
+      std::string id_;        ///< Subsystem ID from the input data, empty if none
+      IdxT        offset_{0}; ///< Global index of this system's first variable
+      bool        check_equilibrium_{false};
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
 

@@ -47,8 +47,16 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Genrou");
       const Model::InitialValueReader initial_values(data, "Genrou");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      if (!data.initial_values.empty())
+      {
+        ir_                       = initial_values.requireReal(InitialValue::ir);
+        ii_                       = initial_values.requireReal(InitialValue::ii);
+        pmech_                    = initial_values.requireReal(InitialValue::pmech);
+        efd_                      = initial_values.requireReal(InitialValue::efd);
+        speed_                    = initial_values.requireReal(InitialValue::speed);
+        this->has_initial_values_ = true;
+      }
+
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -177,18 +185,19 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the branch model
-     *
-     */
     template <typename scalar_type, typename index_type>
     int Genrou<scalar_type, index_type>::initialize()
     {
-      // Network Frame Terminal Values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      if (!this->readyToInitialize("Genrou"))
+      {
+        return 1;
+      }
+
+      const auto    bus = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr  = bus->initialVr();
+      const ScalarT vi  = bus->initialVi();
+      const ScalarT ir{this->toComponentBase(ir_)};
+      const ScalarT ii{this->toComponentBase(ii_)};
 
       // The subtransient-flux magnitude is invariant under the rotor-frame
       // rotation, so saturation is available directly from network quantities.
@@ -210,9 +219,8 @@ namespace GridKit
       ScalarT psidp = vq - (Xdpp_ - Xl_) * id;
       ScalarT Eqp   = psidp + (Xdp_ - Xl_) * id;
 
-      ScalarT omega(0.0);
-      auto*   y  = y_.getData();
-      auto*   yp = yp_.getData();
+      const ScalarT omega{speed_};
+      ScalarT       y[17]{};
 
       y[0]           = delta;
       y[1]           = omega;
@@ -236,38 +244,9 @@ namespace GridKit
       y[15]       = ir;
       y[16]       = ii;
 
-      // TODO: Writing to an input signal seems very wrong. Check to see if this
-      //       could be handled differently
-
-      // Convert Te to system base for governor PM signal.
-      ScalarT Te = y[12];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
-
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + psidpp * ksat);
-      if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
-
-      for (IdxT i = 0; i < size_; ++i)
-      {
-        yp[static_cast<size_t>(i)] = 0.0;
-      }
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-      {
-        this->initializeDependencyTrackingVariableNumbers();
-      }
-
-      return 0;
+      const ScalarT wb[] = {vr, vi};
+      const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
+      return this->finishInitialization(*this, y, wb, ws);
     }
 
     /**
@@ -428,14 +407,14 @@ namespace GridKit
       auto* ws = ws_.getData();
 
       // Mechanical Power
-      ws[0] = pmech_set_;
+      ws[0] = pmech_;
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         ws[0] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      ws[1] = efd_set_;
+      ws[1] = efd_;
       if (auto efd_port = ports_.in.template get<GenrouSignalInputs::efd>())
       {
         ws[1] = efd_port.readSignal();

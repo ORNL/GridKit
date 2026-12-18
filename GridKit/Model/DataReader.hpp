@@ -108,6 +108,17 @@ namespace GridKit
         return real;
       }
 
+      /// Read a required finite numeric entry.
+      [[nodiscard]] RealT requireReal(KeyT key) const
+      {
+        const auto value = readReal(key);
+        if (!value)
+        {
+          reject(key, "is required");
+        }
+        return *value;
+      }
+
       /// Read an optional non-negative real value.
       [[nodiscard]] std::optional<RealT> readNonNegative(KeyT key) const
       {

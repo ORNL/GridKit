@@ -47,8 +47,16 @@ namespace GridKit
       const Model::ParameterReader    parameters(data, "Gensal");
       const Model::InitialValueReader initial_values(data, "Gensal");
 
-      ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      if (!data.initial_values.empty())
+      {
+        ir_                       = initial_values.requireReal(InitialValue::ir);
+        ii_                       = initial_values.requireReal(InitialValue::ii);
+        pmech_                    = initial_values.requireReal(InitialValue::pmech);
+        efd_                      = initial_values.requireReal(InitialValue::efd);
+        speed_                    = initial_values.requireReal(InitialValue::speed);
+        this->has_initial_values_ = true;
+      }
+
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -187,23 +195,26 @@ namespace GridKit
       return checks;
     }
 
-    /**
-     * Initialization of the generator model
-     *
-     */
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::initialize()
     {
-      // Network frame terminal values
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = this->toComponentBase(static_cast<ScalarT>(ir_));
-      ScalarT ii = this->toComponentBase(static_cast<ScalarT>(ii_));
+      if (!this->readyToInitialize("Gensal"))
+      {
+        return 1;
+      }
 
-      ScalarT Er    = vr + Ra_ * ir - Xq_ * ii;
-      ScalarT Ei    = vi + Ra_ * ii + Xq_ * ir;
-      ScalarT delta = std::atan2(Ei, Er);
-      ScalarT omega(0.0);
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+      const ScalarT ws[] = {ScalarT{pmech_}, ScalarT{efd_}};
+
+      const ScalarT ir{this->toComponentBase(ir_)};
+      const ScalarT ii{this->toComponentBase(ii_)};
+      ScalarT       Er    = vr + Ra_ * ir - Xq_ * ii;
+      ScalarT       Ei    = vi + Ra_ * ii + Xq_ * ir;
+      ScalarT       delta = std::atan2(Ei, Er);
+      const ScalarT omega{speed_};
 
       ScalarT id     = ir * std::sin(delta) - ii * std::cos(delta);
       ScalarT iq     = ir * std::cos(delta) + ii * std::sin(delta);
@@ -216,8 +227,7 @@ namespace GridKit
       ScalarT ksat   = SB_ * Math::qramp(Eqp - SA_);
       ScalarT Te     = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
 
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
+      ScalarT y[14]{};
 
       y[0]  = delta;
       y[1]  = omega;
@@ -234,34 +244,7 @@ namespace GridKit
       y[12] = ir;
       y[13] = ii;
 
-      // Convert Te to system base for governor PM signal.
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
-
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat);
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
-
-      for (IdxT i = 0; i < size_; ++i)
-      {
-        yp[static_cast<size_t>(i)] = 0.0;
-      }
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-      {
-        this->initializeDependencyTrackingVariableNumbers();
-      }
-
-      return 0;
+      return this->finishInitialization(*this, y, wb, ws);
     }
 
     /**
@@ -415,14 +398,14 @@ namespace GridKit
       auto* ws = ws_.getData();
 
       // Mechanical Power
-      ws[0] = pmech_set_;
+      ws[0] = pmech_;
       if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
       {
         ws[0] = pmech_port.readSignal();
       }
 
       // Exciter Efield
-      ws[1] = efd_set_;
+      ws[1] = efd_;
       if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
       {
         ws[1] = efd_port.readSignal();

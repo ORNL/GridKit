@@ -43,8 +43,8 @@ namespace GridKit
     /// Initial values supported for a loadZIP
     enum class LoadZIPInitialValues : size_t
     {
-      ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
-      ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
+      ir,         ///< Initial real terminal current into the bus on system base
+      ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status; defaults to true
     };
 
@@ -96,8 +96,8 @@ namespace GridKit
             {LoadZIPMonitorableVariables::q, "p.u.", "Reactive power injected into the connected bus"},
         }},
         .initial_values = {{
-            {LoadZIPInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
-            {LoadZIPInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {LoadZIPInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+            {LoadZIPInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {LoadZIPInitialValues::in_service, "binary", "Initial service status, defaults to true"},
         }},
     };

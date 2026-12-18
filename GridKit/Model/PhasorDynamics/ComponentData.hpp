@@ -10,12 +10,17 @@
 #include <type_traits>
 #include <variant>
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 
 namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Absolute tolerance for supplied boundary values and steady-state residuals.
+    template <typename RealT>
+    inline constexpr RealT INITIAL_STATE_TOLERANCE = static_cast<RealT>(1e-9);
+
     /// Manifest entry describing one parameter
     template <Utilities::SizedEnum enum_type>
     struct ParameterEntry
@@ -214,6 +219,25 @@ namespace GridKit
 
       /// Disambiguation string for this device
       std::string disambiguation_string;
+
+      /// Out-of-service injections are omitted. Branches remain available for reclosing.
+      bool active() const
+      {
+        if constexpr (requires { InitialValues::in_service; InitialValues::ir; })
+        {
+          const Model::InitialValueReader values(*this, device_class.c_str());
+          if (!values.readBool(InitialValues::in_service).value_or(true))
+          {
+            if (values.requireReal(InitialValues::ir) != ZERO<RealT>
+                || values.requireReal(InitialValues::ii) != ZERO<RealT>)
+            {
+              throw std::invalid_argument(label() + ": out-of-service injection must have zero current");
+            }
+            return false;
+          }
+        }
+        return true;
+      }
 
       /// Device class and disambiguation string (e.g. "Genrou_1"), for component lookups.
       /// Empty for data built in code with neither, which is not looked up.

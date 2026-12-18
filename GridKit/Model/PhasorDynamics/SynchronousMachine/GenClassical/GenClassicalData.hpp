@@ -56,8 +56,8 @@ namespace GridKit
     /// Initial values for a classical generator model
     enum class GenClassicalInitialValues : size_t
     {
-      ir,         ///< \f$I_r\f$ Initial real terminal current into the bus on system base; defaults to zero
-      ii,         ///< \f$I_i\f$ Initial imaginary terminal current into the bus on system base; defaults to zero
+      ir,         ///< \f$I_r\f$ Initial real terminal current into the bus on system base
+      ii,         ///< \f$I_i\f$ Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status; defaults to true
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Internal transient EMF
@@ -122,8 +122,8 @@ namespace GridKit
             {GenClassicalMonitorableVariables::speed, "p.u.", "Per-unit machine speed"},
         }},
         .initial_values = {{
-            {GenClassicalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
-            {GenClassicalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GenClassicalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+            {GenClassicalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {GenClassicalInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {GenClassicalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenClassicalInitialValues::efd, "p.u.", "Internal transient EMF"},

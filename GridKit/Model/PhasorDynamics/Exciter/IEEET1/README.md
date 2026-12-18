@@ -145,11 +145,11 @@ Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage
 `speed` | Input  | Known   | Machine speed deviation
-`vref`  | Input  | Unknown | Voltage-control reference
+`vref`  | Input  | Known   | Voltage-control reference
 `vs`    | Input  | Known   | Stabilizer input signal
 `vuel`  | Input  | Known   | Under-excitation limiter input
 `voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output seeded by the machine
+`efd`   | Output | Known   | Field-voltage output
 
 ## Model Variables
 
@@ -240,8 +240,7 @@ None.
 
 ## Initialization
 
-The machine initializes $E_{\mathrm{fd}}$ first. Set $V_\mathrm{ref}$ to close
-the $V_{\mathrm{tr}}$ equation:
+The supplied field voltage and reference must satisfy the steady-state equations.
 
 ```math
 \begin{aligned}
@@ -254,7 +253,7 @@ the $V_{\mathrm{tr}}$ equation:
    V_\mathrm{fx}   &\leftarrow \dfrac{K_F}{T_F}\, E_{\mathrm{fd}}' \\
    V_\mathrm{ts}   &\leftarrow E_C \\
    V_\mathrm{f}      &\leftarrow 0 \\
-   V_\mathrm{ref}  &\leftarrow E_C + V_{\mathrm{tr}} - V_{\mathrm{uel}} - V_{\mathrm{oel}} - V_S
+   V_\mathrm{ref}  &= E_C + V_{\mathrm{tr}} - V_{\mathrm{uel}} - V_{\mathrm{oel}} - V_S
 \end{aligned}
 ```
 

@@ -19,6 +19,14 @@ namespace GridKit
     ConstantSignalSource<scalar_type, index_type>::ConstantSignalSource(const ModelDataT& data)
     {
       initializeParameters(data);
+      if (!data.initial_values.empty())
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "ConstantSignalSource");
+        sr_                       = initial_values.requireReal(InitialValue::sr);
+        si_                       = initial_values.requireReal(InitialValue::si);
+        this->has_initial_values_ = true;
+      }
       size_ = 0;
     }
 
@@ -87,6 +95,13 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int ConstantSignalSource<scalar_type, index_type>::initialize()
     {
+      if (this->has_initial_values_
+          && !(std::abs(static_cast<RealT>(s_real_) - sr_) <= INITIAL_STATE_TOLERANCE<RealT>
+               && std::abs(static_cast<RealT>(s_imag_) - si_) <= INITIAL_STATE_TOLERANCE<RealT>) )
+      {
+        Log::error() << "ConstantSignalSource: supplied output disagrees with source\n";
+        return 1;
+      }
       return 0;
     }
 

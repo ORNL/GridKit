@@ -1,11 +1,14 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentData.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -293,6 +296,48 @@ namespace GridKit
       }
 
     protected:
+      /// Check the local equilibrium before publishing any component outputs.
+      template <typename ModelT, size_t N>
+      int finishInitialization(ModelT& model, const ScalarT (&y)[N], const ScalarT* wb, const ScalarT* ws)
+      {
+        if (N != static_cast<size_t>(size_))
+        {
+          Log::error() << "Incorrect number of initial state variables\n";
+          return 1;
+        }
+        ScalarT yp[N]{};
+        ScalarT f[N]{};
+        if constexpr (requires { model.evaluateInternalResidual(y, yp, wb, ws, f); })
+        {
+          model.evaluateInternalResidual(y, yp, wb, ws, f);
+        }
+        else
+        {
+          model.evaluateInternalResidual(y, yp, wb, f);
+        }
+        for (size_t i = 0; i < N; ++i)
+        {
+          const RealT residual = static_cast<RealT>(f[i]);
+          if (!std::isfinite(static_cast<RealT>(y[i])) || !std::isfinite(residual)
+              || std::abs(residual) > INITIAL_STATE_TOLERANCE<RealT>)
+          {
+            Log::error() << "Invalid initial state at row " << i << ", residual " << residual << '\n';
+            return 1;
+          }
+        }
+
+        std::copy_n(y, N, y_.getData());
+        y_.setDataUpdated();
+        yp_.setToConst(ScalarT{ZERO<RealT>});
+        if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)
+        {
+          this->initializeDependencyTrackingVariableNumbers();
+        }
+        return 0;
+      }
+
+      bool has_initial_values_{false};
+
       /**
        * @brief Log every problem verify() reports.
        *
@@ -306,6 +351,20 @@ namespace GridKit
           Log::error() << error << '\n';
         }
         return checks.passed();
+      }
+
+      [[nodiscard]] bool readyToInitialize(const char* model) const
+      {
+        if (!allocated_ || !verifyAndLog())
+        {
+          return false;
+        }
+        if (!has_initial_values_)
+        {
+          Log::error() << model << ": missing initial values\n";
+          return false;
+        }
+        return true;
       }
 
       void setComponentBase(RealT va_component_base)
