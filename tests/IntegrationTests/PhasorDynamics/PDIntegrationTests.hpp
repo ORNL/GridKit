@@ -263,8 +263,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
 
         set_data.bus[1].bus_id   = 1;
@@ -302,8 +302,8 @@ namespace GridKit
         set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0000005862325285;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.0501183043867175;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.05012562893380035;
 
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -338,8 +338,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
@@ -442,8 +442,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
@@ -527,14 +527,14 @@ namespace GridKit
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599558398065716;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009675621941024773;
+        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
+        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610827543495831;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
+        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
+        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
@@ -627,14 +627,14 @@ namespace GridKit
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599558398065716;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009675621941024773;
+        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
+        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610827543495831;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
+        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
+        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
