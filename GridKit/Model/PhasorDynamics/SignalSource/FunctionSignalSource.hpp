@@ -72,6 +72,9 @@ namespace GridKit
       FuncT f_real_{f_default_};
       FuncT f_imag_{f_default_};
 
+      RealT sr_{};
+      RealT si_{};
+
       /// Real part of source value
       ScalarT s_real_{0.0};
       /// Imaginary part of source value

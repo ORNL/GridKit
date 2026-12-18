@@ -168,8 +168,17 @@ namespace GridKit
         const Model::ParameterReader    parameters(data, "Regca");
         const Model::InitialValueReader initial_values(data, "Regca");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        if (!data.initial_values.empty())
+        {
+          ir_                       = initial_values.requireReal(InitialValue::ir);
+          ii_                       = initial_values.requireReal(InitialValue::ii);
+          ipcmd_                    = initial_values.requireReal(InitialValue::ipcmd);
+          iqcmd_                    = initial_values.requireReal(InitialValue::iqcmd);
+          pbranch_                  = initial_values.requireReal(InitialValue::pbranch);
+          qbranch_                  = initial_values.requireReal(InitialValue::qbranch);
+          this->has_initial_values_ = true;
+        }
+
         mva_base_ = parameters.readReal(Params::mva).value_or(mva_base_);
         Tg_       = parameters.readNonNegative(Params::Tg).value_or(Tg_);
         TM_       = parameters.readNonNegative(Params::TM).value_or(TM_);
@@ -343,24 +352,20 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialize REGCA from the state.
-       *
-       * Resolves the internal states and current-command setpoints from the
-       * initialized terminal-bus voltage and the state terminal current, then
-       * publishes the resolved commands to attached ports.
-       *
-       * @pre allocate() has completed, verify() reports no errors, and the
-       *      terminal bus has been initialized.
-       * @pre \f$V_{A1} \le V_T < V_\mathrm{hv}^{\max}\f$, and with LVPL enabled
-       *      \f$I_p \le I_L\f$.
-       * @post All internal derivatives are zero. Unattached command ports retain
-       *       the resolved setpoints as constant commands.
-       * @return Zero on success; nonzero when the operating point is rejected.
-       */
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
       {
+        if (!this->readyToInitialize("Regca"))
+        {
+          return 1;
+        }
+
+        const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const ScalarT vr   = bus->initialVr();
+        const ScalarT vi   = bus->initialVi();
+        const ScalarT wb[] = {vr, vi};
+        const ScalarT ws[] = {ScalarT{ipcmd_}, ScalarT{iqcmd_}};
+
         const auto VM      = static_cast<size_t>(RegcaInternalVariables::VM);
         const auto IQ      = static_cast<size_t>(RegcaInternalVariables::IQ);
         const auto IP      = static_cast<size_t>(RegcaInternalVariables::IP);
@@ -371,10 +376,8 @@ namespace GridKit
         const auto IL      = static_cast<size_t>(RegcaInternalVariables::IL);
         const auto PBR     = static_cast<size_t>(RegcaInternalVariables::PBR);
         const auto QBR     = static_cast<size_t>(RegcaInternalVariables::QBR);
-        auto*      y       = y_.getData();
 
-        const ScalarT vr = Vr();
-        const ScalarT vi = Vi();
+        ScalarT       y[Utilities::enum_size<RegcaInternalVariables>()]{};
         const ScalarT vt = std::sqrt(vr * vr + vi * vi);
 
         if (vt <= ZERO<RealT>)
@@ -412,28 +415,20 @@ namespace GridKit
           Log::error() << "Regca: initial active current exceeds the LVPL ceiling\n";
           return 1;
         }
-        const ScalarT ipcmd = ip;
 
-        // Invert the HVRCM ceiling and preserve Q.
-        const RealT   margin  = Vhvmax_ - static_cast<RealT>(vt);
-        const ScalarT iqextra = static_cast<ScalarT>(margin - iramp(margin));
-        const ScalarT qnet    = this->toComponentBase(q / vt);
-        const ScalarT iqcmd   = qnet + iqextra;
-
+        const RealT   margin = Vhvmax_ - static_cast<RealT>(vt);
+        const ScalarT iqextra{margin - iramp(margin)};
+        const ScalarT iq{this->toComponentBase(iqcmd_)};
         y[VM]      = vt;
         y[VT]      = vt;
         y[IP]      = ip;
-        y[IQ]      = iqcmd;
+        y[IQ]      = iq;
         y[IQEXTRA] = iqextra;
         y[IL]      = il;
         y[IR]      = ir;
         y[II]      = ii;
-        y[PBR]     = p;
-        y[QBR]     = q;
-
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
-        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
-
+        y[PBR]     = pbranch_;
+        y[QBR]     = qbranch_;
         // The sign of the initial reactive power selects the recovery-rate limit.
         use_rqmax_ = ZERO<RealT>;
         use_rqmin_ = ZERO<RealT>;
@@ -446,28 +441,7 @@ namespace GridKit
           use_rqmin_ = ONE<RealT>;
         }
 
-        // Publish the resolved system-base commands for downstream controller
-        // initialization. Unattached ports retain these values as constant
-        // commands.
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ipcmd_port.writeValue(ipcmd_set_);
-        }
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          iqcmd_port.writeValue(iqcmd_set_);
-        }
-
-        y_.setDataUpdated();
-        yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-        {
-          this->initializeDependencyTrackingVariableNumbers();
-        }
-
-        return 0;
+        return this->finishInitialization(*this, y, wb, ws);
       }
 
       /**
@@ -641,7 +615,7 @@ namespace GridKit
        *
        * Refreshes the bus and signal interface buffers, evaluates the internal
        * and bus residuals, and accumulates the converter current into the terminal
-       * bus. Unattached command ports use the setpoints latched by initialize().
+       * bus. Unattached command ports use the supplied commands.
        *
        * @pre The terminal-bus residual has been zeroed for this evaluation.
        */
@@ -653,8 +627,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
+        ws[IPCMD] = ipcmd_;
+        ws[IQCMD] = iqcmd_;
 
         if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
         {

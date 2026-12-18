@@ -22,8 +22,8 @@ namespace GridKit
      *
      * This is the mirror image of @ref BusSignalVoltageOut. The bus voltage
      * components _Vr_ and _Vi_ are read directly from signal inlets
-     * `vr` and `vi` whenever Vr() or Vi() is called; the bus stores no
-     * voltage of its own and never modifies it. Both voltage inlets are
+     * `vr` and `vi` whenever Vr() or Vi() is called. Connected devices use
+     * the stored bus voltage during initialization. Both voltage inlets are
      * mandatory: verify() reports an error for an inlet that is not
      * connected to a linked signal, and reading the voltage through an
      * unlinked inlet throws. No default voltage is ever used. The bus has
@@ -63,9 +63,9 @@ namespace GridKit
 
     public:
       BusSignalVoltageIn();
-      /// Initial voltage arguments are ignored; the voltage comes from signals.
+      /// Set the initial terminal voltage for attached devices.
       BusSignalVoltageIn(ScalarT Vr, ScalarT Vi);
-      /// Initial voltage in `data` is ignored; the voltage comes from signals.
+      /// Read the initial terminal voltage from the bus data.
       BusSignalVoltageIn(const ModelDataT& data);
       virtual ~BusSignalVoltageIn();
 
@@ -90,6 +90,16 @@ namespace GridKit
        * The BusBase interface requires a mutable reference, but the voltage
        * is owned by the signal source. Callers must not write through it.
        */
+      const ScalarT& initialVr() const override
+      {
+        return Vr_;
+      }
+
+      const ScalarT& initialVi() const override
+      {
+        return Vi_;
+      }
+
       virtual ScalarT& Vr() override final
       {
         return const_cast<ScalarT&>(std::as_const(*this).Vr());
@@ -160,6 +170,8 @@ namespace GridKit
         return port.readSignal();
       }
 
+      ScalarT Vr_{1.0};
+      ScalarT Vi_{0.0};
       ScalarT Ir_{0.0};
       ScalarT Ii_{0.0};
 

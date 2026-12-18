@@ -8,6 +8,7 @@
 #include <limits>
 #include <sstream>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -170,8 +171,7 @@ namespace GridKit
                                      {Params::Pgv5, 0.0}});
         success *= (!flat_curve.hygov.verify().passed());
 
-        // A curve that rises only outside the configured response limits is
-        // valid because initialization may expand those limits.
+        // The reference can select a gate on a flat segment of a rising curve.
         Fixture<ScalarT> flat_configured_range(
             makeData(),
             {{Params::Gmin, 0.0},
@@ -242,7 +242,7 @@ namespace GridKit
                                  {Params::Tg, 0.0},
                                  {Params::Tw, 0.0},
                                  {Params::Tnp, 0.0}});
-        success *= floors.initialize(0.4);
+        success *= floors.initialize();
         success *= (floors.evaluate() == 0);
         success *= allResidualsZero(floors.hygov);
 
@@ -250,20 +250,16 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A nonidentity power-base initialization with every port attached.
-      /// The machine-provided pmech value must remain unchanged while HYGOV
-      /// initializes and publishes its resolved load reference.
+      /// Check the supplied boundary values, steady state, and monitors.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
 
-        Fixture<ScalarT> fixture(makeData(), {{Params::Trate, 50.0}});
+        Fixture<ScalarT> fixture(withInitialValues(makeData(), 0.4, 0.002500000000003933, 0.02), {{Params::Trate, 50.0}});
         fixture.attachAllInputs();
-        fixture.input(External::paux)  = 0.02;
-        fixture.input(External::pref)  = 99.0; // stale value the publication must replace
-        success                       *= fixture.initialize(0.4);
-        success                       *= (fixture.hygov.tagDifferentiable() == 0);
-        success                       *= (fixture.evaluate() == 0);
+        success *= fixture.initialize();
+        success *= (fixture.hygov.tagDifferentiable() == 0);
+        success *= (fixture.evaluate() == 0);
 
         const auto* y  = fixture.hygov.y().getData();
         success       *= scalarMatches(y[static_cast<size_t>(Internal::XF)], 0.0, "XF at rest");
@@ -281,7 +277,7 @@ namespace GridKit
         success       *= scalarMatches(fixture.pmech(), 0.4, "preserved pmech value");
 
         success *= scalarMatches(fixture.input(External::speed), 0.0, "preserved omega input");
-        success *= scalarMatches(fixture.input(External::pref), 0.0025, "published pref");
+        success *= scalarMatches(fixture.input(External::pref), 0.0025, "supplied pref");
         success *= scalarMatches(fixture.input(External::paux), 0.02, "preserved paux input");
 
         // Verify the six documented outputs through the public monitor controller.
@@ -333,332 +329,77 @@ namespace GridKit
 
         // A system-base reference step lands on the governor error scaled by
         // the base ratio.
-        fixture.input(External::pref)  = 0.1025; // the published 0.0025 plus a 0.1 step
+        fixture.input(External::pref)  = 0.1025; // the supplied 0.0025 plus a 0.1 step
         success                       *= (fixture.evaluate() == 0);
         success                       *= residualsMatch(fixture.hygov,
                                                         {{Internal::EF, 0.2}},
                                   "reference step on the component base");
 
-        // Unattached ports fall back to the references latched by
-        // initialize(), so the same steady state holds without a controller.
-        Fixture<ScalarT> fallback(makeData(), {{Params::Trate, 50.0}});
-        success *= fallback.initialize(0.4);
+        // Unattached ports retain their supplied initial values.
+        Fixture<ScalarT> fallback(withInitialValues(makeData(), 0.4, 0.022500000000003933), {{Params::Trate, 50.0}});
+        success *= fallback.initialize();
         success *= (fallback.evaluate() == 0);
         success *= allResidualsZero(fallback.hygov);
 
         return success.report(__func__);
       }
 
-      /// Mechanical-power, gate-limit, speed-deviation, and finite-input
-      /// initialization domains. Response limits and high-power dam head
-      /// are adjusted when needed; every rejected initialization is atomic.
       TestOutcome initializationDomain()
       {
-        TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and limit-adjustment warnings from the cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        success *= initializationRejectedAtomically(
-            makeResidualData(),
-            -0.3,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
-            "mechanical power below the gate curve");
-
-        const auto no_finite_head = withParameters(
-            makeData(),
-            {{Params::Pgv0, -1.0},
-             {Params::Pgv1, -0.8},
-             {Params::Pgv2, -0.6},
-             {Params::Pgv3, -0.4},
-             {Params::Pgv4, -0.2},
-             {Params::Pgv5, 0.0}});
-        success *= initializationRejectedAtomically(
-            no_finite_head,
-            0.0,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
-            "no finite effective Hdam");
-
-        // 4.5 MW on the system base is 2.5 pu on a 1.8 MW turbine base.
-        Fixture<ScalarT> effective_fixture(
-            makeData(),
-            {{Params::Trate, 1.8},
-             {Params::At, 1.25},
-             {Params::Qnl, 0.07},
-             {Params::Gmax, 0.5}});
-        effective_fixture.attachAllInputs();
-        success *= effective_fixture.initialize(0.045);
-        success *= stateMatches(
-            effective_fixture.hygov,
-            {{Internal::C, 1.0},
-             {Internal::G, 1.0},
-             {Internal::Q, 1.2812656647316965},
-             {Internal::PGV, 0.9971118867476669},
-             {Internal::H, 1.6511654364800423}},
-            "effective dam head");
-        success *= scalarMatches(effective_fixture.pmech(), 0.045, "preserved pmech value");
-        success *= scalarMatches(effective_fixture.input(External::pref),
-                                 0.0009,
-                                 "published pref");
-        success *= (effective_fixture.evaluate() == 0);
-        success *= allResidualsZero(effective_fixture.hygov);
-
-        struct ResponseLimitCase
+        TestStatus success  = true;
+        const auto rejected = [&](const Data& data)
         {
-          const char* label;
-          Params      limit_parameter;
-          RealT       limit;
-          RealT       rate;
+          Fixture<ScalarT> fixture(data);
+          fixture.attachAllInputs();
+          auto& model  = fixture.hygov;
+          success     *= (model.allocate() == 0);
+          model.y().setToConst(ScalarT{3.0});
+          model.yp().setToConst(ScalarT{4.0});
+          const auto y  = copyVector(model.y());
+          const auto yp = copyVector(model.yp());
+
+          success *= (model.initialize() != 0);
+          success *= (y == copyVector(model.y()));
+          success *= (yp == copyVector(model.yp()));
         };
 
-        const std::array<ResponseLimitCase, 2> response_limit_cases{{
-            {"expanded upper response limit", Params::Gmax, 0.5, 0.1},
-            {"expanded lower response limit", Params::Gmin, 0.7, -0.1},
-        }};
+        rejected(withInitialValues(makeData(), -0.2, -0.2));
+        rejected(withInitialValues(makeData(), 1.5, 1.5));
+        rejected(withInitialValues(makeData(), 0.4, 0.025, 0.0, 0.01));
 
-        for (const auto& test_case : response_limit_cases)
-        {
-          Fixture<ScalarT> fixture(makeResidualData(),
-                                   {{test_case.limit_parameter, test_case.limit}});
-          success          *= fixture.initialize(0.4);
-          const RealT gate  = static_cast<RealT>(
-              fixture.hygov.y().getData()[static_cast<size_t>(Internal::C)]);
-          const bool gate_is_outside = test_case.rate > 0.0
-                                           ? gate > test_case.limit
-                                           : gate < test_case.limit;
-          if (!gate_is_outside)
-          {
-            std::cout << test_case.label << " did not initialize outside the configured limit\n";
-            success = false;
-          }
-          success *= stateMatches(fixture.hygov,
-                                  {{Internal::G, gate}, {Internal::H, 1.2}},
-                                  test_case.label);
-          success *= (fixture.evaluate() == 0);
-          success *= allResidualsZero(fixture.hygov);
+        // The gate is admissible at 0.55, but its mechanical power is 0.45.
+        rejected(withInitialValues(makeData(), 0.4, 0.0275));
 
-          // The effective response bound admits an outward rate between the
-          // configured limit and initialized gate.
-          setState(fixture.hygov,
-                   {{Internal::C, 0.5 * (test_case.limit + gate)},
-                    {Internal::RC, test_case.rate}});
-          setDerivative(fixture.hygov, {{Internal::C, 0.0}});
-          success                   *= (fixture.evaluate() == 0);
-          const RealT response_rate  = static_cast<RealT>(
-              fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]);
-          const bool rate_is_admitted = test_case.rate > 0.0
-                                            ? response_rate > 0.9 * test_case.rate
-                                            : response_rate < 0.9 * test_case.rate;
-          if (!rate_is_admitted)
-          {
-            std::cout << test_case.label << " did not admit the outward desired-gate rate\n";
-            success = false;
-          }
-        }
-
-        // A failed retry preserves the effective head and response bounds from
-        // the prior success.
-        const auto effective_y                    = copyVector(effective_fixture.hygov.y());
-        const auto effective_yp                   = copyVector(effective_fixture.hygov.yp());
-        effective_fixture.input(External::speed)  = 0.03;
-        success                                  *= (effective_fixture.hygov.initialize() != 0);
-        success                                  *= vectorUnchanged(effective_fixture.hygov.y(), effective_y, "state");
-        success                                  *= vectorUnchanged(effective_fixture.hygov.yp(), effective_yp, "derivative");
-        success                                  *= scalarMatches(effective_fixture.input(External::pref),
-                                 0.0009,
-                                 "preserved pref");
-        effective_fixture.input(External::speed)  = 0.0;
-        success                                  *= (effective_fixture.evaluate() == 0);
-        success                                  *= allResidualsZero(effective_fixture.hygov);
-
-        setState(effective_fixture.hygov,
-                 {{Internal::C, 0.75}, {Internal::RC, 0.2}});
-        setDerivative(effective_fixture.hygov, {{Internal::C, 0.0}});
-        success                    *= (effective_fixture.evaluate() == 0);
-        const RealT preserved_rate  = static_cast<RealT>(
-            effective_fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]);
-        if (!(preserved_rate > 0.19))
-        {
-          std::cout << "failed initialization did not preserve effective Gmax\n";
-          success = false;
-        }
-
-        // A later feasible initialization starts again from configured limits
-        // and Hdam.
-        effective_fixture.setPmech(0.009);
-        success *= (effective_fixture.hygov.initialize() == 0);
-        success *= stateMatches(effective_fixture.hygov,
-                                {{Internal::H, 1.0}},
-                                "configured dam head after reinitialization");
-        success *= (effective_fixture.evaluate() == 0);
-        success *= allResidualsZero(effective_fixture.hygov);
-
-        setState(effective_fixture.hygov,
-                 {{Internal::C, 0.75}, {Internal::RC, 0.2}});
-        setDerivative(effective_fixture.hygov, {{Internal::C, 0.0}});
-        success *= (effective_fixture.evaluate() == 0);
-        success *= scalarMatches(
-            static_cast<RealT>(effective_fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]),
-            0.0,
-            "configured Gmax after reinitialization");
-
-        // Initialization supports only a zero speed deviation; a moving
-        // machine would need a multi-root gate search.
-        success *= initializationRejectedAtomically(makeResidualData(),
-                                                    0.4,
-                                                    {{External::speed, 0.03},
-                                                     {External::pref, 77.0},
-                                                     {External::paux, 0.02}},
-                                                    "nonzero initial speed deviation");
-
-        // An invalid configuration is rejected before any state is written.
-        Fixture<ScalarT> invalid_fixture(makeResidualData(), {{Params::Rtemp, 0.0}});
-        invalid_fixture.attachAllInputs();
-        success *= (invalid_fixture.hygov.allocate() == 0);
-        poisonState(invalid_fixture, 0.4);
-        const auto invalid_y  = copyVector(invalid_fixture.hygov.y());
-        const auto invalid_yp = copyVector(invalid_fixture.hygov.yp());
-        if (invalid_fixture.hygov.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: invalid configuration\n";
-          success = false;
-        }
-        success *= vectorUnchanged(invalid_fixture.hygov.y(), invalid_y, "state");
-        success *= vectorUnchanged(invalid_fixture.hygov.yp(), invalid_yp, "derivative");
-
-        // Zero mechanical power lands on an in-range root and initializes at rest.
-        Fixture<ScalarT> zero_power_fixture(makeData());
-        success *= zero_power_fixture.initialize(0.0);
+        // With zero permanent droop, the gate is determined by mechanical power.
+        constexpr RealT  gate = 0.09999999999984271;
+        Fixture<ScalarT> zero_power_fixture(withInitialValues(makeData(), 0.0, 0.0), {{Params::Rperm, 0.0}});
+        success *= zero_power_fixture.initialize();
         success *= stateMatches(
             zero_power_fixture.hygov,
-            {{Internal::C, 0.09999999999984271}, {Internal::G, 0.09999999999984271}},
+            {{Internal::C, gate}, {Internal::G, gate}},
             "zero mechanical power");
         success *= (zero_power_fixture.evaluate() == 0);
         success *= allResidualsZero(zero_power_fixture.hygov);
-
-        // The smooth identity curve leaves a ln(2)/MU knee at each end, so
-        // makeData()'s achievable component-base power range is
-        // [knee - 0.1, 0.9 - knee].
-        const RealT knee  = std::log(static_cast<RealT>(2.0)) / Math::MU<RealT>;
-        const RealT p_max = static_cast<RealT>(0.9) - knee;
-        const RealT p_min = knee - static_cast<RealT>(0.1);
-
-        Fixture<ScalarT> lower_edge(makeData());
-        success *= lower_edge.initialize(p_min - 0.5 * kTol);
-        success *= stateMatches(lower_edge.hygov,
-                                {{Internal::C, 0.0}, {Internal::G, 0.0}},
-                                "half the tolerance below the achievable minimum");
-        success *= scalarMatches(lower_edge.pmech(),
-                                 p_min - 0.5 * kTol,
-                                 "clipped pmech value");
-        success *= (lower_edge.evaluate() == 0);
-        success *= allResidualsZero(lower_edge.hygov);
-
-        Fixture<ScalarT> effective_edge(makeData());
-        success                         *= effective_edge.initialize(p_max + 0.5 * kTol);
-        success                         *= stateMatches(effective_edge.hygov,
-                                                        {{Internal::C, 1.0}, {Internal::G, 1.0}},
-                                "half the tolerance beyond the achievable maximum");
-        const RealT effective_edge_head  = static_cast<RealT>(
-            effective_edge.hygov.y().getData()[static_cast<size_t>(Internal::H)]);
-        if (!(effective_edge_head > 1.0))
-        {
-          std::cout << "effective head was not raised above configured Hdam\n";
-          success = false;
-        }
-        success *= (effective_edge.evaluate() == 0);
-        success *= allResidualsZero(effective_edge.hygov);
-
-        success *= initializationRejectedAtomically(
-            makeData(),
-            p_min - 2.0 * kTol,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
-            "twice the tolerance below the achievable minimum");
-
-        const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const RealT infinity = std::numeric_limits<RealT>::infinity();
-
-        // A non-finite input is rejected atomically, NaN included: the
-        // exact-preservation check states what a tolerance comparison of a
-        // NaN input never could.
-        const std::array<RealT, 3> nonfinite_inputs{{nan, infinity, -infinity}};
-
-        for (const RealT value : nonfinite_inputs)
-        {
-          success *= initializationRejectedAtomically(makeData(),
-                                                      0.4,
-                                                      {{External::speed, value},
-                                                       {External::pref, 77.0},
-                                                       {External::paux, 0.02}},
-                                                      "non-finite speed input");
-          success *= initializationRejectedAtomically(makeData(),
-                                                      0.4,
-                                                      {{External::speed, 0.0},
-                                                       {External::pref, 77.0},
-                                                       {External::paux, value}},
-                                                      "non-finite auxiliary-power input");
-
-          // A non-finite seed lands in the aliased pmech state itself, so the
-          // poisoned-state comparison cannot express its preservation. The
-          // inputs still must survive untouched.
-          Fixture<ScalarT> pmech_fixture(makeData());
-          pmech_fixture.attachAllInputs();
-          pmech_fixture.input(External::pref)  = 77.0;
-          pmech_fixture.input(External::paux)  = 0.02;
-          success                             *= pmech_fixture.prepare(value);
-          success                             *= (pmech_fixture.hygov.initialize() != 0);
-          success                             *= scalarPreserved(
-              static_cast<RealT>(pmech_fixture.input(External::pref)),
-              77.0,
-              "external input",
-              static_cast<size_t>(External::pref));
-          success *= scalarPreserved(static_cast<RealT>(pmech_fixture.input(External::paux)),
-                                     0.02,
-                                     "external input",
-                                     static_cast<size_t>(External::paux));
-        }
-
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 
-      /// Initialization solves the smooth gate curve the residual evaluates,
-      /// so every steady residual rests at machine rounding even where the
-      /// smoothing bends the curve away from its piecewise-linear points.
       TestOutcome initializationExactness()
       {
-        TestStatus success = true;
+        TestStatus       success = true;
+        Fixture<ScalarT> fixture(makeData());
+        fixture.attachAllInputs();
+        success          *= fixture.initialize();
+        const auto state  = copyVector(fixture.hygov.y());
 
-        // Values landing mid-segment and within the smoothing knee of every
-        // interior curve breakpoint, where a piecewise-linear inversion
-        // misses the implemented curve by up to O(1e-3). The gate literal
-        // proves where each value lands.
-        struct ExactnessCase
-        {
-          const char* label;
-          RealT       pmech;
-          RealT       gate;
-        };
-
-        const std::array<ExactnessCase, 5> exactness_cases{{
-            {"gate inside the Gv1 knee", 0.0556, 0.1982318164100278},
-            {"gate inside the Gv2 knee", 0.2509, 0.4003865335541374},
-            {"gate mid-segment", 0.4, 0.5719050089028755},
-            {"gate inside the Gv3 knee", 0.4244, 0.6007061471851347},
-            {"gate inside the Gv4 knee", 0.5617, 0.8006094230811988},
-        }};
-
-        for (const auto& seed : exactness_cases)
-        {
-          Fixture<ScalarT> fixture(makeResidualData());
-          success *= fixture.initialize(seed.pmech);
-          success *= stateMatches(fixture.hygov, {{Internal::G, seed.gate}}, seed.label);
-          success *= (fixture.evaluate() == 0);
-          success *= allResidualsZero(fixture.hygov);
-        }
-
+        fixture.input(External::pref)   = 99.0;
+        fixture.hygov.y().getData()[0]  = 20.0;
+        fixture.hygov.yp().getData()[0] = 1.0;
+        fixture.hygov.y().setDataUpdated();
+        fixture.hygov.yp().setDataUpdated();
+        success *= (fixture.hygov.initialize() == 0);
+        success *= (fixture.input(External::pref) == 99.0);
+        success *= (state == copyVector(fixture.hygov.y()));
+        success *= (fixture.hygov.yp().getData()[0] == 0.0);
         return success.report(__func__);
       }
 
@@ -670,7 +411,7 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(makeResidualData());
         fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.hygov);
         success *= (fixture.evaluate() == 0);
@@ -721,7 +462,7 @@ namespace GridKit
              {},
              {{Internal::OMEGADB, 0.049996641662021946}}},
         }};
-        success *= runResidualCases(data, 0.4, deadband_cases);
+        success *= runResidualCases(data, deadband_cases);
 
         const std::array<ResidualCase, 3> gate_velocity_cases{{
             {"gate velocity below the rate limit",
@@ -740,7 +481,7 @@ namespace GridKit
              {},
              {{Internal::RC, 0.15000000000000002}}},
         }};
-        success *= runResidualCases(data, 0.4, gate_velocity_cases);
+        success *= runResidualCases(data, gate_velocity_cases);
 
         const std::array<ResidualCase, 4> gate_antiwindup_cases{{
             {"Gmax blocks an outward desired-gate rate",
@@ -764,7 +505,7 @@ namespace GridKit
              {{Internal::C, 0.0}},
              {{Internal::C, 0.2}}},
         }};
-        success *= runResidualCases(data, 0.4, gate_antiwindup_cases);
+        success *= runResidualCases(data, gate_antiwindup_cases);
 
         // At alpha = 1, a blocked desired-gate row has derivative coefficient
         // -1 and no RC dependence, independently of either Jacobian backend.
@@ -773,7 +514,7 @@ namespace GridKit
 
           Fixture<DepVar> blocked(data);
           blocked.attachAllInputs();
-          success *= blocked.initialize(0.4);
+          success *= blocked.initialize();
           setState(blocked.hygov, {{Internal::C, 1.2}, {Internal::RC, 0.2}});
           setDerivative(blocked.hygov, {{Internal::C, 0.0}});
           numberVariables(blocked);
@@ -826,7 +567,7 @@ namespace GridKit
              {},
              {{Internal::PGV, 0.9249999999998506}}},
         }};
-        success *= runResidualCases(data, 0.4, gate_power_cases);
+        success *= runResidualCases(data, gate_power_cases);
 
         // A head away from the dam head drives the flow and head rows, and
         // turbine damping scales with speed deviation and gate.
@@ -845,18 +586,18 @@ namespace GridKit
              {},
              {{Internal::PMECH, -0.2677999999999999}}},
         }};
-        success *= runResidualCases(data, 0.4, turbine_cases);
+        success *= runResidualCases(data, turbine_cases);
 
-        Fixture<ScalarT> curve_fixture(data);
+        Fixture<ScalarT> curve_fixture(withInitialValues(data, 0.33761676, 0.015000004184350096));
         curve_fixture.attachAllInputs();
-        success *= curve_fixture.initialize(0.33761676);
+        success *= curve_fixture.initialize();
         success *= stateMatches(
             curve_fixture.hygov,
             {{Internal::C, 0.5000001394783365}, {Internal::G, 0.5000001394783365}},
             "nonidentity curve inversion");
         success *= scalarMatches(curve_fixture.input(External::pref),
-                                 0.015000004184348527,
-                                 "nonidentity-curve published pref");
+                                 0.015000004184350096,
+                                 "nonidentity-curve supplied pref");
         success *= scalarMatches(curve_fixture.pmech(), 0.33761676, "preserved pmech value");
         success *= (curve_fixture.evaluate() == 0);
         success *= allResidualsZero(curve_fixture.hygov);
@@ -868,10 +609,10 @@ namespace GridKit
         const RealT      flat_gate_maximum = static_cast<RealT>(0.6);
         const RealT      plateau_power     = static_cast<RealT>(0.5);
         const RealT      plateau_pmech     = static_cast<RealT>(0.4);
-        Fixture<ScalarT> flat_fixture(makeData(),
+        Fixture<ScalarT> flat_fixture(withInitialValues(makeData(), plateau_pmech, 0.025),
                                       {{Params::Pgv2, plateau_power},
                                        {Params::Pgv3, plateau_power}});
-        success *= flat_fixture.initialize(plateau_pmech);
+        success *= flat_fixture.initialize();
         const RealT flat_gate =
             flat_fixture.hygov.y().getData()[static_cast<size_t>(Internal::G)];
         if (flat_gate < flat_gate_minimum || flat_gate > flat_gate_maximum)
@@ -984,6 +725,14 @@ namespace GridKit
                          RealT                                           system_va_base = 100.0e6)
           : hygov(withParameters(data, overrides))
         {
+          if (!data.initial_values.empty())
+          {
+            using IV               = typename Data::InitialValues;
+            input(External::speed) = std::get<RealT>(data.initial_values.at(IV::speed));
+            input(External::pref)  = std::get<RealT>(data.initial_values.at(IV::pref));
+            input(External::paux)  = std::get<RealT>(data.initial_values.at(IV::paux));
+          }
+
           hygov.setSystemBase(60.0, system_va_base);
           hygov.getPorts().out.template get<Data::SignalOutputs::pmech>().connect(&pmech_node_);
         }
@@ -991,13 +740,12 @@ namespace GridKit
         Fixture(const Fixture&)            = delete;
         Fixture& operator=(const Fixture&) = delete;
 
-        void attachAllInputs(RealT initial_value = 0.0)
+        void attachAllInputs()
         {
           const IdxT external_index_base = hygov.size();
 
           for (size_t port = 0; port < input_values_.size(); ++port)
           {
-            input_values_[port]  = static_cast<T>(initial_value);
             input_indices_[port] = external_index_base + static_cast<IdxT>(port);
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
@@ -1010,39 +758,9 @@ namespace GridKit
               &input_nodes_[static_cast<size_t>(External::paux)]);
         }
 
-        /// Set the assigned mechanical-power node on the system base.
-        void setPmech(RealT pmech)
+        bool initialize()
         {
-          pmech_node_.init(static_cast<T>(pmech));
-        }
-
-        /// Everything HYGOV initialization requires: allocation,
-        /// verification, and a machine-provided mechanical-power value.
-        bool prepare(RealT pmech)
-        {
-          const bool success = (hygov.allocate() == 0) && (hygov.verify().passed());
-          if (!success)
-          {
-            std::cout << "HYGOV fixture preparation failed\n";
-            return false;
-          }
-
-          setPmech(pmech);
-          return true;
-        }
-
-        bool initialize(RealT pmech)
-        {
-          if (!prepare(pmech))
-          {
-            return false;
-          }
-          if (hygov.initialize() != 0)
-          {
-            std::cout << "HYGOV initialization failed\n";
-            return false;
-          }
-          return true;
+          return hygov.allocate() == 0 && hygov.initialize() == 0;
         }
 
         int evaluate()
@@ -1067,6 +785,13 @@ namespace GridKit
 
         PhasorDynamics::Governor::Hygov<T, IdxT> hygov;
       };
+
+      static Data withInitialValues(Data data, RealT pmech, RealT pref, RealT paux = 0.0, RealT speed = 0.0)
+      {
+        using IV            = typename Data::InitialValues;
+        data.initial_values = {{IV::pmech, pmech}, {IV::pref, pref}, {IV::speed, speed}, {IV::paux, paux}};
+        return data;
+      }
 
       Data makeMinimalData() const
       {
@@ -1123,7 +848,7 @@ namespace GridKit
       {
         // The documented typical values with the floored time constants
         // raised above the floor, so routine fixtures log no warnings.
-        return withParameters(makeMinimalData(),
+        return withParameters(withInitialValues(makeMinimalData(), 0.4, 0.025),
                               {{Params::Trate, 100.0},
                                {Params::Rperm, 0.05},
                                {Params::Rtemp, 0.4},
@@ -1158,7 +883,7 @@ namespace GridKit
 
       Data makeResidualData() const
       {
-        return withParameters(makeData(),
+        return withParameters(withInitialValues(makeData(), 0.4, 0.017157150267086262),
                               {{Params::Trate, 50.0},
                                {Params::Rperm, 0.06},
                                {Params::Rtemp, 0.4},
@@ -1220,13 +945,13 @@ namespace GridKit
       /// from the defaults the README documents, at rest and under load.
       bool defaultsMatchDocumentedValues() const
       {
-        Fixture<ScalarT> implicit_defaults(makeMinimalData(), {}, 200.0e6);
-        Fixture<ScalarT> explicit_defaults(makeExplicitDefaultData(), {}, 200.0e6);
+        Fixture<ScalarT> implicit_defaults(withInitialValues(makeMinimalData(), 0.3, 0.011), {}, 200.0e6);
+        Fixture<ScalarT> explicit_defaults(withInitialValues(makeExplicitDefaultData(), 0.3, 0.011), {}, 200.0e6);
         implicit_defaults.attachAllInputs();
         explicit_defaults.attachAllInputs();
 
-        bool success = implicit_defaults.initialize(0.3)
-                       && explicit_defaults.initialize(0.3);
+        bool success = implicit_defaults.initialize()
+                       && explicit_defaults.initialize();
         if (!success)
         {
           std::cout << "HYGOV documented-default comparison failed to initialize\n";
@@ -1315,99 +1040,6 @@ namespace GridKit
         return success;
       }
 
-      /// An initialization input retains exactly the value supplied by its
-      /// owner, including signed infinities and NaN.
-      bool scalarPreserved(RealT       actual,
-                           RealT       expected,
-                           const char* what,
-                           size_t      row) const
-      {
-        bool ret = actual == expected;
-        if (std::isnan(expected))
-        {
-          ret = std::isnan(actual);
-        }
-        if (!ret)
-        {
-          std::cout << "HYGOV " << what << " row " << row
-                    << " changed mismatch: " << actual << " != " << expected << "\n";
-        }
-        return ret;
-      }
-
-      /// Fill the state and derivative with a recognizable ramp, then restore
-      /// the aliased pmech entry, so any write by a rejected initialization
-      /// is visible.
-      void poisonState(Fixture<ScalarT>& fixture, RealT pmech) const
-      {
-        auto* y  = fixture.hygov.y().getData();
-        auto* yp = fixture.hygov.yp().getData();
-        for (size_t i = 0; i < static_cast<size_t>(fixture.hygov.y().getSize()); ++i)
-        {
-          y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
-          yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
-        }
-        fixture.setPmech(pmech);
-        fixture.hygov.y().setDataUpdated();
-        fixture.hygov.yp().setDataUpdated();
-      }
-
-      /// Initialization must fail and leave the poisoned state, the seeded
-      /// pmech value, and every supplied input untouched.
-      bool initializationRejectedAtomically(const Data&         data,
-                                            RealT               pmech,
-                                            const ExternalRows& inputs,
-                                            const char*         label) const
-      {
-        Fixture<ScalarT> fixture(data);
-        fixture.attachAllInputs();
-        for (const auto& [port, value] : inputs)
-        {
-          fixture.input(port) = static_cast<ScalarT>(value);
-        }
-        if (!fixture.prepare(pmech))
-        {
-          return false;
-        }
-
-        poisonState(fixture, pmech);
-        const auto y_before  = copyVector(fixture.hygov.y());
-        const auto yp_before = copyVector(fixture.hygov.yp());
-
-        bool success = true;
-        if (fixture.hygov.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: " << label << "\n";
-          success = false;
-        }
-
-        if (!scalarMatches(fixture.pmech(), pmech, "rejected pmech preservation"))
-        {
-          success = false;
-        }
-        for (const auto& [port, value] : inputs)
-        {
-          if (!scalarPreserved(static_cast<RealT>(fixture.input(port)),
-                               value,
-                               "external input",
-                               static_cast<size_t>(port)))
-          {
-            success = false;
-          }
-        }
-        if (!vectorUnchanged(fixture.hygov.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.hygov.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        return success;
-      }
-
-      /// Write state rows and publish the update, folding in the
-      /// setDataUpdated() that a hand-written write block has to remember.
       template <typename T>
       void setState(PhasorDynamics::Governor::Hygov<T, IdxT>& hygov,
                     const InternalRows&                       rows) const
@@ -1435,7 +1067,6 @@ namespace GridKit
       /// Evaluate each scenario on a fresh fixture to prevent state leakage.
       template <size_t size>
       bool runResidualCases(const Data&                           data,
-                            RealT                                 pmech,
                             const std::array<ResidualCase, size>& cases) const
       {
         bool success = true;
@@ -1443,7 +1074,7 @@ namespace GridKit
         {
           Fixture<ScalarT> fixture(data);
           fixture.attachAllInputs();
-          if (!fixture.initialize(pmech))
+          if (!fixture.initialize())
           {
             success = false;
             continue;
@@ -1617,7 +1248,7 @@ namespace GridKit
 
         Fixture<DepVar> fixture(data);
         fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.hygov);
         setState(fixture.hygov, {{Internal::G, gate}});
@@ -1636,7 +1267,7 @@ namespace GridKit
       {
         Fixture<ScalarT> fixture(data);
         fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.hygov);
         setState(fixture.hygov, {{Internal::G, gate}});

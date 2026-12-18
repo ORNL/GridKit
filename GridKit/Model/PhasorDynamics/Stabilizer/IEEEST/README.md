@@ -164,7 +164,7 @@ None.
 
 ## Initialization
 
-The initial input determines the steady state; all derivatives initialize to zero.
+The supplied output must agree with the steady response to the initial input. All derivatives initialize to zero.
 
 ```math
 \begin{aligned}

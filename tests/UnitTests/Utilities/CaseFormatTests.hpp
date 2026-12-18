@@ -295,10 +295,14 @@ namespace GridKit
             "2": {"Vr": 0.625, "Vi": -0.375},
             "3": {"Vr": 0.75, "Vi": -0.125}
           },
-          "devices": {"line": {"tap": 1, "phase": 0.25, "in_service": false}}
+          "devices": {"line": {"ir1": 0, "ii1": 0, "ir2": 0, "ii2": 0, "tap": 1, "phase": 0.25, "in_service": false}}
         })");
 
-        const BranchValues line{{BranchInitialValues::tap, RealT{1.0}},
+        const BranchValues line{{BranchInitialValues::ir1, RealT{0.0}},
+                                {BranchInitialValues::ii1, RealT{0.0}},
+                                {BranchInitialValues::ir2, RealT{0.0}},
+                                {BranchInitialValues::ii2, RealT{0.0}},
+                                {BranchInitialValues::tap, RealT{1.0}},
                                 {BranchInitialValues::phase, RealT{0.25}},
                                 {BranchInitialValues::in_service, false}};
 

@@ -71,8 +71,8 @@ namespace GridKit
       /// Initial values for the REGCA converter model.
       enum class RegcaInitialValues : size_t
       {
-        ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
-        ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
+        ir,         ///< Initial real terminal current into the bus on system base
+        ii,         ///< Initial imaginary terminal current into the bus on system base
         in_service, ///< Initial service status; defaults to true
         ipcmd,      ///< Active-current command on system base
         iqcmd,      ///< Reactive-current command on system base
@@ -151,8 +151,8 @@ namespace GridKit
               {RegcaMonitorableVariables::q, "p.u.", "Reactive-power output, system base"},
           }},
           .initial_values = {{
-              {RegcaInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
-              {RegcaInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+              {RegcaInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+              {RegcaInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
               {RegcaInitialValues::in_service, "binary", "Initial service status, defaults to true"},
               {RegcaInitialValues::ipcmd, "p.u.", "Active-current command on system base"},
               {RegcaInitialValues::iqcmd, "p.u.", "Reactive-current command on system base"},

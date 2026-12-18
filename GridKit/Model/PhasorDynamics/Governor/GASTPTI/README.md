@@ -74,8 +74,8 @@ base. $S^{\mathrm{sys}}$ and $S^{\mathrm{base}}$ are stored in VA.
 
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
-`speed` | Input  | Known   | Optional machine speed deviation; defaults to zero
-`pref`  | Input  | Unknown | Optional active-power/load reference; latches its initialized value when unattached
+`speed` | Input  | Known   | Optional machine speed deviation
+`pref`  | Input  | Known   | Optional active-power/load reference
 `pmech` | Output | Known   | Required mechanical power output
 
 ## Model Variables
@@ -109,7 +109,7 @@ None.
 
 Symbol           | Units  | Description                 | Note
 -----------------|--------|-----------------------------|-----------------------------------
-$\omega$         | [p.u.] | Machine speed deviation     | Optional `speed`; defaults to zero
+$\omega$         | [p.u.] | Machine speed deviation     | Optional `speed`
 $P^\mathrm{ref}$ | [p.u.] | Active-power/load reference | Optional `pref`; system base
 
 ## Model Equations
@@ -120,9 +120,7 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`min`](
 
 #### Differential
 
-The initialized constants $V_{\mathrm{resp}}^{\min}$,
-$V_{\mathrm{resp}}^{\max}$, and $s^{\mathrm{valve}}$ are defined under
-[Internal Initialization](#internal-initialization).
+The valve mask $s^{\mathrm{valve}}$ is zero when the configured limits coincide and one otherwise.
 
 ```math
 \begin{aligned}
@@ -131,7 +129,7 @@ $V_{\mathrm{resp}}^{\max}$, and $s^{\mathrm{valve}}$ are defined under
     + \dfrac{s^{\mathrm{valve}}}{T_1}
       \text{antiwindup}\!(
         x_V,V-x_V;
-        V_{\mathrm{resp}}^{\min},V_{\mathrm{resp}}^{\max}
+        V^{\min},V^{\max}
       ) \\
   0 &=
     -\dot{x}_F
@@ -159,81 +157,18 @@ None.
 
 ## Initialization
 
-### Input Initialization
+The supplied mechanical power, speed deviation, and reference determine the turbine states and fuel demands.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{m} &\leftarrow \text{machine mechanical power}
+  x_V=x_T=x_F &= k_{\mathrm{base}}P_\mathrm{m}+D^\mathrm{turb}\omega \\
+  V_D &= k_{\mathrm{base}}P^\mathrm{ref}-\omega/R \\
+  V_T &= A_T+K_T(A_T-x_T) \\
+  V &= \text{min}(V_D,V_T)
 \end{aligned}
 ```
 
-### Internal Initialization
-
-```math
-\begin{aligned}
-  x_F
-    &\leftarrow k_{\mathrm{base}}P_\mathrm{m}
-       +D^\mathrm{turb}\omega \\
-  x_V,x_T
-    &\leftarrow x_F \\
-  V_T
-    &\leftarrow A_T+K_T(A_T-x_F) \\
-  m_T
-    &\leftarrow V_T-x_F \\
-  (V_{\mathrm{resp}}^{\min},V_{\mathrm{resp}}^{\max})
-    &\leftarrow
-      (\min(V^{\min},x_F),\max(V^{\max},x_F))
-\end{aligned}
-```
-
-```math
-s^{\mathrm{valve}}
-  \leftarrow
-  \begin{cases}
-    1 & V_{\mathrm{resp}}^{\min}\lt V_{\mathrm{resp}}^{\max} \\
-    0 & V_{\mathrm{resp}}^{\min}=V_{\mathrm{resp}}^{\max}
-  \end{cases}
-```
-
-```math
-(V_{D},V)
-  \leftarrow
-  \begin{cases}
-    (
-      V_T-\text{iramp}\!(m_T),
-      x_F
-    )
-      & s^{\mathrm{valve}}=1 \\
-    (
-      x_F,
-      \text{min}\!(x_F,V_T)
-    )
-      & s^{\mathrm{valve}}=0
-  \end{cases}
-```
-
-When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. All candidates and response bounds are validated
-before state, derivatives, or signals are changed; failed initialization is
-atomic.
-
-A response limit that excludes the initialized fuel flow is widened to include
-it, and a warning is logged. This matches PowerWorld's default
-`Modify Limits and Run` treatment of initial limit violations.
-
-### Output Initialization
-
-```math
-P^\mathrm{ref}
-  \leftarrow
-  \dfrac{1}{k_{\mathrm{base}}}
-  \left(V_D+\dfrac{\omega}{R}\right)
-```
-
-Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
-attached `pref` signal receives the initialized reference; an unattached port
-latches that value for subsequent residual evaluations.
+The flow must lie within $[V^{\min},V^{\max}]$ and the valve rate must vanish.
 
 ## Monitors
 
@@ -245,15 +180,3 @@ Monitor  | Units  | Description                        | Note
 `xtemp`  | [p.u.] | Exhaust-temperature feedback state | $x_T$; component base
 `vload`  | [p.u.] | Speed/load fuel demand             | $V_D$; component base
 `vtemp`  | [p.u.] | Temperature-limit fuel demand      | $V_T$; component base
-
-## Appendix A: `iramp`
-
-For a positive smooth-ramp output $v>0$ and CommonMath smoothing parameter
-$\mu$,
-
-```math
-\text{iramp}(v) = v+\dfrac{1}{\mu}\log(1-\exp(-\mu v))
-```
-
-This is the positive-range inverse of GridKit's smooth
-[`ramp`](../../../../CommonMath.md#ramp).

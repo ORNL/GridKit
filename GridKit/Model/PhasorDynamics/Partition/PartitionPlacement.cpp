@@ -142,6 +142,10 @@ namespace GridKit
     {
       for (const auto& device_data : devices)
       {
+        if (!device_data.active())
+        {
+          continue;
+        }
         const IdxT device = device_labels_.size();
         device_labels_.push_back(device_data.label());
         device_buses_.emplace_back();
@@ -309,6 +313,7 @@ namespace GridKit
         for (IdxT child = 0; child < partition.partitions.size(); ++child)
         {
           DataT& subsystem    = system.subsystems[child];
+          subsystem.has_state = system.has_state;
           subsystem.freq_base = system.freq_base;
           subsystem.va_base   = system.va_base;
           subsystem.id        = prefix + std::to_string(child);
@@ -459,6 +464,10 @@ namespace GridKit
     {
       for (const auto& device_data : devices)
       {
+        if (!device_data.active())
+        {
+          continue;
+        }
         // Device types listed in another order than in addAllDevices() would
         // give devices the groups of others.
         if (device >= device_labels_.size() || device_labels_[device] != device_data.label())
