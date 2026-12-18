@@ -8,6 +8,7 @@
 #include <format>
 #include <stdexcept>
 
+#include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 
@@ -30,11 +31,11 @@ namespace GridKit
     /*!
      * @brief Constructor with the signature of other buses.
      *
-     * The voltage arguments are ignored; this bus reads its voltage from
-     * its input signals only.
+     * Devices use the saved voltage during initialization and live signals during simulation.
      */
     template <typename scalar_type, typename index_type>
-    BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(ScalarT /* Vr */, ScalarT /* Vi */)
+    BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(ScalarT Vr, ScalarT Vi)
+      : Vr_(Vr), Vi_(Vi)
     {
       size_ = 0;
     }
@@ -42,14 +43,16 @@ namespace GridKit
     /**
      * @brief Construct a new BusSignalVoltageIn from bus data.
      *
-     * The initial voltage in `data` is ignored; this bus reads its voltage
-     * from its input signals only.
+     * Devices use the saved voltage during initialization and live signals during simulation.
      *
      * @param[in] data - structure with bus data
      */
     template <typename scalar_type, typename index_type>
     BusSignalVoltageIn<scalar_type, index_type>::BusSignalVoltageIn(const ModelDataT& data)
     {
+      const Model::InitialValueReader initial_values(data, "SignalVoltageIn");
+      Vr_            = initial_values.readReal(BusInitialValues::Vr).value_or(ONE<RealT>);
+      Vi_            = initial_values.readReal(BusInitialValues::Vi).value_or(ZERO<RealT>);
       bus_id_        = data.bus_id;
       size_          = 0;
       monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);

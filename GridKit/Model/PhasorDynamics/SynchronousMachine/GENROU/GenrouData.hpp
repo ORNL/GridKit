@@ -68,8 +68,8 @@ namespace GridKit
     /// Initial values for a Genrou generator model
     enum class GenrouInitialValues : size_t
     {
-      ir,         ///< Initial real terminal current into the bus on system base; defaults to zero
-      ii,         ///< Initial imaginary terminal current into the bus on system base; defaults to zero
+      ir,         ///< Initial real terminal current into the bus on system base
+      ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status; defaults to true
       pmech,      ///< Mechanical power on system base
       efd,        ///< Field voltage
@@ -146,8 +146,8 @@ namespace GridKit
             {GenrouMonitorableVariables::speed, "p.u.", "Per-unit machine speed"},
         }},
         .initial_values = {{
-            {GenrouInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
-            {GenrouInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GenrouInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+            {GenrouInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {GenrouInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {GenrouInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GenrouInitialValues::efd, "p.u.", "Field voltage"},

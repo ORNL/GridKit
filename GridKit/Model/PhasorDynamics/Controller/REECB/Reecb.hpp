@@ -54,14 +54,14 @@ namespace GridKit
         IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
-      /// External signal variables read or initialized by a `Reecb`.
+      /// External signal variables read by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
-        PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
-        QGEN,   ///< \f$Q^\mathrm{gen}\f$ Optional Known reactive-power feedback input on system base [p.u.]
-        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
-        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
-        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        PE,     ///< \f$P_e\f$ Optional active-power feedback input on system base [p.u.]
+        QGEN,   ///< \f$Q^\mathrm{gen}\f$ Optional reactive-power feedback input on system base [p.u.]
+        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
+        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional power-factor angle-reference input [rad]
+        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional active-power reference input on system base [p.u.]
       };
 
       /**
@@ -157,14 +157,6 @@ namespace GridKit
         static constexpr RealT CURRENT_CIRCLE_KNEE =
             INITIALIZATION_TOLERANCE / Math::MU<RealT>;
 
-        struct InitialPoint;
-
-        struct InitialCurrentLimit
-        {
-          RealT total_limit;
-          RealT off_axis_capacity;
-        };
-
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
 
@@ -175,18 +167,9 @@ namespace GridKit
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT sqrtramp(ValueT x);
 
-        /// Analytic nonnegative seed for inverting sqrtramp().
-        static RealT isqrtramp(RealT y);
-
         /// Overflow-resistant difference of squares.
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
-
-        /// Solve a feasible initial limit at or above `lower`.
-        static std::optional<InitialCurrentLimit> solveInitialLimit(RealT lower, RealT high, RealT low);
-
-        bool buildInitialPoint(InitialPoint& point);
-        void commitInitialPoint(const InitialPoint& point);
 
         bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
@@ -250,15 +233,17 @@ namespace GridKit
         RealT pq_on_{0};
         RealT pq_off_{1};
 
-        // Unattached signal setpoints
-        ScalarT pe_set_{0};
-        ScalarT qgen_set_{0};
-        ScalarT qext_set_{0};
-        ScalarT pfaref_set_{0};
-        ScalarT pref_set_{0};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        // Boundary values on system base
+        RealT iqcmd_{};
+        RealT ipcmd_{};
+        RealT pe_{};
+        RealT qgen_{};
+        RealT qext_{};
+        RealT pfaref_{};
+        RealT pref_{};
       };
     } // namespace Controller
   } // namespace PhasorDynamics

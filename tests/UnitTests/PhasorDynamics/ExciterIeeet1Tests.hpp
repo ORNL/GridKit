@@ -63,7 +63,7 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        exciter.initialize();
+        success *= (exciter.initialize() == 0);
 
         exciter.evaluateResidual();
 
@@ -99,6 +99,10 @@ namespace GridKit
         data.parameters[Params::Se1] = 0.0;
         data.parameters[Params::Se2] = 0.0;
 
+        using IV                      = typename decltype(data)::InitialValues;
+        data.initial_values[IV::efd]  = 1.2;
+        data.initial_values[IV::vref] = 5.002;
+
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::Ieeet1Buses::bus>().connect(&bus);
@@ -113,7 +117,6 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.tagDifferentiable();
 
@@ -140,6 +143,7 @@ namespace GridKit
         for (IdxT i = 0; i < exciter.getResidual().getSize(); ++i)
         {
           success *= std::isfinite(f[i]);
+
           success *= isEqual(f[i], static_cast<ScalarT>(0.0), 100.0 * std::numeric_limits<RealT>::epsilon());
         }
 
@@ -214,7 +218,12 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data = makeTestData();
+        auto data                     = makeTestData();
+        using IV                      = typename decltype(data)::InitialValues;
+        data.initial_values[IV::efd]  = 1.2;
+        data.initial_values[IV::vref] = 5.19856;
+        data.initial_values[IV::vuel] = -0.4;
+        data.initial_values[IV::voel] = 0.2;
 
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
@@ -224,7 +233,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
         ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
+        ScalarT                                   vref_value{5.19856};
         ScalarT                                   vuel_value{-0.4};
         ScalarT                                   voel_value{0.2};
         IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
@@ -245,14 +254,13 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 
         const auto* y = exciter.y().getData();
         const auto* f = exciter.getResidual().getData();
 
-        // vref absorbs both limiter inputs; later changes enter with unit gain.
+        // Changes to either limiter input enter with unit gain.
         success *= isEqual(vref_node.read(),
                            y[0] + y[4] + y[5] - vuel_value - voel_value,
                            kTol);
@@ -376,6 +384,15 @@ namespace GridKit
         using Params = PhasorDynamics::Exciter::Ieeet1Parameters;
 
         PhasorDynamics::Exciter::Ieeet1Data<RealT, IdxT> data;
+        using IV            = typename decltype(data)::InitialValues;
+        data.initial_values = {
+            {IV::efd, 0.0},
+            {IV::speed, 0.0},
+            {IV::vs, 0.0},
+            {IV::vuel, 0.0},
+            {IV::voel, 0.0},
+            {IV::vref, 5.0},
+        };
         data.device_class          = "exciter";
         data.disambiguation_string = "ieeet1_test";
         data.monitored_variables.insert(PhasorDynamics::Exciter::Ieeet1MonitorableVariables::efd);

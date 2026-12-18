@@ -93,12 +93,15 @@ namespace GridKit
         vr_node.link(&Vr, &vr_index);
         vi_node.link(&Vi, &vi_index);
 
-        BusT bus;
+        BusT bus(1.0, 0.1);
         bus.getPorts().in.template get<SignalIn::vr>().connect(&vr_node);
         bus.getPorts().in.template get<SignalIn::vi>().connect(&vi_node);
         bus.allocate();
         bus.initialize();
         success *= (bus.verify().passed());
+
+        success *= isEqual(bus.initialVr(), 1.0);
+        success *= isEqual(bus.initialVi(), 0.1);
 
         // Voltage is read straight from the signals, no evaluation needed
         success *= isEqual(bus.Vr(), Vr);

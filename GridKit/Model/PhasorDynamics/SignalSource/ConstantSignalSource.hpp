@@ -59,6 +59,9 @@ namespace GridKit
       }
 
     private:
+      RealT sr_{};
+      RealT si_{};
+
       /// Real part of source value
       ScalarT s_real_{0.0};
       /// Imaginary part of source value

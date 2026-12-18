@@ -63,9 +63,10 @@ namespace GridKit
       using namespace Controller;
       using namespace Converter;
 
-      owns_components_ = true;
-      id_              = data.id;
-      monitor_         = std::make_unique<MonitorT>(time_);
+      owns_components_   = true;
+      check_equilibrium_ = data.has_state;
+      id_                = data.id;
+      monitor_           = std::make_unique<MonitorT>(time_);
 
       // Store parsed system bases before constructing data-driven components.
       this->setSystemBase(data.freq_base, data.va_base);
@@ -81,6 +82,11 @@ namespace GridKit
       {
         BusBase<ScalarT, IdxT>* bus = BusFactory<ScalarT, IdxT>::create(busdata, signal_nodes_);
         addBus(bus);
+        // External interface signals may arrive only after allocation.
+        if (!busdata.signal_inputs.empty())
+        {
+          check_equilibrium_ = false;
+        }
       }
 
       // A repeated ID keeps the first bus. verify() reports the duplicate.
@@ -100,6 +106,10 @@ namespace GridKit
       // Add REGCA converters
       for (const auto& regcadata : data.regca)
       {
+        if (!regcadata.active())
+        {
+          continue;
+        }
         auto* regca = new Regca<ScalarT, IdxT>(regcadata);
         addComponent(regca, regcadata.label());
         regca->getBusPorts().connect(regcadata, lookup_bus);
@@ -119,6 +129,10 @@ namespace GridKit
       /// @todo Add loads to JSON parser
       for (const auto& loaddata : data.loadz)
       {
+        if (!loaddata.active())
+        {
+          continue;
+        }
         auto* load = new LoadZ<ScalarT, IdxT>(loaddata);
         addComponent(load, loaddata.label());
         load->getBusPorts().connect(loaddata, lookup_bus);
@@ -128,6 +142,10 @@ namespace GridKit
       /// @todo Add zip loads to JSON parser
       for (const auto& loadzipdata : data.loadzip)
       {
+        if (!loadzipdata.active())
+        {
+          continue;
+        }
         auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
         addComponent(loadzip, loadzipdata.label());
         loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
@@ -136,6 +154,10 @@ namespace GridKit
       // Add GENROU generators
       for (const auto& gendata : data.genrou)
       {
+        if (!gendata.active())
+        {
+          continue;
+        }
         auto* gen = new Genrou<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
@@ -145,6 +167,10 @@ namespace GridKit
       // Add GENSAL generators
       for (const auto& gendata : data.gensal)
       {
+        if (!gendata.active())
+        {
+          continue;
+        }
         auto* gen = new Gensal<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
@@ -154,14 +180,17 @@ namespace GridKit
       // Add classical generators
       for (const auto& gendata : data.genclassical)
       {
+        if (!gendata.active())
+        {
+          continue;
+        }
         auto* gen = new GenClassical<ScalarT, IdxT>(gendata);
         addComponent(gen, gendata.label());
         gen->getBusPorts().connect(gendata, lookup_bus);
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
-      // Add REECB after its current-command and feedback producers because
-      // components initialize in insertion order.
+      // Add REECB controllers
       for (const auto& reecbdata : data.reecb)
       {
         auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
@@ -198,8 +227,7 @@ namespace GridKit
         hygov->getPorts().connect(hygovdata, signal_nodes_);
       }
 
-      // Add IEEEST stabilizers before exciters that consume their output during
-      // initialization.
+      // Add IEEEST stabilizers
       for (const auto& stabdata : data.stabilizer)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
@@ -234,8 +262,7 @@ namespace GridKit
         exciter->getPorts().connect(excitedata, signal_nodes_);
       }
 
-      // Add REPCA plant controllers after the signal producers they read at
-      // initialization
+      // Add REPCA plant controllers
       for (const auto& repcadata : data.repca)
       {
         auto* repca = new Repca<ScalarT, IdxT>(repcadata);
@@ -269,7 +296,8 @@ namespace GridKit
         visible_buses.insert(visible_buses.end(), buses_.begin(), buses_.end());
         for (const auto& subsystem_data : data.subsystems)
         {
-          auto subsystem = std::make_unique<SystemModel>(subsystem_data, visible_buses);
+          auto subsystem     = std::make_unique<SystemModel>(subsystem_data, visible_buses);
+          check_equilibrium_ = check_equilibrium_ && subsystem->check_equilibrium_;
           addSubsystem(subsystem.get());
           subsystem.release();
         }
@@ -397,7 +425,10 @@ namespace GridKit
                        << status << '\n';
           throw std::runtime_error("SystemModel allocation failed");
         }
-        evaluateResidual();
+        if (!check_equilibrium_)
+        {
+          evaluateResidual();
+        }
         evaluateJacobian();
       }
 
@@ -621,16 +652,8 @@ namespace GridKit
      * @pre Bus variables are written before component variables in the
      * system variable vector.
      *
-     * Buses must be initialized before other components, because other
-     * components may write to buses during the initialization.
-     *
-     * Also, generators may write to control devices (e.g. governors,
-     * exciters, etc.) during the initialization.
-     *
-     * @todo Implement writing to system vectors in a thread-safe way.
-     *
-     * @note Currently assuming each component stores variables contiguously in memory and
-     * that these are simply concatenated in the global system.
+     * Initialize bus voltages before devices. Each device owns its boundary
+     * values and can initialize independently of its signal connections.
      */
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
@@ -642,9 +665,13 @@ namespace GridKit
         status += bus->initialize();
       }
 
-      for (const auto& component : components_)
+      for (size_t i = 0; i < components_.size(); ++i)
       {
-        status += component->initialize();
+        if (components_[i]->initialize() != 0)
+        {
+          Log::error() << "Failed to initialize " << getComponentLabel(i) << '\n';
+          return 1;
+        }
       }
 
       // Subsystem devices need the external buses initialized above.
@@ -655,6 +682,24 @@ namespace GridKit
 
       y_.setDataUpdated();
       yp_.setDataUpdated();
+
+      // Check the assembled system only after every child has contributed.
+      if (!is_subsystem_ && check_equilibrium_ && status == 0)
+      {
+        if (evaluateResidual() != 0)
+        {
+          return 1;
+        }
+        for (IdxT i = 0; i < size_; ++i)
+        {
+          const RealT residual = static_cast<RealT>(f_.getData()[i]);
+          if (!(std::abs(residual) <= INITIAL_STATE_TOLERANCE<RealT>) )
+          {
+            Log::error() << "Inconsistent operating point at row " << i << ", residual " << residual << '\n';
+            return 1;
+          }
+        }
+      }
 
       // For DependencyTracking::Variable, set variable numbers at the top level
       if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)

@@ -7,6 +7,8 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -146,7 +148,7 @@ namespace GridKit
         auto integer_real                      = makeData();
         integer_real.parameters[Params::Trate] = static_cast<IdxT>(50);
         Fixture<ScalarT> integer_fixture(integer_real);
-        success *= integer_fixture.initialize(0.4);
+        success *= integer_fixture.initialize();
         success *= stateMatches(integer_fixture.gastpti,
                                 {{Internal::XFLOW, 0.8}},
                                 "integer-valued component base");
@@ -194,7 +196,7 @@ namespace GridKit
           time_data.parameters[Params::T3] = test_case.value;
 
           Fixture<ScalarT> time_fixture(time_data);
-          success *= time_fixture.initialize(0.4);
+          success *= time_fixture.initialize();
           setState(time_fixture.gastpti,
                    {{Internal::XVALVE, 0.401},
                     {Internal::XFLOW, 0.4},
@@ -213,8 +215,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Nonidentity base conversion preserves known inputs, publishes the
-      /// unknown reference, and initializes signals, monitors, and tags.
+      /// Check the supplied boundary values, steady state, and monitors.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
@@ -224,10 +225,9 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(data);
         fixture.attachAllInputs();
-        fixture.input(index(External::pref))  = 99.0; // stale value the publication must replace
-        success                              *= fixture.initialize(0.4);
-        success                              *= (fixture.gastpti.tagDifferentiable() == 0);
-        success                              *= (fixture.evaluate() == 0);
+        success *= fixture.initialize();
+        success *= (fixture.gastpti.tagDifferentiable() == 0);
+        success *= (fixture.evaluate() == 0);
 
         const auto* y  = fixture.gastpti.y().getData();
         success       *= scalarMatches(y[index(Internal::XVALVE)], 0.8, "XVALVE on component base");
@@ -236,12 +236,12 @@ namespace GridKit
         success       *= scalarMatches(y[index(Internal::VLOAD)], 0.8, "VLOAD behind the LV gate");
         success       *= scalarMatches(y[index(Internal::VTEMP)], 2.36, "VTEMP at the temperature limit");
         success       *= scalarMatches(y[index(Internal::VLV)], 0.8, "VLV at the fuel flow");
-        success       *= scalarPreserved(fixture.pmech(), 0.4, "preserved pmech seed");
+        success       *= scalarPreserved(fixture.pmech(), 0.4, "preserved pmech value");
 
         success *= scalarPreserved(fixture.input(index(External::speed)),
                                    0.0,
                                    "preserved omega input");
-        success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "published pref");
+        success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "supplied pref");
 
         RealT                                     time = 0.0;
         Model::VariableMonitorController<ScalarT> monitor(time);
@@ -292,7 +292,7 @@ namespace GridKit
 
         // A system-base reference step lands on the droop row scaled by the
         // base ratio.
-        fixture.input(index(External::pref))  = 0.5; // the published 0.4 plus a 0.1 step
+        fixture.input(index(External::pref))  = 0.5; // the supplied 0.4 plus a 0.1 step
         success                              *= (fixture.evaluate() == 0);
         success                              *= residualsMatch(fixture.gastpti,
                                                                {{Internal::VLOAD, 0.01}},
@@ -305,10 +305,9 @@ namespace GridKit
                                                                {{Internal::VLOAD, 0.07}},
                                   "uncapped reference above At");
 
-        // Unattached ports fall back to the reference latched by
-        // initialize(), so the same steady state holds without a controller.
+        // Unattached ports retain their supplied initial values.
         Fixture<ScalarT> fallback(data);
-        success *= fallback.initialize(0.4);
+        success *= fallback.initialize();
         success *= (fallback.evaluate() == 0);
         success *= allResidualsZero(fallback.gastpti);
 
@@ -328,262 +327,97 @@ namespace GridKit
           const RealT vtemp = temperature_limit
                               + temperature_gain * (temperature_limit - xflow);
 
-          Fixture<ScalarT> speed_fixture(data);
+          Fixture<ScalarT> speed_fixture(withInitialValues(data, initial_pmech, component_to_system * (xflow + omega / droop), omega));
           speed_fixture.attachAllInputs();
-          speed_fixture.input(index(External::speed))  = omega;
-          success                                     *= speed_fixture.initialize(initial_pmech);
-          success                                     *= stateMatches(speed_fixture.gastpti,
-                                                                      {{Internal::XVALVE, xflow},
-                                                                       {Internal::XFLOW, xflow},
-                                                                       {Internal::XTEMP, xflow},
-                                                                       {Internal::VTEMP, vtemp},
-                                                                       {Internal::VLV, xflow}},
+          success             *= speed_fixture.initialize();
+          success             *= stateMatches(speed_fixture.gastpti,
+                                              {{Internal::XVALVE, xflow},
+                                               {Internal::XFLOW, xflow},
+                                               {Internal::XTEMP, xflow},
+                                               {Internal::VTEMP, vtemp},
+                                               {Internal::VLV, xflow}},
                                   "signed nonzero-speed initialization");
-          success                                     *= scalarPreserved(speed_fixture.pmech(),
+          success             *= scalarPreserved(speed_fixture.pmech(),
                                      initial_pmech,
                                      "signed-speed pmech preservation");
-          success                                     *= scalarPreserved(speed_fixture.input(index(External::speed)),
+          success             *= scalarPreserved(speed_fixture.input(index(External::speed)),
                                      omega,
                                      "signed-speed input preservation");
-          const auto* speed_y                          = speed_fixture.gastpti.y().getData();
-          const RealT vload                            = static_cast<RealT>(speed_y[index(Internal::VLOAD)]);
-          const RealT pref                             = component_to_system * (vload + omega / droop);
-          success                                     *= scalarMatches(speed_fixture.input(index(External::pref)),
+          const auto* speed_y  = speed_fixture.gastpti.y().getData();
+          const RealT vload    = static_cast<RealT>(speed_y[index(Internal::VLOAD)]);
+          const RealT pref     = component_to_system * (vload + omega / droop);
+          success             *= scalarMatches(speed_fixture.input(index(External::pref)),
                                    pref,
-                                   "signed-speed pref publication");
-          success                                     *= (speed_fixture.evaluate() == 0);
-          success                                     *= allResidualsZero(speed_fixture.gastpti);
+                                   "signed-speed pref input");
+          success             *= (speed_fixture.evaluate() == 0);
+          success             *= allResidualsZero(speed_fixture.gastpti);
         }
 
         return success.report(__func__);
       }
 
-      /// Initialization-domain boundaries, effective limits, and exact failure
-      /// atomicity.
       TestOutcome initializationDomain()
       {
-        TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and response-limit warnings from the cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        struct RejectionCase
+        TestStatus success  = true;
+        const auto rejected = [&](const Data& data)
         {
-          const char* label;
-          RealT       at;
-          RealT       pmech;
+          Fixture<ScalarT> fixture(data);
+          fixture.attachAllInputs();
+          auto& model  = fixture.gastpti;
+          success     *= (model.allocate() == 0);
+          model.y().setToConst(ScalarT{3.0});
+          model.yp().setToConst(ScalarT{4.0});
+          const auto y  = copyVector(model.y());
+          const auto yp = copyVector(model.yp());
+
+          success *= (model.initialize() != 0);
+          success *= (y == copyVector(model.y()));
+          success *= (yp == copyVector(model.yp()));
         };
 
-        // makeResidualData() halves the power base, so a 0.4 seed is a 0.8
-        // component-base fuel flow.
-        const std::array<RejectionCase, 2> rejected{{
-            {"temperature-gate margin at equality", 0.8, 0.4},
-            {"temperature-gate margin negative", 0.0, 0.4},
-        }};
+        rejected(withInitialValues(makeData(), -0.2, -0.2));
+        rejected(withInitialValues(makeData(), 1.5, 1.5));
+        rejected(withInitialValues(makeData(), 0.4, 0.1));
+        rejected(withInitialValues(makeResidualData(), std::numeric_limits<RealT>::max(), 0.4));
 
-        for (const auto& test_case : rejected)
+        auto overflow                      = makeResidualData();
+        overflow.parameters[Params::Dturb] = std::numeric_limits<RealT>::max();
+        rejected(withInitialValues(overflow, 0.4, 0.4, 2.0));
+
+        for (RealT value : {std::numeric_limits<RealT>::quiet_NaN(),
+                            std::numeric_limits<RealT>::infinity(),
+                            -std::numeric_limits<RealT>::infinity()})
         {
-          auto data                    = makeResidualData();
-          data.parameters[Params::At]  = test_case.at;
-          success                     *= initializationRejectedAtomically(
-              data, test_case.pmech, test_case.label);
+          success *= configurationRejected([&]()
+                                           { return verifyData(withInitialValues(makeData(), value, 0.4)); });
+          success *= configurationRejected([&]()
+                                           { return verifyData(withInitialValues(makeData(), 0.4, 0.4, value)); });
         }
 
-        // An invalid configuration is rejected before any state is written.
-        auto invalid_data                  = makeResidualData();
-        invalid_data.parameters[Params::R] = 0.0;
-        Fixture<ScalarT> invalid_fixture(invalid_data);
-        invalid_fixture.attachAllInputs();
-        success *= (invalid_fixture.gastpti.allocate() == 0);
-        poisonState(invalid_fixture, 0.4);
-        const auto invalid_y  = copyVector(invalid_fixture.gastpti.y());
-        const auto invalid_yp = copyVector(invalid_fixture.gastpti.yp());
-        if (invalid_fixture.gastpti.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: invalid configuration\n";
-          success = false;
-        }
-        success *= vectorUnchanged(invalid_fixture.gastpti.y(), invalid_y, "state");
-        success *= vectorUnchanged(invalid_fixture.gastpti.yp(), invalid_yp, "derivative");
-
-        const std::array<RealT, 3> nonfinite_values{{
-            std::numeric_limits<RealT>::quiet_NaN(),
-            std::numeric_limits<RealT>::infinity(),
-            -std::numeric_limits<RealT>::infinity(),
-        }};
-        for (const RealT pmech : nonfinite_values)
-        {
-          success *= initializationRejectedAtomically(
-              makeResidualData(), pmech, "non-finite pmech seed");
-        }
-
-        for (const RealT omega : nonfinite_values)
-        {
-          success *= initializationRejectedAtomically(
-              makeResidualData(), 0.4, "non-finite speed seed", omega);
-        }
-
-        // Each case starts from finite parameters and finite seeds, then
-        // overflows a different initialization candidate. None may commit.
-        auto power_candidate  = makeResidualData();
-        success              *= initializationRejectedAtomically(
-            power_candidate,
-            std::numeric_limits<RealT>::max(),
-            "non-finite component-base power candidate");
-
-        auto flow_candidate                       = makeResidualData();
-        flow_candidate.parameters[Params::Dturb]  = std::numeric_limits<RealT>::max();
-        success                                  *= initializationRejectedAtomically(
-            flow_candidate, 0.4, "non-finite fuel-flow candidate", 2.0);
-
-        auto temperature_candidate                    = makeResidualData();
-        temperature_candidate.parameters[Params::At]  = std::numeric_limits<RealT>::max();
-        success                                      *= initializationRejectedAtomically(
-            temperature_candidate, 0.4, "non-finite temperature candidate");
-
-        auto reference_candidate                       = makeResidualData();
-        reference_candidate.parameters[Params::R]      = std::numeric_limits<RealT>::denorm_min();
-        reference_candidate.parameters[Params::Dturb]  = ZERO<RealT>;
-        success                                       *= initializationRejectedAtomically(
-            reference_candidate,
-            0.4,
-            "non-finite reference candidate",
-            std::numeric_limits<RealT>::max());
-
-        // Normal response expands its effective bounds to an over-rated initial
-        // flow and remains exactly at rest.
-        Fixture<ScalarT> over_rated(makeResidualData());
-        over_rated.attachAllInputs();
-        success *= over_rated.initialize(0.6); // fuel flow 1.2 above Vmax = 1.1
-        success *= stateMatches(over_rated.gastpti,
-                                {{Internal::XVALVE, 1.2},
-                                 {Internal::XFLOW, 1.2},
-                                 {Internal::VLV, 1.2}},
-                                "over-rated dispatch");
-        success *= scalarPreserved(over_rated.pmech(),
-                                   0.6,
-                                   "preserved over-rated pmech seed");
-        success *= (over_rated.evaluate() == 0);
-        success *= allResidualsZero(over_rated.gastpti);
-
-        // A failed reinitialization must preserve the last committed effective
-        // limits as well as state, derivatives, and pref.
-        constexpr RealT over_rated_pmech    = 0.6;
-        constexpr RealT valve_time_constant = 0.35;
-        constexpr RealT boundary_weight     = 0.5;
-        constexpr RealT boundary_command    = 0.25;
-
-        auto reinitialize_data                   = makeResidualData();
-        reinitialize_data.parameters[Params::T1] = valve_time_constant;
-        Fixture<ScalarT> reinitialize(reinitialize_data);
-        reinitialize.attachAllInputs();
-        success *= reinitialize.initialize(over_rated_pmech);
-        reinitialize.seedPmech(1.0);
-        const auto y_before    = copyVector(reinitialize.gastpti.y());
-        const auto yp_before   = copyVector(reinitialize.gastpti.yp());
-        const auto pref_before = reinitialize.input(index(External::pref));
-        if (reinitialize.gastpti.initialize() == 0)
-        {
-          std::cout << "Expected failed GASTPTI reinitialization\n";
-          success = false;
-        }
-        success *= vectorUnchanged(reinitialize.gastpti.y(), y_before, "reinitialized state");
-        success *= vectorUnchanged(reinitialize.gastpti.yp(), yp_before, "reinitialized derivative");
-        success *= scalarPreserved(reinitialize.input(index(External::pref)),
-                                   pref_before,
-                                   "reinitialized pref");
-
-        reinitialize.seedPmech(over_rated_pmech);
-        const RealT upper_boundary = y_before[index(Internal::XVALVE)];
-        setState(reinitialize.gastpti,
-                 {{Internal::XVALVE, upper_boundary},
-                  {Internal::VLV, upper_boundary + boundary_command}});
-        setDerivative(reinitialize.gastpti, {{Internal::XVALVE, 0.0}});
-        success *= (reinitialize.evaluate() == 0);
-        const RealT expected_boundary_response =
-            boundary_weight * boundary_command / valve_time_constant;
-        success *= residualsMatch(reinitialize.gastpti,
-                                  {{Internal::XVALVE, expected_boundary_response}},
-                                  "failed reinitialization preserves effective limits");
-
-        struct EqualLimitTemperatureCase
-        {
-          const char* label;
-          RealT       at;
-          RealT       vtemp;
-        };
-
-        const std::array<EqualLimitTemperatureCase, 2> equal_limit_temperature_cases{{
-            {"equal valve limits at the temperature limit", 0.8, 0.8},
-            {"equal valve limits above the temperature limit", 0.0, -0.32},
-        }};
-        for (const auto& test_case : equal_limit_temperature_cases)
-        {
-          auto equal_limit_data                     = makeResidualData();
-          equal_limit_data.parameters[Params::At]   = test_case.at;
-          equal_limit_data.parameters[Params::Vmin] = 0.8;
-          equal_limit_data.parameters[Params::Vmax] = 0.8;
-
-          Fixture<ScalarT> equal_limits(equal_limit_data);
-          equal_limits.attachAllInputs();
-          success *= equal_limits.initialize(0.4);
-          success *= stateMatches(equal_limits.gastpti,
-                                  {{Internal::XVALVE, 0.8},
-                                   {Internal::XFLOW, 0.8},
-                                   {Internal::XTEMP, 0.8},
-                                   {Internal::VLOAD, 0.8},
-                                   {Internal::VTEMP, test_case.vtemp},
-                                   {Internal::PMECH, 0.4}},
-                                  test_case.label);
-          success *= (equal_limits.evaluate() == 0);
-          success *= allResidualsZero(equal_limits.gastpti);
-        }
-
-        // An unattached reference retains its last successful latch when a
-        // later active reinitialization is rejected.
-        Fixture<ScalarT> fallback_reinitialize(makeResidualData());
-        success *= fallback_reinitialize.initialize(0.4);
-        fallback_reinitialize.seedPmech(1.0);
-        success *= (fallback_reinitialize.gastpti.initialize() != 0);
-        fallback_reinitialize.seedPmech(0.4);
-        success *= (fallback_reinitialize.evaluate() == 0);
-        success *= allResidualsZero(fallback_reinitialize.gastpti);
-
-        // A zero mechanical-power seed stays admissible.
-        Fixture<ScalarT> zero_seed(makeResidualData());
-        zero_seed.attachAllInputs();
-        success *= zero_seed.initialize(0.0);
-        success *= stateMatches(zero_seed.gastpti,
-                                {{Internal::XFLOW, 0.0}, {Internal::VTEMP, 2.52}},
-                                "zero seed");
-        success *= (zero_seed.evaluate() == 0);
-        success *= allResidualsZero(zero_seed.gastpti);
-
-        auto negative_data                     = makeResidualData();
-        negative_data.parameters[Params::Vmin] = -1.0;
-        Fixture<ScalarT> negative_seed(negative_data);
-        negative_seed.attachAllInputs();
-        success *= negative_seed.initialize(-0.1);
-        success *= stateMatches(negative_seed.gastpti,
-                                {{Internal::XFLOW, -0.2},
-                                 {Internal::VLOAD, -0.2},
-                                 {Internal::PMECH, -0.1}},
-                                "negative finite dispatch");
-        success *= (negative_seed.evaluate() == 0);
-        success *= allResidualsZero(negative_seed.gastpti);
-
-        Log::setVerbosity(previous_verbosity);
+        Fixture<ScalarT> zero(withInitialValues(makeData(), 0.0, 0.0));
+        success *= zero.initialize();
+        success *= (zero.evaluate() == 0);
+        success *= allResidualsZero(zero.gastpti);
         return success.report(__func__);
       }
 
-      /// A fixed near-closed temperature-gate case proves that initialization
-      /// uses the inverse smooth ramp and rests all seven residuals exactly
-      /// within the documented behavior tolerance.
       TestOutcome initializationExactness()
       {
-        TestStatus success = true;
+        TestStatus       success = true;
+        Fixture<ScalarT> repeat(makeData());
+        repeat.attachAllInputs();
+        success          *= repeat.initialize();
+        const auto state  = copyVector(repeat.gastpti.y());
+
+        repeat.input(index(External::pref)) = 99.0;
+        repeat.gastpti.y().getData()[0]     = 20.0;
+        repeat.gastpti.yp().getData()[0]    = 1.0;
+        repeat.gastpti.y().setDataUpdated();
+        repeat.gastpti.yp().setDataUpdated();
+        success *= (repeat.gastpti.initialize() == 0);
+        success *= (repeat.input(index(External::pref)) == 99.0);
+        success *= (state == copyVector(repeat.gastpti.y()));
+        success *= (repeat.gastpti.yp().getData()[0] == 0.0);
 
         constexpr RealT initial_flow        = 0.8;
         constexpr RealT system_to_component = 2.0;
@@ -596,9 +430,10 @@ namespace GridKit
         data.parameters[Params::At] =
             initial_flow + temperature_margin / (ONE<RealT> + temperature_gain);
 
-        Fixture<ScalarT> fixture(data);
+        constexpr RealT  initial_pref = 0.40779516135156124;
+        Fixture<ScalarT> fixture(withInitialValues(data, initial_pmech, initial_pref));
         fixture.attachAllInputs();
-        success *= fixture.initialize(initial_pmech);
+        success *= fixture.initialize();
         success *= stateMatches(fixture.gastpti,
                                 {{Internal::VTEMP, initial_flow + temperature_margin},
                                  {Internal::VLV, initial_flow}},
@@ -623,7 +458,7 @@ namespace GridKit
         large_margin_data.parameters[Params::Kt] = 0.0;
         Fixture<ScalarT> large_margin(large_margin_data);
         large_margin.attachAllInputs();
-        success *= large_margin.initialize(0.4);
+        success *= large_margin.initialize();
         success *= stateMatches(large_margin.gastpti,
                                 {{Internal::VLOAD, 0.8},
                                  {Internal::VLV, 0.8}},
@@ -642,7 +477,7 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(makeResidualData());
         fixture.attachAllInputs();
-        success *= fixture.initialize(0.4);
+        success *= fixture.initialize();
 
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.gastpti);
@@ -689,7 +524,7 @@ namespace GridKit
         {
           Fixture<ScalarT> antiwindup(makeResidualData());
           antiwindup.attachAllInputs();
-          success *= antiwindup.initialize(0.4);
+          success *= antiwindup.initialize();
           setState(antiwindup.gastpti,
                    {{Internal::XVALVE, test_case.xvalve}, {Internal::VLV, test_case.vlv}});
           setDerivative(antiwindup.gastpti, {{Internal::XVALVE, 0.0}});
@@ -702,7 +537,7 @@ namespace GridKit
         // A speed deviation enters the droop and turbine-damping rows.
         Fixture<ScalarT> speed_step(makeResidualData());
         speed_step.attachAllInputs();
-        success                                  *= speed_step.initialize(0.4);
+        success                                  *= speed_step.initialize();
         speed_step.input(index(External::speed))  = 0.05;
         success                                  *= (speed_step.evaluate() == 0);
         success                                  *= residualsMatch(speed_step.gastpti,
@@ -710,36 +545,31 @@ namespace GridKit
                                                                     {Internal::PMECH, -0.006}},
                                   "speed deviation in the droop and damping rows");
 
-        // Normal response expands both sides of the configured interval to
-        // admit the initialized flow. The derived boundary must be used thereafter.
+        // Test anti-windup at both configured valve limits.
         constexpr RealT valve_time_constant = 0.35;
         constexpr RealT boundary_weight     = 0.5;
         constexpr RealT command_magnitude   = 0.25;
-        constexpr RealT over_rated_pmech    = 0.6;
+        constexpr RealT rated_pmech         = 0.55;
 
         auto response_data                   = makeResidualData();
         response_data.parameters[Params::T1] = valve_time_constant;
 
-        struct EffectiveBoundaryCase
+        struct BoundaryCase
         {
           const char* label;
           RealT       pmech;
           RealT       command;
         };
 
-        const std::array<EffectiveBoundaryCase, 2> effective_boundary_cases{{
-            {"adjusted upper response boundary", over_rated_pmech, command_magnitude},
-            {"adjusted lower response boundary", ZERO<RealT>, -command_magnitude},
+        const std::array<BoundaryCase, 2> boundary_cases{{
+            {"configured upper response boundary", rated_pmech, command_magnitude},
+            {"configured lower response boundary", 0.025, -command_magnitude},
         }};
-        const auto                                 previous_verbosity = Log::verbosity();
-        // Suppress expected response-limit adjustment warnings from these cases.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        for (const auto& test_case : effective_boundary_cases)
+        for (const auto& test_case : boundary_cases)
         {
-          Fixture<ScalarT> response(response_data);
+          Fixture<ScalarT> response(withInitialValues(response_data, test_case.pmech, test_case.pmech));
           response.attachAllInputs();
-          success *= response.initialize(test_case.pmech);
+          success *= response.initialize();
 
           const RealT boundary = static_cast<RealT>(
               response.gastpti.y().getData()[index(Internal::XVALVE)]);
@@ -756,7 +586,6 @@ namespace GridKit
                                     {{Internal::XVALVE, expected}},
                                     test_case.label);
         }
-        Log::setVerbosity(previous_verbosity);
 
         return success.report(__func__);
       }
@@ -785,7 +614,7 @@ namespace GridKit
         {
           Fixture<ScalarT> gate(makeResidualData());
           gate.attachAllInputs();
-          success *= gate.initialize(0.4);
+          success *= gate.initialize();
           setState(gate.gastpti,
                    {{Internal::VLOAD, test_case.vload},
                     {Internal::VTEMP, test_case.vtemp},
@@ -801,7 +630,7 @@ namespace GridKit
         // The exhaust-temperature feedback drives the temperature demand.
         Fixture<ScalarT> feedback(makeResidualData());
         feedback.attachAllInputs();
-        success *= feedback.initialize(0.4);
+        success *= feedback.initialize();
         setState(feedback.gastpti,
                  {{Internal::XTEMP, 0.9}, {Internal::VTEMP, 1.1}});
         success *= (feedback.evaluate() == 0);
@@ -813,7 +642,7 @@ namespace GridKit
         // evenly between the two demand signals.
         Fixture<DependencyTracking::Variable> selector(makeResidualData());
         selector.attachAllInputs();
-        success *= selector.initialize(0.4);
+        success *= selector.initialize();
         setState(selector.gastpti,
                  {{Internal::VLOAD, 0.9},
                   {Internal::VTEMP, 0.9},
@@ -843,7 +672,7 @@ namespace GridKit
         TestStatus success = true;
 
         constexpr RealT initial_pmech    = 0.4;
-        constexpr RealT over_rated_pmech = 0.6;
+        constexpr RealT rated_pmech      = 0.55;
         constexpr RealT boundary_command = 0.25;
         constexpr RealT collapsed_limit  = 0.8;
 
@@ -886,48 +715,12 @@ namespace GridKit
                 "restoring-response Enzyme versus dependency tracking",
                 {{Internal::XVALVE, 1.6}, {Internal::VLV, 1.35}});
 
-        const auto adjusted_verbosity = Log::verbosity();
-        // Suppress the expected response-limit adjustment warning for this case.
-        // Use EVERYTHING to inspect the diagnostic.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        Fixture<ScalarT> adjusted(data);
-        adjusted.attachAllInputs();
-        success *= adjusted.initialize(over_rated_pmech);
-
-        const RealT adjusted_boundary = static_cast<RealT>(
-            adjusted.gastpti.y().getData()[index(Internal::XVALVE)]);
-        compare(data,
-                over_rated_pmech,
-                "adjusted-boundary Enzyme versus dependency tracking",
-                {{Internal::XVALVE, adjusted_boundary},
-                 {Internal::VLV, adjusted_boundary + boundary_command}});
-        Log::setVerbosity(adjusted_verbosity);
+        compare(data, rated_pmech, "upper boundary Enzyme versus dependency tracking", {{Internal::XVALVE, 1.1}, {Internal::VLV, 1.1 + boundary_command}});
 
         auto collapsed_data                     = data;
         collapsed_data.parameters[Params::Vmin] = collapsed_limit;
         collapsed_data.parameters[Params::Vmax] = collapsed_limit;
-
-        const auto collapsed_verbosity = Log::verbosity();
-        // Suppress the expected response-limit adjustment warning for this case.
-        // Use EVERYTHING to inspect the diagnostic.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        Fixture<ScalarT> collapsed(collapsed_data);
-        collapsed.attachAllInputs();
-        success *= collapsed.initialize(initial_pmech);
-        compare(collapsed_data,
-                initial_pmech,
-                "collapsed Enzyme versus dependency tracking",
-                {});
-
-        collapsed.input(index(External::speed)) = ZERO<RealT>;
-        collapsed.input(index(External::pref))  = ZERO<RealT>;
-        collapsed.seedPmech(over_rated_pmech);
-        success *= (collapsed.gastpti.initialize() == 0);
-        compare(collapsed_data,
-                over_rated_pmech,
-                "reinitialized Enzyme versus dependency tracking",
-                {});
-        Log::setVerbosity(collapsed_verbosity);
+        compare(collapsed_data, initial_pmech, "collapsed Enzyme versus dependency tracking", {});
 
         return success.report(__func__);
       }
@@ -977,6 +770,13 @@ namespace GridKit
         explicit Fixture(const Data& data, RealT system_va_base = 100.0e6)
           : gastpti(data)
         {
+          if (!data.initial_values.empty())
+          {
+            using IV                      = typename Data::InitialValues;
+            input(index(External::speed)) = std::get<RealT>(data.initial_values.at(IV::speed));
+            input(index(External::pref))  = std::get<RealT>(data.initial_values.at(IV::pref));
+          }
+
           gastpti.setSystemBase(60.0, system_va_base);
           gastpti.getPorts().out.template get<SignalOutputs::pmech>().connect(&pmech_node_);
         }
@@ -985,14 +785,13 @@ namespace GridKit
         Fixture& operator=(const Fixture&) = delete;
 
         /// Attach fixture-owned storage to every external input.
-        void attachAllInputs(RealT initial_value = 0.0)
+        void attachAllInputs()
         {
           const IdxT external_index_base = gastpti.size();
 
           for (auto variant : Utilities::enum_values<External>())
           {
             const auto port      = static_cast<size_t>(variant);
-            input_values_[port]  = static_cast<T>(initial_value);
             input_indices_[port] = external_index_base + static_cast<IdxT>(port);
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
@@ -1003,40 +802,9 @@ namespace GridKit
               &input_nodes_[index(External::pref)]);
         }
 
-        /// Seed the assigned mechanical-power node on the system base.
-        void seedPmech(RealT pmech)
+        bool initialize()
         {
-          pmech_node_.init(static_cast<T>(pmech));
-        }
-
-        /// Everything GASTPTI initialization requires: allocation,
-        /// verification, and a machine-seeded mechanical-power node.
-        bool prepare(RealT pmech)
-        {
-          const bool success = (gastpti.allocate() == 0) && (gastpti.verify().passed());
-          if (!success)
-          {
-            std::cout << "GASTPTI fixture preparation failed\n";
-            return false;
-          }
-
-          seedPmech(pmech);
-          return true;
-        }
-
-        /// prepare() plus successful GASTPTI initialization.
-        bool initialize(RealT pmech)
-        {
-          if (!prepare(pmech))
-          {
-            return false;
-          }
-          if (gastpti.initialize() != 0)
-          {
-            std::cout << "GASTPTI initialization failed\n";
-            return false;
-          }
-          return true;
+          return gastpti.allocate() == 0 && gastpti.initialize() == 0;
         }
 
         int evaluate()
@@ -1061,6 +829,13 @@ namespace GridKit
 
         PhasorDynamics::Governor::GastPti<T, IdxT> gastpti;
       };
+
+      static Data withInitialValues(Data data, RealT pmech, RealT pref, RealT speed = 0.0)
+      {
+        using IV            = typename Data::InitialValues;
+        data.initial_values = {{IV::pmech, pmech}, {IV::pref, pref}, {IV::speed, speed}};
+        return data;
+      }
 
       Data makeMinimalData() const
       {
@@ -1111,7 +886,7 @@ namespace GridKit
         data.parameters[Params::Vmin]  = 0.0;
         data.parameters[Params::Dturb] = 0.1;
         data.parameters[Params::Trate] = 100.0;
-        return data;
+        return withInitialValues(std::move(data), 0.4, 0.4);
       }
 
       Data makeResidualData() const
@@ -1164,13 +939,13 @@ namespace GridKit
       /// from the defaults the README documents, at rest and under load.
       bool defaultsMatchDocumentedValues() const
       {
-        Fixture<ScalarT> implicit_defaults(makeMinimalData());
-        Fixture<ScalarT> explicit_defaults(makeExplicitDefaultData());
+        Fixture<ScalarT> implicit_defaults(withInitialValues(makeMinimalData(), 0.3, 0.3));
+        Fixture<ScalarT> explicit_defaults(withInitialValues(makeExplicitDefaultData(), 0.3, 0.3));
         implicit_defaults.attachAllInputs();
         explicit_defaults.attachAllInputs();
 
-        bool success = implicit_defaults.initialize(0.3)
-                       && explicit_defaults.initialize(0.3);
+        bool success = implicit_defaults.initialize()
+                       && explicit_defaults.initialize();
         if (!success)
         {
           std::cout << "GASTPTI documented-default comparison failed to initialize\n";
@@ -1326,7 +1101,6 @@ namespace GridKit
         const auto* values  = vector.getData();
         for (size_t i = 0; i < snapshot.size(); ++i)
         {
-          // A rejected initialization may leave a non-finite seed in place.
           const RealT value = static_cast<RealT>(values[i]);
           if (!preserved(value, snapshot[i])
               && !rowMatches(value, snapshot[i], what, i, "changed"))
@@ -1337,79 +1111,6 @@ namespace GridKit
         return success;
       }
 
-      /// Fill the state and derivative with a recognizable ramp, then re-seed
-      /// the aliased pmech entry, so any write by a rejected initialization
-      /// is visible.
-      void poisonState(Fixture<ScalarT>& fixture, RealT pmech) const
-      {
-        auto* y  = fixture.gastpti.y().getData();
-        auto* yp = fixture.gastpti.yp().getData();
-        for (size_t i = 0; i < static_cast<size_t>(fixture.gastpti.y().getSize()); ++i)
-        {
-          y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
-          yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
-        }
-        fixture.seedPmech(pmech);
-        fixture.gastpti.y().setDataUpdated();
-        fixture.gastpti.yp().setDataUpdated();
-      }
-
-      bool initializationRejectedAtomically(const Data& data,
-                                            RealT       pmech,
-                                            const char* label,
-                                            RealT       omega = ZERO<RealT>) const
-      {
-        Fixture<ScalarT> fixture(data);
-        fixture.attachAllInputs();
-        fixture.input(index(External::speed)) = omega;
-        fixture.input(index(External::pref))  = 77.0; // must stay untouched on rejection
-        if (!fixture.prepare(pmech))
-        {
-          return false;
-        }
-
-        poisonState(fixture, pmech);
-        const auto y_before  = copyVector(fixture.gastpti.y());
-        const auto yp_before = copyVector(fixture.gastpti.yp());
-
-        bool success = true;
-        if (fixture.gastpti.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: " << label << "\n";
-          success = false;
-        }
-
-        if (!scalarPreserved(fixture.pmech(),
-                             pmech,
-                             "rejected pmech seed preservation"))
-        {
-          success = false;
-        }
-        if (!scalarPreserved(fixture.input(index(External::speed)),
-                             omega,
-                             "rejected omega preservation"))
-        {
-          success = false;
-        }
-        if (!scalarPreserved(fixture.input(index(External::pref)),
-                             77.0,
-                             "rejected pref preservation"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.gastpti.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.gastpti.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        return success;
-      }
-
-      /// Write state rows and publish the update, folding in the
-      /// setDataUpdated() that a hand-written write block has to remember.
       template <typename T>
       void setState(PhasorDynamics::Governor::GastPti<T, IdxT>& gastpti,
                     std::initializer_list<VariableValue>        values) const
@@ -1637,9 +1338,9 @@ namespace GridKit
       {
         using DepVar = DependencyTracking::Variable;
 
-        Fixture<DepVar> fixture(data);
+        Fixture<DepVar> fixture(withInitialValues(data, pmech, pmech));
         fixture.attachAllInputs();
-        success *= fixture.initialize(pmech);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.gastpti);
         setState(fixture.gastpti, overrides);
@@ -1658,9 +1359,9 @@ namespace GridKit
           TestStatus&                          success,
           std::initializer_list<VariableValue> overrides) const
       {
-        Fixture<ScalarT> fixture(data);
+        Fixture<ScalarT> fixture(withInitialValues(data, pmech, pmech));
         fixture.attachAllInputs();
-        success *= fixture.initialize(pmech);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.gastpti);
         setState(fixture.gastpti, overrides);

@@ -31,6 +31,16 @@ namespace GridKit
       R_ = reader.readReal(Parameter::R).value_or(R_);
       X_ = reader.readReal(Parameter::X).value_or(X_);
 
+      if (!data.initial_values.empty())
+      {
+        using InitialValue = typename ModelDataT::InitialValues;
+        const Model::InitialValueReader initial_values(data, "LoadZ");
+
+        ir_                       = initial_values.requireReal(InitialValue::ir);
+        ii_                       = initial_values.requireReal(InitialValue::ii);
+        this->has_initial_values_ = true;
+      }
+
       size_ = 2;
       setDerivedParams();
       initializeMonitor();
@@ -84,36 +94,24 @@ namespace GridKit
       return 0;
     }
 
-    /**
-     * Initialization of the load model
-     *
-     */
     template <typename scalar_type, typename index_type>
     int LoadZ<scalar_type, index_type>::initialize()
     {
-      ScalarT vr = Vr();
-      ScalarT vi = Vi();
-      ScalarT ir = -(g_ * vr - b_ * vi);
-      ScalarT ii = -(b_ * vr + g_ * vi);
-
-      auto* y  = y_.getData();
-      auto* yp = yp_.getData();
-
-      y[0]  = ir;
-      y[1]  = ii;
-      yp[0] = 0.0;
-      yp[1] = 0.0;
-
-      y_.setDataUpdated();
-      yp_.setDataUpdated();
-
-      // For DependencyTracking::Variable, set variable numbers
-      if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
+      if (!this->allocated_ || !this->verifyAndLog())
       {
-        this->initializeDependencyTrackingVariableNumbers();
+        return 1;
       }
 
-      return 0;
+      const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+      const ScalarT vr   = bus->initialVr();
+      const ScalarT vi   = bus->initialVi();
+      const ScalarT wb[] = {vr, vi};
+
+      const ScalarT ir  = this->has_initial_values_ ? ScalarT{ir_} : -(g_ * vr - b_ * vi);
+      const ScalarT ii  = this->has_initial_values_ ? ScalarT{ii_} : -(b_ * vr + g_ * vi);
+      const ScalarT y[] = {ScalarT{ir}, ScalarT{ii}};
+
+      return this->finishInitialization(*this, y, wb, nullptr);
     }
 
     /**

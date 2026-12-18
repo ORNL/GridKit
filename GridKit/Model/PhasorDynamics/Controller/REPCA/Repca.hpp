@@ -166,8 +166,6 @@ namespace GridKit
 
         bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
 
-        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
         static RealT logOneMinusExp(RealT x);
 
         ScalarT& Vr();
@@ -223,13 +221,21 @@ namespace GridKit
         RealT p_feedback_gain_{ONE<RealT>};
         RealT p_integral_gain_{ZERO<RealT>};
 
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT vref_set_{ONE<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;
+
+        // Boundary values on system base
+        RealT qext_{};
+        RealT pext_{};
+        RealT ir_{};
+        RealT ii_{};
+        RealT p_{};
+        RealT q_{};
+        RealT freq_{};
+        RealT vref_{};
+        RealT pref_{};
+        RealT qref_{};
+        RealT freqref_{};
       };
     } // namespace Controller
   } // namespace PhasorDynamics

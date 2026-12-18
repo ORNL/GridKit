@@ -11,9 +11,8 @@ resources.
 
 > [!NOTE]
 > `freq` is optional because the regulated bus does not yet expose a frequency
-> signal. With frequency control and nonzero droop enabled, omitting it holds
-> frequency at 1.0 p.u. and logs a warning. `freq` and `freqref` use absolute
-> per-unit frequency.
+> signal. An unconnected input retains the supplied frequency. `freq` and
+> `freqref` use absolute per-unit frequency.
 
 ## Block Diagram
 
@@ -113,19 +112,15 @@ Name        | Port   | Init    | Description
 `ii`        | Input  | Known   | Branch-current imaginary component on system base
 `p`         | Input  | Known   | Branch active power on system base
 `q`         | Input  | Known   | Branch reactive power on system base
-`freq`      | Input  | Known   | Optional absolute frequency; defaults to 1.0 p.u.[^frequency-measurement]
-`vref`      | Input  | Unknown | Voltage-control reference
-`pref`      | Input  | Unknown | Plant active-power reference on system base
-`qref`      | Input  | Unknown | Reactive-power reference on system base
-`freqref`   | Input  | Unknown | Absolute per-unit frequency reference
+`freq`      | Input  | Known   | Optional absolute frequency[^frequency-measurement]
+`vref`      | Input  | Known   | Voltage-control reference
+`pref`      | Input  | Known   | Plant active-power reference on system base
+`qref`      | Input  | Known   | Reactive-power reference on system base
+`freqref`   | Input  | Known   | Absolute per-unit frequency reference
 `qext`      | Output | Known   | Reactive-power command on system base
 `pext`      | Output | Known   | Active-power command on system base
 
-The bus and measurement inputs are required; attached inputs must be linked.
-Optional references are published when attached and latched otherwise. The
-`qext` and `pext` assignments are optional; both remain monitorable.
-Initialization preserves `qext` and preserves `pext` only when
-$s_\mathrm{freq}=1$; otherwise `pext` becomes zero.
+The bus and current and power measurements are required. Both command outputs remain monitorable when unconnected.
 
 ## Model Variables
 
@@ -244,86 +239,18 @@ None.
 
 ## Initialization
 
-REPCA reconstructs a steady operating point; arbitrary-state restart is unsupported.
+Evaluate voltage compensation, measured powers, deadbands, and errors using the supplied measurements and references. Convert `qext` to component base to obtain $Q^\mathrm{PI}$. With frequency control enabled, convert `pext` to obtain $P^\mathrm{PI}$. Otherwise `pext` must be zero and $P^\mathrm{PI}=P^\mathrm{meas}$.
 
-### Input Initialization
-
-```math
-\begin{aligned}
-  V_r, V_i &\leftarrow \text{regulated-bus voltage} \\
-  I_r, I_i &\leftarrow \text{branch current} \\
-  P, Q &\leftarrow \text{branch power} \\
-  f &\leftarrow \text{frequency input} \\
-  Q^\mathrm{ext} &\leftarrow \text{known reactive-power command on system base} \\
-  P^\mathrm{ext} &\leftarrow \text{known active-power command on system base}, \quad s_\mathrm{freq}=1
-\end{aligned}
-```
-
-### Internal Initialization
-
-`iclamp` and `ideadband2` denote the initialization helpers `invertClamp` and
-`invertDeadband`, which recover inputs for the smooth CommonMath
-[clamp](../../../../CommonMath.md#clamp) and
-[Type II deadband](../../../../CommonMath.md#type-ii-deadband) functions.
-Within $10^{-12}$ of a clamp bound, REPCA uses that
-bound moved outward by $0.1$; intervals of width at most $10^{-12}$ return
-$\ell$. Deadband outputs within $10^{-12}$ of zero use the midpoint; other
-values are inverted by bisection.
+Invert the configured smooth limits to recover the PI states.
 
 ```math
 \begin{aligned}
-  V &\leftarrow \sqrt{V_r^2 + V_i^2} \\
-  V^\mathrm{ldc} &\leftarrow \sqrt{(V_r-R_c I_r^\mathrm{comp}+X_c I_i^\mathrm{comp})^2 + (V_i-R_c I_i^\mathrm{comp}-X_c I_r^\mathrm{comp})^2} \\
-  V^\mathrm{droop} &\leftarrow V + K_c k_\mathrm{base}Q \\
-  V^\mathrm{ctrl} &\leftarrow s_\mathrm{comp}V^\mathrm{ldc} + s_\mathrm{comp}^\mathrm{off}V^\mathrm{droop} \\
-  V^\mathrm{meas} &\leftarrow V^\mathrm{ctrl} \\
-  Q^\mathrm{meas} &\leftarrow k_\mathrm{base}Q \\
-  P^\mathrm{meas} &\leftarrow k_\mathrm{base}P \\
-  s_\mathrm{frz} &\leftarrow \text{above}(V;\,V^\mathrm{frz}) \\
-  e_\mathrm{RQ}^\mathrm{db} &\leftarrow \text{iclamp}(0;\,e^{\min},e^{\max}) \\
-  e_\mathrm{RQ} &\leftarrow \text{ideadband2}(e_\mathrm{RQ}^\mathrm{db};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
-  e_\mathrm{RQ}^\mathrm{lim} &\leftarrow 0 \\
-  Q^\mathrm{PI} &\leftarrow k_\mathrm{base}Q^\mathrm{ext} \\
-  Q^{\min} &\leftarrow \min(Q^{\min},Q^\mathrm{PI}),\quad Q^{\max}\leftarrow \max(Q^{\max},Q^\mathrm{PI}) \\
-  x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
-  u_Q^\mathrm{PI} &\leftarrow \text{iclamp}(Q^\mathrm{PI};\,Q^{\min},Q^{\max}) \\
-  x_Q^\mathrm{PI} &\leftarrow u_Q^\mathrm{PI} - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
-  e_f &\leftarrow 0 \\
-  P^\mathrm{freq} &\leftarrow \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up}) \\
-  e_P &\leftarrow \text{iclamp}(0;\,e_P^{\min},e_P^{\max}) \\
-  e_P^\mathrm{lim} &\leftarrow 0 \\
-  P^\mathrm{ref} &\leftarrow \begin{cases}
-    k_\mathrm{base}P^\mathrm{ext} & s_\mathrm{freq}=1 \\
-    P^\mathrm{meas} & s_\mathrm{freq}=0
-  \end{cases} \\
-  P^\mathrm{PI} &\leftarrow P^\mathrm{ref} \\
-  P^{\min} &\leftarrow \min(P^{\min},P^\mathrm{PI}),\quad P^{\max}\leftarrow \max(P^{\max},P^\mathrm{PI}) \\
-  u_P^\mathrm{PI} &\leftarrow \text{iclamp}(P^\mathrm{PI};\,P^{\min},P^{\max}) \\
-  x_P^\mathrm{PI} &\leftarrow u_P^\mathrm{PI} - K_\mathrm{pg}e_P^\mathrm{lim} \\
-  P^\mathrm{ext} &\leftarrow \dfrac{s_\mathrm{freq}}{k_\mathrm{base}}P^\mathrm{ref} \\
-  \dot{V}^\mathrm{meas},\dot{Q}^\mathrm{meas}, \dot{x}_Q^\mathrm{PI},\dot{x}_Q^\mathrm{lag}, \dot{P}^\mathrm{meas},\dot{x}_P^\mathrm{PI},\dot{P}^\mathrm{ref} &\leftarrow 0
+  x_Q^\mathrm{PI} &= \text{iclamp}(Q^\mathrm{PI};\,Q^{\min},Q^{\max}) - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
+  x_P^\mathrm{PI} &= \text{iclamp}(P^\mathrm{PI};\,P^{\min},P^{\max}) - K_\mathrm{pg}e_P^\mathrm{lim}
 \end{aligned}
 ```
 
-If an initial PI output falls outside its configured limits, REPCA expands the
-limits to include it and logs a warning. This matches PowerWorld's default
-`Modify Limits and Run` treatment of initial limit violations.
-
-Initialization rejects an operating point if a required input or derived value
-is not finite.
-
-Initialization is atomic; candidates are validated before state or signal writes.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V^\mathrm{ref} &\leftarrow V^\mathrm{meas} + s_\mathrm{ref}e_\mathrm{RQ} \\
-  Q^\mathrm{ref} &\leftarrow Q + \dfrac{s_\mathrm{ref}^\mathrm{off}e_\mathrm{RQ}}{k_\mathrm{base}} \\
-  P_\mathrm{plant}^\mathrm{ref} &\leftarrow P + \dfrac{e_P-P^\mathrm{freq}}{k_\mathrm{base}} \\
-  f^\mathrm{ref} &\leftarrow f + \text{ideadband2}(0;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f})
-\end{aligned}
-```
+The lag states equal their steady inputs. Initialization fails if either inverse is infeasible or any residual exceeds tolerance.
 
 ## Monitors
 

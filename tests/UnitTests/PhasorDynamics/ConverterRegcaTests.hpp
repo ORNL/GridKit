@@ -119,8 +119,7 @@ namespace GridKit
         TestStatus success = true;
 
         // A 50 MVA converter on the 100 MVA system base at a (0.8, 0.6)
-        // terminal. The command values are sentinels; initialize() must
-        // publish the resolved steady-state commands over them.
+        // terminal. Initialization must leave the command inputs untouched.
         auto data                    = makeData();
         data.parameters[Params::mva] = 50.0;
 
@@ -135,8 +134,12 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> pbranch_node;
         fixture.regca.getPorts().out.template get<Data::SignalOutputs::pbranch>().connect(&pbranch_node);
 
-        success *= fixture.initialize();
-        success *= (fixture.evaluate() == 0);
+        success       *= fixture.initialize();
+        success       *= (fixture.ipcmd == -1.0);
+        success       *= (fixture.iqcmd == 1.0);
+        fixture.ipcmd  = 0.40000000000012587;
+        fixture.iqcmd  = -0.1;
+        success       *= (fixture.evaluate() == 0);
 
         // P, Q and branch currents remain on system base; current-command
         // signals convert the 50 MVA component-base states back to system base.
@@ -149,8 +152,8 @@ namespace GridKit
         success       *= scalarMatches(y[index(Vars::PBR)], 0.4, "PBR");
         success       *= scalarMatches(y[index(Vars::QBR)], -0.1, "QBR");
 
-        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "published ipcmd base conversion");
-        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "published iqcmd base conversion");
+        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "ipcmd base conversion");
+        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "iqcmd base conversion");
         success *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
 
         // The accumulated bus injection is the system-base branch current.
@@ -344,11 +347,6 @@ namespace GridKit
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();
 
-        // initialize() published steady-state commands over the attached
-        // values; restore the commands used by the residual state.
-        fixture.ipcmd = kStateIp;
-        fixture.iqcmd = kStateIqcmd;
-
         setResidualState(fixture.regca);
         success *= (fixture.evaluate() == 0);
 
@@ -462,9 +460,7 @@ namespace GridKit
           fixture.attachIpcmd(test_case.command);
           success *= fixture.initialize();
 
-          // initialize() publishes the steady-state command; restore the
-          // driven value before evaluating the limiter behavior.
-          fixture.ipcmd = test_case.command;
+          success *= (fixture.ipcmd == test_case.command);
 
           auto* y            = fixture.regca.y().getData();
           y[index(Vars::IP)] = 0.6;
@@ -732,9 +728,30 @@ namespace GridKit
       template <typename T>
       struct Fixture
       {
+        static Data withCommands(Data data, RealT vr, RealT vi)
+        {
+          using IV           = typename Data::InitialValues;
+          auto&       values = data.initial_values;
+          const auto  ir     = std::get<RealT>(values.at(IV::ir));
+          const auto  ii     = std::get<RealT>(values.at(IV::ii));
+          const RealT p      = vr * ir + vi * ii;
+          const RealT q      = vi * ir - vr * ii;
+          const RealT vt     = std::hypot(vr, vi);
+          const RealT va     = std::get<RealT>(data.parameters.at(Params::VA1));
+          const RealT gain   = Math::linseg(vt, RealT{0.4}, va, ONE<RealT>);
+          const RealT margin = std::get<RealT>(data.parameters.at(Params::Vhvmax)) - vt;
+          const RealT extra  = margin > 0.0 ? -std::log(-std::expm1(-Math::MU<RealT> * margin)) / Math::MU<RealT> : 0.0;
+
+          values[IV::pbranch] = p;
+          values[IV::qbranch] = q;
+          values[IV::ipcmd]   = vt >= va ? p / (vt * gain) : 0.0;
+          values[IV::iqcmd]   = vt > 0.0 ? q / vt + extra * std::get<RealT>(data.parameters.at(Params::mva)) / 100.0 : 0.0;
+          return data;
+        }
+
         explicit Fixture(const Data& data, RealT vr = 1.0, RealT vi = 0.0)
           : bus(static_cast<T>(vr), static_cast<T>(vi)),
-            regca(data),
+            regca(withCommands(data, vr, vi)),
             ipcmd_index(regca.size() + bus.size()),
             iqcmd_index(ipcmd_index + 1)
         {
@@ -846,7 +863,16 @@ namespace GridKit
         Data data;
         data.device_class          = "Regca";
         data.disambiguation_string = "regca_test";
-        data.buses[Buses::bus]     = 1;
+        using IV                   = typename Data::InitialValues;
+        data.initial_values        = {
+            {IV::ir, 0.0},
+            {IV::ii, 0.0},
+            {IV::ipcmd, 0.0},
+            {IV::iqcmd, 0.0},
+            {IV::pbranch, 0.0},
+            {IV::qbranch, 0.0},
+        };
+        data.buses[Buses::bus] = 1;
         data.monitored_variables.insert(Mon::ir);
         data.monitored_variables.insert(Mon::ii);
         data.monitored_variables.insert(Mon::p);

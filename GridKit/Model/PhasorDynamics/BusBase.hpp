@@ -230,6 +230,17 @@ namespace GridKit
         // No time to update in bus models
       }
 
+      /// Terminal voltage used to initialize connected devices before signal exchange.
+      virtual const ScalarT& initialVr() const
+      {
+        return Vr();
+      }
+
+      virtual const ScalarT& initialVi() const
+      {
+        return Vi();
+      }
+
       virtual ScalarT&       Vr()       = 0;
       virtual const ScalarT& Vr() const = 0;
       virtual ScalarT&       Vi()       = 0;

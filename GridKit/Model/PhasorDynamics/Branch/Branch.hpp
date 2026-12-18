@@ -202,6 +202,11 @@ namespace GridKit
       IdxT                                bus1_id_{0};
       IdxT                                bus2_id_{0};
 
+      RealT ir1_{};
+      RealT ii1_{};
+      RealT ir2_{};
+      RealT ii2_{};
+
       RealT g11_{0.0};
       RealT b11_{0.0};
       RealT g12_{0.0};

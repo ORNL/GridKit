@@ -157,150 +157,68 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialization of the Exciter
-       *
-       * Solves for a steady-state initial condition that satisfies
-       * F(y, yp=0, t=0) = 0 exactly for every residual equation.
-       *
-       * Inputs:
-       *   - EFD assigned by the generator.
-       *   - Bus voltage, used to form the sensed terminal voltage magnitude.
-       *   - Attached external signals (omega, V_S, V_UEL, V_OEL)
-       *
-       * Enabled saturation is included via ksat computed from efdp and SA, SB.
-       * The resolved V_ref is written to an attached vref signal.
-       *
-       * @warning IEEE Std 421.5-2016 states: “In some programs, if
-       *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
-       *          calculated by the program to represent a self-excited shunt
-       *          field and a trimmed rheostat as its initial condition.” GridKit
-       *          preserves the configured \f$K_{E}\f$ and resolves
-       *          \f$K_{E}^{\mathrm{eff}}\f$ using the PSS/E-compatible
-       *          \f$V_R = V_R^{\max}/10 = 0.1 V_R^{\max}\f$ rule. The divisor
-       *          10 is unitless and represents 10% of the maximum regulator
-       *          output.
-       */
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::initialize()
       {
-        if (!this->verifyAndLog())
+        if (!this->readyToInitialize("Ieeet1"))
         {
-          Log::error() << "Ieeet1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        // External Variables
-        ScalarT efd0{0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
+        const auto    bus  = bus_ports_.template get<ModelDataT::Buses::bus>();
+        const ScalarT vr   = bus->initialVr();
+        const ScalarT vi   = bus->initialVi();
+        const ScalarT wb[] = {vr, vi};
+        using External     = Ieeet1ExternalVariables;
+        ScalarT ws[Utilities::enum_size<External>()]{};
+        ws[static_cast<size_t>(External::OMEGA)] = speed_;
+        ws[static_cast<size_t>(External::VREAL)] = vr;
+        ws[static_cast<size_t>(External::VIMAG)] = vi;
+        ws[static_cast<size_t>(External::VREF)]  = vref_;
+        ws[static_cast<size_t>(External::VS)]    = vs_;
+        ws[static_cast<size_t>(External::VUEL)]  = vuel_;
+        ws[static_cast<size_t>(External::VOEL)]  = voel_;
 
-        // Initial Efd set by generator
-        // The exciter object has no way of knowing if the generator
-        // has set the initial value for Efd.
-        // TODO: Build protections in system initialization call to
-        // ensure Efd is initialized externally before the exciter initializes
-        // other variables.
-        if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
+        uel_on_ = ports_.in.template get<Ieeet1SignalInputs::vuel>().connected() || vuel_ != ZERO<RealT> ? ONE<RealT> : ZERO<RealT>;
+        oel_on_ = ports_.in.template get<Ieeet1SignalInputs::voel>().connected() || voel_ != ZERO<RealT> ? ONE<RealT> : ZERO<RealT>;
+
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+
+        const RealT multiplier = ONE<RealT> + speed_ * Ispdlim_;
+        if (!(ec > ZERO<RealT>) || !(multiplier > ZERO<RealT>) )
         {
-          efd0 = y[7]; ///<- generator needs to be initialized first
+          Log::error() << "Ieeet1: invalid voltage or speed multiplier\n";
+          return 1;
+        }
+        const RealT efdp       = efd_ / multiplier;
+        const RealT saturation = SB_ * Math::qramp(efdp - SA_);
+        if (Ke_ == ZERO<RealT> && efdp == ZERO<RealT>)
+        {
+          Log::error() << "Ieeet1: automatic Ke requires nonzero field voltage\n";
+          return 1;
+        }
+        Ke_eff_               = Ke_ == ZERO<RealT> ? (Vrmax_ / RealT{10} - saturation) / efdp : Ke_;
+        const RealT regulator = Ke_eff_ * efdp + saturation;
+        if (!std::isfinite(regulator) || regulator < Vrmin_ || regulator > Vrmax_)
+        {
+          Log::error() << "Ieeet1: regulator voltage outside [Vrmin, Vrmax]\n";
+          return 1;
         }
 
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<Ieeet1SignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template get<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
+        const RealT vfx = (Kf_ / Tf_) * efdp;
+        using Internal  = Ieeet1InternalVariables;
+        ScalarT y[Utilities::enum_size<Internal>()]{};
+        y[static_cast<size_t>(Internal::VTS)]  = ec;
+        y[static_cast<size_t>(Internal::VR)]   = regulator;
+        y[static_cast<size_t>(Internal::EFDP)] = efdp;
+        y[static_cast<size_t>(Internal::VFX)]  = vfx;
+        y[static_cast<size_t>(Internal::VTR)]  = regulator / Ka_;
+        y[static_cast<size_t>(Internal::VF)]   = 0;
+        y[static_cast<size_t>(Internal::VE)]   = saturation;
+        y[static_cast<size_t>(Internal::EFD)]  = efd_;
+        y[static_cast<size_t>(Internal::KSAT)] = saturation;
 
-        const ScalarT omega = read_signal.template operator()<Ieeet1SignalInputs::speed>(omega_set_);
-        const ScalarT vs    = read_signal.template operator()<Ieeet1SignalInputs::vs>(vs_set_);
-        const ScalarT vuel  = read_signal.template operator()<Ieeet1SignalInputs::vuel>(vuel_set_);
-        const ScalarT voel  = read_signal.template operator()<Ieeet1SignalInputs::voel>(voel_set_);
-
-        uel_on_ = ZERO<RealT>;
-        if (ports_.in.template get<Ieeet1SignalInputs::vuel>())
-        {
-          uel_on_ = ONE<RealT>;
-        }
-
-        oel_on_ = ZERO<RealT>;
-        if (ports_.in.template get<Ieeet1SignalInputs::voel>())
-        {
-          oel_on_ = ONE<RealT>;
-        }
-
-        // Terminal Voltage
-        auto    bus   = bus_ports_.template get<ModelDataT::Buses::bus>();
-        ScalarT vreal = bus->Vr();
-        ScalarT vimag = bus->Vi();
-        ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-
-        ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
-        ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
-        if (Ke_ == ZERO<RealT>)
-        {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(ksat))
-                    / static_cast<RealT>(efdp);
-          if (!std::isfinite(Ke_eff_))
-          {
-            Log::error() << "Ieeet1: derived effective Ke must be finite\n";
-            return 1;
-          }
-          Log::misc() << "Ieeet1: Ke is zero so effective Ke is derived during initialization\n";
-        }
-        else
-        {
-          Ke_eff_ = Ke_;
-        }
-
-        ScalarT ve  = ksat;
-        ScalarT vr  = Ke_eff_ * efdp + ve;
-        ScalarT vtr = vr / Ka_;
-        ScalarT vf{0};
-        ScalarT vfx = (Kf_ / Tf_) * efdp;
-
-        const ScalarT vref = Ec + vtr + vf - vs - uel_on_ * vuel - oel_on_ * voel;
-
-        y[0] = Ec;   // y0 - vts  - Sensed term volt
-        y[1] = vr;   // y1 - vr   - Voltage reg
-        y[2] = efdp; // y2 - efdp - Efd pre mult
-        y[3] = vfx;  // y3 - vfx  - Exciter feedback
-        y[4] = vtr;  // y4 - vtr  - Term Volt Err
-        y[5] = vf;   // y5 - vf   - Feedback volt
-        y[6] = ve;   // y6 - ve   - Excit. Cntrl Volt
-        y[7] = efd0; // y7 - efd  - Efd
-        y[8] = ksat; // y8 - ksat - Saturation
-
-        for (IdxT i = 0; i < yp_.getSize(); ++i)
-        {
-          yp[i] = 0.0;
-        }
-
-        omega_set_ = static_cast<RealT>(omega);
-        vref_set_  = static_cast<RealT>(vref);
-        vs_set_    = static_cast<RealT>(vs);
-        vuel_set_  = static_cast<RealT>(vuel);
-        voel_set_  = static_cast<RealT>(voel);
-
-        if (auto vref_port = ports_.in.template get<Ieeet1SignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
-
-        y_.setDataUpdated();
-        yp_.setDataUpdated();
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-        {
-          this->initializeDependencyTrackingVariableNumbers();
-        }
-
-        return 0;
+        return this->finishInitialization(*this, y, wb, ws);
       }
 
       /**
@@ -462,12 +380,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        // Attached signals are read live; unattached ones keep the latched value.
-        ws[OMEGA] = omega_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
+        // Connected signals override the supplied values during simulation.
+        ws[OMEGA] = speed_;
+        ws[VREF]  = vref_;
+        ws[VS]    = vs_;
+        ws[VUEL]  = vuel_;
+        ws[VOEL]  = voel_;
 
         if (auto speed_port = ports_.in.template get<Ieeet1SignalInputs::speed>())
         {
@@ -531,6 +449,20 @@ namespace GridKit
         Se1_     = reader.readReal(Parameter::Se1).value_or(Se1_);
         Se2_     = reader.readReal(Parameter::Se2).value_or(Se2_);
         Ispdlim_ = reader.readReal(Parameter::Ispdlim).value_or(Ispdlim_);
+
+        if (!data.initial_values.empty())
+        {
+          using InitialValue = typename ModelDataT::InitialValues;
+          const Model::InitialValueReader initial_values(data, "Ieeet1");
+
+          efd_                      = initial_values.requireReal(InitialValue::efd);
+          speed_                    = initial_values.requireReal(InitialValue::speed);
+          vs_                       = initial_values.requireReal(InitialValue::vs);
+          vuel_                     = initial_values.requireReal(InitialValue::vuel);
+          voel_                     = initial_values.requireReal(InitialValue::voel);
+          vref_                     = initial_values.requireReal(InitialValue::vref);
+          this->has_initial_values_ = true;
+        }
 
         setDerivedParameters();
       }

@@ -74,8 +74,8 @@ namespace GridKit
     /// Initial values for a Gensal generator model
     enum class GensalInitialValues : size_t
     {
-      ir,         ///< \f$I_r\f$ Initial real terminal current into the bus on system base; defaults to zero
-      ii,         ///< \f$I_i\f$ Initial imaginary terminal current into the bus on system base; defaults to zero
+      ir,         ///< \f$I_r\f$ Initial real terminal current into the bus on system base
+      ii,         ///< \f$I_i\f$ Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status; defaults to true
       pmech,      ///< \f$P_m\f$ Mechanical power on system base
       efd,        ///< \f$E_{fd}\f$ Field voltage
@@ -158,8 +158,8 @@ namespace GridKit
             {GensalMonitorableVariables::iq, "p.u.", "Terminal current, q-axis, machine base"},
         }},
         .initial_values = {{
-            {GensalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base, defaults to zero"},
-            {GensalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base, defaults to zero"},
+            {GensalInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
+            {GensalInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {GensalInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {GensalInitialValues::pmech, "p.u.", "Mechanical power on system base"},
             {GensalInitialValues::efd, "p.u.", "Field voltage"},

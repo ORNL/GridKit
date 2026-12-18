@@ -146,9 +146,12 @@ namespace GridKit
       /// Component signal ports
       SignalPortsT ports_;
 
-      /* Initial terminal current on system base */
+      /* Initial values */
       RealT ir_{0.0};
       RealT ii_{0.0};
+      RealT pmech_{0.0};
+      RealT efd_{0.0};
+      RealT speed_{0.0};
 
       /* Input parameters */
       RealT H_{3.0};
@@ -160,10 +163,6 @@ namespace GridKit
       /* Derived parameters */
       RealT G_;
       RealT B_;
-
-      /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0};
-      ScalarT efd_set_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
