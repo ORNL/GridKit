@@ -507,7 +507,80 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome sexsPti()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
+
+        PhasorDynamics::BusInfinite<ScalarT, IdxT> bus(1.0, 0.0);
+        system->addBus(&bus);
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT>       efd;
+        PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(makeSexsPtiData());
+        exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::SexsPtiBuses::bus>().connect(&bus);
+        exciter.getPorts().out.template get<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd);
+        system->addComponent(&exciter);
+
+        success *= system->allocate() == 0;
+        success *= system->initialize() == 0;
+        success *= system->evaluateResidual() == 0;
+        success *= system->evaluateJacobian() == 0;
+        success *= system->size() == exciter.size();
+
+        delete system;
+        system = nullptr;
+
+        return success.report(__func__);
+      }
+
+      TestOutcome ieeest()
+      {
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT>* system = new PhasorDynamics::SystemModel<ScalarT, IdxT>();
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> input;
+        PhasorDynamics::SignalNode<ScalarT, IdxT> output;
+        ScalarT                                   input_value{0.0};
+        IdxT                                      input_index = INVALID_INDEX<IdxT>;
+        input.link(&input_value, &input_index);
+
+        PhasorDynamics::Stabilizer::Ieeest<ScalarT, IdxT> stabilizer(PhasorDynamics::Stabilizer::IeeestData<RealT, IdxT>{});
+        stabilizer.getPorts().in.template get<PhasorDynamics::Stabilizer::IeeestSignalInputs::input>().connect(&input);
+        stabilizer.getPorts().out.template get<PhasorDynamics::Stabilizer::IeeestSignalOutputs::output>().connect(&output);
+        system->addComponent(&stabilizer);
+
+        success *= system->allocate() == 0;
+        success *= system->initialize() == 0;
+        success *= system->evaluateResidual() == 0;
+        success *= system->evaluateJacobian() == 0;
+        success *= system->size() == stabilizer.size();
+
+        delete system;
+        system = nullptr;
+
+        return success.report(__func__);
+      }
+
     private:
+      /// SEXS-PTI data with time constants, gain and limits set
+      auto makeSexsPtiData() -> PhasorDynamics::Exciter::SexsPtiData<RealT, IdxT>
+      {
+        using Params = PhasorDynamics::Exciter::SexsPtiParameters;
+
+        PhasorDynamics::Exciter::SexsPtiData<RealT, IdxT> data;
+        data.device_class               = "SexsPti";
+        data.disambiguation_string      = "sexspti_test";
+        data.parameters[Params::Ta]     = static_cast<RealT>(0.1);
+        data.parameters[Params::Tb]     = static_cast<RealT>(0.5);
+        data.parameters[Params::Te]     = static_cast<RealT>(0.8);
+        data.parameters[Params::K]      = static_cast<RealT>(10.0);
+        data.parameters[Params::Efdmax] = static_cast<RealT>(5.0);
+        data.parameters[Params::Efdmin] = static_cast<RealT>(-5.0);
+        return data;
+      }
+
       auto makeRegcaData() -> PhasorDynamics::Converter::RegcaData<RealT, IdxT>
       {
         using Params       = PhasorDynamics::Converter::RegcaParameters;

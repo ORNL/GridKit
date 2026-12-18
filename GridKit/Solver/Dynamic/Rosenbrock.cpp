@@ -219,7 +219,7 @@ namespace AnalysisManager
      *
      * @param tab The tableau to be used for this integrator. Since tableaus contain `std::unique_ptr`, it must be moved into the integrator.
      * @param model The model to be simulated. Despite taking a pointer, this must be a valid pointer to an `Evaluator`.
-     * Must have \ref GridKit::Model::Evaluator::tag() set, and must be in Hessenberg form (\f(F(\dot y, y) = \dot y - f(y)\f)).
+     * Must have \ref GridKit::Model::Evaluator::tag() set, and must be in Hessenberg form (\f(F(\dot y, y) = f(y) - M\dot y\f), with \f(M\f) the diagonal from `tag()`).
      * @param lin_solver The linear solver to be used when constructing stages during simulation. The reference must remain valid for as long
      * as the Rosenbrock integrator lives.
      * @param vector_handler The vector handler to be used when simulating. The reference must remain valid for as long as the Rosenbrock

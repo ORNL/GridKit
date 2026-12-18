@@ -147,6 +147,11 @@ namespace AnalysisManager
                                           ScalarT abs_tol_override = 0);
       void setSuppressAlgebraicErrors(bool suppress);
       void setBackwardSuppressAlgebraicErrors(bool suppress);
+      /// @warning For testing only. IDA normally solves the model's implicit
+      /// residual F. This option lets tests check that the model gives the same
+      /// solution written as f - M yp. It evaluates the full F with yp = 0, so
+      /// it saves no work.
+      void setHessenbergForm(bool hessenberg_form);
       void setConsistentICType(IdaConsistentICType consistent_ic_type);
       void setMaxSteps(IdxT maxSteps) override;
       void setBackwardMaxSteps(IdxT maxSteps);
@@ -172,6 +177,25 @@ namespace AnalysisManager
                      N_Vector  tmp1,
                      N_Vector  tmp2,
                      N_Vector  tmp3);
+
+      /// @warning For testing only.
+      static int ResidualHessenberg(RealT    t,
+                                    N_Vector yy,
+                                    N_Vector yp,
+                                    N_Vector rr,
+                                    void*    user_data);
+
+      /// @warning For testing only.
+      static int JacHessenberg(RealT     t,
+                               RealT     cj,
+                               N_Vector  yy,
+                               N_Vector  yp,
+                               N_Vector  resvec,
+                               SUNMatrix J,
+                               void*     user_data,
+                               N_Vector  tmp1,
+                               N_Vector  tmp2,
+                               N_Vector  tmp3);
 
       static int Integrand(RealT    t,
                            N_Vector yy,
@@ -231,6 +255,7 @@ namespace AnalysisManager
       IdxT                max_steps_{};
       int                 max_order_{5};
       bool                suppress_alg_{false};
+      bool                hessenberg_form_{false};
       IdaConsistentICType consistent_ic_type_{IdaConsistentICType::YA_YDP};
 
       RealT backward_time_step_{};
