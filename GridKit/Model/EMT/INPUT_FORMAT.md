@@ -47,9 +47,11 @@ $\operatorname{Re}\hat{x}$ and its derivative is $-2\pi f\operatorname{Im}\hat{x
 Model | Required initial values
 ----- | -----------------------
 `Bus` | `v`, phase voltages [V]
+`LineLumped` | `i12`, conductor currents from bus 1 to bus 2 [A]
 `LoadZ` | `i`, phase currents injected into the bus [A]
 `Signal` | `s`, signal values
 `VectorFit` | `u` and `y`, input and output vectors, including unconnected ports
+`VoltageSource` | `i`, phase currents injected into the bus [A]
 
 An input left out of the case requires constants. The parent device
 initializes its submodels. For a 2 Ω load and an operator of gain 0.5 S
