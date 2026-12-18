@@ -8,8 +8,10 @@
 
 #include <cassert>
 #include <complex>
+#include <concepts>
 #include <cstddef>
 #include <memory>
+#include <numeric>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -33,7 +35,20 @@ namespace GridKit
     using Log = ::GridKit::Utilities::Logger;
 
     template <typename scalar_type, typename index_type>
+    class Component;
+
+    template <typename scalar_type, typename index_type>
     class SystemModel;
+
+    /// Constant sizes and a final type, so Enzyme sees the layout and calls the kernels directly.
+    /// A model satisfies it, and so does a set of kernels that a model selects among.
+    template <typename ModelT, typename ScalarT, typename IdxT>
+    concept ComponentKernels =
+        std::is_final_v<ModelT>
+        && ModelT::NUM_INTERNAL_VARIABLES.size() == Utilities::enum_size<typename ModelT::InternalVariablesT>()
+        && ModelT::NUM_BUS_VARIABLES.size() == Utilities::enum_size<typename ModelT::BusesT>()
+        && ModelT::NUM_INPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::InputsT>()
+        && ModelT::NUM_OUTPUT_VARIABLES.size() == Utilities::enum_size<typename ModelT::OutputsT>();
 
     /**
      * @brief EMT component, which views its blocks of the system vectors
@@ -152,6 +167,13 @@ namespace GridKit
       IdxT outputSize(OutputT output) const
       {
         return outputs_[static_cast<IdxT>(output)].indices.size();
+      }
+
+      /// True if `output` is added to a residual
+      template <Utilities::SizedEnum OutputT>
+      bool outputConnected(OutputT output) const
+      {
+        return residual_indices_[size_ + buses_size_ + outputOffset(output)] != INVALID_INDEX<IdxT>;
       }
 
       /// Entries of output `output` that `evaluateOutputs` evaluated last, zero before the first evaluation
@@ -418,6 +440,7 @@ namespace GridKit
         std::complex<RealT> value{};
         RealT               omega{ZERO<RealT>};
         RealT               scale{ZERO<RealT>};
+        RealT               rate{ZERO<RealT>}; ///< Derivative of a rotating angle
         Injection           dc;
         Injection           ac;
 
@@ -445,7 +468,80 @@ namespace GridKit
         return 0;
       }
 
+      /// Set only inputs for which the system supplied a constant.
+      template <Utilities::SizedEnum InputT>
+      int initializeInput(std::span<InitialState> state, InputT input, const InitialValue<RealT>& value) const
+      {
+        const auto first = size_ + inputOffset(input);
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          auto& row = state[variable_indices_[first + k]];
+          if (row.kind == InitialState::Kind::constant)
+          {
+            if (value.omega != ZERO<RealT>)
+            {
+              Log::error() << id() << ": constant input '" << Utilities::enum_name(input) << "' requires numbers\n";
+              return 1;
+            }
+            row.value = value.values[k];
+          }
+        }
+        return 0;
+      }
+
+      template <Utilities::SizedEnum InputT>
+      int checkInput(std::span<const InitialState> state, InputT input, const InitialValue<RealT>& value) const
+      {
+        const auto          first = size_ + inputOffset(input);
+        InitialValue<RealT> source;
+        source.omega = state[variable_indices_[first]].omega;
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          const auto& row = state[variable_indices_[first + k]];
+          if (row.omega != source.omega)
+          {
+            return 1;
+          }
+          source.values.push_back(row.value);
+        }
+        if (!value.matches(source))
+        {
+          Log::error() << id() << ": input '" << Utilities::enum_name(input) << "' disagrees with its source\n";
+          return 1;
+        }
+        return 0;
+      }
+
+      template <Utilities::SizedEnum OutputT>
+      void initializeOutput(std::span<InitialState> state, OutputT output, const InitialValue<RealT>& value, RealT rate = ZERO<RealT>) const
+      {
+        const auto first = size_ + buses_size_ + outputOffset(output);
+        for (IdxT k = 0; k < value.values.size(); ++k)
+        {
+          const auto index = residual_indices_[first + k];
+          if (index == INVALID_INDEX<IdxT>)
+          {
+            continue;
+          }
+          auto& row = state[index];
+          if (row.kind == InitialState::Kind::signal)
+          {
+            row.value = value.values[k];
+            row.omega = value.omega;
+            row.rate  = rate;
+            row.scale = std::abs(row.value);
+          }
+          else
+          {
+            row.addCurrent(value.values[k], value.omega);
+          }
+        }
+      }
+
       Component();
+
+      template <ComponentKernels<scalar_type, index_type> ModelT>
+      explicit Component(std::type_identity<ModelT>);
 
       void setLayout(const std::vector<IdxT>& variables,
                      const std::vector<IdxT>& buses,
@@ -493,13 +589,6 @@ namespace GridKit
         return output_offsets_[static_cast<IdxT>(output)];
       }
 
-      /// True if `output` is added to a residual
-      template <Utilities::SizedEnum OutputT>
-      bool outputConnected(OutputT output) const
-      {
-        return residual_indices_[size_ + buses_size_ + outputOffset(output)] != INVALID_INDEX<IdxT>;
-      }
-
       template <typename ModelT, Utilities::SizedEnum SymbolT, typename... Args>
       ModelT& addSubmodel(SymbolT symbol, Args&&... args);
 
@@ -537,6 +626,10 @@ namespace GridKit
         return {output_tol_.getData() + outputOffset(output), outputSize(output)};
       }
 
+      /// Enzyme dF/dy + alpha dF/dy' of a fixed-layout model
+      template <ComponentKernels<scalar_type, index_type> KernelsT>
+      int evaluateJacobian(const KernelsT& kernels);
+
       /// Simulation time [s], shared with the monitor and time-dependent models.
       const RealT& time() const
       {
@@ -567,6 +660,24 @@ namespace GridKit
 
       template <typename ModelT>
       int evaluatePartials(const ModelT& model);
+
+      /// Local values of a fixed layout: internal variables, buses and inputs
+      template <typename ModelT>
+      static constexpr IdxT valueSize()
+      {
+        return std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_INPUT_VARIABLES.begin(), ModelT::NUM_INPUT_VARIABLES.end(), IdxT{0});
+      }
+
+      /// Local residuals of a fixed layout: internal variables, buses and outputs
+      template <typename ModelT>
+      static constexpr IdxT residualSize()
+      {
+        return std::accumulate(ModelT::NUM_INTERNAL_VARIABLES.begin(), ModelT::NUM_INTERNAL_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_BUS_VARIABLES.begin(), ModelT::NUM_BUS_VARIABLES.end(), IdxT{0})
+               + std::accumulate(ModelT::NUM_OUTPUT_VARIABLES.begin(), ModelT::NUM_OUTPUT_VARIABLES.end(), IdxT{0});
+      }
 
       int  connect(Connection& connection, Component& component, std::vector<IdxT> indices, IdxT limit);
       void scatter(const ScalarT* f);
