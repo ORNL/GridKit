@@ -257,6 +257,11 @@ namespace GridKit
 
     /**
      * @brief Wrapper function to configure @ref StudyData from JSON.
+     *
+     * @param[in] file_path Path of the file containing the provided JSON data.
+     * @param[in] input Parsed JSON data.
+     *
+     * @return Configured @ref StudyData object.
      */
     StudyData parseStudyData(const fs::path& file_path, const json& input)
     {
@@ -354,6 +359,13 @@ namespace GridKit
 
     /**
      * @brief Wrapper function to parse @ref StudyData from JSON and configure it.
+     *
+     * This is a convenience overload which parses the JSON from the file at
+     * the provided path.
+     *
+     * @param[in] file_path Path to the file to parse JSON from.
+     *
+     * @return Configured @ref StudyData object.
      */
     StudyData parseStudyData(const fs::path& file_path)
     {
@@ -362,9 +374,12 @@ namespace GridKit
 
     /**
      * @brief Apply an event to the system.
+     *
+     * @param[in,out] sys System to apply the event to.
+     * @param[in] event Event to apply to the system.
      */
-    template <typename System>
-    void applyEvent(System& sys, const SystemEvent& event)
+    template <typename system>
+    void applyEvent(system& sys, const SystemEvent& event)
     {
       using EventType = SystemEvent::Type;
       int ret         = 0;

@@ -20,13 +20,27 @@ namespace GridKit
 {
   namespace CoSim
   {
-    /// Simulator side of the ARCADE Unix DataBroker IPC protocol.
+    /**
+     * @brief Simulator side of the ARCADE Unix DataBroker IPC protocol.
+     */
     class ArcadeClient
     {
     public:
       using Tags = std::array<std::string, 2>;
 
-      ArcadeClient(const Tags& inputs, const Tags& outputs, double dt, int timeout_ms)
+      /**
+       * @brief Constructor for @ref ArcadeClient.
+       *
+       * @param[in] inputs Tags to associate with the inputs.
+       * @param[in] outputs Tags to associate with the outputs.
+       * @param[in] dt Simulation time interval.
+       * @param[in] timeout_ms Milliseconds after which to timeout when waiting
+       *                       for the broker.
+       */
+      ArcadeClient(const Tags& inputs,
+                   const Tags& outputs,
+                   double      dt,
+                   int         timeout_ms)
         : stop_(open("/stop")),
           announce_(open("/msg")),
           publish_(open("/pp_sem")),
@@ -51,7 +65,11 @@ namespace GridKit
         }
       }
 
-      /// Announce definitions and wait for the broker.
+      /**
+       * @brief Announce definitions and wait for the broker.
+       *
+       * @param[in] values Output values to publish for the initial time.
+       */
       void start(const std::pair<double, double>& values)
       {
         setPublished(values, 0.0);
@@ -60,14 +78,25 @@ namespace GridKit
         waitForUpdate();
       }
 
-      /// Publish outputs.
+      /**
+       * @brief Publish outputs.
+       *
+       * @param[in] values Output values to publish.
+       * @param[in] time Simulation time to publish for.
+       */
       void send(const std::pair<double, double>& values, double time)
       {
         setPublished(values, time);
         post(publish_.get(), "Publishing ARCADE output");
       }
 
-      /// Wait for the broker to supply both inputs.
+      /**
+       * @brief Wait for the broker to supply both inputs.
+       *
+       * @param[in] time Simulation time to wait for an update at.
+       *
+       * @return Input values from the broker.
+       */
       std::pair<double, double> receive(double time)
       {
         waitForUpdate();
@@ -75,7 +104,11 @@ namespace GridKit
         {
           if (!std::isfinite(point.value)
               || point.value == arcade_initial_value
-              || point.time != time)
+              || !std::isfinite(point.time)
+              // NOTE: time is a double, so we should compare with some
+              //       tolerance. 1e-12 is likely reasonable
+              // TODO: determine if it should be tighter or looser
+              || std::abs(point.time - time) >= 1e-12)
           {
             throw std::runtime_error(
                 std::string("Missing, invalid, or stale ARCADE input: ")
@@ -86,36 +119,56 @@ namespace GridKit
       }
 
     private:
-      /// Simulation data for shared memory.
+      /**
+       * @brief Simulation data for shared memory.
+       */
       struct Point
       {
-        /// Name of the value.
+        /**
+         * @brief Name of the value.
+         */
         char name[128];
 
-        /// Type of the value.
+        /**
+         * @brief Type of the value.
+         */
         char type[50];
 
-        /// Value.
+        /**
+         * @brief Value.
+         */
         double value;
 
-        /// Simulation time at which the value was recorded.
+        /**
+         * @brief Simulation time at which the value was recorded.
+         */
         double time;
       };
 
-      /// Simulation metadata for shared memory.
+      /**
+       * @brief Simulation metadata for shared memory.
+       */
       struct Metadata
       {
-        /// Number of publish points.
+        /**
+         * @brief Number of publish points.
+         */
         int published;
 
-        /// Number of update points.
+        /**
+         * @brief Number of update points.
+         */
         int updated;
 
-        /// Duration between simulation timestamps.
+        /**
+         * @brief Duration between simulation timestamps.
+         */
         double time_step;
       };
 
-      /// ARCADE's unset value default.
+      /**
+       * @brief ARCADE's unset value default.
+       */
       static constexpr double arcade_initial_value = -1.0e14;
 
       static void post(sem_t* semaphore, const char* operation)
@@ -126,7 +179,12 @@ namespace GridKit
         }
       }
 
-      /// Semaphore deleter.
+      /**
+       * @brief Semaphore deleter.
+       *
+       * Closes a semaphore handle upon destruction. For use with
+       * @ref std::unique_ptr.
+       */
       struct CloseSemaphore
       {
         void operator()(sem_t* handle) const
@@ -135,10 +193,19 @@ namespace GridKit
         }
       };
 
-      /// Alias of a unique pointer wrapping a semaphore handle with its deleter.
+      /**
+       * @brief Alias of a unique pointer wrapping a semaphore handle with its
+       *        deleter.
+       */
       using Semaphore = std::unique_ptr<sem_t, CloseSemaphore>;
 
-      /// Open a semaphore.
+      /**
+       * @brief Open a semaphore.
+       *
+       * @param[in] name Name of the semaphore to open.
+       *
+       * @return Handle to the opened semaphore.
+       */
       static Semaphore open(const char* name)
       {
         auto* handle = sem_open(name, 0);
@@ -151,7 +218,12 @@ namespace GridKit
         return Semaphore(handle);
       }
 
-      /// Shared memory detach deleter.
+      /**
+       * @brief Shared memory deleter.
+       *
+       * Detaches shared memory upon destruction. For use with
+       * @ref std::unique_ptr.
+       */
       struct Detach
       {
         void operator()(const void* address) const
@@ -160,9 +232,21 @@ namespace GridKit
         }
       };
 
-      /// Attach shared memory by a key.
+      /**
+       * @brief Alias of a unique pointer wrapping shared memory with its deleter.
+       */
       template <typename T>
-      static std::unique_ptr<T, Detach> attach(key_t key)
+      using SharedMemory = std::unique_ptr<T, Detach>;
+
+      /**
+       * @brief Attach shared memory by a key.
+       *
+       * @param[in] key Key of the shared memory to open.
+       *
+       * @returns Pointer to shared memory.
+       */
+      template <typename T>
+      static SharedMemory<T> attach(key_t key)
       {
         const int id = shmget(key, sizeof(T), IPC_CREAT | 0600);
         if (id == -1)
@@ -179,11 +263,19 @@ namespace GridKit
                                   std::generic_category(),
                                   "Attaching ARCADE shared memory");
         }
-        return std::unique_ptr<T, Detach>(static_cast<T*>(address));
+        return SharedMemory<T>(static_cast<T*>(address));
       }
 
+      /**
+       * @brief Alias for an array of points.
+       */
       using Points = std::array<Point, 2>;
 
+      /**
+       * @brief Validate ARCADE tags, throwing an exception otherwise.
+       *
+       * @param[in] tags Tags to validate.
+       */
       static void validateTags(const Tags& tags)
       {
         for (const auto& tag : tags)
@@ -196,7 +288,13 @@ namespace GridKit
         }
       }
 
-      /// Initialize a set of points with tags and an initial value.
+      /**
+       * @brief Initialize a set of points with tags and an initial value.
+       *
+       * @param[out] points Points to initialize.
+       * @param[in] tags Tags providing labels for the points.
+       * @param[in] initial_value Initial value for the points.
+       */
       static void initialize(Points& points, const Tags& tags, double initial_value)
       {
         points = {};
@@ -208,7 +306,12 @@ namespace GridKit
         }
       }
 
-      /// Write values to shared memory.
+      /**
+       * @brief Write values to shared memory.
+       *
+       * @param[in] values Values to write.
+       * @param[in] time Associated simulation time of the values.
+       */
       void setPublished(const std::pair<double, double>& values, double time)
       {
         if (!std::isfinite(values.first) || !std::isfinite(values.second))
@@ -223,7 +326,16 @@ namespace GridKit
         }
       }
 
-      /// Try to wait on a semaphore.
+      /**
+       * @brief Attempt to acquire a semaphore without blocking.
+       *
+       * @param[in] semaphore Semaphore to acquire.
+       * @param[in] operation Associated operation waiting on the semaphore,
+       *                      used for an error message if waiting fails with
+       *                      an error other than EINTR or EAGAIN.
+       *
+       * @return Whether or not the semaphore was acquired.
+       */
       static bool tryWait(sem_t* semaphore, const char* operation)
       {
         if (sem_trywait(semaphore) == 0)
@@ -237,7 +349,9 @@ namespace GridKit
         throw std::system_error(errno, std::generic_category(), operation);
       }
 
-      /// Wait for an update from ARCADE.
+      /**
+       * @brief Wait for an update from ARCADE.
+       */
       void waitForUpdate()
       {
         using namespace std::chrono_literals;
@@ -261,34 +375,52 @@ namespace GridKit
         }
       }
 
-      /// Semaphore indicating if the simulation has been terminated.
+      /**
+       * @brief Semaphore indicating if the simulation has been terminated.
+       */
       Semaphore stop_;
 
-      /// Semaphore used to notify the broker that metadata and signal
-      /// definitions have been populated.
+      /**
+       * @brief Semaphore used to notify the broker that metadata and signal
+       *        definitions have been populated.
+       */
       Semaphore announce_;
 
-      /// Semaphore used to notify the broker that new output values have been
-      /// published.
+      /**
+       * @brief Semaphore used to notify the broker that new output values have
+       *        been published.
+       */
       Semaphore publish_;
 
-      /// Semaphore used to notify the simulator that the broker has completed
-      /// initialization or supplied new input values.
+      /**
+       * @brief Semaphore used to notify the simulator that the broker has
+       *        completed initialization or supplied new input values.
+       */
       Semaphore update_;
 
-      /// Timeout for broker updates.
+      /**
+       * @brief Timeout for broker updates.
+       */
       std::chrono::milliseconds timeout_;
 
-      /// Storage for signals provided to the broker.
-      std::unique_ptr<Points, Detach> published_;
+      /**
+       * @brief Storage for signals provided to the broker.
+       */
+      SharedMemory<Points> published_;
 
-      /// Storage for signals provided by the broker.
-      std::unique_ptr<Points, Detach> updated_;
+      /**
+       * @brief Storage for signals provided by the broker.
+       */
+      SharedMemory<Points> updated_;
 
-      /// Description of input and output values.
-      std::unique_ptr<Metadata, Detach> metadata_;
+      /**
+       * @brief Description of input and output values.
+       */
+      SharedMemory<Metadata> metadata_;
 
-      /// Whether or not the client has announced itself to the broker.
+      /**
+       * @brief Whether or not the client has announced itself to the broker.
+       */
       bool announced_{false};
     };
   } // namespace CoSim

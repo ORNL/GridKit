@@ -13,7 +13,14 @@ namespace GridKit
 {
   namespace CoSim
   {
-    /// Extract connection information before passing the remaining events to the parser.
+    /**
+     * @brief Extract connection information from study information.
+     *
+     * @param[in,out] study Study to extract and remove connection information
+     *                      from.
+     *
+     * @return Connection information contained within the study data.
+     */
     inline nlohmann::json takeConnection(nlohmann::json& study)
     {
       auto& events = study.at("events");
@@ -43,7 +50,13 @@ namespace GridKit
       return connection;
     }
 
-    /// Extract real, imaginary tag name pairs from a string.
+    /**
+     * @brief Extract real, imaginary tag name pairs from a string.
+     *
+     * @param[in] tags Tag string to extract the pair from.
+     *
+     * @return Parsed tag name pair.
+     */
     inline std::array<std::string, 2> tagNames(const std::string& tags)
     {
       const auto comma = tags.find(',');
@@ -54,7 +67,15 @@ namespace GridKit
       return {tags.substr(0, comma), tags.substr(comma + 1)};
     }
 
-    /// Locate a bus inside of a system model by bus ID.
+    /**
+     * @brief Locate a bus inside of a system model by bus ID.
+     *
+     * @param[in] data System model to look for the bus in.
+     * @param[in] id ID of the bus to look for.
+     *
+     * @return Pointer to the bus with the specified ID. If not present,
+     *         nullptr is returned.
+     */
     template <typename real_type, typename index_type>
     const PhasorDynamics::BusData<real_type, index_type>* findBusData(
         const PhasorDynamics::SystemModelData<real_type, index_type>& data,
@@ -77,7 +98,17 @@ namespace GridKit
       return nullptr;
     }
 
-    /// Locate bus signals inside of a system model by bus ID.
+    /**
+     * @brief Retrieve signals of a signal bus inside of a system model by its
+     *        ID.
+     *
+     * @param[in] data System model to look for the bus in.
+     * @param[in] id ID of the signal bus to look for.
+     * @param[in] server Whether or not we are the "server" end of the simulation.
+     *
+     * @return Pair of signal IDs to receive real, imaginary components of
+     *         voltage or current over.
+     */
     template <typename real_type, typename index_type>
     std::array<index_type, 2> inputSignalIds(
         const PhasorDynamics::SystemModelData<real_type, index_type>& data,

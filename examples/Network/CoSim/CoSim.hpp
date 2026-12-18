@@ -29,7 +29,16 @@ namespace GridKit
   {
     using json = nlohmann::json;
 
-    /// Deserialize inputs from a JSON broker message.
+    /**
+     * @brief Deserialize inputs from a JSON ZeroMQ message.
+     *
+     * @param[in] message Message to deserialize inputs from.
+     * @param[in] real_tag Tag for the real value provided over ZeroMQ.
+     * @param[in] imag_tag Tag for the imaginary value provided over ZeroMQ.
+     *
+     * @return Deserialized pair of real, imaginary inputs provided over
+     *         ZeroMQ.
+     */
     inline std::pair<double, double> decode(const std::string& message,
                                             const std::string& real_tag,
                                             const std::string& imag_tag)
@@ -51,7 +60,16 @@ namespace GridKit
       return {value(real_tag), value(imag_tag)};
     }
 
-    /// Serialize outputs for a JSON broker message.
+    /**
+     * @brief Serialize outputs for a JSON ZeroMQ message.
+     *
+     * @param[in] values Pair of real, imaginary values to associate with the
+     *                   provided tags for the message.
+     * @param[in] real_tag Tag for the real value.
+     * @param[in] imag_tag Tag for the imaginary value.
+     *
+     * @return Serialized JSON for the real, imaginary outputs.
+     */
     inline std::string encode(const std::pair<double, double>& values,
                               const std::string&               real_tag,
                               const std::string&               imag_tag)
@@ -63,7 +81,15 @@ namespace GridKit
       return json{{real_tag, values.first}, {imag_tag, values.second}}.dump();
     }
 
-    /// Run a co simulation.
+    /**
+     * @brief Run a cosimulation.
+     *
+     * @param[in] argc Argument count.
+     * @param[in] argv Argument value array.
+     * @param[in] server Whether or not this peer is the server.
+     *
+     * @return Return code to exit the process with.
+     */
     inline int run(int argc, const char* argv[], bool server)
     {
       using ScalarT = double;
@@ -179,7 +205,7 @@ namespace GridKit
             socket->connect(connection.at("address").get<std::string>());
           }
         }
-        auto send = [&](double time)
+        auto send = [&]([[maybe_unused]] double time)
         {
 #ifdef GRIDKIT_COSIM_ARCADE
           if (arcade)
@@ -187,8 +213,6 @@ namespace GridKit
             arcade->send(output(), time);
             return;
           }
-#else
-          (void) time;
 #endif
           const auto message = encode(output(), out_real, out_imag);
           if (!socket->send(zmq::buffer(message), zmq::send_flags::none))
