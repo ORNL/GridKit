@@ -169,6 +169,12 @@ namespace GridKit
           raw_component.get_to(repce);
           sm.repce.push_back(repce);
         }
+        else if (kind == "Aerodynamics")
+        {
+          typename SystemModelData<RealT, IdxT>::AerodynamicsDataT aerodynamics;
+          raw_component.get_to(aerodynamics);
+          sm.aerodynamics.push_back(aerodynamics);
+        }
         else if (kind == "Wtgara")
         {
           typename SystemModelData<RealT, IdxT>::WtgaraDataT wtgara;
@@ -413,6 +419,7 @@ namespace GridKit
       applyDeviceState(devices, sm.regcb, signals);
       applyDeviceState(devices, sm.reece, signals);
       applyDeviceState(devices, sm.repce, signals);
+      applyDeviceState(devices, sm.aerodynamics, signals);
       applyDeviceState(devices, sm.wtgara, signals);
       applyDeviceState(devices, sm.wtgptb, signals);
       applyDeviceState(devices, sm.wtgta, signals);

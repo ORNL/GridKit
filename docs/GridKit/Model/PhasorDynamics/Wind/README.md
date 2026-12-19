@@ -5,6 +5,7 @@
 :titlesonly:
 :hidden:
 
+Aerodynamics <Aerodynamics/README>
 WTGARA <WTGARA/README>
 WTGPTB <WTGPTB/README>
 WTGTA <WTGTA/README>

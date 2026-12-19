@@ -92,6 +92,19 @@ namespace GridKit
             PhasorDynamics::applyState(state_file, data);
           }
 
+          // This study has no solver file. Hold external wind at its operating point.
+          using Rotor = typename ModelDataT::AerodynamicsDataT;
+          for (const auto& rotor : data.aerodynamics)
+          {
+            const auto input = rotor.signal_inputs.find(Rotor::SignalInputs::windspeed);
+            if (input != rotor.signal_inputs.end())
+            {
+              const auto v = std::get<RealT>(rotor.initial_values.at(Rotor::InitialValues::windspeed));
+              data.signal_inputs.emplace(input->second, [v](RealT)
+                                         { return v; });
+            }
+          }
+
           // No monitor output
           data.monitor_sink.clear();
 

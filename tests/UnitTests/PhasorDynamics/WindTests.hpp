@@ -21,6 +21,7 @@ namespace GridKit::Testing
     using Data           = PhasorDynamics::SystemModelData<double, size_t>;
     using System         = PhasorDynamics::SystemModel<double, size_t>;
     using Tracked        = PhasorDynamics::SystemModel<DependencyTracking::Variable, size_t>;
+    using AeroData       = Data::AerodynamicsDataT;
     using Reece          = PhasorDynamics::Controller::ReeceInternalVariables;
     using Repce          = PhasorDynamics::Controller::RepceInternalVariables;
     using Regcb          = PhasorDynamics::Converter::RegcbInternalVariables;
@@ -38,9 +39,17 @@ namespace GridKit::Testing
     {
       auto grid = PhasorDynamics::parseSystemModelData(dir / "ACTIVSg2000.case.json");
       PhasorDynamics::applyState(dir / "ACTIVSg2000.state.json", grid);
-      data_.regcb   = grid.regcb;
-      data_.reece   = grid.reece;
-      data_.repce   = grid.repce;
+      data_.regcb        = grid.regcb;
+      data_.reece        = grid.reece;
+      data_.repce        = grid.repce;
+      data_.aerodynamics = grid.aerodynamics;
+      for (const auto& rotor : data_.aerodynamics)
+      {
+        const auto id           = rotor.signal_inputs.at(AeroData::SignalInputs::windspeed);
+        const auto v            = std::get<double>(rotor.initial_values.at(AeroData::InitialValues::windspeed));
+        data_.signal_inputs[id] = [v](double)
+        { return v; };
+      }
       data_.wtgara  = grid.wtgara;
       data_.wtgta   = grid.wtgta;
       data_.wtgtb   = grid.wtgtb;
@@ -61,20 +70,27 @@ namespace GridKit::Testing
       success *= system.allocate() == 0;
       success *= system.initialize() == 0;
       success *= system.evaluateResidual() == 0;
-      success *= system.numComponents() == 11;
-      success *= system.rootCount() == 20;
+      success *= system.numComponents() == 25;
+      success *= system.rootCount() == 40;
       // The network has been removed, so the first four rows are the injected currents.
       for (size_t i = 4; i < system.size(); ++i)
         success *= std::abs(system.getResidual().getData()[i]) < 1e-9;
-      for (const auto& device : data_.regcb)
+      for (const auto& terminal : data_.bus)
       {
-        auto*       bus    = system.getBus(device.buses.at(Data::RegcbDataT::Buses::bus));
-        auto*       model  = system.getComponent(device.label());
-        const auto* y      = model->y().getData();
-        success           *= std::abs(bus->Ir() - y[index(Regcb::IR)]) < 1e-12;
-        success           *= std::abs(bus->Ii() - y[index(Regcb::II)]) < 1e-12;
-        success           *= std::abs(y[index(Regcb::PBR)] - bus->Vr() * bus->Ir() - bus->Vi() * bus->Ii()) < 1e-12;
-        success           *= std::abs(y[index(Regcb::QBR)] - bus->Vi() * bus->Ir() + bus->Vr() * bus->Ii()) < 1e-12;
+        auto*  bus = system.getBus(terminal.bus_id);
+        double ir = 0, ii = 0;
+        for (const auto& device : data_.regcb)
+        {
+          if (device.buses.at(Data::RegcbDataT::Buses::bus) != terminal.bus_id)
+            continue;
+          const auto* y  = system.getComponent(device.label())->y().getData();
+          ir            += y[index(Regcb::IR)];
+          ii            += y[index(Regcb::II)];
+          success       *= std::abs(y[index(Regcb::PBR)] - bus->Vr() * y[index(Regcb::IR)] - bus->Vi() * y[index(Regcb::II)]) < 1e-12;
+          success       *= std::abs(y[index(Regcb::QBR)] - bus->Vi() * y[index(Regcb::IR)] + bus->Vr() * y[index(Regcb::II)]) < 1e-12;
+        }
+        success *= std::abs(bus->Ir() - ir) < 1e-12;
+        success *= std::abs(bus->Ii() - ii) < 1e-12;
       }
 
       using Pitch           = PhasorDynamics::Wind::WtgptbInternalVariables;
@@ -90,11 +106,52 @@ namespace GridKit::Testing
       return success.report(__func__);
     }
 
+    TestOutcome windSpeed()
+    {
+      TestStatus       success = true;
+      auto             fixture = data_;
+      const auto&      west    = fixture.aerodynamics.front();
+      const auto&      east    = fixture.aerodynamics.back();
+      const auto       signal  = west.signal_inputs.at(AeroData::SignalInputs::windspeed);
+      const std::array speeds{10., 11., 0., 25.};
+      fixture.signal_inputs[signal] = [speeds](double t)
+      { return speeds.at(static_cast<size_t>(t)); };
+      System system(fixture);
+      success                *= system.allocate() == 0;
+      success                *= system.initialize() == 0;
+      auto*            model  = system.getComponent(west.label());
+      auto*            other  = system.getComponent(east.label());
+      const double     power  = model->y().getData()[0];
+      // The west rotor produces 10.82785 MW at 11 m/s with pitch and speed held fixed.
+      const std::array expected{power, 0.10827849822586749, 0., 0.};
+      for (size_t i : {1u, 2u, 3u, 0u})
+      {
+        system.updateTime(static_cast<double>(i), 0.);
+        success *= system.evaluateResidual() == 0;
+        success *= std::abs(model->getResidual().getData()[0] + power - expected[i]) < 1e-12;
+        success *= std::abs(other->getResidual().getData()[0]) < 1e-12;
+      }
+      success *= system.initialize() == 0;
+      return success.report(__func__);
+    }
+
     TestOutcome validation()
     {
-      TestStatus success                                 = true;
-      auto       shaft                                   = data_.wtgta.front();
-      shaft.parameters[Data::WtgtaDataT::Parameters::Ht] = 0.0;
+      TestStatus success                                    = true;
+      auto       rotor                                      = data_.aerodynamics.front();
+      using Aerodynamics                                    = PhasorDynamics::Wind::Aerodynamics<double, size_t>;
+      rotor.parameters[AeroData::Parameters::radius]        = 0.;
+      success                                              *= !Aerodynamics(rotor).verify().passed();
+      rotor                                                 = data_.aerodynamics.front();
+      rotor.parameters[AeroData::Parameters::turbines]      = size_t{0};
+      success                                              *= !Aerodynamics(rotor).verify().passed();
+      rotor                                                 = data_.aerodynamics.front();
+      rotor.initial_values[AeroData::InitialValues::pmech]  = 0.;
+      Aerodynamics inconsistent(rotor);
+      inconsistent.allocate();
+      success                                            *= inconsistent.initialize() != 0;
+      auto shaft                                          = data_.wtgta.front();
+      shaft.parameters[Data::WtgtaDataT::Parameters::Ht]  = 0.0;
       PhasorDynamics::Wind::Wtgta<double, size_t> invalid(shaft);
       success                                               *= !invalid.verify().passed();
       auto torque                                            = data_.wtgtrqa.front();

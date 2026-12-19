@@ -29,6 +29,7 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/Aerodynamics/Aerodynamics.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGARA/Wtgara.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGPTB/Wtgptb.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGTA/Wtgta.hpp>
@@ -64,6 +65,9 @@ namespace GridKit
         visit(std::type_identity<Controller::Repce<ScalarT, IdxT>>{},
               std::type_identity<Controller::RepceData<RealT, IdxT>>{},
               Controller::REPCE_MANIFEST);
+        visit(std::type_identity<Wind::Aerodynamics<ScalarT, IdxT>>{},
+              std::type_identity<Wind::AerodynamicsData<RealT, IdxT>>{},
+              Wind::AERODYNAMICS_MANIFEST);
         visit(std::type_identity<Wind::Wtgara<ScalarT, IdxT>>{},
               std::type_identity<Wind::WtgaraData<RealT, IdxT>>{},
               Wind::WTGARA_MANIFEST);

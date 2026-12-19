@@ -12,6 +12,14 @@ At buses 1050 and 7310, [Type 3 and Type 4 wind plants](../../../GridKit/Model/P
 respectively supply 20% of unit 1’s original current. The synchronous unit
 retains 80% of its rating and dispatch. Initial bus injections are unchanged.
 
+Each plant splits its rating equally between the original configuration and
+a group of three turbines driven by synthetic wind speeds in `wind.csv`.
+
+Bus  | Original configuration | Wind speed [m/s] | Signal | Initial speed [m/s]
+-----|------------------------|------------------|--------|--------------------
+1050 | WTGARA and WTGTA       | `west_wind_ms`   | 1363   | 10.0
+7310 | WTGTB                  | `east_wind_ms`   | 1364   | 10.5
+
 ## Development
 
 > **Developer note**

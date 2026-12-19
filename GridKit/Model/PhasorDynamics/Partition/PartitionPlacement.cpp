@@ -111,6 +111,7 @@ namespace GridKit
       addDevices(data_.regcb);
       addDevices(data_.reece);
       addDevices(data_.repce);
+      addDevices(data_.aerodynamics);
       addDevices(data_.wtgara);
       addDevices(data_.wtgptb);
       addDevices(data_.wtgta);
@@ -215,6 +216,7 @@ namespace GridKit
       top.regcb.clear();
       top.reece.clear();
       top.repce.clear();
+      top.aerodynamics.clear();
       top.wtgara.clear();
       top.wtgptb.clear();
       top.wtgta.clear();
@@ -443,6 +445,7 @@ namespace GridKit
       copyDevices(data_.regcb, leaf, system.regcb, device);
       copyDevices(data_.reece, leaf, system.reece, device);
       copyDevices(data_.repce, leaf, system.repce, device);
+      copyDevices(data_.aerodynamics, leaf, system.aerodynamics, device);
       copyDevices(data_.wtgara, leaf, system.wtgara, device);
       copyDevices(data_.wtgptb, leaf, system.wtgptb, device);
       copyDevices(data_.wtgta, leaf, system.wtgta, device);

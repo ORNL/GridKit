@@ -31464,6 +31464,150 @@
     {
       "signal_id": 1362,
       "name": "7310_wind_qext"
+    },
+    {
+      "signal_id": 1363,
+      "name": "1050_wind_speed_ms"
+    },
+    {
+      "signal_id": 1364,
+      "name": "7310_wind_speed_ms"
+    },
+    {
+      "signal_id": 1365,
+      "name": "1050_wind_rotor_ir"
+    },
+    {
+      "signal_id": 1366,
+      "name": "1050_wind_rotor_ii"
+    },
+    {
+      "signal_id": 1367,
+      "name": "1050_wind_rotor_pbranch"
+    },
+    {
+      "signal_id": 1368,
+      "name": "1050_wind_rotor_qbranch"
+    },
+    {
+      "signal_id": 1369,
+      "name": "1050_wind_rotor_ipcmd"
+    },
+    {
+      "signal_id": 1370,
+      "name": "1050_wind_rotor_iqcmd"
+    },
+    {
+      "signal_id": 1371,
+      "name": "1050_wind_rotor_pord"
+    },
+    {
+      "signal_id": 1372,
+      "name": "1050_wind_rotor_block"
+    },
+    {
+      "signal_id": 1373,
+      "name": "1050_wind_rotor_speed"
+    },
+    {
+      "signal_id": 1374,
+      "name": "1050_wind_rotor_pext"
+    },
+    {
+      "signal_id": 1375,
+      "name": "1050_wind_rotor_qext"
+    },
+    {
+      "signal_id": 1376,
+      "name": "1050_wind_rotor_tspeed"
+    },
+    {
+      "signal_id": 1377,
+      "name": "1050_wind_rotor_dip"
+    },
+    {
+      "signal_id": 1378,
+      "name": "1050_wind_rotor_pref"
+    },
+    {
+      "signal_id": 1379,
+      "name": "1050_wind_rotor_speedref"
+    },
+    {
+      "signal_id": 1380,
+      "name": "1050_wind_rotor_pitch"
+    },
+    {
+      "signal_id": 1381,
+      "name": "1050_wind_rotor_pmech"
+    },
+    {
+      "signal_id": 1382,
+      "name": "7310_wind_rotor_ir"
+    },
+    {
+      "signal_id": 1383,
+      "name": "7310_wind_rotor_ii"
+    },
+    {
+      "signal_id": 1384,
+      "name": "7310_wind_rotor_pbranch"
+    },
+    {
+      "signal_id": 1385,
+      "name": "7310_wind_rotor_qbranch"
+    },
+    {
+      "signal_id": 1386,
+      "name": "7310_wind_rotor_ipcmd"
+    },
+    {
+      "signal_id": 1387,
+      "name": "7310_wind_rotor_iqcmd"
+    },
+    {
+      "signal_id": 1388,
+      "name": "7310_wind_rotor_pord"
+    },
+    {
+      "signal_id": 1389,
+      "name": "7310_wind_rotor_block"
+    },
+    {
+      "signal_id": 1390,
+      "name": "7310_wind_rotor_speed"
+    },
+    {
+      "signal_id": 1391,
+      "name": "7310_wind_rotor_pext"
+    },
+    {
+      "signal_id": 1392,
+      "name": "7310_wind_rotor_qext"
+    },
+    {
+      "signal_id": 1393,
+      "name": "7310_wind_rotor_tspeed"
+    },
+    {
+      "signal_id": 1394,
+      "name": "7310_wind_rotor_dip"
+    },
+    {
+      "signal_id": 1395,
+      "name": "7310_wind_rotor_pref"
+    },
+    {
+      "signal_id": 1396,
+      "name": "7310_wind_rotor_speedref"
+    },
+    {
+      "signal_id": 1397,
+      "name": "7310_wind_rotor_pitch"
+    },
+    {
+      "signal_id": 1398,
+      "name": "7310_wind_rotor_pmech"
     }
   ],
   "devices": [
@@ -123464,7 +123608,7 @@
         "qbranch": 1338
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Xe": 0.15,
         "Imax": 1.25
       }
@@ -123488,7 +123632,7 @@
         "block": 1342
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Pflag": false,
         "Kqp": 0.05,
         "Kqi": 0.5,
@@ -123558,7 +123702,7 @@
         "qext": 1345
       },
       "params": {
-        "mva1": 21.455999755859377,
+        "mva1": 10.727999877929689,
         "RefFlag": 0,
         "Vfrz": 0.85,
         "Vfrzhigh": 1.15,
@@ -123599,7 +123743,7 @@
         "speed": 1343
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Ht": 4.0,
         "Hg": 0.6,
         "Dshaft": 1.5,
@@ -123614,7 +123758,7 @@
         "pmech": 1351
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Ka": 0.007
       }
     },
@@ -123629,7 +123773,7 @@
         "pitch": 1350
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Kpw": 100.0,
         "Kiw": 20.0,
         "Kpc": 10.0,
@@ -123649,7 +123793,7 @@
         "speedref": 1349
       },
       "params": {
-        "mva": 21.455999755859377,
+        "mva": 10.727999877929689,
         "Tflag": true,
         "Kpp": 0.1,
         "Kip": 1.0,
@@ -123670,7 +123814,7 @@
         "qbranch": 1355
       },
       "params": {
-        "mva": 23.203999328613282,
+        "mva": 11.601999664306641,
         "Xe": 0.15,
         "Imax": 1.25
       }
@@ -123693,7 +123837,7 @@
         "block": 1359
       },
       "params": {
-        "mva": 23.203999328613282,
+        "mva": 11.601999664306641,
         "Pflag": true,
         "Kqp": 0.05,
         "Kqi": 0.5,
@@ -123763,7 +123907,7 @@
         "qext": 1362
       },
       "params": {
-        "mva1": 23.203999328613282,
+        "mva1": 11.601999664306641,
         "RefFlag": 0,
         "Vfrz": 0.85,
         "Vfrzhigh": 1.15,
@@ -123802,12 +123946,460 @@
         "speed": 1360
       },
       "params": {
-        "mva": 23.203999328613282,
+        "mva": 11.601999664306641,
         "Ht": 4.0,
         "Hg": 0.6,
         "Dshaft": 1.5,
         "Kshaft": 160.0,
         "Tp": 0.5
+      }
+    },
+    {
+      "class": "Regcb",
+      "id": "1050_wind_rotor_regcb",
+      "ports": {
+        "bus": 1050,
+        "ipcmd": 1369,
+        "iqcmd": 1370,
+        "block": 1372,
+        "ir": 1365,
+        "ii": 1366,
+        "pbranch": 1367,
+        "qbranch": 1368
+      },
+      "params": {
+        "mva": 10.727999877929689,
+        "Xe": 0.15,
+        "Imax": 1.25
+      },
+      "mon": [
+        "pbranch"
+      ]
+    },
+    {
+      "class": "Reece",
+      "id": "1050_wind_rotor_reece",
+      "ports": {
+        "bus": 1050,
+        "ir": 1365,
+        "ii": 1366,
+        "pe": 1367,
+        "qgen": 1368,
+        "speed": 1373,
+        "qext": 1375,
+        "pref": 1378,
+        "iqcmd": 1370,
+        "ipcmd": 1369,
+        "pord": 1371,
+        "dip": 1377,
+        "block": 1372
+      },
+      "params": {
+        "mva": 10.727999877929689,
+        "Pflag": false,
+        "Kqp": 0.05,
+        "Kqi": 0.5,
+        "Kvp": 1.0,
+        "Kvi": 10.0,
+        "Kpp": 0.1,
+        "Kpi": 1.0,
+        "QVmin": -1.2,
+        "QVmax": 1.2,
+        "Vblkl": 0.1,
+        "Vblkh": 1.5,
+        "Tblkdelay": 0.05,
+        "Imax": 1.25,
+        "Thld2": 0.05,
+        "Vp1": 0,
+        "Ip1": 0,
+        "Vp2": 0.1,
+        "Ip2": 0.2,
+        "Vp3": 0.2,
+        "Ip3": 0.4,
+        "Vp4": 0.4,
+        "Ip4": 0.8,
+        "Vp5": 0.6,
+        "Ip5": 1.2,
+        "Vp6": 0.8,
+        "Ip6": 1.25,
+        "Vp7": 0.9,
+        "Ip7": 1.25,
+        "Vp8": 1.0,
+        "Ip8": 1.25,
+        "Vp9": 1.1,
+        "Ip9": 1.25,
+        "Vp10": 1.3,
+        "Ip10": 1.25,
+        "Vq1": 0,
+        "Iq1": 1.25,
+        "Vq2": 0.1,
+        "Iq2": 1.25,
+        "Vq3": 0.2,
+        "Iq3": 1.25,
+        "Vq4": 0.4,
+        "Iq4": 1.25,
+        "Vq5": 0.6,
+        "Iq5": 1.25,
+        "Vq6": 0.8,
+        "Iq6": 1.25,
+        "Vq7": 0.9,
+        "Iq7": 1.25,
+        "Vq8": 1.0,
+        "Iq8": 1.25,
+        "Vq9": 1.1,
+        "Iq9": 1.25,
+        "Vq10": 1.3,
+        "Iq10": 1.25
+      }
+    },
+    {
+      "class": "Repce",
+      "id": "1050_wind_rotor_repce",
+      "ports": {
+        "bus": 1050,
+        "ir": 1365,
+        "ii": 1366,
+        "p": 1367,
+        "q": 1368,
+        "pext": 1374,
+        "qext": 1375
+      },
+      "params": {
+        "mva1": 10.727999877929689,
+        "RefFlag": 0,
+        "Vfrz": 0.85,
+        "Vfrzhigh": 1.15,
+        "Tfrz": 0.05,
+        "Qrefmin": -1.0,
+        "Qrefmax": 1.0,
+        "Qmin": -1.0,
+        "Qmax": 1.0,
+        "Kpq": 0.1,
+        "Kiq": 0.5,
+        "Kpv": 1.0,
+        "Kiv": 2.0,
+        "frmin": 0.9,
+        "frmax": 1.1,
+        "fdbd1": -0.0006,
+        "fdbd2": 0.0006,
+        "fdbd3": -0.003,
+        "fdbd4": 0.003,
+        "dfmin": -0.05,
+        "dfmax": 0.05,
+        "dfmin1": -0.05,
+        "dfmax1": 0.05,
+        "Ddn": 20.0,
+        "Dup": 20.0,
+        "Ddn1": 0.0,
+        "Dup1": 0.0,
+        "Kpg": 0.1,
+        "Kig": 0.5
+      }
+    },
+    {
+      "class": "Wtgta",
+      "id": "1050_wind_rotor_wtgta",
+      "ports": {
+        "pe": 1367,
+        "pmech": 1381,
+        "tspeed": 1376,
+        "speed": 1373
+      },
+      "params": {
+        "mva": 10.727999877929689,
+        "Ht": 4.0,
+        "Hg": 0.6,
+        "Dshaft": 1.5,
+        "Kshaft": 160.0
+      },
+      "mon": [
+        "tspeed",
+        "speed"
+      ]
+    },
+    {
+      "class": "Aerodynamics",
+      "id": "1050_wind_aerodynamics",
+      "ports": {
+        "windspeed": 1363,
+        "tspeed": 1376,
+        "pitch": 1380,
+        "pmech": 1381
+      },
+      "params": {
+        "radius": 63.0,
+        "rho": 1.225,
+        "omega_rated": 1.267,
+        "turbines": 3
+      },
+      "mon": [
+        "windspeed",
+        "pmech"
+      ]
+    },
+    {
+      "class": "Wtgptb",
+      "id": "1050_wind_rotor_wtgptb",
+      "ports": {
+        "tspeed": 1376,
+        "speedref": 1379,
+        "pord": 1371,
+        "pref": 1374,
+        "pitch": 1380
+      },
+      "params": {
+        "mva": 10.727999877929689,
+        "Kpw": 100.0,
+        "Kiw": 20.0,
+        "Kpc": 10.0,
+        "Kic": 2.0,
+        "Kcc": 0.0
+      },
+      "mon": [
+        "pitch"
+      ]
+    },
+    {
+      "class": "Wtgtrqa",
+      "id": "1050_wind_rotor_wtgtrqa",
+      "ports": {
+        "pe": 1367,
+        "speed": 1373,
+        "pext": 1374,
+        "dip": 1377,
+        "pref": 1378,
+        "speedref": 1379
+      },
+      "params": {
+        "mva": 10.727999877929689,
+        "Tflag": false,
+        "Kpp": 4.0,
+        "Kip": 2.0,
+        "P4": 0.7
+      }
+    },
+    {
+      "class": "Regcb",
+      "id": "7310_wind_rotor_regcb",
+      "ports": {
+        "bus": 7310,
+        "ipcmd": 1386,
+        "iqcmd": 1387,
+        "block": 1389,
+        "ir": 1382,
+        "ii": 1383,
+        "pbranch": 1384,
+        "qbranch": 1385
+      },
+      "params": {
+        "mva": 11.601999664306641,
+        "Xe": 0.15,
+        "Imax": 1.25
+      },
+      "mon": [
+        "pbranch"
+      ]
+    },
+    {
+      "class": "Reece",
+      "id": "7310_wind_rotor_reece",
+      "ports": {
+        "bus": 7310,
+        "ir": 1382,
+        "ii": 1383,
+        "pe": 1384,
+        "qgen": 1385,
+        "speed": 1390,
+        "qext": 1392,
+        "pref": 1395,
+        "iqcmd": 1387,
+        "ipcmd": 1386,
+        "pord": 1388,
+        "dip": 1394,
+        "block": 1389
+      },
+      "params": {
+        "mva": 11.601999664306641,
+        "Pflag": false,
+        "Kqp": 0.05,
+        "Kqi": 0.5,
+        "Kvp": 1.0,
+        "Kvi": 10.0,
+        "Kpp": 0.1,
+        "Kpi": 1.0,
+        "QVmin": -1.2,
+        "QVmax": 1.2,
+        "Vblkl": 0.1,
+        "Vblkh": 1.5,
+        "Tblkdelay": 0.05,
+        "Imax": 1.25,
+        "Thld2": 0.05,
+        "Vp1": 0,
+        "Ip1": 0,
+        "Vp2": 0.1,
+        "Ip2": 0.2,
+        "Vp3": 0.2,
+        "Ip3": 0.4,
+        "Vp4": 0.4,
+        "Ip4": 0.8,
+        "Vp5": 0.6,
+        "Ip5": 1.2,
+        "Vp6": 0.8,
+        "Ip6": 1.25,
+        "Vp7": 0.9,
+        "Ip7": 1.25,
+        "Vp8": 1.0,
+        "Ip8": 1.25,
+        "Vp9": 1.1,
+        "Ip9": 1.25,
+        "Vp10": 1.3,
+        "Ip10": 1.25,
+        "Vq1": 0,
+        "Iq1": 1.25,
+        "Vq2": 0.1,
+        "Iq2": 1.25,
+        "Vq3": 0.2,
+        "Iq3": 1.25,
+        "Vq4": 0.4,
+        "Iq4": 1.25,
+        "Vq5": 0.6,
+        "Iq5": 1.25,
+        "Vq6": 0.8,
+        "Iq6": 1.25,
+        "Vq7": 0.9,
+        "Iq7": 1.25,
+        "Vq8": 1.0,
+        "Iq8": 1.25,
+        "Vq9": 1.1,
+        "Iq9": 1.25,
+        "Vq10": 1.3,
+        "Iq10": 1.25
+      }
+    },
+    {
+      "class": "Repce",
+      "id": "7310_wind_rotor_repce",
+      "ports": {
+        "bus": 7310,
+        "ir": 1382,
+        "ii": 1383,
+        "p": 1384,
+        "q": 1385,
+        "pext": 1391,
+        "qext": 1392
+      },
+      "params": {
+        "mva1": 11.601999664306641,
+        "RefFlag": 0,
+        "Vfrz": 0.85,
+        "Vfrzhigh": 1.15,
+        "Tfrz": 0.05,
+        "Qrefmin": -1.0,
+        "Qrefmax": 1.0,
+        "Qmin": -1.0,
+        "Qmax": 1.0,
+        "Kpq": 0.1,
+        "Kiq": 0.5,
+        "Kpv": 1.0,
+        "Kiv": 2.0,
+        "frmin": 0.9,
+        "frmax": 1.1,
+        "fdbd1": -0.0006,
+        "fdbd2": 0.0006,
+        "fdbd3": -0.003,
+        "fdbd4": 0.003,
+        "dfmin": -0.05,
+        "dfmax": 0.05,
+        "dfmin1": -0.05,
+        "dfmax1": 0.05,
+        "Ddn": 20.0,
+        "Dup": 20.0,
+        "Ddn1": 0.0,
+        "Dup1": 0.0,
+        "Kpg": 0.1,
+        "Kig": 0.5
+      }
+    },
+    {
+      "class": "Wtgta",
+      "id": "7310_wind_rotor_wtgta",
+      "ports": {
+        "pe": 1384,
+        "pmech": 1398,
+        "tspeed": 1393,
+        "speed": 1390
+      },
+      "params": {
+        "mva": 11.601999664306641,
+        "Ht": 4.0,
+        "Hg": 0.6,
+        "Dshaft": 1.5,
+        "Kshaft": 160.0
+      },
+      "mon": [
+        "tspeed",
+        "speed"
+      ]
+    },
+    {
+      "class": "Aerodynamics",
+      "id": "7310_wind_aerodynamics",
+      "ports": {
+        "windspeed": 1364,
+        "tspeed": 1393,
+        "pitch": 1397,
+        "pmech": 1398
+      },
+      "params": {
+        "radius": 63.0,
+        "rho": 1.225,
+        "omega_rated": 1.267,
+        "turbines": 3
+      },
+      "mon": [
+        "windspeed",
+        "pmech"
+      ]
+    },
+    {
+      "class": "Wtgptb",
+      "id": "7310_wind_rotor_wtgptb",
+      "ports": {
+        "tspeed": 1393,
+        "speedref": 1396,
+        "pord": 1388,
+        "pref": 1391,
+        "pitch": 1397
+      },
+      "params": {
+        "mva": 11.601999664306641,
+        "Kpw": 100.0,
+        "Kiw": 20.0,
+        "Kpc": 10.0,
+        "Kic": 2.0,
+        "Kcc": 0.0
+      },
+      "mon": [
+        "pitch"
+      ]
+    },
+    {
+      "class": "Wtgtrqa",
+      "id": "7310_wind_rotor_wtgtrqa",
+      "ports": {
+        "pe": 1384,
+        "speed": 1390,
+        "pext": 1391,
+        "dip": 1394,
+        "pref": 1395,
+        "speedref": 1396
+      },
+      "params": {
+        "mva": 11.601999664306641,
+        "Tflag": false,
+        "Kpp": 4.0,
+        "Kip": 2.0,
+        "P4": 0.7
       }
     }
   ]

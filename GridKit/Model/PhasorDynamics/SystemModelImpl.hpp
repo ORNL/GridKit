@@ -306,6 +306,14 @@ namespace GridKit
         repce->getPorts().connect(repcedata, signal_nodes_);
       }
 
+      for (const auto& aerodynamicsdata : data.aerodynamics)
+      {
+        auto* aerodynamics = new Aerodynamics<ScalarT, IdxT>(aerodynamicsdata);
+        addComponent(aerodynamics, aerodynamicsdata.label());
+
+        aerodynamics->getPorts().connect(aerodynamicsdata, signal_nodes_);
+      }
+
       for (const auto& wtgaradata : data.wtgara)
       {
         auto* wtgara = new Wtgara<ScalarT, IdxT>(wtgaradata);

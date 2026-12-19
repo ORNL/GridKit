@@ -1,3 +1,4 @@
+add_subdirectory(Aerodynamics)
 add_subdirectory(WTGARA)
 add_subdirectory(WTGPTB)
 add_subdirectory(WTGTA)

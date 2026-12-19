@@ -31,6 +31,7 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/Aerodynamics/AerodynamicsData.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGARA/WtgaraData.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGPTB/WtgptbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Wind/WTGTA/WtgtaData.hpp>
@@ -58,6 +59,7 @@ namespace GridKit
       using RegcbDataT        = Converter::RegcbData<RealT, IdxT>;
       using ReeceDataT        = Controller::ReeceData<RealT, IdxT>;
       using RepceDataT        = Controller::RepceData<RealT, IdxT>;
+      using AerodynamicsDataT = Wind::AerodynamicsData<RealT, IdxT>;
       using WtgaraDataT       = Wind::WtgaraData<RealT, IdxT>;
       using WtgptbDataT       = Wind::WtgptbData<RealT, IdxT>;
       using WtgtaDataT        = Wind::WtgtaData<RealT, IdxT>;
@@ -127,6 +129,7 @@ namespace GridKit
       std::vector<RegcbDataT>        regcb;           ///< REGCB instances within the model
       std::vector<ReeceDataT>        reece;           ///< REECE instances within the model
       std::vector<RepceDataT>        repce;           ///< REPCE instances within the model
+      std::vector<AerodynamicsDataT> aerodynamics;    ///< Aerodynamics instances within the model
       std::vector<WtgaraDataT>       wtgara;          ///< WTGARA instances within the model
       std::vector<WtgptbDataT>       wtgptb;          ///< WTGPTB instances within the model
       std::vector<WtgtaDataT>        wtgta;           ///< WTGTA instances within the model

@@ -1,6 +1,13 @@
 {
     "system_model_file": "ACTIVSg2000.case.json",
     "state_file": "ACTIVSg2000.state.json",
+    "inputs": [
+        {
+            "file_name": "wind.csv",
+            "method": "pchip",
+            "signal_map": {"west_wind_ms": 1363, "east_wind_ms": 1364}
+        }
+    ],
     "output_file": "ACTIVSg2000.long.csv",
     "output_layout": "long",
     "dt_monitor": 0.004166666666666667,
