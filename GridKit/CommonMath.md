@@ -195,6 +195,21 @@ The limits satisfy $\ell\le u$.
 
 ![](../docs/Figures/CommonMath/clamp.svg)
 
+#### Inverse Clamp
+
+For $\ell<y<u$, `iclamp` inverts the smooth clamp during initialization.
+
+```math
+\begin{aligned}
+  \text{iclamp}(y;\ell,u)
+  &= y+\dfrac{1}{\mu}\ln\!\left(\dfrac{1-e^{-\mu(y-\ell)}}{1-e^{-\mu(u-y)}}\right)
+\end{aligned}
+```
+
+For equal limits return $\ell$. At either endpoint extend the input outward
+by $-\ln(\exp(\mu\epsilon/2)-1)/\mu$, where $\epsilon$ is 100 times machine
+precision. Reject values outside the limits by more than $\epsilon$.
+
 ### Type I Deadband
 
 The limits satisfy $\ell\le u$.

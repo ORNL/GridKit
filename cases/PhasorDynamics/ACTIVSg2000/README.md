@@ -6,6 +6,12 @@
 
 Figure 1: One-line diagram of the ACTIVSg2000 case.[^1]
 
+## Wind generation
+
+At buses 1050 and 7310, [Type 3 and Type 4 wind plants](../../../GridKit/Model/PhasorDynamics/Wind/README.md)
+respectively supply 20% of unit 1’s original current. The synchronous unit
+retains 80% of its rating and dispatch. Initial bus injections are unchanged.
+
 ## Development
 
 > **Developer note**
@@ -26,6 +32,6 @@ Unimplemented models:
 - [IEEEG1](../../../GridKit/Model/PhasorDynamics/Governor/IEEEG1/README.md)
 - [SCRX](../../../GridKit/Model/PhasorDynamics/Exciter/SCRX/README.md)
 
-This case was validated against PowerWorld. The comparison results are provided [here](../../../examples/PhasorDynamics/Validation/ACTIVSg2000/README.md).
+The [PowerWorld comparison](../../../examples/PhasorDynamics/Validation/ACTIVSg2000/README.md) uses the original case without wind generation.
 
 [^1]: Texas A&M University, [Grid Repository](https://electricgrids.engr.tamu.edu/electric-grid-test-cases/activsg2000/).

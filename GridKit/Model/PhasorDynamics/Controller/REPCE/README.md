@@ -266,8 +266,8 @@ PI and its lag at zero.
   0 &= -\dot x_\mathrm{qv}^\mathrm{PI}+g A_{Q_\mathrm{pom}}(x_\mathrm{qv}^\mathrm{PI},K_\mathrm{iqv}e_\mathrm{qv}) \\
   0 &= -\dot Q^\mathrm{qv}+g\dfrac{y_\mathrm{qv}-Q^\mathrm{qv}}{T_\mathrm{qv}} \\
   0 &= -\dot x_Q^\mathrm{PI}+g A_{X_\mathrm{i}}(x_Q^\mathrm{PI},K_\mathrm{i}e_Q) \\
-  0 &= -\dot X^\mathrm{cmd}+g L_{R_X}\!\left(\dfrac{u_Q-X^\mathrm{cmd}}{T_\mathrm{fv}}\right) \\
   0 &= -\dot x_P^\mathrm{PI}+g A_{P_\mathrm{i}}(x_P^\mathrm{PI},K_\mathrm{ig}e_P) \\
+  0 &= -\dot X^\mathrm{cmd}+g L_{R_X}\!\left(\dfrac{u_Q-X^\mathrm{cmd}}{T_\mathrm{fv}}\right) \\
   0 &= -\dot P^\mathrm{cmd}+g L_{R_P}\!\left(\dfrac{u_P-P^\mathrm{cmd}}{T_\mathrm{lag}}\right)
 \end{aligned}
 ```
@@ -278,9 +278,9 @@ For each online unit,
 
 ```math
 \begin{aligned}
-  0 &= -\dot P_i^\mathrm{ext}+\dfrac{\bar P_i+a_{z,i}(P^\mathrm{cmd}-\bar P)/k-P_i^\mathrm{ext}}{T_{z,i}} \\
   0 &= -\dot Q_i^\mathrm{ext}+\dfrac{\bar X_i+
-    \left(s_\mathrm{v}+(1-s_\mathrm{v})a_{w,i}/k\right)(X^\mathrm{cmd}-\bar X)-Q_i^\mathrm{ext}}{T_{w,i}}
+    \left(s_\mathrm{v}+(1-s_\mathrm{v})a_{w,i}/k\right)(X^\mathrm{cmd}-\bar X)-Q_i^\mathrm{ext}}{T_{w,i}} \\
+  0 &= -\dot P_i^\mathrm{ext}+\dfrac{\bar P_i+a_{z,i}(P^\mathrm{cmd}-\bar P)/k-P_i^\mathrm{ext}}{T_{z,i}}
 \end{aligned}
 ```
 
@@ -292,13 +292,10 @@ recovery for $T_\mathrm{frz}$. Each new excursion restarts the delay.
 
 ```math
 \begin{aligned}
-  0 &= -s_\mathrm{frz}+b_\mathrm{frz}(t) \\
   0 &= -V^\mathrm{ctrl}+s_\mathrm{comp}V^\mathrm{ldc}
     +(1-s_\mathrm{comp})(V^\mathrm{meas}+V^\mathrm{droop}) \\
   0 &= -P^\mathrm{set}+C_{P_\mathrm{ref}}\!\left(P^\mathrm{lim}+kP^\mathrm{aux}
     +s_\mathrm{freq}P_1^f+s_\mathrm{sfr}P_2^f\right) \\
-  0 &= -e_P+C_{e_P}(P^\mathrm{set}-s_\mathrm{pfb}P^\mathrm{meas}) \\
-  0 &= -e_\mathrm{qv}+C_{e_\mathrm{qv}}(e^\mathrm{reg}) \\
   0 &= -Q^\mathrm{set}+\begin{cases}
     C_{Q_\mathrm{pom}}(Q^\mathrm{lim}) & s_\mathrm{ref}=0 \\
     0 & s_\mathrm{ref}=1 \\
@@ -306,7 +303,10 @@ recovery for $T_\mathrm{frz}$. Each new excursion restarts the delay.
     C_{Q_\mathrm{pom}}(Q^\mathrm{droop}) & s_\mathrm{ref}=3 \\
     Q^\mathrm{qv} & s_\mathrm{ref}=4
   \end{cases} \\
-  0 &= -e_Q+C_{e_b}\!\left(\text{deadband2}(e^\mathrm{raw};D_{b,1},D_{b,2})\right)
+  0 &= -e_\mathrm{qv}+C_{e_\mathrm{qv}}(e^\mathrm{reg}) \\
+  0 &= -e_Q+C_{e_b}\!\left(\text{deadband2}(e^\mathrm{raw};D_{b,1},D_{b,2})\right) \\
+  0 &= -e_P+C_{e_P}(P^\mathrm{set}-s_\mathrm{pfb}P^\mathrm{meas}) \\
+  0 &= -s_\mathrm{frz}+b_\mathrm{frz}(t)
 \end{aligned}
 ```
 
@@ -382,25 +382,29 @@ Monitor | Units  | Description                            | Note
 `qmeas` | [p.u.] | Filtered branch reactive power         | $Q^\mathrm{meas}$ (plant base)
 `frz`   | [-]    | Control freeze indication              | $s_\mathrm{frz}$
 
+Number `pext` and `qext` as for the signal ports.
+
 ## Appendix A: Shunt Switching
 
 [WECC REPC_C, Figure 8](https://www.wecc.org/sites/default/files/documents/products/2024/Memo_RES_Modeling_Updates_021623_Rev27b.pdf#page=21)
 uses total inverter reactive power upstream of the shunts.
 
-Symbol                                      | Units  | JSON                 | Description              | Typical Value | Note
---------------------------------------------|--------|----------------------|--------------------------|---------------|-----
-$Q_{\mathrm{dn},1},Q_{\mathrm{dn},2}$       | [Mvar] | `Qdn1`, `Qdn2`       | Inductive thresholds     | Required      |
-$Q_{\mathrm{up},1},Q_{\mathrm{up},2}$       | [Mvar] | `Qup1`, `Qup2`       | Capacitive thresholds    | Required      |
-$T_{\mathrm{delay},1},T_{\mathrm{delay},2}$ | [s]    | `Tdelay1`, `Tdelay2` | Stage delays             | Required      |
-$T_\mathrm{brk}$                            | [s]    | `Tmssbrk`            | Breaker delay            | 0.05          |
-$T_\mathrm{out}$                            | [s]    | `Tout`               | Capacitor discharge time | 120.0         |
+Symbol                                      | Units     | JSON                 | Description              | Typical Value | Note
+--------------------------------------------|-----------|----------------------|--------------------------|---------------|-----
+$n_\mathrm{sh}$                             | [integer] | `nshunt`             | Number of shunts         | 0             | 0 to 50
+$s_{r,i}$                                   | [boolean] | `reactor1`, `…`      | Shunt type               | `false`       | `true` = reactor, `false` = capacitor
+$Q_{\mathrm{dn},1},Q_{\mathrm{dn},2}$       | [Mvar]    | `Qdn1`, `Qdn2`       | Inductive thresholds     | Required      |
+$Q_{\mathrm{up},1},Q_{\mathrm{up},2}$       | [Mvar]    | `Qup1`, `Qup2`       | Capacitive thresholds    | Required      |
+$T_{\mathrm{delay},1},T_{\mathrm{delay},2}$ | [s]       | `Tdelay1`, `Tdelay2` | Stage delays             | Required      |
+$T_\mathrm{brk}$                            | [s]       | `Tmssbrk`            | Breaker delay            | 0.05          |
+$T_\mathrm{out}$                            | [s]       | `Tout`               | Capacitor discharge time | 120.0         |
 
 Name     | Port   | Init  | Description
 ---------|--------|-------|--------------------------------------------------
 `qinv`   | Input  | Known | Total inverter reactive power on system base
 `shunt1` | Output | Known | Shunt status command, numbered by switching order
 
-With shunt switching enabled, supply `qinv` and one binary command per
+For `nshunt` > 0, supply `qinv` and one binary command per
 configured shunt (`shunt1`, `shunt2`, …). Start with no pending operations
 or active timers. Require nonnegative delays and
 $Q_{\mathrm{dn},2}<Q_{\mathrm{dn},1}<0<Q_{\mathrm{up},1}<Q_{\mathrm{up},2}$.

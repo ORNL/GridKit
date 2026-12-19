@@ -1,0 +1,5 @@
+add_subdirectory(WTGARA)
+add_subdirectory(WTGPTB)
+add_subdirectory(WTGTA)
+add_subdirectory(WTGTB)
+add_subdirectory(WTGTRQA)

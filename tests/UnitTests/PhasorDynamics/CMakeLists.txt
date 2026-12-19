@@ -224,6 +224,13 @@ configure_file(${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/WECC240/WECC240.state.js
 configure_file(${CMAKE_SOURCE_DIR}/examples/PhasorDynamics/Partitions/WECC240/WECC240.partition.json
                ${CMAKE_CURRENT_BINARY_DIR}/WECC240.partition.json COPYONLY)
 
+add_executable(test_phasor_wind runWindTests.cpp)
+target_link_libraries(
+  test_phasor_wind
+  GridKit::phasor_dynamics_systemmodel
+  GridKit::phasor_dynamics_systemmodel_dependency_tracking
+  GridKit::testing)
+
 add_executable(test_phasor_system_single_component runSystemSingleComponentTests.cpp)
 target_link_libraries(
   test_phasor_system_single_component
@@ -271,6 +278,9 @@ add_test(
   NAME PhasorDynamicsPartitionTest
   COMMAND test_phasor_partition
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+add_test(
+  NAME PhasorDynamicsWindTest
+  COMMAND test_phasor_wind ${CMAKE_SOURCE_DIR}/cases/PhasorDynamics/ACTIVSg2000)
 add_test(NAME PhasorDynamicsSystemSingleComponentTest COMMAND test_phasor_system_single_component)
 add_test(NAME PhasorDynamicsComponentConnectionTest COMMAND test_phasor_component_connection)
 add_test(NAME PhasorDynamicsComponentManifestTest COMMAND test_phasor_component_manifest)
@@ -298,6 +308,7 @@ install(
           test_phasor_system
           test_phasor_subsystem_model
           test_phasor_partition
+          test_phasor_wind
           test_phasor_system_single_component
           test_phasor_component_connection
           test_phasor_component_manifest

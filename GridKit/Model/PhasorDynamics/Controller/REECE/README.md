@@ -118,6 +118,7 @@ $s_\mathrm{dip},s_\mathrm{blk}$     | [-]    | Voltage-dip and blocking indicati
 $I_q^\mathrm{inj}$                  | [p.u.] | Reactive-current injection                  | Component base
 $e_Q,e_V,e_P$                       | [p.u.] | Q, voltage, and active-power errors         |
 $I_p^\mathrm{cmd},I_q^\mathrm{cmd}$ | [p.u.] | Current commands                            | System base
+$P_\mathrm{sys}^\mathrm{ord}$        | [p.u.] | Active-power order                          | System base
 
 ### External Variables
 
@@ -218,8 +219,9 @@ if the voltage integrator is blocked, suppress $f_Q$ in the same direction.
   0 &= -e_Q+U^\mathrm{lim}-kQ^\mathrm{gen} \\
   0 &= -e_V+s_V y_Q+(1-s_V)\text{clamp}(U^\mathrm{lim}+V^\mathrm{bias};V^{\min},V^{\max})-V^\mathrm{ctrl} \\
   0 &= -e_P+P^\mathrm{set}-P^\mathrm{meas} \\
+  0 &= -kI_p^\mathrm{cmd}+i_p^\mathrm{hld} \\
   0 &= -kI_q^\mathrm{cmd}+\text{clamp}(i_q^\mathrm{hld};I_q^{\min},I_q^{\max}) \\
-  0 &= -kI_p^\mathrm{cmd}+i_p^\mathrm{hld}
+  0 &= -kP_\mathrm{sys}^\mathrm{ord}+P^\mathrm{ord}
 \end{aligned}
 ```
 
@@ -268,7 +270,7 @@ Monitor | Units  | Description               | Note
 --------|--------|---------------------------|---------------------------------
 `ipcmd` | [p.u.] | Active-current command    | $I_p^\mathrm{cmd}$ (system base)
 `iqcmd` | [p.u.] | Reactive-current command  | $I_q^\mathrm{cmd}$ (system base)
-`pord`  | [p.u.] | Active-power order        | $P^\mathrm{ord}/k$ (system base)
+`pord`  | [p.u.] | Active-power order        | $P_\mathrm{sys}^\mathrm{ord}$ (system base)
 `vmeas` | [p.u.] | Filtered terminal voltage | $V^\mathrm{meas}$
 `dip`   | [-]    | Voltage-dip indication    | $s_\mathrm{dip}$
 `block` | [-]    | Converter blocking signal | $s_\mathrm{blk}$

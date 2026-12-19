@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 #include <GridKit/Constants.hpp>
 #include <GridKit/ScalarTraits.hpp>
@@ -360,9 +363,9 @@ namespace GridKit
       ScalarT above_min = above(x, limit_min);
       ScalarT below_max = below(x, limit_max);
 
-      return above_min * below_max +                  //
-             (ONE<RealT> - below_max) * sigmoid(-f) + //
-             (ONE<RealT> - above_min) * sigmoid(f);
+      return above_min * below_max +                                                  //
+             (ONE<typename ScalarTraits<ScalarT>::RealT> - below_max) * sigmoid(-f) + //
+             (ONE<typename ScalarTraits<ScalarT>::RealT> - above_min) * sigmoid(f);
     }
 
     /**
@@ -413,6 +416,112 @@ namespace GridKit
     {
       assert(t_lag != ZERO<RealT>);
       return state + (t_lead / t_lag) * (input - state);
+    }
+
+    /// Asymmetric slew limiter with zero output at zero rate.
+    template <typename ScalarT, typename RealT>
+    [[gnu::always_inline]] inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper)
+    {
+      assert(lower < ZERO<RealT> && ZERO<RealT> < upper);
+      return rate
+             / (ONE<RealT> + ramp(rate / upper - ONE<RealT>) + ramp(rate / lower - ONE<RealT>));
+    }
+
+    /// Smooth square root of the positive part of a current-circle margin.
+    template <typename ValueT>
+    [[gnu::always_inline]] inline ValueT sqrtramp(ValueT x)
+    {
+      using RealT            = typename ScalarTraits<ValueT>::RealT;
+      const RealT root_width = ONE<RealT> / MU<RealT>;
+      const RealT knee       = static_cast<RealT>(100) * std::numeric_limits<RealT>::epsilon() / MU<RealT>;
+
+      const ValueT absolute    = std::abs(x);
+      const ValueT normalizer  = absolute + knee;
+      const ValueT scaled_x    = absolute / normalizer;
+      const ValueT scaled_knee = knee / normalizer;
+      const ValueT magnitude   = normalizer
+                               * std::sqrt(scaled_x * scaled_x
+                                           + scaled_knee * scaled_knee);
+      const ValueT half_sum = HALF<RealT> * magnitude
+                              + HALF<RealT> * absolute;
+      const ValueT conjugate = QUARTER<RealT> * knee * (knee / half_sum);
+      const ValueT hinged    = HALF<RealT> * x
+                            + HALF<RealT> * absolute
+                            + conjugate;
+      // Divide through by MU to avoid overflow for large finite circles.
+      return hinged / std::sqrt(hinged + root_width * root_width);
+    }
+
+    /// Stable log(1 - exp(-x)) for positive x during initialization.
+    template <typename RealT>
+    inline RealT logOneMinusExp(RealT x)
+    {
+      static constexpr auto log_two = std::numbers::ln2_v<RealT>;
+
+      if (x < log_two)
+      {
+        return log_two - HALF<RealT> * x + std::log(std::sinh(HALF<RealT> * x));
+      }
+      return std::log1p(-std::exp(-x));
+    }
+
+    /// Invert the smooth clamp during initialization, including finite endpoint offsets.
+    template <typename RealT>
+    inline bool iclamp(RealT output, RealT lower, RealT upper, RealT& input)
+    {
+      constexpr RealT tolerance = static_cast<RealT>(100) * std::numeric_limits<RealT>::epsilon();
+      if (!std::isfinite(output) || !std::isfinite(lower) || !std::isfinite(upper) || lower > upper
+          || output < lower - tolerance || output > upper + tolerance)
+      {
+        return false;
+      }
+
+      output = std::clamp(output, lower, upper);
+      if (upper == lower)
+      {
+        input = lower;
+        return true;
+      }
+
+      const RealT mu     = MU<RealT>;
+      const RealT offset = -std::log(std::expm1(mu * HALF<RealT> * tolerance)) / mu;
+      if (output == lower)
+      {
+        input = lower - offset;
+        return true;
+      }
+      if (output == upper)
+      {
+        input = upper + offset;
+        return true;
+      }
+
+      const RealT a = mu * (output - lower);
+      const RealT b = mu * (upper - output);
+      input         = lower + (a + logOneMinusExp(a) - logOneMinusExp(b)) / mu;
+      return std::isfinite(input);
+    }
+
+    /// Asymmetric frequency response.
+    template <typename ScalarT, typename RealT>
+    [[gnu::always_inline]] inline ScalarT droop(ScalarT error, RealT down, RealT up)
+    {
+      return error * (down + (up - down) * sigmoid(error));
+    }
+
+    /// Limit the recovery rate of active current or power.
+    template <typename ScalarT, typename RealT>
+    [[gnu::always_inline]] inline ScalarT rrpwr(ScalarT x, ScalarT f, RealT rate)
+    {
+      assert(rate >= ZERO<RealT>);
+
+      const ScalarT t     = std::tanh(HALF<RealT> * MU<RealT> * x);
+      const ScalarT abs_t = std::abs(t);
+      const ScalarT w_pos = HALF<RealT> * t * (t + abs_t);
+      const ScalarT w_neg = HALF<RealT> * t * (t - abs_t);
+
+      return f + (ONE<RealT> - w_pos) * ramp(-f - rate)
+             - (ONE<RealT> - w_neg) * ramp(f - rate);
     }
   } // namespace Math
 } // namespace GridKit

@@ -31352,6 +31352,118 @@
     {
       "signal_id": 1334,
       "name": "8155_2_vs"
+    },
+    {
+      "signal_id": 1335,
+      "name": "1050_wind_ir"
+    },
+    {
+      "signal_id": 1336,
+      "name": "1050_wind_ii"
+    },
+    {
+      "signal_id": 1337,
+      "name": "1050_wind_pbranch"
+    },
+    {
+      "signal_id": 1338,
+      "name": "1050_wind_qbranch"
+    },
+    {
+      "signal_id": 1339,
+      "name": "1050_wind_ipcmd"
+    },
+    {
+      "signal_id": 1340,
+      "name": "1050_wind_iqcmd"
+    },
+    {
+      "signal_id": 1341,
+      "name": "1050_wind_pord"
+    },
+    {
+      "signal_id": 1342,
+      "name": "1050_wind_block"
+    },
+    {
+      "signal_id": 1343,
+      "name": "1050_wind_speed"
+    },
+    {
+      "signal_id": 1344,
+      "name": "1050_wind_pext"
+    },
+    {
+      "signal_id": 1345,
+      "name": "1050_wind_qext"
+    },
+    {
+      "signal_id": 1346,
+      "name": "1050_wind_tspeed"
+    },
+    {
+      "signal_id": 1347,
+      "name": "1050_wind_dip"
+    },
+    {
+      "signal_id": 1348,
+      "name": "1050_wind_pref"
+    },
+    {
+      "signal_id": 1349,
+      "name": "1050_wind_speedref"
+    },
+    {
+      "signal_id": 1350,
+      "name": "1050_wind_pitch"
+    },
+    {
+      "signal_id": 1351,
+      "name": "1050_wind_pmech"
+    },
+    {
+      "signal_id": 1352,
+      "name": "7310_wind_ir"
+    },
+    {
+      "signal_id": 1353,
+      "name": "7310_wind_ii"
+    },
+    {
+      "signal_id": 1354,
+      "name": "7310_wind_pbranch"
+    },
+    {
+      "signal_id": 1355,
+      "name": "7310_wind_qbranch"
+    },
+    {
+      "signal_id": 1356,
+      "name": "7310_wind_ipcmd"
+    },
+    {
+      "signal_id": 1357,
+      "name": "7310_wind_iqcmd"
+    },
+    {
+      "signal_id": 1358,
+      "name": "7310_wind_pord"
+    },
+    {
+      "signal_id": 1359,
+      "name": "7310_wind_block"
+    },
+    {
+      "signal_id": 1360,
+      "name": "7310_wind_speed"
+    },
+    {
+      "signal_id": 1361,
+      "name": "7310_wind_pext"
+    },
+    {
+      "signal_id": 1362,
+      "name": "7310_wind_qext"
     }
   ],
   "devices": [
@@ -87520,7 +87632,7 @@
         "Xl": 0.21690000593662262,
         "S10": 0.04749999940395355,
         "S12": 0.21780000627040863,
-        "mva": 107.27999877929688
+        "mva": 85.82399902343751
       },
       "mon": [
         "omega"
@@ -87534,7 +87646,7 @@
         "pmech": 0
       },
       "params": {
-        "Trate": 107.27999877929688,
+        "Trate": 85.82399902343751,
         "R": 0.05000000074505806,
         "T1": 0.5,
         "T2": 2.5,
@@ -115126,7 +115238,7 @@
         "Xl": 0.1907999962568283,
         "S10": 0.19269999861717224,
         "S12": 0.6032999753952026,
-        "mva": 116.0199966430664
+        "mva": 92.81599731445313
       },
       "mon": [
         "omega"
@@ -115140,7 +115252,7 @@
         "pmech": 1019
       },
       "params": {
-        "Trate": 116.0199966430664,
+        "Trate": 92.81599731445313,
         "R": 0.05000000074505806,
         "T1": 0.5,
         "T2": 2.5,
@@ -123336,6 +123448,366 @@
         "Vcl": 0.0,
         "Vcu": 0.0,
         "Tdelay": 0.0
+      }
+    },
+    {
+      "class": "Regcb",
+      "id": "1050_wind_regcb",
+      "ports": {
+        "bus": 1050,
+        "ipcmd": 1339,
+        "iqcmd": 1340,
+        "block": 1342,
+        "ir": 1335,
+        "ii": 1336,
+        "pbranch": 1337,
+        "qbranch": 1338
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Xe": 0.15,
+        "Imax": 1.25
+      }
+    },
+    {
+      "class": "Reece",
+      "id": "1050_wind_reece",
+      "ports": {
+        "bus": 1050,
+        "ir": 1335,
+        "ii": 1336,
+        "pe": 1337,
+        "qgen": 1338,
+        "speed": 1343,
+        "qext": 1345,
+        "pref": 1348,
+        "iqcmd": 1340,
+        "ipcmd": 1339,
+        "pord": 1341,
+        "dip": 1347,
+        "block": 1342
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Pflag": false,
+        "Kqp": 0.05,
+        "Kqi": 0.5,
+        "Kvp": 1.0,
+        "Kvi": 10.0,
+        "Kpp": 0.1,
+        "Kpi": 1.0,
+        "QVmin": -1.2,
+        "QVmax": 1.2,
+        "Vblkl": 0.1,
+        "Vblkh": 1.5,
+        "Tblkdelay": 0.05,
+        "Imax": 1.25,
+        "Thld2": 0.05,
+        "Vp1": 0,
+        "Ip1": 0,
+        "Vp2": 0.1,
+        "Ip2": 0.2,
+        "Vp3": 0.2,
+        "Ip3": 0.4,
+        "Vp4": 0.4,
+        "Ip4": 0.8,
+        "Vp5": 0.6,
+        "Ip5": 1.2,
+        "Vp6": 0.8,
+        "Ip6": 1.25,
+        "Vp7": 0.9,
+        "Ip7": 1.25,
+        "Vp8": 1.0,
+        "Ip8": 1.25,
+        "Vp9": 1.1,
+        "Ip9": 1.25,
+        "Vp10": 1.3,
+        "Ip10": 1.25,
+        "Vq1": 0,
+        "Iq1": 1.25,
+        "Vq2": 0.1,
+        "Iq2": 1.25,
+        "Vq3": 0.2,
+        "Iq3": 1.25,
+        "Vq4": 0.4,
+        "Iq4": 1.25,
+        "Vq5": 0.6,
+        "Iq5": 1.25,
+        "Vq6": 0.8,
+        "Iq6": 1.25,
+        "Vq7": 0.9,
+        "Iq7": 1.25,
+        "Vq8": 1.0,
+        "Iq8": 1.25,
+        "Vq9": 1.1,
+        "Iq9": 1.25,
+        "Vq10": 1.3,
+        "Iq10": 1.25
+      }
+    },
+    {
+      "class": "Repce",
+      "id": "1050_wind_repce",
+      "ports": {
+        "bus": 1050,
+        "ir": 1335,
+        "ii": 1336,
+        "p": 1337,
+        "q": 1338,
+        "pext": 1344,
+        "qext": 1345
+      },
+      "params": {
+        "mva1": 21.455999755859377,
+        "RefFlag": 0,
+        "Vfrz": 0.85,
+        "Vfrzhigh": 1.15,
+        "Tfrz": 0.05,
+        "Qrefmin": -1.0,
+        "Qrefmax": 1.0,
+        "Qmin": -1.0,
+        "Qmax": 1.0,
+        "Kpq": 0.1,
+        "Kiq": 0.5,
+        "Kpv": 1.0,
+        "Kiv": 2.0,
+        "frmin": 0.9,
+        "frmax": 1.1,
+        "fdbd1": -0.0006,
+        "fdbd2": 0.0006,
+        "fdbd3": -0.003,
+        "fdbd4": 0.003,
+        "dfmin": -0.05,
+        "dfmax": 0.05,
+        "dfmin1": -0.05,
+        "dfmax1": 0.05,
+        "Ddn": 20.0,
+        "Dup": 20.0,
+        "Ddn1": 0.0,
+        "Dup1": 0.0,
+        "Kpg": 0.1,
+        "Kig": 0.5
+      }
+    },
+    {
+      "class": "Wtgta",
+      "id": "1050_wind_wtgta",
+      "ports": {
+        "pe": 1337,
+        "pmech": 1351,
+        "tspeed": 1346,
+        "speed": 1343
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Ht": 4.0,
+        "Hg": 0.6,
+        "Dshaft": 1.5,
+        "Kshaft": 160.0
+      }
+    },
+    {
+      "class": "Wtgara",
+      "id": "1050_wind_wtgara",
+      "ports": {
+        "pitch": 1350,
+        "pmech": 1351
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Ka": 0.007
+      }
+    },
+    {
+      "class": "Wtgptb",
+      "id": "1050_wind_wtgptb",
+      "ports": {
+        "tspeed": 1346,
+        "speedref": 1349,
+        "pord": 1341,
+        "pref": 1344,
+        "pitch": 1350
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Kpw": 100.0,
+        "Kiw": 20.0,
+        "Kpc": 10.0,
+        "Kic": 2.0,
+        "Kcc": 0.0
+      }
+    },
+    {
+      "class": "Wtgtrqa",
+      "id": "1050_wind_wtgtrqa",
+      "ports": {
+        "pe": 1337,
+        "speed": 1343,
+        "pext": 1344,
+        "dip": 1347,
+        "pref": 1348,
+        "speedref": 1349
+      },
+      "params": {
+        "mva": 21.455999755859377,
+        "Tflag": true,
+        "Kpp": 0.1,
+        "Kip": 1.0,
+        "P4": 0.7
+      }
+    },
+    {
+      "class": "Regcb",
+      "id": "7310_wind_regcb",
+      "ports": {
+        "bus": 7310,
+        "ipcmd": 1356,
+        "iqcmd": 1357,
+        "block": 1359,
+        "ir": 1352,
+        "ii": 1353,
+        "pbranch": 1354,
+        "qbranch": 1355
+      },
+      "params": {
+        "mva": 23.203999328613282,
+        "Xe": 0.15,
+        "Imax": 1.25
+      }
+    },
+    {
+      "class": "Reece",
+      "id": "7310_wind_reece",
+      "ports": {
+        "bus": 7310,
+        "ir": 1352,
+        "ii": 1353,
+        "pe": 1354,
+        "qgen": 1355,
+        "speed": 1360,
+        "qext": 1362,
+        "pref": 1361,
+        "iqcmd": 1357,
+        "ipcmd": 1356,
+        "pord": 1358,
+        "block": 1359
+      },
+      "params": {
+        "mva": 23.203999328613282,
+        "Pflag": true,
+        "Kqp": 0.05,
+        "Kqi": 0.5,
+        "Kvp": 1.0,
+        "Kvi": 10.0,
+        "Kpp": 0.1,
+        "Kpi": 1.0,
+        "QVmin": -1.2,
+        "QVmax": 1.2,
+        "Vblkl": 0.1,
+        "Vblkh": 1.5,
+        "Tblkdelay": 0.05,
+        "Imax": 1.25,
+        "Thld2": 0.05,
+        "Vp1": 0,
+        "Ip1": 0,
+        "Vp2": 0.1,
+        "Ip2": 0.2,
+        "Vp3": 0.2,
+        "Ip3": 0.4,
+        "Vp4": 0.4,
+        "Ip4": 0.8,
+        "Vp5": 0.6,
+        "Ip5": 1.2,
+        "Vp6": 0.8,
+        "Ip6": 1.25,
+        "Vp7": 0.9,
+        "Ip7": 1.25,
+        "Vp8": 1.0,
+        "Ip8": 1.25,
+        "Vp9": 1.1,
+        "Ip9": 1.25,
+        "Vp10": 1.3,
+        "Ip10": 1.25,
+        "Vq1": 0,
+        "Iq1": 1.25,
+        "Vq2": 0.1,
+        "Iq2": 1.25,
+        "Vq3": 0.2,
+        "Iq3": 1.25,
+        "Vq4": 0.4,
+        "Iq4": 1.25,
+        "Vq5": 0.6,
+        "Iq5": 1.25,
+        "Vq6": 0.8,
+        "Iq6": 1.25,
+        "Vq7": 0.9,
+        "Iq7": 1.25,
+        "Vq8": 1.0,
+        "Iq8": 1.25,
+        "Vq9": 1.1,
+        "Iq9": 1.25,
+        "Vq10": 1.3,
+        "Iq10": 1.25
+      }
+    },
+    {
+      "class": "Repce",
+      "id": "7310_wind_repce",
+      "ports": {
+        "bus": 7310,
+        "ir": 1352,
+        "ii": 1353,
+        "p": 1354,
+        "q": 1355,
+        "pext": 1361,
+        "qext": 1362
+      },
+      "params": {
+        "mva1": 23.203999328613282,
+        "RefFlag": 0,
+        "Vfrz": 0.85,
+        "Vfrzhigh": 1.15,
+        "Tfrz": 0.05,
+        "Qrefmin": -1.0,
+        "Qrefmax": 1.0,
+        "Qmin": -1.0,
+        "Qmax": 1.0,
+        "Kpq": 0.1,
+        "Kiq": 0.5,
+        "Kpv": 1.0,
+        "Kiv": 2.0,
+        "frmin": 0.9,
+        "frmax": 1.1,
+        "fdbd1": -0.0006,
+        "fdbd2": 0.0006,
+        "fdbd3": -0.003,
+        "fdbd4": 0.003,
+        "dfmin": -0.05,
+        "dfmax": 0.05,
+        "dfmin1": -0.05,
+        "dfmax1": 0.05,
+        "Ddn": 20.0,
+        "Dup": 20.0,
+        "Ddn1": 0.0,
+        "Dup1": 0.0,
+        "Kpg": 0.1,
+        "Kig": 0.5
+      }
+    },
+    {
+      "class": "Wtgtb",
+      "id": "7310_wind_wtgtb",
+      "ports": {
+        "pe": 1354,
+        "speed": 1360
+      },
+      "params": {
+        "mva": 23.203999328613282,
+        "Ht": 4.0,
+        "Hg": 0.6,
+        "Dshaft": 1.5,
+        "Kshaft": 160.0,
+        "Tp": 0.5
       }
     }
   ]

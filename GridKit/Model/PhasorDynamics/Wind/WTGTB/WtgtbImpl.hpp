@@ -1,0 +1,248 @@
+/**
+ * @file WtgtbImpl.hpp
+ * @brief WTGTB equations and initialization.
+ */
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include <GridKit/Model/DataReader.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTB/Wtgtb.hpp>
+#include <GridKit/Model/VariableMonitorImpl.hpp>
+#include <GridKit/Utilities/Logger/Logger.hpp>
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Wind
+    {
+      using Log = ::GridKit::Utilities::Logger;
+
+      template <typename scalar_type, typename index_type>
+      Wtgtb<scalar_type, index_type>::Wtgtb(const ModelDataT& data)
+        : monitor_(std::make_unique<MonitorT>(data))
+      {
+        initializeParameters(data);
+        initializeMonitor();
+        size_ = static_cast<IdxT>(Utilities::enum_size<InternalVariablesT>());
+      }
+
+      template <typename scalar_type, typename index_type>
+      Wtgtb<scalar_type, index_type>::~Wtgtb() = default;
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
+      {
+        gridkit_component_id_ = component_id;
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::allocate()
+      {
+        constexpr auto OMEGAT = static_cast<size_t>(InternalVariablesT::OMEGAT);
+        constexpr auto OMEGA  = static_cast<size_t>(InternalVariablesT::OMEGA);
+
+        if (!allocated_)
+          this->allocateVectors(size_);
+        const auto size = static_cast<size_t>(size_);
+        tag_.assign(size, false);
+        variable_indices_.resize(size);
+        residual_indices_.resize(size);
+        for (IdxT j = 0; j < size_; ++j)
+        {
+          this->setVariableIndex(j, j);
+          this->setResidualIndex(j, j);
+        }
+        const auto signal_size = Utilities::enum_size<ExternalVariablesT>();
+        ws_.resize(static_cast<IdxT>(signal_size));
+        ws_.setToZero();
+        ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
+        auto* y = y_.getData();
+        if (auto port = ports_.out.template get<WtgtbSignalOutputs::tspeed>())
+        {
+          port.link(&y[OMEGAT], &this->getVariableIndex(static_cast<IdxT>(OMEGAT)));
+        }
+        if (auto port = ports_.out.template get<WtgtbSignalOutputs::speed>())
+        {
+          port.link(&y[OMEGA], &this->getVariableIndex(static_cast<IdxT>(OMEGA)));
+        }
+        allocated_ = true;
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      Model::ConfigurationChecks Wtgtb<scalar_type, index_type>::verify() const
+      {
+        Model::ConfigurationChecks checks("Wtgtb");
+        checks.check(std::isfinite(va_system_base_) && va_system_base_ > 0, "system power base must be positive");
+        checks.check(std::isfinite(va_component_base_) && va_component_base_ > 0, "component power base must be positive");
+        for (auto key : Utilities::enum_values<typename ModelDataT::SignalInputs>())
+        {
+          const auto& port = ports_.in[key];
+          if (port.connected() && !port.linked())
+            checks.fail(std::format("{} signal attached with no linked source", Utilities::enum_name(key)));
+        }
+        checks.check(this->freq_system_base_ > 0, "system frequency must be positive");
+        checks.check(Ht_ > 0 && Hg_ > 0, "Ht and Hg must be positive");
+        checks.check(Dshaft_ >= 0 && Kshaft_ > 0, "Dshaft must be nonnegative and Kshaft positive");
+        checks.check(Tp_ > 0, "Tp must be positive");
+
+        return checks;
+      }
+
+      /// Validate the local equilibrium before publishing any outputs.
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::initialize()
+      {
+        constexpr auto PMECH      = static_cast<size_t>(InternalVariablesT::PMECH);
+        constexpr auto OMEGAT     = static_cast<size_t>(InternalVariablesT::OMEGAT);
+        constexpr auto DELTASHAFT = static_cast<size_t>(InternalVariablesT::DELTASHAFT);
+        constexpr auto OMEGA      = static_cast<size_t>(InternalVariablesT::OMEGA);
+        constexpr auto TSHAFT     = static_cast<size_t>(InternalVariablesT::TSHAFT);
+
+        if (!this->readyToInitialize("Wtgtb"))
+          return 1;
+        const ScalarT ws[] = {ScalarT{pe_}};
+        ScalarT       y[Utilities::enum_size<InternalVariablesT>()]{};
+        if (speed_ <= -1 || tspeed_ <= -1 || std::abs(tspeed_ - speed_) > INITIAL_STATE_TOLERANCE<RealT>)
+        {
+          Log::error() << "WTGTB: inconsistent shaft operating point\n";
+          return 1;
+        }
+        const RealT omega_base = 2 * std::numbers::pi_v<RealT> * this->freq_system_base_;
+        const RealT torque     = this->toComponentBase(pe_) / (1 + speed_);
+        y[PMECH]               = pe_;
+        y[OMEGAT]              = tspeed_;
+        y[DELTASHAFT]          = torque * omega_base / Kshaft_;
+        y[OMEGA]               = speed_;
+        y[TSHAFT]              = torque;
+
+        return this->finishInitialization(*this, y, nullptr, ws);
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::tagDifferentiable()
+      {
+        constexpr auto PMECH      = static_cast<size_t>(InternalVariablesT::PMECH);
+        constexpr auto OMEGAT     = static_cast<size_t>(InternalVariablesT::OMEGAT);
+        constexpr auto DELTASHAFT = static_cast<size_t>(InternalVariablesT::DELTASHAFT);
+        constexpr auto OMEGA      = static_cast<size_t>(InternalVariablesT::OMEGA);
+
+        std::fill(tag_.begin(), tag_.end(), false);
+        tag_[PMECH]      = true;
+        tag_[OMEGAT]     = true;
+        tag_[DELTASHAFT] = true;
+        tag_[OMEGA]      = true;
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
+      {
+        abs_tol_.setToConst(static_cast<ScalarT>(rel_tol));
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::setSignalIndices()
+      {
+        constexpr auto PE = static_cast<size_t>(ExternalVariablesT::PE);
+
+        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
+        if (auto port = ports_.in.template get<WtgtbSignalInputs::pe>())
+          ws_indices_[PE] = port.signalVariableIndex();
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      int Wtgtb<scalar_type, index_type>::evaluateResidual()
+      {
+        constexpr auto PE = static_cast<size_t>(ExternalVariablesT::PE);
+
+        auto* ws = ws_.getData();
+        ws[PE]   = pe_;
+        if (auto port = ports_.in.template get<WtgtbSignalInputs::pe>())
+          ws[PE] = port.readSignal();
+        evaluateInternalResidual(y_.getData(), yp_.getData(), nullptr, ws, f_.getData());
+        f_.setDataUpdated();
+        return 0;
+      }
+
+      /// Internal equations in model variable order.
+      template <typename scalar_type, typename index_type>
+      [[gnu::always_inline]] inline int Wtgtb<scalar_type, index_type>::evaluateInternalResidual(const ScalarT* y, [[maybe_unused]] const ScalarT* yp, [[maybe_unused]] const ScalarT* wb, const ScalarT* ws, ScalarT* f)
+      {
+        constexpr auto PMECH      = static_cast<size_t>(InternalVariablesT::PMECH);
+        constexpr auto OMEGAT     = static_cast<size_t>(InternalVariablesT::OMEGAT);
+        constexpr auto DELTASHAFT = static_cast<size_t>(InternalVariablesT::DELTASHAFT);
+        constexpr auto OMEGA      = static_cast<size_t>(InternalVariablesT::OMEGA);
+        constexpr auto TSHAFT     = static_cast<size_t>(InternalVariablesT::TSHAFT);
+        constexpr auto PE         = static_cast<size_t>(ExternalVariablesT::PE);
+
+        const RealT   omega_base = 2 * std::numbers::pi_v<RealT> * this->freq_system_base_;
+        const ScalarT slip       = y[OMEGAT] - y[OMEGA];
+        const ScalarT tm         = this->toComponentBase(y[PMECH]) / (ONE<RealT> + y[OMEGAT]);
+        const ScalarT te         = this->toComponentBase(ws[PE]) / (ONE<RealT> + y[OMEGA]);
+        f[PMECH]                 = -yp[PMECH] + (ws[PE] - y[PMECH]) / Tp_;
+        f[OMEGAT]                = -yp[OMEGAT] + (tm - y[TSHAFT]) / (2 * Ht_);
+        f[DELTASHAFT]            = -yp[DELTASHAFT] + omega_base * slip;
+        f[OMEGA]                 = -yp[OMEGA] + (y[TSHAFT] - te) / (2 * Hg_);
+
+        f[TSHAFT] = -y[TSHAFT] + (Kshaft_ / omega_base) * y[DELTASHAFT] + Dshaft_ * slip;
+
+        return 0;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Wtgtb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
+      {
+        using Params = typename ModelDataT::Parameters;
+        const Model::ParameterReader parameters(data, "Wtgtb");
+        mva_    = parameters.requireReal(Params::mva);
+        Ht_     = parameters.requireReal(Params::Ht);
+        Hg_     = parameters.requireReal(Params::Hg);
+        Dshaft_ = parameters.requireReal(Params::Dshaft);
+        Kshaft_ = parameters.requireReal(Params::Kshaft);
+        Tp_     = parameters.requireReal(Params::Tp);
+        this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
+        if (!data.initial_values.empty())
+        {
+          using InitialValue = typename ModelDataT::InitialValues;
+          const Model::InitialValueReader initial_values(data, "Wtgtb");
+          pe_                       = initial_values.requireReal(InitialValue::pe);
+          tspeed_                   = initial_values.requireReal(InitialValue::tspeed);
+          speed_                    = initial_values.requireReal(InitialValue::speed);
+          this->has_initial_values_ = true;
+        }
+      }
+
+      template <typename scalar_type, typename index_type>
+      const Model::VariableMonitorBase* Wtgtb<scalar_type, index_type>::getMonitor() const
+      {
+        return monitor_.get();
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Wtgtb<scalar_type, index_type>::initializeMonitor()
+      {
+        constexpr auto PMECH      = static_cast<size_t>(InternalVariablesT::PMECH);
+        constexpr auto OMEGAT     = static_cast<size_t>(InternalVariablesT::OMEGAT);
+        constexpr auto DELTASHAFT = static_cast<size_t>(InternalVariablesT::DELTASHAFT);
+        constexpr auto OMEGA      = static_cast<size_t>(InternalVariablesT::OMEGA);
+
+        using Variable = typename ModelDataT::MonitorableVariables;
+        monitor_->set(Variable::tspeed, [this]
+                      { return y_.getData()[OMEGAT]; });
+        monitor_->set(Variable::speed, [this]
+                      { return y_.getData()[OMEGA]; });
+        monitor_->set(Variable::shaftangle, [this]
+                      { return y_.getData()[DELTASHAFT]; });
+        monitor_->set(Variable::pmech, [this]
+                      { return y_.getData()[PMECH]; });
+      }
+    } // namespace Wind
+  } // namespace PhasorDynamics
+} // namespace GridKit

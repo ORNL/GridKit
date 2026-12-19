@@ -244,7 +244,7 @@ namespace GridKit
         const ScalarT erqlim = Math::clamp(erqdb, emin_, emax_);
         const ScalarT qpi{this->toComponentBase(qext_)};
         const ScalarT ef{Math::deadband2(freqref_ - freq_, fdbd1_, fdbd2_)};
-        const ScalarT ep    = freq_on_ * (this->toComponentBase(pref_) - p + droop(ef, Ddn_, Dup_));
+        const ScalarT ep    = freq_on_ * (this->toComponentBase(pref_) - p + Math::droop(ef, Ddn_, Dup_));
         const ScalarT eplim = Math::clamp(ep, femin_, femax_);
         const ScalarT ppi{Freqflag_ ? this->toComponentBase(pext_) : static_cast<RealT>(p)};
 
@@ -557,7 +557,7 @@ namespace GridKit
 
         const ScalarT vldc_r = vr - Rc_ * ir + Xc_ * ii;
         const ScalarT vldc_i = vi - Rc_ * ii - Xc_ * ir;
-        const ScalarT pfreq  = droop(ef, Ddn_, Dup_);
+        const ScalarT pfreq  = Math::droop(ef, Ddn_, Dup_);
 
         const ScalarT q_pi_rate = q_feedback_gain_ * (qpi - Math::clamp(xqpi, Qmin_, Qmax_))
                                   + Math::antiwindup(xqpi, q_integral_gain_ * erqlim, Qmin_, Qmax_);
@@ -595,21 +595,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Smooth asymmetric frequency-droop response
-       *
-       * @param[in] error Deadbanded frequency error.
-       * @param[in] down Down-regulation (overfrequency) gain.
-       * @param[in] up Up-regulation (underfrequency) gain.
-       * @return Active-power frequency response.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type
-      Repca<scalar_type, index_type>::droop(ScalarT error, RealT down, RealT up)
-      {
-        return error * (down + (up - down) * Math::sigmoid(error));
-      }
 
       /**
        * @brief Read optional parameters from model data

@@ -7,9 +7,5 @@
     "events": [
         { "time": 1.0, "type": "fault_on", "bus": 7346, "R": 0.0, "X": 0.01 },
         { "time": 1.15, "type": "fault_off", "bus": 7346 }
-    ],
-    "reference_file": "reference/ACTIVSg2000.omega.ref.csv",
-    "error_type": "relative",
-    "error_tolerance": 2e-2,
-    "abs_err_threshold": 1e-6
+    ]
 }

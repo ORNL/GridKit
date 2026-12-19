@@ -271,7 +271,7 @@ namespace GridKit
         const RealT ipcmd = this->toComponentBase(ipcmd_);
         const RealT iqcmd = this->toComponentBase(iqcmd_);
         const RealT high  = Pqflag_ ? ipcmd : iqcmd;
-        const RealT ilcap = sqrtramp(circleSquare(Imax_, high));
+        const RealT ilcap = Math::sqrtramp(circleSquare(Imax_, high));
         const RealT iqmax = Pqflag_ ? ilcap : Imax_;
         const RealT ipmax = Pqflag_ ? Imax_ : ilcap;
         if (ipcmd < ZERO<RealT> || ipcmd > ipmax + INITIALIZATION_TOLERANCE
@@ -285,7 +285,7 @@ namespace GridKit
         const RealT   qgen  = this->toComponentBase(qgen_);
         const RealT   pref  = this->toComponentBase(pref_);
         const RealT   pord  = std::clamp(pref, Pmin_, Pmax_);
-        const ScalarT rpord = aslew(ScalarT{(pref - pord) / Tpord_}, dPmin_, dPmax_);
+        const ScalarT rpord = Math::aslew(ScalarT{(pref - pord) / Tpord_}, dPmin_, dPmax_);
         const RealT   qref  = q_ref_on_ * (PfFlag_ ? pmeas * std::tan(pfaref_) : this->toComponentBase(qext_));
         const RealT   eq    = Math::clamp(qref, Qmin_, Qmax_) - qgen;
 
@@ -295,7 +295,7 @@ namespace GridKit
         if (QFlag_ && VFlag_)
         {
           RealT voltage{};
-          if (!iclamp(vt, Vmin_, Vmax_, voltage))
+          if (!Math::iclamp(vt, Vmin_, Vmax_, voltage))
           {
             Log::error() << "Reecb: voltage outside configured PI limits\n";
             return 1;
@@ -310,8 +310,8 @@ namespace GridKit
         {
           RealT raw{};
           RealT control{};
-          if (!iclamp(iqcmd, -iqmax, iqmax, raw)
-              || !iclamp(raw - iqv, -iqmax, iqmax, control))
+          if (!Math::iclamp(iqcmd, -iqmax, iqmax, raw)
+              || !Math::iclamp(raw - iqv, -iqmax, iqmax, control))
           {
             Log::error() << "Reecb: infeasible reactive current command\n";
             return 1;
@@ -586,7 +586,7 @@ namespace GridKit
         const ScalarT fpord       = (pref - pord) / Tpord_;
         // Select before the factored square to avoid 0 * inf on the inactive path.
         const ScalarT high        = pq_on_ * ipcmd + pq_off_ * iqcmd;
-        const ScalarT capacity    = sqrtramp(circleSquare(Imax_, high));
+        const ScalarT capacity    = Math::sqrtramp(circleSquare(Imax_, high));
         const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
         const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
         const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
@@ -613,7 +613,7 @@ namespace GridKit
         f[EQ]     = -eq + Math::clamp(qref, Qmin_, Qmax_) - qgen;
         f[VPIQ]   = -vpiq + Math::clamp(q_pi_state, Vmin_, Vmax_);
         f[EPIV]   = -epiv + q_pi_on_ * vpiq + v_ref_on_ * Math::clamp(extref, Vmin_, Vmax_) - q_on_ * vmeas;
-        f[RPORD]  = -rpord + aslew(fpord, dPmin_, dPmax_);
+        f[RPORD]  = -rpord + Math::aslew(fpord, dPmin_, dPmax_);
         f[ILCAP]  = -ilcap + capacity;
         f[IQMAX]  = -iqmax + iq_limit;
         f[IPMAX]  = -ipmax + ip_limit;
@@ -628,23 +628,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Smooth asymmetric slew-rate limiter
-       *
-       * @param[in] rate Unconstrained rate.
-       * @param[in] lower Negative rate limit.
-       * @param[in] upper Positive rate limit.
-       * @return Limited rate.
-       */
-      template <typename scalar_type, typename index_type>
-      [[gnu::always_inline]] inline scalar_type
-      Reecb<scalar_type, index_type>::aslew(ScalarT rate, RealT lower, RealT upper)
-      {
-        assert(lower < ZERO<RealT> && ZERO<RealT> < upper);
-        return rate
-               / (ONE<RealT> + Math::ramp(rate / upper - ONE<RealT>) + Math::ramp(rate / lower - ONE<RealT>));
-      }
 
       /**
        * @brief Smooth anti-windup derivative within a moving symmetric band
@@ -669,44 +652,6 @@ namespace GridKit
         return (above_min * below_max + (ONE<RealT> - below_max) * Math::sigmoid(-rate)
                 + (ONE<RealT> - above_min) * Math::sigmoid(rate))
                * rate;
-      }
-
-      /**
-       * @brief Smooth nonnegative root of a current-circle squared radius
-       *
-       * Softens both the hinge and root so the current-circle row remains
-       * differentiable as the circle opens and closes. The scaled norm replaces
-       * `std::hypot`, which is unavailable for dependency-tracking scalars, and
-       * avoids squaring a large argument. The conjugate avoids subtractive
-       * cancellation without branching on the differentiable value.
-       *
-       * @tparam ValueT Differentiable scalar or plain real.
-       * @param[in] x Argument.
-       * @return Softened off-axis current on the component base.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename ValueT>
-      [[gnu::always_inline]] inline ValueT
-      Reecb<scalar_type, index_type>::sqrtramp(ValueT x)
-      {
-        const RealT root_width = ONE<RealT> / Math::MU<RealT>;
-        const RealT knee       = CURRENT_CIRCLE_KNEE;
-
-        const ValueT absolute    = std::abs(x);
-        const ValueT normalizer  = absolute + knee;
-        const ValueT scaled_x    = absolute / normalizer;
-        const ValueT scaled_knee = knee / normalizer;
-        const ValueT magnitude   = normalizer
-                                 * std::sqrt(scaled_x * scaled_x
-                                             + scaled_knee * scaled_knee);
-        const ValueT half_sum = HALF<RealT> * magnitude
-                                + HALF<RealT> * absolute;
-        const ValueT conjugate = QUARTER<RealT> * knee * (knee / half_sum);
-        const ValueT hinged    = HALF<RealT> * x
-                              + HALF<RealT> * absolute
-                              + conjugate;
-        // Divide through by MU to avoid overflow for large finite circles.
-        return hinged / std::sqrt(hinged + root_width * root_width);
       }
 
       /**
@@ -913,81 +858,6 @@ namespace GridKit
           pq_on_ = ONE<RealT>;
         }
         pq_off_ = ONE<RealT> - pq_on_;
-      }
-
-      /**
-       * @brief Evaluate log(1 - exp(-x)) accurately for positive x
-       *
-       * The small-x hyperbolic form avoids cancellation; the large-x form uses
-       * log1p. The algebraically equivalent branches agree in value and first
-       * derivative at x = log(2).
-       *
-       * @param[in] x Strictly positive argument.
-       * @return Numerically stable value of log(1 - exp(-x)).
-       * @pre `x > 0`.
-       * @warning This function contains conditional branching and as such can
-       * be used in initialization methods but not in residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Reecb<scalar_type, index_type>::RealT
-      Reecb<scalar_type, index_type>::logOneMinusExp(RealT x)
-      {
-        static constexpr auto log_two = std::numbers::ln2_v<RealT>;
-
-        if (x < log_two)
-        {
-          return log_two - HALF<RealT> * x + std::log(std::sinh(HALF<RealT> * x));
-        }
-        return std::log1p(-std::exp(-x));
-      }
-
-      /**
-       * @brief Recover the input that produces a requested smooth-clamp output
-       *
-       * Exact bounds use a finite offset derived from the initialization
-       * tolerance; collapsed bounds are reproduced directly.
-       *
-       * @param[in] output Requested output.
-       * @param[in] lower Lower smooth-clamp limit.
-       * @param[in] upper Upper smooth-clamp limit.
-       * @param[out] input Recovered clamp input on success.
-       * @return true when a finite admissible input was recovered.
-       * @warning This function contains conditional branching and as such can
-       * be used in initialization methods but not in residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Reecb<scalar_type, index_type>::iclamp(RealT output, RealT lower, RealT upper, RealT& input) const
-      {
-        if (!std::isfinite(output) || !std::isfinite(lower) || !std::isfinite(upper) || lower > upper
-            || output < lower - INITIALIZATION_TOLERANCE || output > upper + INITIALIZATION_TOLERANCE)
-        {
-          return false;
-        }
-
-        output = std::clamp(output, lower, upper);
-        if (upper == lower)
-        {
-          input = lower;
-          return true;
-        }
-
-        const RealT mu     = Math::MU<RealT>;
-        const RealT offset = -std::log(std::expm1(mu * HALF<RealT> * INITIALIZATION_TOLERANCE)) / mu;
-        if (output == lower)
-        {
-          input = lower - offset;
-          return true;
-        }
-        if (output == upper)
-        {
-          input = upper + offset;
-          return true;
-        }
-
-        const RealT a = mu * (output - lower);
-        const RealT b = mu * (upper - output);
-        input         = lower + (a + logOneMinusExp(a) - logOneMinusExp(b)) / mu;
-        return std::isfinite(input);
       }
 
       /**

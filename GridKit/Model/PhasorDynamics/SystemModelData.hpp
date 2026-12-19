@@ -11,8 +11,11 @@
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REECE/ReeceData.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/RepcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REPCE/RepceData.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/RegcaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Converter/REGCB/RegcbData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1aData.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1Data.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPtiData.hpp>
@@ -28,6 +31,11 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/GenrouData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/GensalData.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassicalData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGARA/WtgaraData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGPTB/WtgptbData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTA/WtgtaData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTB/WtgtbData.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTRQA/WtgtrqaData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
 
 namespace GridKit
@@ -47,6 +55,14 @@ namespace GridKit
       using BranchDataT       = BranchData<RealT, IdxT>;
       using BusDataT          = BusData<RealT, IdxT>;
       using RegcaDataT        = Converter::RegcaData<RealT, IdxT>;
+      using RegcbDataT        = Converter::RegcbData<RealT, IdxT>;
+      using ReeceDataT        = Controller::ReeceData<RealT, IdxT>;
+      using RepceDataT        = Controller::RepceData<RealT, IdxT>;
+      using WtgaraDataT       = Wind::WtgaraData<RealT, IdxT>;
+      using WtgptbDataT       = Wind::WtgptbData<RealT, IdxT>;
+      using WtgtaDataT        = Wind::WtgtaData<RealT, IdxT>;
+      using WtgtbDataT        = Wind::WtgtbData<RealT, IdxT>;
+      using WtgtrqaDataT      = Wind::WtgtrqaData<RealT, IdxT>;
       using ReecbDataT        = Controller::ReecbData<RealT, IdxT>;
       using RepcaDataT        = Controller::RepcaData<RealT, IdxT>;
       using Tgov1DataT        = Governor::Tgov1Data<RealT, IdxT>;
@@ -108,6 +124,14 @@ namespace GridKit
       std::vector<BusDataT>          bus;             ///< Buses within the model
       std::vector<BranchDataT>       branch;          ///< Branches within the model
       std::vector<RegcaDataT>        regca;           ///< REGCA converter instances within the model
+      std::vector<RegcbDataT>        regcb;           ///< REGCB instances within the model
+      std::vector<ReeceDataT>        reece;           ///< REECE instances within the model
+      std::vector<RepceDataT>        repce;           ///< REPCE instances within the model
+      std::vector<WtgaraDataT>       wtgara;          ///< WTGARA instances within the model
+      std::vector<WtgptbDataT>       wtgptb;          ///< WTGPTB instances within the model
+      std::vector<WtgtaDataT>        wtgta;           ///< WTGTA instances within the model
+      std::vector<WtgtbDataT>        wtgtb;           ///< WTGTB instances within the model
+      std::vector<WtgtrqaDataT>      wtgtrqa;         ///< WTGTRQA instances within the model
       std::vector<ReecbDataT>        reecb;           ///< REECB electrical controllers within the model
       std::vector<RepcaDataT>        repca;           ///< REPCA plant controllers within the model
       std::vector<GenrouDataT>       genrou;          ///< GENROU instances within the model

@@ -9,8 +9,11 @@
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageIn/BusSignalVoltageIn.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusSignalVoltageOut/BusSignalVoltageOut.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/Reecb.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REECE/Reece.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REPCA/Repca.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/REPCE/Repce.hpp>
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/Regca.hpp>
+#include <GridKit/Model/PhasorDynamics/Converter/REGCB/Regcb.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
@@ -26,6 +29,11 @@
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENSAL/Gensal.hpp>
 #include <GridKit/Model/PhasorDynamics/SynchronousMachine/GenClassical/GenClassical.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGARA/Wtgara.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGPTB/Wtgptb.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTA/Wtgta.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTB/Wtgtb.hpp>
+#include <GridKit/Model/PhasorDynamics/Wind/WTGTRQA/Wtgtrqa.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
 namespace GridKit
@@ -47,6 +55,30 @@ namespace GridKit
         visit(std::type_identity<Converter::Regca<ScalarT, IdxT>>{},
               std::type_identity<Converter::RegcaData<RealT, IdxT>>{},
               Converter::REGCA_MANIFEST);
+        visit(std::type_identity<Converter::Regcb<ScalarT, IdxT>>{},
+              std::type_identity<Converter::RegcbData<RealT, IdxT>>{},
+              Converter::REGCB_MANIFEST);
+        visit(std::type_identity<Controller::Reece<ScalarT, IdxT>>{},
+              std::type_identity<Controller::ReeceData<RealT, IdxT>>{},
+              Controller::REECE_MANIFEST);
+        visit(std::type_identity<Controller::Repce<ScalarT, IdxT>>{},
+              std::type_identity<Controller::RepceData<RealT, IdxT>>{},
+              Controller::REPCE_MANIFEST);
+        visit(std::type_identity<Wind::Wtgara<ScalarT, IdxT>>{},
+              std::type_identity<Wind::WtgaraData<RealT, IdxT>>{},
+              Wind::WTGARA_MANIFEST);
+        visit(std::type_identity<Wind::Wtgptb<ScalarT, IdxT>>{},
+              std::type_identity<Wind::WtgptbData<RealT, IdxT>>{},
+              Wind::WTGPTB_MANIFEST);
+        visit(std::type_identity<Wind::Wtgta<ScalarT, IdxT>>{},
+              std::type_identity<Wind::WtgtaData<RealT, IdxT>>{},
+              Wind::WTGTA_MANIFEST);
+        visit(std::type_identity<Wind::Wtgtb<ScalarT, IdxT>>{},
+              std::type_identity<Wind::WtgtbData<RealT, IdxT>>{},
+              Wind::WTGTB_MANIFEST);
+        visit(std::type_identity<Wind::Wtgtrqa<ScalarT, IdxT>>{},
+              std::type_identity<Wind::WtgtrqaData<RealT, IdxT>>{},
+              Wind::WTGTRQA_MANIFEST);
         visit(std::type_identity<Branch<ScalarT, IdxT>>{},
               std::type_identity<BranchData<RealT, IdxT>>{},
               BRANCH_MANIFEST);

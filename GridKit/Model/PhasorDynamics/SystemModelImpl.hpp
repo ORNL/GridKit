@@ -63,6 +63,7 @@ namespace GridKit
       using namespace Stabilizer;
       using namespace Controller;
       using namespace Converter;
+      using namespace Wind;
 
       owns_components_   = true;
       check_equilibrium_ = data.has_state;
@@ -116,6 +117,20 @@ namespace GridKit
         regca->getBusPorts().connect(regcadata, lookup_bus);
 
         regca->getPorts().connect(regcadata, signal_nodes_);
+      }
+
+      // Add REGCB converters
+      for (const auto& regcbdata : data.regcb)
+      {
+        if (!regcbdata.active())
+        {
+          continue;
+        }
+        auto* regcb = new Regcb<ScalarT, IdxT>(regcbdata);
+        addComponent(regcb, regcbdata.label());
+        regcb->getBusPorts().connect(regcbdata, lookup_bus);
+
+        regcb->getPorts().connect(regcbdata, signal_nodes_);
       }
 
       // Add branches
@@ -271,6 +286,64 @@ namespace GridKit
         repca->getBusPorts().connect(repcadata, lookup_bus);
 
         repca->getPorts().connect(repcadata, signal_nodes_);
+      }
+
+      for (const auto& reecedata : data.reece)
+      {
+        auto* reece = new Reece<ScalarT, IdxT>(reecedata);
+        addComponent(reece, reecedata.label());
+        reece->getBusPorts().connect(reecedata, lookup_bus);
+
+        reece->getPorts().connect(reecedata, signal_nodes_);
+      }
+
+      for (const auto& repcedata : data.repce)
+      {
+        auto* repce = new Repce<ScalarT, IdxT>(repcedata);
+        addComponent(repce, repcedata.label());
+        repce->getBusPorts().connect(repcedata, lookup_bus);
+
+        repce->getPorts().connect(repcedata, signal_nodes_);
+      }
+
+      for (const auto& wtgaradata : data.wtgara)
+      {
+        auto* wtgara = new Wtgara<ScalarT, IdxT>(wtgaradata);
+        addComponent(wtgara, wtgaradata.label());
+
+        wtgara->getPorts().connect(wtgaradata, signal_nodes_);
+      }
+
+      for (const auto& wtgptbdata : data.wtgptb)
+      {
+        auto* wtgptb = new Wtgptb<ScalarT, IdxT>(wtgptbdata);
+        addComponent(wtgptb, wtgptbdata.label());
+
+        wtgptb->getPorts().connect(wtgptbdata, signal_nodes_);
+      }
+
+      for (const auto& wtgtadata : data.wtgta)
+      {
+        auto* wtgta = new Wtgta<ScalarT, IdxT>(wtgtadata);
+        addComponent(wtgta, wtgtadata.label());
+
+        wtgta->getPorts().connect(wtgtadata, signal_nodes_);
+      }
+
+      for (const auto& wtgtbdata : data.wtgtb)
+      {
+        auto* wtgtb = new Wtgtb<ScalarT, IdxT>(wtgtbdata);
+        addComponent(wtgtb, wtgtbdata.label());
+
+        wtgtb->getPorts().connect(wtgtbdata, signal_nodes_);
+      }
+
+      for (const auto& wtgtrqadata : data.wtgtrqa)
+      {
+        auto* wtgtrqa = new Wtgtrqa<ScalarT, IdxT>(wtgtrqadata);
+        addComponent(wtgtrqa, wtgtrqadata.label());
+
+        wtgtrqa->getPorts().connect(wtgtrqadata, signal_nodes_);
       }
 
       // Add constant signal sources
@@ -531,6 +604,17 @@ namespace GridKit
         offset += bus->size();
       }
 
+      root_components_.clear();
+      root_count_               = 0;
+      const auto register_roots = [this](ComponentT* child)
+      {
+        if (child->rootCount() > 0)
+        {
+          root_components_.push_back(child);
+          root_count_ += child->rootCount();
+        }
+      };
+
       for (const auto& component : components_)
       {
         const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
@@ -552,6 +636,7 @@ namespace GridKit
           component->setResidualIndex(j, global_offset + offset + j);
         }
 
+        register_roots(component);
         offset += component->size();
       }
 
@@ -566,6 +651,7 @@ namespace GridKit
 
         subsystem->bindChildren(global_offset + offset);
 
+        register_roots(subsystem);
         offset += subsystem->size();
       }
 
@@ -925,6 +1011,35 @@ namespace GridKit
       for (const auto& subsystem : subsystems_)
       {
         subsystem->updateTime(t, a);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::acceptStep()
+    {
+      for (auto* component : components_)
+        component->acceptStep();
+      for (auto* subsystem : subsystems_)
+        subsystem->acceptStep();
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::evaluateRoots(RealT* roots) const
+    {
+      for (const auto* child : root_components_)
+      {
+        child->evaluateRoots(roots);
+        roots += child->rootCount();
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::handleRoots(const int* directions)
+    {
+      for (auto* child : root_components_)
+      {
+        child->handleRoots(directions);
+        directions += child->rootCount();
       }
     }
 

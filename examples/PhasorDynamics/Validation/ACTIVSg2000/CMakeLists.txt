@@ -5,6 +5,6 @@ gridkit_example_add_file(ACTIVSg2000.solver.json)
 add_subdirectory(reference)
 
 add_test(
-  NAME ACTIVSg2000_validation
+  NAME ACTIVSg2000_simulation
   COMMAND DynamicSimulation ACTIVSg2000.solver.json
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

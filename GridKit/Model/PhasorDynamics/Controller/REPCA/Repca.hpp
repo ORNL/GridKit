@@ -157,9 +157,6 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        /// Smooth asymmetric frequency-droop response.
-        static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
-
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();

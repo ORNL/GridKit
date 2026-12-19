@@ -298,9 +298,9 @@ namespace GridKit
     protected:
       /// Check the local equilibrium before publishing any component outputs.
       template <typename ModelT, size_t N>
-      int finishInitialization(ModelT& model, const ScalarT (&y)[N], const ScalarT* wb, const ScalarT* ws)
+      int finishInitialization(ModelT& model, const ScalarT (&y)[N], const ScalarT* wb, const ScalarT* ws, size_t count = N)
       {
-        if (N != static_cast<size_t>(size_))
+        if (count > N || count != static_cast<size_t>(size_))
         {
           Log::error() << "Incorrect number of initial state variables\n";
           return 1;
@@ -315,7 +315,7 @@ namespace GridKit
         {
           model.evaluateInternalResidual(y, yp, wb, f);
         }
-        for (size_t i = 0; i < N; ++i)
+        for (size_t i = 0; i < count; ++i)
         {
           const RealT residual = static_cast<RealT>(f[i]);
           if (!std::isfinite(static_cast<RealT>(y[i])) || !std::isfinite(residual)
@@ -326,7 +326,7 @@ namespace GridKit
           }
         }
 
-        std::copy_n(y, N, y_.getData());
+        std::copy_n(y, count, y_.getData());
         y_.setDataUpdated();
         yp_.setToConst(ScalarT{ZERO<RealT>});
         if constexpr (std::is_same_v<ScalarT, DependencyTracking::Variable>)

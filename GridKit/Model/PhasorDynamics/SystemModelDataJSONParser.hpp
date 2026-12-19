@@ -151,6 +151,54 @@ namespace GridKit
           raw_component.get_to(regca);
           sm.regca.push_back(regca);
         }
+        else if (kind == "Regcb")
+        {
+          typename SystemModelData<RealT, IdxT>::RegcbDataT regcb;
+          raw_component.get_to(regcb);
+          sm.regcb.push_back(regcb);
+        }
+        else if (kind == "Reece")
+        {
+          typename SystemModelData<RealT, IdxT>::ReeceDataT reece;
+          raw_component.get_to(reece);
+          sm.reece.push_back(reece);
+        }
+        else if (kind == "Repce")
+        {
+          typename SystemModelData<RealT, IdxT>::RepceDataT repce;
+          raw_component.get_to(repce);
+          sm.repce.push_back(repce);
+        }
+        else if (kind == "Wtgara")
+        {
+          typename SystemModelData<RealT, IdxT>::WtgaraDataT wtgara;
+          raw_component.get_to(wtgara);
+          sm.wtgara.push_back(wtgara);
+        }
+        else if (kind == "Wtgptb")
+        {
+          typename SystemModelData<RealT, IdxT>::WtgptbDataT wtgptb;
+          raw_component.get_to(wtgptb);
+          sm.wtgptb.push_back(wtgptb);
+        }
+        else if (kind == "Wtgta")
+        {
+          typename SystemModelData<RealT, IdxT>::WtgtaDataT wtgta;
+          raw_component.get_to(wtgta);
+          sm.wtgta.push_back(wtgta);
+        }
+        else if (kind == "Wtgtb")
+        {
+          typename SystemModelData<RealT, IdxT>::WtgtbDataT wtgtb;
+          raw_component.get_to(wtgtb);
+          sm.wtgtb.push_back(wtgtb);
+        }
+        else if (kind == "Wtgtrqa")
+        {
+          typename SystemModelData<RealT, IdxT>::WtgtrqaDataT wtgtrqa;
+          raw_component.get_to(wtgtrqa);
+          sm.wtgtrqa.push_back(wtgtrqa);
+        }
         else if (kind == "Reecb")
         {
           typename SystemModelData<RealT, IdxT>::ReecbDataT reecb;
@@ -301,6 +349,16 @@ namespace GridKit
         }
         for (const auto key : Utilities::enum_values<InitialValue>())
         {
+          if constexpr (std::is_same_v<InitialValue, Controller::RepceInitialValues>)
+          {
+            // REPCE has a variable number of unit and shunt ports.
+            if (!Controller::requiredValue(data, key))
+            {
+              if (data.initial_values.contains(key))
+                throw std::invalid_argument(data.label() + ": unexpected " + std::string(Utilities::enum_name(key)));
+              continue;
+            }
+          }
           const auto name = Utilities::enum_name(key);
           if (name != "in_service" && name != "tap" && name != "phase")
           {
@@ -352,6 +410,14 @@ namespace GridKit
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.branch, signals);
       applyDeviceState(devices, sm.regca, signals);
+      applyDeviceState(devices, sm.regcb, signals);
+      applyDeviceState(devices, sm.reece, signals);
+      applyDeviceState(devices, sm.repce, signals);
+      applyDeviceState(devices, sm.wtgara, signals);
+      applyDeviceState(devices, sm.wtgptb, signals);
+      applyDeviceState(devices, sm.wtgta, signals);
+      applyDeviceState(devices, sm.wtgtb, signals);
+      applyDeviceState(devices, sm.wtgtrqa, signals);
       applyDeviceState(devices, sm.reecb, signals);
       applyDeviceState(devices, sm.repca, signals);
       applyDeviceState(devices, sm.genrou, signals);

@@ -155,6 +155,27 @@ namespace GridKit
       virtual IdxT sizeParams()                 = 0;
       virtual void updateTime(RealT t, RealT a) = 0;
 
+      /// Record the accepted solution at a solver return or event.
+      virtual void acceptStep()
+      {
+      }
+
+      /// Number of continuous event functions for forward integration.
+      virtual int rootCount() const
+      {
+        return 0;
+      }
+
+      /// Evaluate at a trial point without changing discrete history.
+      virtual void evaluateRoots(RealT*) const
+      {
+      }
+
+      /// Apply simultaneous crossings (-1 falling, +1 rising) at an accepted root.
+      virtual void handleRoots(const int*)
+      {
+      }
+
       /**
        * @brief Get the absolute tolerance for each variable in the model
        *

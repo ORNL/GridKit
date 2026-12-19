@@ -534,7 +534,7 @@ namespace GridKit
         // At zero initial Q both corrections vanish, leaving fq unrestricted.
         const ScalarT iq_rate = fq + use_rqmax_ * (Math::min(fq, Rqmax_) - fq)
                                 + use_rqmin_ * (Math::max(fq, Rqmin_) - fq);
-        const ScalarT fp_limited = rrpwr(ip, fp, Rpmax_);
+        const ScalarT fp_limited = Math::rrpwr(ip, fp, Rpmax_);
 
         // The LVPL ceiling moves with sensed voltage. Its rate is the exact
         // chain rule (inside() is the linseg slope mask and ramp' = sigmoid);

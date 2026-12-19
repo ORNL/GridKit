@@ -152,20 +152,8 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        /// Hinge width chosen so closed-circle leakage stays below the
-        /// initialization tolerance [p.u. current squared].
-        static constexpr RealT CURRENT_CIRCLE_KNEE =
-            INITIALIZATION_TOLERANCE / Math::MU<RealT>;
-
-        /// Smooth asymmetric slew-rate limiter.
-        [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
-
         /// Smooth anti-windup derivative within a moving symmetric band.
         [[gnu::always_inline]] static inline ScalarT awband(ScalarT state, ScalarT rate, ScalarT band);
-
-        /// Smooth nonnegative root of a current-circle squared radius.
-        template <typename ValueT>
-        [[gnu::always_inline]] static inline ValueT sqrtramp(ValueT x);
 
         /// Overflow-resistant difference of squares.
         template <typename ValueT>
@@ -175,9 +163,6 @@ namespace GridKit
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
-
-        static RealT logOneMinusExp(RealT x);
-        bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
 
         ScalarT& Vr();
         ScalarT& Vi();

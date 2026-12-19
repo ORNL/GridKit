@@ -87,6 +87,11 @@ namespace AnalysisManager
       retval = IDASetUserData(solver_, model_);
       checkOutput(retval, "IDASetUserData");
 
+      if (model_->rootCount() > 0)
+      {
+        checkOutput(IDARootInit(solver_, model_->rootCount(), Roots), "IDARootInit");
+      }
+
       // Tag differential variables
       tag_ = N_VClone(yy_);
       checkAllocation((void*) tag_, "N_VClone");
@@ -308,6 +313,7 @@ namespace AnalysisManager
       copyVec(yy_, model_->y());
       copyVec(yp_, model_->yp());
       model_->updateTime(t, 0.0);
+      model_->acceptStep();
     }
 
     template <class ScalarT, typename IdxT>
@@ -326,6 +332,42 @@ namespace AnalysisManager
             << ".\n";
         throw SundialsException();
       }
+    }
+
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data)
+    {
+      auto* model = static_cast<GridKit::Model::Evaluator<ScalarT, IdxT>*>(user_data);
+      copyVec(yy, model->y());
+      copyVec(yp, model->yp());
+      model->updateTime(t, 0.0);
+      model->evaluateRoots(roots);
+      return 0;
+    }
+
+    /// Commit discrete changes only after IDA has located the crossing.
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::advance(RealT tout, RealT& tret)
+    {
+      int status = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      while (status == IDA_ROOT_RETURN)
+      {
+        std::vector<int> directions(static_cast<size_t>(model_->rootCount()));
+        checkOutput(IDAGetRootInfo(solver_, directions.data()), "IDAGetRootInfo");
+        updateModelState(tret);
+        model_->handleRoots(directions.data());
+
+        // Keep differential states continuous and solve the new algebraic constraints.
+        checkOutput(IDAReInit(solver_, tret, yy_, yp_), "IDAReInit");
+        checkOutput(IDACalcIC(solver_, IDA_YA_YDP_INIT, tret + 0.1), "IDACalcIC");
+        checkOutput(IDAGetConsistentIC(solver_, yy_, yp_), "IDAGetConsistentIC");
+        if (tret == tout)
+        {
+          return IDA_SUCCESS;
+        }
+        status = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      }
+      return status;
     }
 
     /**
@@ -356,7 +398,7 @@ namespace AnalysisManager
     {
       const RealT tout = getMonitorTime(tf, dt_monitor, step, nsteps);
       RealT       tret;
-      auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+      auto        retval = advance(tout, tret);
       checkOutput(retval, "IDASolve");
 
       if (callback.has_value() || model_->monitoring())
@@ -465,7 +507,7 @@ namespace AnalysisManager
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, i, nsteps);
         RealT       tret;
-        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+        retval = advance(tout, tret);
         checkOutput(retval, "IDASolve");
 
         retval = IDAGetQuad(solver_, &tret, q_);

@@ -108,6 +108,14 @@ namespace GridKit
     {
       addDevices(data_.branch);
       addDevices(data_.regca);
+      addDevices(data_.regcb);
+      addDevices(data_.reece);
+      addDevices(data_.repce);
+      addDevices(data_.wtgara);
+      addDevices(data_.wtgptb);
+      addDevices(data_.wtgta);
+      addDevices(data_.wtgtb);
+      addDevices(data_.wtgtrqa);
       addDevices(data_.reecb);
       addDevices(data_.repca);
       addDevices(data_.genrou);
@@ -204,6 +212,14 @@ namespace GridKit
       top.signal.clear();
       top.branch.clear();
       top.regca.clear();
+      top.regcb.clear();
+      top.reece.clear();
+      top.repce.clear();
+      top.wtgara.clear();
+      top.wtgptb.clear();
+      top.wtgta.clear();
+      top.wtgtb.clear();
+      top.wtgtrqa.clear();
       top.reecb.clear();
       top.repca.clear();
       top.genrou.clear();
@@ -424,6 +440,14 @@ namespace GridKit
       IdxT device = 0;
       copyDevices(data_.branch, leaf, system.branch, device);
       copyDevices(data_.regca, leaf, system.regca, device);
+      copyDevices(data_.regcb, leaf, system.regcb, device);
+      copyDevices(data_.reece, leaf, system.reece, device);
+      copyDevices(data_.repce, leaf, system.repce, device);
+      copyDevices(data_.wtgara, leaf, system.wtgara, device);
+      copyDevices(data_.wtgptb, leaf, system.wtgptb, device);
+      copyDevices(data_.wtgta, leaf, system.wtgta, device);
+      copyDevices(data_.wtgtb, leaf, system.wtgtb, device);
+      copyDevices(data_.wtgtrqa, leaf, system.wtgtrqa, device);
       copyDevices(data_.reecb, leaf, system.reecb, device);
       copyDevices(data_.repca, leaf, system.repca, device);
       copyDevices(data_.genrou, leaf, system.genrou, device);

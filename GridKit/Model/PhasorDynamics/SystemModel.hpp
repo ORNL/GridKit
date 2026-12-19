@@ -116,6 +116,15 @@ namespace GridKit
       int evaluateJacobian() override;
 
       void updateTime(RealT t, RealT a) override;
+      void acceptStep() override;
+
+      int rootCount() const override
+      {
+        return root_count_;
+      }
+
+      void evaluateRoots(RealT* roots) const override;
+      void handleRoots(const int* directions) override;
 
       void addBus(BusT* bus);
       void addComponent(ComponentT* component, const std::string& label = "");
@@ -163,6 +172,8 @@ namespace GridKit
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
+      int                       root_count_{0};
+      std::vector<ComponentT*>  root_components_;
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
 

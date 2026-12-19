@@ -156,6 +156,9 @@ namespace AnalysisManager
       IdaStats getStats() const;
 
     private:
+      static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
+      int        advance(RealT tout, RealT& tret);
+
       static int Residual(RealT    t,
                           N_Vector yy,
                           N_Vector yp,
