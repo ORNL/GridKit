@@ -197,7 +197,7 @@ $s_i$                           | [-]    | Unit in-service status               
 
 ## Model Equations
 
-Functions: [`clamp`](../../../../CommonMath.md#clamp), [`antiwindup`](../../../../CommonMath.md#antiwindup), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`aslew`](../REECB/README.md#appendix-a-aslew), [`droop`](../REPCA/README.md#appendix-a-droop).
+Functions: [`clamp`](../../../../CommonMath.md#clamp), [`antiwindup`](../../../../CommonMath.md#antiwindup), [`deadband2`](../../../../CommonMath.md#type-ii-deadband), [`aslew`](../REECB/README.md#appendix-a-aslew).
 
 Let $k=k_\mathrm{base}$ and $g=1-s_\mathrm{frz}$.
 For a bound pair $Y$, define
@@ -214,8 +214,11 @@ For $j=1,2$, the frequency response uses
 
 ```math
 \begin{aligned}
-  e_j^f &= C_{\Delta f_j}\!\left(\text{deadband2}(f^\mathrm{ref}-f^\mathrm{meas};D_{2j-1}^f,D_{2j}^f)\right) \\
-  d_j &= \text{droop}(e_j^f;D_{\mathrm{dn},j},D_{\mathrm{up},j})
+  [x]_+ &= \tfrac{1}{2}(x+|x|) \\
+  \Delta f &= f^\mathrm{ref}-f^\mathrm{meas} \\
+  b_j &= [\Delta f-D_{2j}^f]_+-[D_{2j-1}^f-\Delta f]_+ \\
+  e_j^f &= \min(\Delta f_j^{\max},\max(\Delta f_j^{\min},b_j)) \\
+  d_j &= D_{\mathrm{up},j}[e_j^f]_+-D_{\mathrm{dn},j}[-e_j^f]_+
 \end{aligned}
 ```
 

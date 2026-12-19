@@ -30,7 +30,7 @@ reference file describe the original case.
 
 ## Generator outage
 
-[`GeneratorOutage.solver.json`](GeneratorOutage.solver.json) opens transformer
+`GeneratorOutage.solver.json` opens transformer
 `branch_7099_7095_1` at 1 s. This isolates the generator at bus 7099 without
 tripping its turbine. Wind speeds stay at 10.0 and 10.5 m/s.
 
@@ -48,15 +48,11 @@ each at its initial value of 1 p.u.
 
 ## Wind ramp
 
-[`WindRamp.solver.json`](WindRamp.solver.json) drives the two Aerodynamics
-groups with synthetic wind speeds from [`wind_ramp.csv`](wind_ramp.csv).
+`WindRamp.solver.json` drives the two Aerodynamics
+groups with synthetic wind speeds from `wind_ramp.csv`.
 The speeds fall from 10.0 and 10.5 m/s to 5.0 and 5.5 m/s over 480 s
 and stay constant for 120 s. All 334 synchronous machines remain connected.
 Primary governor response leaves a small frequency offset.
-
-The smoothed REPCE deadband allows a small response inside ±0.036 Hz.
-At low wind, the WTGPTB pitch state reaches about −0.054°.
-Aerodynamics uses zero pitch for negative inputs.
 
 ![Wind ramp and frequency](figures/WindRamp/ACTIVSg2000.wind.png)
 
@@ -79,3 +75,48 @@ cd "build/$example"
 python3 "$src/plot_outage.py"
 python3 "$src/plot_wind.py"
 ```
+
+## Texas wind observations
+
+`TexasWind.solver.json` replays 00:10–01:40 UTC on
+29 March 2024. `texas_wind.csv` contains
+[five-minute ASOS observations](https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?network=TX_ASOS&station=MAF&station=VCT&station=CRP&data=sknt&year1=2024&month1=3&day1=29&year2=2024&month2=3&day2=30&tz=Etc%2FUTC&format=onlycomma&latlon=yes&elev=no&missing=M&trace=T&direct=no&report_type=1)
+from the Iowa Environmental Mesonet. Speeds in m/s equal `sknt` × 1852/3600.
+The study uses airport measurements directly as regional proxies without
+a hub-height correction.
+
+Station | Plant buses | Turbines | Initial MW
+--------|-------------|----------|-----------
+Midland (MAF) | 9 | 95 | 153.04
+Victoria (VCT) | 12 | 819 | 1310.71
+Corpus Christi (CRP) | 13 | 575 | 921.25
+
+The synthetic fleet replaces part of unit 1 at each selected generator
+terminal. The share is 12.5% near Midland and 45% elsewhere, capped at
+300 MW per plant. Initial bus injections are unchanged. Each plant uses
+a local PMU and REPCE voltage control. Turbines are rated at 2 MVA and
+start near 1.6 MW. The first wind sample determines initial blade pitch.
+
+At buses with multiple voltage regulators, the generated case uses
+automatic `Ke` for IEEET1. This includes the 34 wind plant buses and
+eight buses with parallel synchronous machines. The study recomputes
+`vref` to preserve initial field voltages.
+
+Run this study separately from the repository root.
+
+```bash
+example=examples/PhasorDynamics/Validation/ACTIVSg2000
+src="$PWD/$example"
+app="$PWD/build/application/PhasorDynamics/DynamicSimulation"
+cmake --build build --target DynamicSimulation
+cd "build/$example"
+python3 prepare_texas_wind.py
+"$app" TexasWind.solver.json
+python3 "$src/plot_texas_wind.py"
+```
+
+![Texas wind and generation](figures/TexasWind/ACTIVSg2000.generation.png)
+![Frequency response](figures/TexasWind/ACTIVSg2000.frequency.png)
+![Power balance](figures/TexasWind/ACTIVSg2000.balance.png)
+![Wind turbine response](figures/TexasWind/ACTIVSg2000.turbines.png)
+![Network voltage](figures/TexasWind/ACTIVSg2000.voltage.png)

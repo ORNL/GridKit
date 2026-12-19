@@ -133,6 +133,58 @@ namespace GridKit::Testing
       return success.report(__func__);
     }
 
+    TestOutcome windLimits()
+    {
+      using Pitch                  = PhasorDynamics::Wind::WtgptbInternalVariables;
+      auto  fixture                = data_;
+      auto& params                 = fixture.repce.front().parameters;
+      params[PlantParameter::Tpfr] = 1.;
+      params[PlantParameter::Tsfr] = 1.;
+      params[PlantParameter::Ddn]  = 10.;
+      params[PlantParameter::Dup1] = 5.;
+      System     system(fixture);
+      TestStatus success  = true;
+      success            *= system.allocate() == 0;
+      success            *= system.initialize() == 0;
+
+      auto*       plant = system.getComponent(fixture.repce.front().label());
+      auto&       freq  = plant->y().getData()[index(Repce::FMEAS)];
+      const auto* f     = plant->getResidual().getData();
+      for (double deviation : {-0.00059, 0.00059})
+      {
+        freq = 1. + deviation;
+        system.evaluateResidual();
+        success *= f[index(Repce::PF1)] == 0. && f[index(Repce::PF2)] == 0.;
+      }
+      freq = 1.001;
+      system.evaluateResidual();
+      success *= std::abs(f[index(Repce::PF1)] + 0.004) < 1e-12;
+      freq     = 0.996;
+      system.evaluateResidual();
+      success *= std::abs(f[index(Repce::PF1)] - 0.068) < 1e-12;
+      success *= std::abs(f[index(Repce::PF2)] - 0.005) < 1e-12;
+      freq     = 0.94;
+      system.evaluateResidual();
+      success *= std::abs(f[index(Repce::PF1)] - 1.) < 1e-12;
+
+      auto*       pitch = system.getComponent(fixture.wtgptb.front().label());
+      auto*       y     = pitch->y().getData();
+      const auto* rate  = pitch->getResidual().getData();
+      for (double stop : {0., 30.})
+      {
+        const double direction  = stop == 0. ? -1. : 1.;
+        y[index(Pitch::THETA)]  = stop;
+        y[index(Pitch::THETAW)] = stop;
+        y[index(Pitch::THETAC)] = direction;
+        system.evaluateResidual();
+        success                 *= rate[index(Pitch::THETA)] == 0.;
+        y[index(Pitch::THETAC)]  = -direction;
+        system.evaluateResidual();
+        success *= std::abs(rate[index(Pitch::THETA)] + direction / 0.3) < 1e-12;
+      }
+      return success.report(__func__);
+    }
+
     TestOutcome windSpeed()
     {
       TestStatus       success = true;

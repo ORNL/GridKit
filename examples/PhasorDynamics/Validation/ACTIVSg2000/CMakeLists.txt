@@ -9,6 +9,10 @@ gridkit_example_add_file(plot_outage.py)
 gridkit_example_add_file(WindRamp.solver.json)
 gridkit_example_add_file(wind_ramp.csv)
 gridkit_example_add_file(plot_wind.py)
+gridkit_example_add_file(TexasWind.solver.json)
+gridkit_example_add_file(texas_wind.csv)
+gridkit_example_add_file(prepare_texas_wind.py)
+gridkit_example_add_file(plot_texas_wind.py)
 add_subdirectory(reference)
 
 add_test(

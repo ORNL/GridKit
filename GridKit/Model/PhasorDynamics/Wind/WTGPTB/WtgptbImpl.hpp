@@ -206,16 +206,20 @@ namespace GridKit
         constexpr auto PORD     = static_cast<size_t>(ExternalVariablesT::PORD);
         constexpr auto PREF     = static_cast<size_t>(ExternalVariablesT::PREF);
 
-        const ValueT fw   = Math::antiwindup(y[XPIW], Kiw_ * y[EOMEGA], Thetawmin_, Thetawmax_);
-        const ValueT fc   = Math::antiwindup(y[XPIC], Kic_ * y[EP], Thetacmin_, Thetacmax_);
-        const ValueT rate = (y[THETAW] + y[THETAC] - y[THETA]) / Ttheta_;
-        f[XPIW]           = -yp[XPIW] + Math::antiwindup(y[THETA], fw, Thetamin_, Thetamax_);
-        f[XPIC]           = -yp[XPIC] + Math::antiwindup(y[THETA], fc, Thetamin_, Thetamax_);
-        f[THETA]          = -yp[THETA] + Math::antiwindup(y[THETA], Math::aslew(rate, dThetamin_, dThetamax_), Thetamin_, Thetamax_);
-        f[EP]             = -y[EP] + this->toComponentBase(ws[PORD] - ws[PREF]);
-        f[EOMEGA]         = -y[EOMEGA] + ws[OMEGAT] - ws[OMEGAREF] + Kcc_ * y[EP];
-        f[THETAW]         = -y[THETAW] + Math::clamp(Kpw_ * y[EOMEGA] + y[XPIW], Thetawmin_, Thetawmax_);
-        f[THETAC]         = -y[THETAC] + Math::clamp(Kpc_ * y[EP] + y[XPIC], Thetacmin_, Thetacmax_);
+        const ValueT fw       = Math::antiwindup(y[XPIW], Kiw_ * y[EOMEGA], Thetawmin_, Thetawmax_);
+        const ValueT fc       = Math::antiwindup(y[XPIC], Kic_ * y[EP], Thetacmin_, Thetacmax_);
+        const auto   positive = [](const ValueT& x)
+        { return 0.5 * (x + std::abs(x)); };
+        const ValueT command = y[THETAW] + y[THETAC];
+        const ValueT target  = Thetamin_ + positive(command - Thetamin_) - positive(command - Thetamax_);
+        const ValueT rate    = (target - y[THETA]) / Ttheta_;
+        f[XPIW]              = -yp[XPIW] + Math::antiwindup(command, fw, Thetamin_, Thetamax_);
+        f[XPIC]              = -yp[XPIC] + Math::antiwindup(command, fc, Thetamin_, Thetamax_);
+        f[THETA]             = -yp[THETA] + Math::aslew(rate, dThetamin_, dThetamax_);
+        f[EP]                = -y[EP] + this->toComponentBase(ws[PORD] - ws[PREF]);
+        f[EOMEGA]            = -y[EOMEGA] + ws[OMEGAT] - ws[OMEGAREF] + Kcc_ * y[EP];
+        f[THETAW]            = -y[THETAW] + Math::clamp(Kpw_ * y[EOMEGA] + y[XPIW], Thetawmin_, Thetawmax_);
+        f[THETAC]            = -y[THETAC] + Math::clamp(Kpc_ * y[EP] + y[XPIC], Thetacmin_, Thetacmax_);
 
         return 0;
       }

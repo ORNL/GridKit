@@ -20,6 +20,18 @@ namespace GridKit
     {
       using Log = ::GridKit::Utilities::Logger;
 
+      // Frequency deadbands can be much narrower than the shared smooth ramp.
+      template <typename scalar_type, typename index_type>
+      template <typename ValueT>
+      [[gnu::always_inline]] inline ValueT Repce<scalar_type, index_type>::frequencyResponse(const ValueT& df, RealT lower, RealT upper, RealT minimum, RealT maximum, RealT down, RealT up)
+      {
+        const auto positive = [](const ValueT& x)
+        { return 0.5 * (x + std::abs(x)); };
+        const ValueT error   = positive(df - upper) - positive(lower - df);
+        const ValueT limited = error + positive(minimum - error) - positive(error - maximum);
+        return up * positive(limited) - down * positive(-limited);
+      }
+
       template <typename scalar_type, typename index_type>
       Repce<scalar_type, index_type>::Repce(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
@@ -184,8 +196,8 @@ namespace GridKit
         const RealT ctrl = VcompFlag_ ? ldc : v + Kc_ * q;
         const RealT freq = Math::clamp(freq_, frmin_, frmax_);
         const RealT df   = freqref_ - freq;
-        const RealT pf1  = Math::droop(Math::clamp(Math::deadband2(df, fdbd1_, fdbd2_), dfmin_, dfmax_), Ddn_, Dup_);
-        const RealT pf2  = Math::droop(Math::clamp(Math::deadband2(df, fdbd3_, fdbd4_), dfmin1_, dfmax1_), Ddn1_, Dup1_);
+        const RealT pf1  = frequencyResponse(df, fdbd1_, fdbd2_, dfmin_, dfmax_, Ddn_, Dup_);
+        const RealT pf2  = frequencyResponse(df, fdbd3_, fdbd4_, dfmin1_, dfmax1_, Ddn1_, Dup1_);
         const RealT plim = this->toComponentBase(pref_);
         const RealT qlim = Math::clamp(this->toComponentBase(qref_), Qrefmin_, Qrefmax_);
         const RealT pset = Math::clamp(plim + this->toComponentBase(paux_) + Freqflag_ * pf1 + SFRflag_ * pf2, Prefmin_, Prefmax_);
@@ -510,8 +522,8 @@ namespace GridKit
         const ValueT v    = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
         const ValueT ldc  = std::sqrt(vr * vr + vi * vi);
         const ValueT df   = ws[FREQREF] - y[FMEAS];
-        const ValueT d1   = Math::droop(Math::clamp(Math::deadband2(df, fdbd1_, fdbd2_), dfmin_, dfmax_), Ddn_, Dup_);
-        const ValueT d2   = Math::droop(Math::clamp(Math::deadband2(df, fdbd3_, fdbd4_), dfmin1_, dfmax1_), Ddn1_, Dup1_);
+        const ValueT d1   = frequencyResponse(df, fdbd1_, fdbd2_, dfmin_, dfmax_, Ddn_, Dup_);
+        const ValueT d2   = frequencyResponse(df, fdbd3_, fdbd4_, dfmin1_, dfmax1_, Ddn1_, Dup1_);
         const ValueT vref = Math::clamp(ws[VREF], Vrefmin_, Vrefmax_) + ws[VAUX];
         const ValueT loss = y[PSET] * y[PSET] + y[QSET] * y[QSET];
         const ValueT yqv  = Math::clamp(y[XPIQV] + Kpqv_ * y[EQV], qlower_, qupper_);

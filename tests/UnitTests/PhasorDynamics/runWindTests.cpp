@@ -8,6 +8,7 @@ int main(int argc, char** argv)
   GridKit::Testing::WindTests      test(argv[1]);
   result += test.equilibrium();
   result += test.frequency();
+  result += test.windLimits();
   result += test.windSpeed();
   result += test.validation();
   result += test.activeCurrent();

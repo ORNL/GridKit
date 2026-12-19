@@ -144,6 +144,9 @@ namespace GridKit
         void handleRoots(const int* directions) override;
 
       private:
+        template <typename ValueT>
+        static ValueT frequencyResponse(const ValueT& df, RealT lower, RealT upper, RealT minimum, RealT maximum, RealT down, RealT up);
+
         std::vector<std::vector<size_t>> jacobian_rows_;
 
         void                      initializeParameters(const ModelDataT& data);

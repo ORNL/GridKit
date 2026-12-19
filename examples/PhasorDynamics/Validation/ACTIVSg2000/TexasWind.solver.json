@@ -1,0 +1,17 @@
+{
+    "system_model_file": "TexasWind.case.json",
+    "state_file": "TexasWind.state.json",
+    "inputs": [
+        {
+            "file_name": "texas_wind.csv",
+            "method": "pchip",
+            "signal_map": {"midland_ms": 1335, "victoria_ms": 1336, "corpus_christi_ms": 1337}
+        }
+    ],
+    "output_file": "TexasWind.csv",
+    "dt_monitor": 5.0,
+    "tmax": 5400.0,
+    "max_steps": 5000,
+    "rel_tol": 1e-6,
+    "abs_tol": 1e-7
+}

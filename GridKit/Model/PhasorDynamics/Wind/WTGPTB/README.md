@@ -92,7 +92,9 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 ```math
 \begin{aligned}
-  A_\theta(f) &= \text{antiwindup}(\theta,f;\theta^{\min},\theta^{\max}) \\
+  u &= \theta_\mathrm{w}+\theta_\mathrm{c} \\
+  \theta^\mathrm{cmd} &= \min(\theta^{\max},\max(\theta^{\min},u)) \\
+  A_\theta(f) &= \text{antiwindup}(u,f;\theta^{\min},\theta^{\max}) \\
   A_j(f) &= \text{antiwindup}(x_j^\mathrm{PI},f;\theta_j^{\min},\theta_j^{\max}),
     \quad j\in\{\mathrm{w},\mathrm{c}\}
 \end{aligned}
@@ -106,8 +108,8 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 \begin{aligned}
   0 &= -\dot{x}_\mathrm{w}^\mathrm{PI}+A_\theta(A_\mathrm{w}(K_\mathrm{iw}e_\omega)) \\
   0 &= -\dot{x}_\mathrm{c}^\mathrm{PI}+A_\theta(A_\mathrm{c}(K_\mathrm{ic}e_P)) \\
-  0 &= -\dot{\theta}+A_\theta\!\left(\text{aslew}\!\left(
-    \dfrac{\theta_\mathrm{w}+\theta_\mathrm{c}-\theta}{T_\theta};R_\theta^{\min},R_\theta^{\max}\right)\right)
+  0 &= -\dot{\theta}+\text{aslew}\!\left(
+    \dfrac{\theta^\mathrm{cmd}-\theta}{T_\theta};R_\theta^{\min},R_\theta^{\max}\right)
 \end{aligned}
 ```
 
