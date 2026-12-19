@@ -301,6 +301,36 @@ namespace GridKit
     };
 
     template <class ScalarT, typename IdxT>
+    class PulseEvaluator : public NullEvaluator<ScalarT, IdxT>
+    {
+    public:
+      using RealT = typename NullEvaluator<ScalarT, IdxT>::RealT;
+
+      int tagDifferentiable() override
+      {
+        this->tag_ = {true};
+        return 0;
+      }
+
+      void updateTime(RealT t, RealT) override
+      {
+        t_ = t;
+      }
+
+      int evaluateResidual() override
+      {
+        // A unit-area cubic pulse after a long equilibrium.
+        const auto x          = std::max(1.0 - std::abs(t_ - 121.0), 0.0);
+        this->f_.getData()[0] = this->yp_.getData()[0] - x * x * (3.0 - 2.0 * x);
+        this->f_.setDataUpdated();
+        return 0;
+      }
+
+    private:
+      RealT t_{};
+    };
+
+    template <class ScalarT, typename IdxT>
     class AlgebraicErrorControlEvaluator : public NullEvaluator<ScalarT, IdxT>
     {
     protected:
@@ -523,6 +553,42 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome stopTimes()
+      {
+        TestStatus                           status = true;
+        Model::PulseEvaluator<ScalarT, IdxT> model;
+        Ida<ScalarT, IdxT>                   ida(&model);
+        ida.setTolerance(1.0e-9, 1.0e-11);
+        ida.setStopTimes({122.0, 120.0, 121.0, 120.0});
+        ida.configureSimulation();
+
+        ida.initializeSimulation(0.0, false);
+        ida.runSimulation(180.0);
+        status *= isEqual(model.y().getData()[0], 1.0, 1.0e-6);
+
+        ida.getDefaultInitialCondition();
+        ida.initializeSimulation(0.0, false);
+        std::vector<double> samples;
+        ida.runSimulation(180.0, 60.0, [&](double t)
+                          { samples.push_back(t); });
+        status *= (samples == std::vector<double>{60.0, 120.0, 180.0});
+        status *= isEqual(model.y().getData()[0], 1.0, 1.0e-6);
+        return status.report(__func__);
+      }
+
+      TestOutcome maxStepSize()
+      {
+        TestStatus                          status = true;
+        Model::NullEvaluator<ScalarT, IdxT> model;
+        Ida<ScalarT, IdxT>                  ida(&model);
+        ida.setMaxStepSize(0.01);
+        ida.configureSimulation();
+        ida.initializeSimulation(0.0, false);
+        ida.runSimulation(1.0);
+        status *= (ida.getStats().num_steps_ >= 100);
+        return status.report(__func__);
+      }
+
       TestOutcome fixedStep()
       {
         const unsigned n_steps = 32;
@@ -533,6 +599,7 @@ namespace GridKit
 
         Ida<double, size_t> ida(&model);
         ida.setFixedStep(1.0 / n_steps);
+        ida.setStopTimes({0.1, 0.2});
         ida.setTolerance(tol);
         ida.configureSimulation();
 

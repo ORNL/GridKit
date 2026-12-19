@@ -518,9 +518,22 @@ namespace GridKit
 
       TestOutcome signalInputs()
       {
-        TestStatus status    = true;
-        const auto directory = std::filesystem::path("../../DynamicSimulation/Toy/SignalInputs");
-        auto       study     = parseStudyData(directory / "Voltage.solver.json");
+        TestStatus status     = true;
+        const auto directory  = std::filesystem::path("../../DynamicSimulation/Toy/SignalInputs");
+        auto       study      = parseStudyData(directory / "Voltage.solver.json");
+        status               *= study.dt_max == 0.0;
+        status               *= study.input_times.size() == 19 && study.input_times.front() == 0.25 && study.input_times.back() == study.tmax;
+
+        json options         = {{"system_model_file", "test.case.json"}, {"tmax", 4.0}, {"dt_max", 0.1}};
+        status              *= options.get<StudyData>().dt_max == 0.1;
+        options["dt_fixed"]  = 0.01;
+        status              *= throws<std::invalid_argument>([&]()
+                                                { options.get<StudyData>(); });
+        options["dt_fixed"]  = 0.0;
+        options["dt_max"]    = -1.0;
+        status              *= throws<std::invalid_argument>([&]()
+                                                { options.get<StudyData>(); });
+
         study.model_data.monitor_sink.clear();
         SystemModel<RealT, IdxT> sys(study.model_data);
         sys.allocate();

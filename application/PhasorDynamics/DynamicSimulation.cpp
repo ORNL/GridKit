@@ -1,6 +1,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
@@ -59,6 +60,8 @@ int runApplication(int argc, const char* argv[])
   Ida<scalar_type, index_type> ida(&sys);
   ida.setTolerance(study.rel_tol, study.abs_tol);
   ida.setFixedStep(study.dt_fixed);
+  ida.setMaxStepSize(study.dt_max);
+  ida.setStopTimes(std::move(study.input_times));
   ida.setMaxSteps(study.max_steps);
   ida.setMaxOrder(study.max_order);
   ida.setConsistentICType(study.consistent_ic_type);

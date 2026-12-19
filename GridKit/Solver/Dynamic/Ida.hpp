@@ -5,6 +5,7 @@
 #include <functional>
 #include <iostream>
 #include <optional>
+#include <vector>
 
 #include <nvector/nvector_serial.h>
 #include <sundials/sundials_context.h>
@@ -137,6 +138,8 @@ namespace AnalysisManager
       void printFinalStats() const;
 
       void setFixedStep(ScalarT time_step);
+      void setMaxStepSize(RealT max_step_size);
+      void setStopTimes(std::vector<RealT> times);
       void setBackwardFixedStep(ScalarT time_step);
       using DynamicSolver<ScalarT, IdxT>::setTolerance;
       void setTolerance(ScalarT rel_tol, ScalarT abs_tol_override) override;
@@ -157,7 +160,8 @@ namespace AnalysisManager
 
     private:
       static int Roots(RealT t, N_Vector yy, N_Vector yp, RealT* roots, void* user_data);
-      int        advance(RealT tout, RealT& tret);
+      void       setNextStopTime(RealT t);
+      int        advance(RealT tout, RealT& tret, int* ncheck = nullptr);
 
       static int Residual(RealT    t,
                           N_Vector yy,
@@ -229,6 +233,8 @@ namespace AnalysisManager
       int backwardID_{};
 
       RealT               time_step_{};
+      RealT               max_step_size_{};
+      std::vector<RealT>  stop_times_;
       RealT               rel_tol_{DEFAULT_REL_TOL};
       RealT               abs_tol_override_{};
       IdxT                max_steps_{};
@@ -261,6 +267,7 @@ namespace AnalysisManager
 
       void setIDAOptions(void*   mem,
                          ScalarT time_step,
+                         RealT   max_step_size,
                          ScalarT rel_tol,
                          ScalarT abs_tol_override,
                          IdxT    max_steps,

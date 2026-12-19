@@ -13,6 +13,7 @@
   `rel_tol`            | Relative solver tolerance (default: 1.0e-7)
   `abs_tol`            | Absolute solver tolerance override (default: 1.0e-9)
   `dt_fixed`           | Fixed solver time step size, or 0 for adaptive stepping (default: 0)
+  `dt_max`             | Maximum adaptive step in seconds, or 0 for no limit. Mutually exclusive with positive `dt_fixed` (default: 0)
   `max_steps`          | Maximum number of solver time steps, 0 for the IDA default, or a negative number for unlimited steps (default: 0)
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
@@ -45,6 +46,10 @@ Each signal can have only one source.
 Paths are relative to the solver file. Each numeric CSV needs a header and at
 least two samples. The `t` column gives strictly increasing times in seconds
 covering zero through `tmax`. Values use the receiving port's units and system base.
+
+Adaptive integration stops at each sample time without restarting or adding
+monitor rows. Use `dt_max` to limit steps between samples. With fixed stepping,
+choose `dt_fixed` small enough to resolve the input.
 
 | Method | Fit |
 | --- | --- |

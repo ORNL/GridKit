@@ -2,6 +2,7 @@
 #include <exception>
 #include <filesystem>
 #include <future>
+#include <utility>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -39,6 +40,8 @@ TestStatus runStudy(StudyData study_data)
   Ida<scalar_type, index_type> ida(&sys);
   ida.setTolerance(study_data.rel_tol, study_data.abs_tol);
   ida.setFixedStep(study_data.dt_fixed);
+  ida.setMaxStepSize(study_data.dt_max);
+  ida.setStopTimes(std::move(study_data.input_times));
   ida.setMaxSteps(study_data.max_steps);
   ida.setMaxOrder(study_data.max_order);
   ida.setConsistentICType(study_data.consistent_ic_type);

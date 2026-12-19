@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -81,6 +83,10 @@ namespace GridKit
       double                                         abs_tol;
       /// fixed solver time step size, or 0 for adaptive stepping
       double                                         dt_fixed;
+      /// maximum adaptive time step size, or 0 for no limit
+      double                                         dt_max;
+      /// sample times from the input files
+      std::vector<double>                            input_times;
       /// maximum number of solver time steps, or 0 for the IDA default
       std::size_t                                    max_steps;
       /// maximum IDA integration method order
@@ -112,11 +118,12 @@ namespace GridKit
     inline constexpr double DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
     inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
 
-    void readSignalInputs(const json& inputs, const fs::path& directory, double tmax, SystemModelData<>& model)
+    std::vector<double> readSignalInputs(const json& inputs, const fs::path& directory, double tmax, SystemModelData<>& model)
     {
       using Utilities::Interpolation;
 
       std::map<fs::path, Utilities::CSVData> tables;
+      std::vector<double>                    times;
       for (const auto& input : inputs.get_ref<const json::array_t&>())
       {
         const auto path   = (directory / input.at("file_name").get<fs::path>()).lexically_normal();
@@ -171,7 +178,17 @@ namespace GridKit
           model.signal_inputs.emplace(signal_id, [curve](double time)
                                       { return (*curve)(time); });
         }
+        if (inserted)
+        {
+          const auto first = std::upper_bound(t.begin(), t.end(), 0.0);
+          times.insert(times.end(), first, std::lower_bound(first, t.end(), tmax));
+        }
       }
+      if (!tables.empty())
+      {
+        times.push_back(tmax);
+      }
+      return times;
     }
 
     /**
@@ -192,9 +209,14 @@ namespace GridKit
       }
       c.dt_monitor = j.value("dt_monitor", 0.0);
       j.at("tmax").get_to(c.tmax);
-      c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
-      c.abs_tol            = j.value("abs_tol", DEFAULT_SOLVER_ABS_TOL);
-      c.dt_fixed           = j.value("dt_fixed", 0.0);
+      c.rel_tol  = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
+      c.abs_tol  = j.value("abs_tol", DEFAULT_SOLVER_ABS_TOL);
+      c.dt_fixed = j.value("dt_fixed", 0.0);
+      c.dt_max   = j.value("dt_max", 0.0);
+      if (!std::isfinite(c.dt_max) || c.dt_max < 0 || (c.dt_fixed != 0 && c.dt_max != 0))
+      {
+        throw std::invalid_argument("dt_max must be finite, nonnegative and zero for fixed stepping");
+      }
       c.max_steps          = j.value("max_steps", std::size_t{0});
       c.max_order          = j.value("max_order", 5);
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
@@ -375,7 +397,7 @@ namespace GridKit
 
       if (j.contains("inputs"))
       {
-        readSignalInputs(j.at("inputs"), loc, data.tmax, data.model_data);
+        data.input_times = readSignalInputs(j.at("inputs"), loc, data.tmax, data.model_data);
       }
 
       std::string model_output_file;

@@ -7,6 +7,8 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 
 #include <idas/idas.h>
 #include <idas/idas_ls.h>
@@ -101,7 +103,7 @@ namespace AnalysisManager
       retval = IDASetId(solver_, tag_);
       checkOutput(retval, "IDASetId");
 
-      setIDAOptions(solver_, time_step_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
+      setIDAOptions(solver_, time_step_, max_step_size_, rel_tol_, abs_tol_override_, max_steps_, max_order_, suppress_alg_);
 
       // Set up linear solver
       return this->configureLinearSolver();
@@ -261,6 +263,7 @@ namespace AnalysisManager
         copyVec(yp_, model_->yp());
       }
 
+      setNextStopTime(t0);
       if (model_->monitoring())
       {
         updateModelState(t0);
@@ -345,29 +348,56 @@ namespace AnalysisManager
       return 0;
     }
 
-    /// Commit discrete changes only after IDA has located the crossing.
+    /// IDA can step past an output request, so arm the next stop before integrating.
     template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::advance(RealT tout, RealT& tret)
+    void Ida<ScalarT, IdxT>::setNextStopTime(RealT t)
     {
-      int status = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
-      while (status == IDA_ROOT_RETURN)
+      if (time_step_ != 0 || stop_times_.empty())
       {
-        std::vector<int> directions(static_cast<size_t>(model_->rootCount()));
-        checkOutput(IDAGetRootInfo(solver_, directions.data()), "IDAGetRootInfo");
-        updateModelState(tret);
-        model_->handleRoots(directions.data());
+        return;
+      }
+      const auto next = std::upper_bound(stop_times_.begin(), stop_times_.end(), t);
+      if (next != stop_times_.end())
+      {
+        checkOutput(IDASetStopTime(solver_, *next), "IDASetStopTime");
+      }
+      else
+      {
+        // IDAReInit preserves any pending stop.
+        checkOutput(IDAClearStopTime(solver_), "IDAClearStopTime");
+      }
+    }
 
-        // Keep differential states continuous and solve the new algebraic constraints.
-        checkOutput(IDAReInit(solver_, tret, yy_, yp_), "IDAReInit");
-        checkOutput(IDACalcIC(solver_, IDA_YA_YDP_INIT, tret + 0.1), "IDACalcIC");
-        checkOutput(IDAGetConsistentIC(solver_, yy_, yp_), "IDAGetConsistentIC");
+    template <class ScalarT, typename IdxT>
+    int Ida<ScalarT, IdxT>::advance(RealT tout, RealT& tret, int* ncheck)
+    {
+      for (;;)
+      {
+        const int status = ncheck ? IDASolveF(solver_, tout, &tret, yy_, yp_, IDA_NORMAL, ncheck)
+                                  : IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
+        if (status != IDA_ROOT_RETURN && status != IDA_TSTOP_RETURN)
+        {
+          return status;
+        }
+
+        // Only a root changes the algebraic constraints. Keep IDA history at stops.
+        if (status == IDA_ROOT_RETURN)
+        {
+          std::vector<int> directions(static_cast<size_t>(model_->rootCount()));
+          checkOutput(IDAGetRootInfo(solver_, directions.data()), "IDAGetRootInfo");
+          updateModelState(tret);
+          model_->handleRoots(directions.data());
+
+          checkOutput(IDAReInit(solver_, tret, yy_, yp_), "IDAReInit");
+          checkOutput(IDACalcIC(solver_, IDA_YA_YDP_INIT, tret + 0.1), "IDACalcIC");
+          checkOutput(IDAGetConsistentIC(solver_, yy_, yp_), "IDAGetConsistentIC");
+        }
+        setNextStopTime(tret);
         if (tret == tout)
         {
           return IDA_SUCCESS;
         }
-        status = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
       }
-      return status;
     }
 
     /**
@@ -606,6 +636,7 @@ namespace AnalysisManager
 
       setIDAOptions(IDAGetAdjIDABmem(solver_, backwardID_),
                     backward_time_step_,
+                    0,
                     backward_rel_tol_,
                     backward_abs_tol_override_,
                     backward_max_steps_,
@@ -695,7 +726,7 @@ namespace AnalysisManager
       {
         const RealT tout = getMonitorTime(tf, dt_monitor, i, nsteps);
         RealT       tret;
-        retval = IDASolveF(solver_, tout, &tret, yy_, yp_, IDA_NORMAL, &ncheck);
+        retval = advance(tout, tret, &ncheck);
         checkOutput(retval, "IDASolveF");
 
         retval = IDAGetQuad(solver_, &tret, q_);
@@ -1149,6 +1180,27 @@ namespace AnalysisManager
       time_step_ = time_step;
     }
 
+    /// Limit adaptive steps without changing the error test or method order.
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setMaxStepSize(RealT max_step_size)
+    {
+      max_step_size_ = max_step_size;
+    }
+
+    /// Times the adaptive integrator must reach independently of monitor output.
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setStopTimes(std::vector<RealT> times)
+    {
+      if (std::any_of(times.begin(), times.end(), [](RealT t)
+                      { return !std::isfinite(t); }))
+      {
+        throw std::invalid_argument("Stop times must be finite");
+      }
+      std::sort(times.begin(), times.end());
+      times.erase(std::unique(times.begin(), times.end()), times.end());
+      stop_times_ = std::move(times);
+    }
+
     /**
      * @brief Set fixed step size and tolerances for the nonlinear solver for
      *        the backward simulation
@@ -1338,6 +1390,7 @@ namespace AnalysisManager
      *
      * @param mem The IDA memory (either forward or backward)
      * @param time_step The fixed step size to use
+     * @param max_step_size Maximum adaptive step size, or 0 for no limit
      * @param rel_tol The relative tolerance to use for the nonlinear solver
      * @param abs_tol_override If positive, this value will be used as the
      *        absolute tolerance for the nonlinear solver rather than the
@@ -1352,6 +1405,7 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     void Ida<ScalarT, IdxT>::setIDAOptions(void*   mem,
                                            ScalarT time_step,
+                                           RealT   max_step_size,
                                            ScalarT rel_tol,
                                            ScalarT abs_tol_override,
                                            IdxT    max_steps,
@@ -1361,7 +1415,7 @@ namespace AnalysisManager
       int retval = 0;
       retval     = IDASetMinStep(mem, time_step);
       checkOutput(retval, "IDASetMinStep");
-      retval = IDASetMaxStep(mem, time_step);
+      retval = IDASetMaxStep(mem, time_step == 0 ? max_step_size : time_step);
       checkOutput(retval, "IDASetMaxStep");
       retval = IDASetMaxNumSteps(mem, static_cast<long int>(max_steps));
       checkOutput(retval, "IDASetMaxNumSteps");
