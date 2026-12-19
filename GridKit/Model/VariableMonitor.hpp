@@ -18,15 +18,13 @@
 #include <variant>
 #include <vector>
 
+#include <GridKit/Model/Observable.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
 namespace GridKit
 {
   namespace Model
   {
-    template <typename scalar_type>
-    class VariableMonitorController;
-
     namespace VariableMonitorDetail
     {
       template <typename RealT>
@@ -75,69 +73,17 @@ namespace GridKit
       LONG  ///< One record per sample and variable
     };
 
-    /**
-     * @brief Abstract class for managing output of monitored variables
-     *
-     * This class is used for both the high-level control monitor and the
-     * individual component and bus monitors.
-     */
-    class VariableMonitorBase
+    /// Output destination and format for a variable recording.
+    struct VariableMonitorSink
     {
-      template <typename>
-      friend class VariableMonitorController;
-
-    public:
-      /// Short alias for local use
-      using Format = VariableMonitorFormat;
-      /// Short alias for local use
-      using Layout = VariableMonitorLayout;
-
-      /**
-       * @brief Defines information necessary to create a monitor sink
-       */
-      struct SinkSpec
-      {
-        /// Output format
-        Format      format;
-        /// Output file name (empty for stdout)
-        std::string file_name{};
-        /// Delimiter (used only with CSV format currently)
-        std::string delim{","};
-        /// Table layout
-        Layout      layout{Layout::WIDE};
-      };
-
-      virtual ~VariableMonitorBase()
-      {
-      }
-
-      /**
-       * @brief Is there nothing to monitor?
-       */
-      virtual bool empty() const = 0;
-
-      /// Returns the current value of a monitored variable
-      using GetterT = std::function<double()>;
-
-      /**
-       * @brief Monitored variable and the getter of its current value
-       */
-      struct Entry
-      {
-        /// Device class, such as `Genrou`
-        std::string_view device_class;
-        /// Device identifier within its class
-        std::string_view id;
-        /// Variable name
-        std::string_view variable;
-        /// Returns the current value
-        GetterT          value;
-      };
-
-    protected:
-      /// Append one entry per monitored variable
-      virtual void appendEntries(std::vector<Entry>&) const = 0;
+      VariableMonitorFormat format;
+      std::string           file_name{}; ///< Empty for stdout
+      std::string           delim{","};  ///< CSV delimiter
+      VariableMonitorLayout layout{VariableMonitorLayout::WIDE};
     };
+
+    // Existing device accessors return this type.
+    using VariableMonitorBase = Observable;
 
     template <typename eval_type, template <typename, typename> typename model_data_type>
     class VariableMonitor;

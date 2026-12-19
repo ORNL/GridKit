@@ -248,15 +248,12 @@ namespace AnalysisManager
 
         retval = IDAGetConsistentIC(solver_, yy_, yp_);
         checkOutput(retval, "IDAGetConsistentIC");
-
-        copyVec(yy_, model_->y());
-        copyVec(yp_, model_->yp());
       }
 
-      if (model_->monitoring())
+      if (findConsistent || this->observing())
       {
         updateModelState(t0);
-        model_->printMonitoredVariables();
+        this->notifyObservers(t0);
       }
 
       return retval;
@@ -356,17 +353,10 @@ namespace AnalysisManager
       auto        retval = IDASolve(solver_, tout, &tret, yy_, yp_, IDA_NORMAL);
       checkOutput(retval, "IDASolve");
 
-      if (callback.has_value() || model_->monitoring())
+      if (callback.has_value() || this->observing())
       {
-        // The callback may try to observe updated values in the model, so we
-        // should update them here (At this point, the model's values are one
-        // internal integrator step out of date)
         updateModelState(tret);
-
-        if (model_->monitoring())
-        {
-          model_->printMonitoredVariables();
-        }
+        this->notifyObservers(tret);
         if (callback.has_value())
         {
           (*callback)(tret);
@@ -469,10 +459,7 @@ namespace AnalysisManager
         checkOutput(retval, "IDAGetQuad");
 
         updateModelState(tret);
-        if (model_->monitoring())
-        {
-          model_->printMonitoredVariables();
-        }
+        this->notifyObservers(tret);
       }
 
       updateModelState(tf);
@@ -657,10 +644,7 @@ namespace AnalysisManager
         checkOutput(retval, "IDAGetQuad");
 
         updateModelState(tret);
-        if (model_->monitoring())
-        {
-          model_->printMonitoredVariables();
-        }
+        this->notifyObservers(tret);
       }
 
       updateModelState(tf);

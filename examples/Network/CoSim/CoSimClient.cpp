@@ -3,10 +3,12 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Utilities/CliArgs/CliArgs.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -66,6 +68,7 @@ public:
       si_out_(si_out),
       sr_in_(sr_in),
       si_in_(si_in),
+      monitor_(&sys),
       ida_(&sys),
       ctx_{},
       socket_(ctx_, zmq::socket_type::req)
@@ -89,10 +92,15 @@ public:
   /**
    * @brief Perform initial solver setup
    */
-  void configure()
+  void configure(const std::vector<const Model::Observable*>& sources, const std::vector<Model::VariableMonitorSink>& sinks)
   {
     ida_.setTolerance(1.0e-7, 1.0e-9);
     ida_.configureSimulation();
+    monitor_.start(sources, sinks);
+    if (monitor_.enabled())
+    {
+      ida_.addObserver(monitor_);
+    }
   }
 
   /**
@@ -201,6 +209,8 @@ private:
   /// dummy index for signal id
   IdxT         si_idx_{GridKit::INVALID_INDEX<IdxT>};
 
+  Model::VariableMonitorController<ScalarT, IdxT> monitor_;
+
   /// Ida solver
   IdaT ida_;
 
@@ -250,7 +260,7 @@ int main(int argc, const char* argv[])
                                            sys.getSignalNode(3),
                                            sys.getSignalNode(4));
   sys.allocate();
-  client.configure();
+  client.configure(sys.getObservables(), data.monitor_sink);
 
   RealT dt = 1.0 / 16.0 / 60.0;
 

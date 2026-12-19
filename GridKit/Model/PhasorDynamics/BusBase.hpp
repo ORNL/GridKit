@@ -259,7 +259,7 @@ namespace GridKit
         return bus_id_;
       }
 
-      const Model::VariableMonitorBase* getMonitor() const override;
+      const Model::Observable* getMonitor() const;
 
     protected:
       /**

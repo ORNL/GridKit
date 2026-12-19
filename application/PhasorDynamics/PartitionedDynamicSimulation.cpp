@@ -8,6 +8,7 @@
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionPlacement.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Partitioned.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -100,11 +101,17 @@ int runApplication(int argc, const char* argv[])
     Log::warning() << "The partitioned integrator ignores max_order and consistent_ic_type\n";
 
     // Set up simulation
-    Partitioned<scalar_type, index_type> solver(&sys, component_masks, coupling_mask, partition_models);
+    GridKit::Model::VariableMonitorController monitor(&sys);
+    Partitioned<scalar_type, index_type>      solver(&sys, component_masks, coupling_mask, partition_models);
     solver.setTolerance(study.rel_tol, study.abs_tol);
     solver.setFixedStep(study.dt_fixed);
     solver.setMaxSteps(study.max_steps);
     solver.configureSimulation();
+    monitor.start(sys.getObservables(), study.model_data.monitor_sink);
+    if (monitor.enabled())
+    {
+      solver.addObserver(monitor);
+    }
 
     // Start timer
     real_type start = static_cast<real_type>(clock());
@@ -157,7 +164,8 @@ int runApplication(int argc, const char* argv[])
       real_type stop = static_cast<real_type>(clock());
 
       // Stop the variable monitor
-      sys.stopMonitor();
+      solver.removeObserver(monitor);
+      monitor.stop();
 
       // Generate aggregate errors comparing variable output to reference solution
       TestStatus status = checkErrors(study);

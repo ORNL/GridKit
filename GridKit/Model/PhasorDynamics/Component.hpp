@@ -6,6 +6,7 @@
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/Observable.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -64,6 +65,12 @@ namespace GridKit
 
       /// Report configuration problems.
       virtual Model::ConfigurationChecks verify() const = 0;
+
+      /// Selected quantities for this device, if configured.
+      virtual const Model::Observable* getMonitor() const
+      {
+        return nullptr;
+      }
 
       /**
        * @brief Set the system variable indices of the connected signal inputs.

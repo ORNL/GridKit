@@ -3,11 +3,13 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Utilities/CliArgs/CliArgs.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -73,6 +75,7 @@ public:
       sr_in_(sr_in),
       si_in_(si_in),
       sys_(sys),
+      monitor_(&sys),
       ida_(&sys),
       ctx_{},
       socket_(ctx_, zmq::socket_type::rep)
@@ -96,7 +99,7 @@ public:
    * continue as long as the status received is CoSim::STEP. When CoSim::END is
    * received the simulation will wrap up.
    */
-  void start()
+  void start(const std::vector<Model::VariableMonitorSink>& sinks)
   {
     Log::summary() << "SERVER: Start simulation loop\n";
     CoSim::Status status;
@@ -125,9 +128,15 @@ public:
         if (status == CoSim::Status::INIT)
         {
           iss >> ti_ >> tf_ >> dt_ >> nsteps_ >> sr_ >> si_;
+          ida_.removeObserver(monitor_);
           sys_.allocate();
           ida_.setTolerance(1.0e-5, 1.0e-7);
           ida_.configureSimulation();
+          monitor_.start(sys_.getObservables(), sinks);
+          if (monitor_.enabled())
+          {
+            ida_.addObserver(monitor_);
+          }
           ida_.initializeSimulation(ti_);
         }
         else if (status == CoSim::Status::STEP)
@@ -184,7 +193,8 @@ private:
   /// dummy index for signal id
   IdxT         si_idx_{GridKit::INVALID_INDEX<IdxT>};
 
-  SystemModelT& sys_;
+  SystemModelT&                                   sys_;
+  Model::VariableMonitorController<ScalarT, IdxT> monitor_;
 
   /// Ida solver
   IdaT ida_;
@@ -230,7 +240,7 @@ int main(int argc, const char* argv[])
                                            sys.getSignalNode(2),
                                            sys.getSignalNode(3),
                                            sys.getSignalNode(4));
-  server.start();
+  server.start(data.monitor_sink);
 
   return 0;
 }

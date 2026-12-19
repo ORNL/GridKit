@@ -153,15 +153,17 @@ namespace GridKit
         gen.initialize();
         gen.evaluateResidual();
 
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(gen.getMonitor());
+        std::stringstream                os;
+        Model::VariableMonitorController monitor(&gen);
+        monitor.start({gen.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, os);
+        monitor.observe(0.0);
+        monitor.stop();
 
-        std::stringstream os;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, os);
-        monitor.print();
-
-        auto values = Tokenizer<RealT>(os.str(), ',')();
+        std::string header;
+        std::string row;
+        std::getline(os, header);
+        std::getline(os, row);
+        auto values = Tokenizer<RealT>(row, ',')();
         if (values.size() == 3)
         {
           success *= isEqual(values[1], 1.0, tol_);

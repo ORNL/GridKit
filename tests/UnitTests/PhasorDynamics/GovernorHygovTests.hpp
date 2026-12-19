@@ -285,13 +285,10 @@ namespace GridKit
         success *= scalarMatches(fixture.input(External::paux), 0.02, "preserved paux input");
 
         // Verify the six documented outputs through the public monitor controller.
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(fixture.hygov.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
-        monitor.start();
-        monitor.print();
+        std::stringstream                monitor_output;
+        Model::VariableMonitorController monitor(&fixture.hygov);
+        monitor.start({fixture.hygov.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, monitor_output);
+        monitor.observe(0.0);
         monitor.stop();
 
         std::string monitor_header;

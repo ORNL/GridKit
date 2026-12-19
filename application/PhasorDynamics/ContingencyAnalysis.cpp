@@ -10,6 +10,7 @@
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -36,13 +37,19 @@ TestStatus runStudy(StudyData study_data)
   sys.allocate();
 
   // Set up simulation
-  Ida<scalar_type, index_type> ida(&sys);
+  GridKit::Model::VariableMonitorController monitor(&sys);
+  Ida<scalar_type, index_type>              ida(&sys);
   ida.setTolerance(study_data.rel_tol, study_data.abs_tol);
   ida.setFixedStep(study_data.dt_fixed);
   ida.setMaxSteps(study_data.max_steps);
   ida.setMaxOrder(study_data.max_order);
   ida.setConsistentICType(study_data.consistent_ic_type);
   ida.configureSimulation();
+  monitor.start(sys.getObservables(), study_data.model_data.monitor_sink);
+  if (monitor.enabled())
+  {
+    ida.addObserver(monitor);
+  }
 
   using EventType = SystemEvent::Type;
 
@@ -90,7 +97,8 @@ TestStatus runStudy(StudyData study_data)
   ida.runSimulation(final_time, dt_monitor);
 
   // Stop the variable monitor
-  sys.stopMonitor();
+  ida.removeObserver(monitor);
+  monitor.stop();
 
   return checkErrors(study_data, false);
 }

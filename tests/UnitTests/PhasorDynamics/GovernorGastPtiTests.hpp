@@ -243,13 +243,10 @@ namespace GridKit
                                    "preserved omega input");
         success *= scalarMatches(fixture.input(index(External::pref)), 0.4, "published pref");
 
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(fixture.gastpti.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
-        monitor.start();
-        monitor.print();
+        std::stringstream                monitor_output;
+        Model::VariableMonitorController monitor(&fixture.gastpti);
+        monitor.start({fixture.gastpti.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, monitor_output);
+        monitor.observe(0.0);
         monitor.stop();
 
         std::string monitor_header;

@@ -7,6 +7,7 @@
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionData.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionPlacement.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -56,13 +57,19 @@ int runApplication(int argc, const char* argv[])
   sys.allocate();
 
   // Set up simulation
-  Ida<scalar_type, index_type> ida(&sys);
+  GridKit::Model::VariableMonitorController monitor(&sys);
+  Ida<scalar_type, index_type>              ida(&sys);
   ida.setTolerance(study.rel_tol, study.abs_tol);
   ida.setFixedStep(study.dt_fixed);
   ida.setMaxSteps(study.max_steps);
   ida.setMaxOrder(study.max_order);
   ida.setConsistentICType(study.consistent_ic_type);
   ida.configureSimulation();
+  monitor.start(sys.getObservables(), study.model_data.monitor_sink);
+  if (monitor.enabled())
+  {
+    ida.addObserver(monitor);
+  }
 
   // Start timer
   real_type start = static_cast<real_type>(clock());
@@ -112,7 +119,8 @@ int runApplication(int argc, const char* argv[])
   real_type stop = static_cast<real_type>(clock());
 
   // Stop the variable monitor
-  sys.stopMonitor();
+  ida.removeObserver(monitor);
+  monitor.stop();
 
   // Generate aggregate errors comparing variable output to reference solution
   TestStatus status = checkErrors(study);

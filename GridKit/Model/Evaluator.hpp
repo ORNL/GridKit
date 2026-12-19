@@ -6,7 +6,6 @@
 #include <GridKit/LinearAlgebra/SparseMatrix/CooMatrix.hpp>
 #include <GridKit/LinearAlgebra/SparseMatrix/CsrMatrix.hpp>
 #include <GridKit/LinearAlgebra/Vector/Vector.hpp>
-#include <GridKit/Model/VariableMonitor.hpp>
 #include <GridKit/ScalarTraits.hpp>
 
 namespace GridKit
@@ -95,43 +94,6 @@ namespace GridKit
        * @see getCsrJacobian()
        */
       virtual IdxT nnz()  = 0;
-
-      /**
-       * @brief Is there something to monitor? Defaults to `false`
-       */
-      virtual bool monitoring() const
-      {
-        return false;
-      }
-
-      /**
-       * @brief Print variables at current state
-       */
-      virtual void printMonitoredVariables() const
-      {
-      }
-
-      /**
-       * @brief Get non-owning reference to monitor
-       */
-      virtual const VariableMonitorBase* getMonitor() const
-      {
-        return nullptr;
-      }
-
-      /**
-       * @brief Get monitor ready for output
-       */
-      virtual void startMonitor()
-      {
-      }
-
-      /**
-       * @brief Tell monitor to wrap up
-       */
-      virtual void stopMonitor()
-      {
-      }
 
       /**
        * @brief Return a pointer to the CSR Jacobian

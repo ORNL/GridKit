@@ -1969,13 +1969,10 @@ namespace GridKit
                           const std::array<RealT, 5>& expected,
                           const char*                 context) const
       {
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(repca.getMonitor());
-        std::stringstream output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
-        monitor.start();
-        monitor.print();
+        std::stringstream                output;
+        Model::VariableMonitorController monitor(&repca);
+        monitor.start({repca.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, output);
+        monitor.observe(0.0);
         monitor.stop();
 
         std::string header;

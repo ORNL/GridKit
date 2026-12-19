@@ -62,7 +62,7 @@ namespace GridKit
       using ConstantSourceT   = ConstantSignalSourceData<RealT, IdxT>;
       using FunctionSourceT   = FunctionSignalSourceData<RealT, IdxT>;
       using SignalDataT       = SignalNodeData<RealT, IdxT>;
-      using MonitorSinkSpec   = Model::VariableMonitorBase::SinkSpec;
+      using MonitorSinkSpec   = Model::VariableMonitorSink;
 
       /// The version of the grid dynamics case format this system model was
       /// parsed from

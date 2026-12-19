@@ -229,13 +229,10 @@ namespace GridKit
         success *= scalarMatches(fixture.input(External::vs), 0.03, "preserved vs input");
         success *= scalarMatches(fixture.input(External::vuel), -0.4, "preserved vuel input");
 
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> monitor(time);
-        monitor.addMonitor(fixture.esdc1a.getMonitor());
-        std::stringstream monitor_output;
-        monitor.addSink({Model::VariableMonitorFormat::CSV}, monitor_output);
-        monitor.start();
-        monitor.print();
+        std::stringstream                monitor_output;
+        Model::VariableMonitorController monitor(&fixture.esdc1a);
+        monitor.start({fixture.esdc1a.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, monitor_output);
+        monitor.observe(0.0);
         monitor.stop();
 
         std::string monitor_header;

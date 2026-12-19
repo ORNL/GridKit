@@ -177,16 +177,18 @@ namespace GridKit
         bus.initialize();
         load.initialize();
 
-        RealT                                     time = 0.0;
-        Model::VariableMonitorController<ScalarT> controller(time);
         PhasorDynamics::Component<ScalarT, IdxT>& component = load;
-        controller.addMonitor(component.getMonitor());
+        std::stringstream                         os;
+        Model::VariableMonitorController          monitor(&component);
+        monitor.start({component.getMonitor()}, {{Model::VariableMonitorFormat::CSV}}, os);
+        monitor.observe(0.0);
+        monitor.stop();
 
-        std::stringstream os;
-        controller.addSink({Model::VariableMonitorFormat::CSV}, os);
-        controller.print();
-
-        auto values = Tokenizer<RealT>(os.str(), ',')();
+        std::string header;
+        std::string row;
+        std::getline(os, header);
+        std::getline(os, row);
+        auto values = Tokenizer<RealT>(row, ',')();
         if (values.size() == 6)
         {
           success *= isEqual(values[1], -3.2, tol_);

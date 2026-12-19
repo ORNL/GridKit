@@ -8,27 +8,20 @@ namespace GridKit
 {
   namespace Model
   {
-    template <typename scalar_type>
-    class VariableMonitorController;
-
     using magic_enum::enum_count;
     using magic_enum::enum_integer;
     using magic_enum::enum_name;
 
     /**
-     * @brief Manage printing variables associated with a specific component or
-     * bus
+     * @brief Define the selected variables of a component or bus.
      */
     template <typename scalar_type,
               typename index_type,
               template <typename, typename> typename eval_type,
               template <typename, typename> typename model_data_type>
     class VariableMonitor<eval_type<scalar_type, index_type>, model_data_type>
-      : public VariableMonitorBase
+      : public Observable
     {
-      template <typename>
-      friend class VariableMonitorController;
-
     public:
       /// Underlying scalar value type
       using ScalarT      = scalar_type;
@@ -99,8 +92,7 @@ namespace GridKit
         { return static_cast<RealT>(f()); };
       }
 
-    private:
-      void appendEntries(std::vector<Entry>& entries) const override
+      void collectEntries(std::vector<Entry>& entries) const override
       {
         for (auto v : variables_)
         {

@@ -9,6 +9,7 @@
 #include <exception>
 #include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -111,6 +113,48 @@ namespace GridKit
 
         compareSystems(flat, top, success);
 
+        return success.report(__func__);
+      }
+
+      /// Discover selected monitors recursively and sample the live model at the supplied time.
+      TestOutcome hierarchicalMonitors()
+      {
+        TestStatus success = true;
+        auto       data    = readData(readJson("SubsystemHierarchical.json"));
+        data.bus[0].monitored_variables.insert(PhasorDynamics::BusMonitorableVariables::Vr);
+        data.subsystems[0].branch[0].monitored_variables.insert(PhasorDynamics::BranchMonitorableVariables::p1);
+        data.subsystems[1].subsystems[0].bus[0].monitored_variables.insert(PhasorDynamics::BusMonitorableVariables::Vm);
+
+        SystemT top(data);
+        top.allocate();
+        top.initialize();
+        const auto sources  = top.getObservables();
+        success            *= sources.size() == 3;
+
+        std::stringstream                output;
+        Model::VariableMonitorController monitor(&top);
+        monitor.start({}, {{Model::VariableMonitorFormat::CSV}}, output);
+        success *= !monitor.enabled() && output.str().empty();
+        monitor.start(sources, {{Model::VariableMonitorFormat::CSV}}, output);
+        success             *= monitor.enabled();
+        top.getBus(1)->Vr()  = 0.75;
+        monitor.observe(0.25);
+        top.getBus(1)->Vr() = 0.5;
+        monitor.observe(0.25);
+        monitor.stop();
+        success *= !monitor.enabled();
+
+        std::string header;
+        std::getline(output, header);
+        success *= header == "t,Bus_1_Vr,Branch_1_p1,Bus_4_Vm";
+        for (const RealT expected : {0.75, 0.5})
+        {
+          RealT time{}, voltage{};
+          char  delim{};
+          output >> time >> delim >> voltage;
+          success *= output.good() && time == 0.25 && delim == ',' && voltage == expected;
+          output.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        }
         return success.report(__func__);
       }
 

@@ -10,6 +10,7 @@
 
 #include "Kinsol.hpp"
 
+#include <algorithm>
 #include <iomanip>
 #include <iostream>
 

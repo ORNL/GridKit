@@ -126,10 +126,10 @@ namespace AnalysisManager
       createSolver(t0);
       t_init_ = t0;
 
-      if (model_->monitoring())
+      if (this->observing())
       {
         updateModelState(t0);
-        model_->printMonitoredVariables();
+        this->notifyObservers(t0);
       }
       return 0;
     }
@@ -442,13 +442,10 @@ namespace AnalysisManager
         retval           = ARKodeEvolve(solver_, tout, y_, &tret, ARK_NORMAL);
         checkOutput(retval, "ARKodeEvolve");
 
-        if (step_callback.has_value() || model_->monitoring())
+        if (step_callback.has_value() || this->observing())
         {
           updateModelState(tret);
-          if (model_->monitoring())
-          {
-            model_->printMonitoredVariables();
-          }
+          this->notifyObservers(tret);
           if (step_callback.has_value())
           {
             (*step_callback)(tret);

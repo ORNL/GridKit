@@ -14,6 +14,7 @@
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/VariableMonitor.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -225,10 +226,16 @@ namespace GridKit
         real_type dt = 1.0 / 4.0 / 60.0;
 
         // Set up simulation
-        AnalysisManager::Sundials::Ida<RealT, size_t> ida(&sys);
+        Model::VariableMonitorController            monitor(&sys);
+        AnalysisManager::Sundials::Ida<RealT, IdxT> ida(&sys);
         ida.setTolerance(static_cast<RealT>(1.0e-7),
                          static_cast<RealT>(1.0e-9));
         ida.configureSimulation();
+        monitor.start(sys.getObservables(), system_data.monitor_sink);
+        if (monitor.enabled())
+        {
+          ida.addObserver(monitor);
+        }
 
         // Run for 1s
         ida.initializeSimulation(0.0, true);
@@ -244,7 +251,8 @@ namespace GridKit
         ida.initializeSimulation(1.1);
         ida.runSimulation(10.0, dt);
 
-        sys.stopMonitor();
+        ida.removeObserver(monitor);
+        monitor.stop();
 
         // Return error set
         return GridKit::Testing::compareCSV("mon.csv", ref_file);

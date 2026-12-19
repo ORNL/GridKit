@@ -5,6 +5,7 @@
 #include <vector>
 
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Observer/Observer.hpp>
 #include <GridKit/Solver/Dynamic/Partitioned.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
@@ -359,11 +360,30 @@ namespace GridKit
         solver.setFixedStep(0.001);
         solver.setTolerance(1.0e-8);
         solver.configureSimulation();
+
+        using RealT = typename Model::Evaluator<ScalarT, IdxT>::RealT;
+
+        struct Recorder final : Observer<ScalarT, IdxT>
+        {
+          using Observer<ScalarT, IdxT>::Observer;
+
+          std::vector<RealT> times;
+
+          void observe(RealT t) override
+          {
+            times.push_back(t);
+          }
+        } recorder(&model);
+
+        solver.addObserver(recorder);
         solver.initializeSimulation(0.0);
 
         int callbacks = 0;
         solver.runSimulation(1.0, 0.25, [&](ScalarT)
                              { ++callbacks; });
+
+        solver.removeObserver(recorder);
+        success *= recorder.times == std::vector<RealT>{0.0, 0.25, 0.5, 0.75, 1.0};
 
         // Compare against reference solution generated with Mathematica
         const auto*           y    = model.y().getData();

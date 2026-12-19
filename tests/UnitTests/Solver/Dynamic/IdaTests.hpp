@@ -1,6 +1,9 @@
 #include <cmath>
+#include <stdexcept>
+#include <vector>
 
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Observer/Observer.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
@@ -445,6 +448,60 @@ namespace GridKit
     class IdaTests
     {
     public:
+      TestOutcome observer()
+      {
+        using RealT = typename Observer<ScalarT, IdxT>::RealT;
+
+        struct Recorder final : Observer<ScalarT, IdxT>
+        {
+          using Observer<ScalarT, IdxT>::Observer;
+
+          std::vector<RealT> times;
+          bool               valid{true};
+
+          void observe(RealT t) override
+          {
+            times.push_back(t);
+            const auto* y           = this->model_->y().getData();
+            const auto* yp          = this->model_->yp().getData();
+            // Consistent initialization gives y[0] = y[1] and y'[0] = 1 - 2 y[0].
+            const auto  derivative  = std::exp(-2.0 * t);
+            const auto  value       = (1.0 - derivative) / 2.0;
+            valid                  &= isEqual(y[0], value, 1.0e-6) && isEqual(y[1], value, 1.0e-6)
+                     && isEqual(yp[0], derivative, 1.0e-5);
+          }
+        };
+
+        TestStatus                                      success = true;
+        Model::ConsistentICTypeEvaluator<ScalarT, IdxT> model;
+        Model::NullEvaluator<ScalarT, IdxT>             other;
+        Recorder                                        first(&model), second(&model), unrelated(&other);
+        Ida<ScalarT, IdxT>                              ida(&model);
+        ida.setTolerance(1.0e-9);
+        ida.configureSimulation();
+        success *= throws<std::invalid_argument>([&]()
+                                                 { ida.addObserver(unrelated); });
+        success *= !ida.observing();
+
+        ida.addObserver(first);
+        ida.addObserver(first);
+        ida.addObserver(second);
+        ida.initializeSimulation(0.0);
+        ida.runSimulation(0.5, 0.25);
+
+        ida.removeObserver(second);
+        ida.initializeSimulation(0.5, false);
+        ida.runSimulation(0.75);
+        ida.removeObserver(first);
+        ida.runSimulation(1.0);
+
+        success *= !ida.observing();
+        success *= first.valid && second.valid;
+        success *= first.times == std::vector<RealT>{0.0, 0.25, 0.5, 0.5, 0.75};
+        success *= second.times == std::vector<RealT>{0.0, 0.25, 0.5};
+        return success.report(__func__);
+      }
+
       TestOutcome callback()
       {
         const unsigned n_steps = 100;

@@ -10,12 +10,6 @@
 
 namespace GridKit
 {
-  namespace Model
-  {
-    template <typename scalar_type>
-    class VariableMonitorController;
-  }
-
   namespace PhasorDynamics
   {
     template <typename real_type, typename index_type>
@@ -78,7 +72,6 @@ namespace GridKit
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using ComponentT     = Component<ScalarT, IdxT>;
       using BranchT        = Branch<ScalarT, IdxT>;
-      using MonitorT       = Model::VariableMonitorController<ScalarT>;
 
     public:
       SystemModel();
@@ -100,11 +93,8 @@ namespace GridKit
 
       bool hasJacobian() override;
 
-      void initializeMonitor();
-      void startMonitor() override;
-      void stopMonitor() override;
-      bool monitoring() const override;
-      void printMonitoredVariables() const override;
+      /// Return model-owned sources in bus, component and subsystem order.
+      std::vector<const Model::Observable*> getObservables() const;
 
       int tagDifferentiable() override;
       int setAbsoluteTolerance(RealT rel_tol) override;
@@ -142,7 +132,7 @@ namespace GridKit
       void         checkUniqueIds(Model::ConfigurationChecks& checks) const;
       IdxT         computeSize();
       void         bindChildren(IdxT global_offset);
-      void         addMonitorsTo(MonitorT& monitor) const;
+      void         collectObservables(std::vector<const Model::Observable*>& sources) const;
       void         evaluateCooJacobians();
 
       std::vector<BusT*>        buses_;
@@ -164,9 +154,6 @@ namespace GridKit
       IdxT        offset_{0};           ///< Global index of this system's first variable
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
-
-      /// Variable monitor
-      std::unique_ptr<MonitorT> monitor_;
     }; // class SystemModel
 
   } // namespace PhasorDynamics

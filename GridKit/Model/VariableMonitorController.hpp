@@ -7,64 +7,111 @@
 #include <ostream>
 #include <string>
 
+#include <GridKit/Model/VariableMonitor.hpp>
+#include <GridKit/Observer/Observer.hpp>
+
 namespace GridKit
 {
   namespace Model
   {
-    /**
-     * @brief Monitor associated with the SystemModel; controls output from
-     * component and bus monitors.
-     *
-     * High-level print functions (without parameters) manage printing for all
-     * monitors for multiple output sinks.
-     */
-    template <typename scalar_type>
-    class VariableMonitorController : public VariableMonitorBase
+    /// Record selected quantities at solver output times.
+    template <typename scalar_type, typename index_type>
+    class VariableMonitorController final : public Observer<scalar_type, index_type>
     {
     public:
-      /// Underlying scalar value type
-      using ScalarT  = scalar_type;
-      /// Underlying real value type
-      using RealT    = typename GridKit::ScalarTraits<ScalarT>::RealT;
-      ///@{
-      /// @brief Alias
-      using Format   = VariableMonitorFormat;
-      using Layout   = VariableMonitorLayout;
-      using SinkSpec = VariableMonitorBase::SinkSpec;
-      ///@}
+      using ScalarT    = scalar_type;
+      using IdxT       = index_type;
+      using EvaluatorT = Evaluator<ScalarT, IdxT>;
+      using RealT      = typename EvaluatorT::RealT;
+      using Format     = VariableMonitorFormat;
+      using Layout     = VariableMonitorLayout;
+      using SinkSpec   = VariableMonitorSink;
+      using Entry      = Observable::Entry;
 
-      /// Default to empty monitor
-      VariableMonitorController() = default;
-
-      /**
-       * @brief Constructor expects a time variable to monitor
-       */
-      explicit VariableMonitorController(const RealT& time_var)
-        : time_(&time_var)
+      explicit VariableMonitorController(const EvaluatorT* model)
+        : Observer<ScalarT, IdxT>(model)
       {
       }
 
-      virtual ~VariableMonitorController()
+      ~VariableMonitorController() override
       {
-      }
-
-      /**
-       * @brief Add a monitor to the output
-       *
-       * Each component and bus could have a monitor for their respective
-       * values.
-       *
-       * @param monitor Monitor to add (raw pointer indicates ownership is
-       * elsewhere)
-       */
-      void addMonitor(const VariableMonitorBase* monitor)
-      {
-        if (monitor && !monitor->empty())
+        try
         {
-          monitor->appendEntries(entries_);
+          stop();
+        }
+        catch (const std::ios_base::failure&)
+        {
+          // Call stop() explicitly to handle stream errors.
         }
       }
 
+      /// Collect getters once per run. Sources and borrowed streams must outlive the recording.
+      void start(const std::vector<const Observable*>& sources,
+                 const std::vector<SinkSpec>&          sinks,
+                 std::ostream&                         os = std::cout)
+      {
+        stop();
+        if (sinks.empty())
+        {
+          return;
+        }
+        for (const auto* source : sources)
+        {
+          if (source)
+          {
+            source->collectEntries(entries_);
+          }
+        }
+        if (entries_.empty())
+        {
+          return;
+        }
+        for (const auto& sink : sinks)
+        {
+          addSink(sink, os);
+        }
+        sample_ = 0;
+        startSinks();
+        printHeader();
+        active_ = true;
+      }
+
+      bool enabled() const
+      {
+        return active_;
+      }
+
+      /// Finalize output before reading the files or releasing borrowed streams.
+      void stop()
+      {
+        if (active_)
+        {
+          active_ = false;
+          printFooter();
+          stopSinks();
+        }
+        entries_.clear();
+        sinks_.clear();
+      }
+
+      /// Keep distinct samples for the two sides of an event at the same time.
+      void observe(RealT t) override
+      {
+        if (!active_)
+        {
+          return;
+        }
+        time_ = t;
+        for (auto&& sink : sinks_)
+        {
+          std::visit([this](auto&& sink)
+                     { this->printFull(sink); },
+                     sink);
+        }
+        ++sample_;
+      }
+
+    private:
       /**
        * @brief Add output sink based on spec
        *
@@ -73,7 +120,7 @@ namespace GridKit
        * @param spec Specifies details for the sink.
        * @param os Output stream used when `spec.file_name` is empty.
        */
-      void addSink(const SinkSpec& spec, std::ostream& os = std::cout)
+      void addSink(const SinkSpec& spec, std::ostream& os)
       {
         if (spec.file_name.empty())
         {
@@ -82,35 +129,6 @@ namespace GridKit
         else
         {
           sinks_.push_back(make_sink(spec, spec.file_name));
-        }
-      }
-
-      bool empty() const override
-      {
-        return (!time_) || entries_.empty();
-      }
-
-      /**
-       * @brief Print header if we're monitoring
-       */
-      void start()
-      {
-        if (!empty())
-        {
-          startSinks();
-          printHeader();
-        }
-      }
-
-      /**
-       * @brief Print footer if we're monitoring
-       */
-      void stop()
-      {
-        if (!empty())
-        {
-          printFooter();
-          stopSinks();
         }
       }
 
@@ -150,7 +168,7 @@ namespace GridKit
         {
           const auto  sample = std::to_string(sample_);
           std::string t;
-          VariableMonitorDetail::formatReal(t, *time_);
+          VariableMonitorDetail::formatReal(t, time_);
           for (auto&& entry : entries_)
           {
             appendRecord(buffer_, sink, sample, t, entry);
@@ -162,20 +180,6 @@ namespace GridKit
           buffer_ += '\n';
         }
         sink.os->write(buffer_.data(), static_cast<std::streamsize>(buffer_.size()));
-      }
-
-      /**
-       * @brief Print variables to each sink
-       */
-      void print() const
-      {
-        for (auto&& sink : sinks_)
-        {
-          std::visit([this](auto&& sink)
-                     { this->printFull(sink); },
-                     sink);
-        }
-        ++sample_;
       }
 
       /**
@@ -202,7 +206,6 @@ namespace GridKit
         }
       }
 
-    protected:
       /**
        * @brief Append column names (CSV) or the opening bracket (JSON)
        */
@@ -245,7 +248,7 @@ namespace GridKit
       {
         if constexpr (SinkT::format == Format::CSV)
         {
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
           for (auto&& entry : entries_)
           {
             out += sink.delim;
@@ -259,7 +262,7 @@ namespace GridKit
             out += "  ,\n";
           }
           out += "  {\n    \"t\": ";
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
 
           const Entry* previous = nullptr;
           for (auto&& entry : entries_)
@@ -295,7 +298,7 @@ namespace GridKit
         else
         {
           out += "  - t: ";
-          VariableMonitorDetail::formatReal(out, *time_);
+          VariableMonitorDetail::formatReal(out, time_);
           out += '\n';
 
           const Entry* previous = nullptr;
@@ -392,14 +395,9 @@ namespace GridKit
         }
       }
 
-      void appendEntries(std::vector<Entry>& entries) const override
-      {
-        entries.insert(entries.end(), entries_.begin(), entries_.end());
-      }
-
-    private:
-      /// Time variable; printed first
-      const RealT* time_{nullptr};
+      /// Time supplied by the solver for the current sample.
+      RealT time_{};
+      bool  active_{false};
 
       /**
        * @brief Define sink for a specific output format and layout
@@ -528,7 +526,7 @@ namespace GridKit
       std::vector<Entry>       entries_;
 
       /// Sample index; event times repeat t
-      mutable std::size_t sample_{0};
+      std::size_t sample_{0};
 
       /// Reused output buffer
       mutable std::string buffer_;

@@ -37,7 +37,8 @@ add_subdirectory(LinearAlgebra)
 # Dependency tracking
 add_subdirectory(AutomaticDifferentiation)
 
-# Create solvers
+# Create observers and solvers
+add_subdirectory(Observer)
 add_subdirectory(Solver)
 
 # Testing library

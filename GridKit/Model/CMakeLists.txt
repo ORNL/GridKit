@@ -14,6 +14,7 @@ install(
   FILES ConfigurationChecks.hpp
         DataReader.hpp
         Evaluator.hpp
+        Observable.hpp
         OptimizationEvaluator.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp

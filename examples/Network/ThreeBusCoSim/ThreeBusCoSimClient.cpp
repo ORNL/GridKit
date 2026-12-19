@@ -6,6 +6,7 @@
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -155,9 +156,15 @@ int main()
   client.exchange();
 
   // Set up simulation
-  Ida<ScalarT, IdxT> ida(&sys);
+  Model::VariableMonitorController monitor(&sys);
+  Ida<ScalarT, IdxT>               ida(&sys);
   ida.setTolerance(1.0e-7, 1.0e-9);
   ida.configureSimulation();
+  monitor.start(sys.getObservables(), data.monitor_sink);
+  if (monitor.enabled())
+  {
+    ida.addObserver(monitor);
+  }
 
   // TODO: Take one step at a time and exchange data between.
   //       Use step_callback for now.
@@ -182,5 +189,6 @@ int main()
   ida.initializeSimulation(1.1);
   ida.runSimulation(10.0, dt, step_cb);
 
+  ida.removeObserver(monitor);
   return 0;
 }

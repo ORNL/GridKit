@@ -10,7 +10,6 @@
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
-#include <GridKit/Model/VariableMonitorController.hpp>
 
 // Include all components
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
@@ -23,10 +22,7 @@ namespace GridKit
      * @brief Constructor for the system model
      */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SystemModel()
-      : monitor_(std::make_unique<MonitorT>())
-    {
-    }
+    SystemModel<scalar_type, index_type>::SystemModel() = default;
 
     /**
      * @brief Construct a new System Model object
@@ -65,7 +61,6 @@ namespace GridKit
 
       owns_components_ = true;
       id_              = data.id;
-      monitor_         = std::make_unique<MonitorT>(time_);
 
       // Store parsed system bases before constructing data-driven components.
       this->setSystemBase(data.freq_base, data.va_base);
@@ -274,11 +269,6 @@ namespace GridKit
           subsystem.release();
         }
       }
-
-      for (const auto& sink : data.monitor_sink)
-      {
-        monitor_->addSink(sink);
-      }
     }
 
     /**
@@ -384,8 +374,7 @@ namespace GridKit
       }
 
       // Sparse-pattern discovery requires an initialized operating point. A failed
-      // initialization aborts allocation before residual/Jacobian evaluation or
-      // monitor startup.
+      // initialization aborts allocation before residual/Jacobian evaluation.
       // @todo Replace with a sparsity analysis that sets the NNZ and allocates
       // the Jacobian without needing the Jacobian values.
       if (hasJacobian())
@@ -400,9 +389,6 @@ namespace GridKit
         evaluateResidual();
         evaluateJacobian();
       }
-
-      initializeMonitor();
-      startMonitor();
 
       allocated_ = true;
       return 0;
@@ -668,67 +654,37 @@ namespace GridKit
       return status;
     }
 
-    /**
-     * @brief Add monitors from buses and components and start monitor
-     */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::initializeMonitor()
+    std::vector<const Model::Observable*> SystemModel<scalar_type, index_type>::getObservables() const
     {
-      addMonitorsTo(*monitor_);
+      std::vector<const Model::Observable*> sources;
+      collectObservables(sources);
+      return sources;
     }
 
-    /**
-     * @brief Add monitors from buses, components and subsystems to `monitor`
-     */
     template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::addMonitorsTo(MonitorT& monitor) const
+    void SystemModel<scalar_type, index_type>::collectObservables(std::vector<const Model::Observable*>& sources) const
     {
       for (const auto* bus : buses_)
       {
-        auto* mon = bus->getMonitor();
-        if (mon && !mon->empty())
+        if (const auto* source = bus->getMonitor(); source && !source->empty())
         {
-          monitor.addMonitor(mon);
+          sources.push_back(source);
         }
       }
 
       for (const auto* component : components_)
       {
-        auto* mon = component->getMonitor();
-        if (mon && !mon->empty())
+        if (const auto* source = component->getMonitor(); source && !source->empty())
         {
-          monitor.addMonitor(mon);
+          sources.push_back(source);
         }
       }
 
       for (const auto* subsystem : subsystems_)
       {
-        subsystem->addMonitorsTo(monitor);
+        subsystem->collectObservables(sources);
       }
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::startMonitor()
-    {
-      monitor_->start();
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::stopMonitor()
-    {
-      monitor_->stop();
-    }
-
-    template <typename scalar_type, typename index_type>
-    bool SystemModel<scalar_type, index_type>::monitoring() const
-    {
-      return !monitor_->empty();
-    }
-
-    template <typename scalar_type, typename index_type>
-    void SystemModel<scalar_type, index_type>::printMonitoredVariables() const
-    {
-      monitor_->print();
     }
 
     /**
