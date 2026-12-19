@@ -104,8 +104,9 @@ def plot():
     line.set_xlabel("Simulation time (s)", color=ink, labelpad=8)
     fig.text(0.085, 0.019, "Grid average uses inertia-weighted rotor speeds of 333 connected machines. "
              "Wind speeds stay at 10.0 and 10.5 m/s.", fontsize=9, color="#435b71")
-    Path("figures").mkdir(exist_ok=True)
-    fig.savefig("figures/ACTIVSg2000.outage.png", dpi=180)
+    folder = Path(__file__).resolve().parent / "figures" / "GeneratorOutage"
+    folder.mkdir(parents=True, exist_ok=True)
+    fig.savefig(folder / "ACTIVSg2000.outage.png", dpi=180)
     plt.close(fig)
 
 
