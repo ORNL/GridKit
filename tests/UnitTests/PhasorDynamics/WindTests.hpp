@@ -173,6 +173,32 @@ namespace GridKit::Testing
       return success.report(__func__);
     }
 
+    TestOutcome activeCurrent()
+    {
+      TestStatus success = true;
+      for (double ke : {0.0, 0.25})
+      {
+        auto  fixture                                       = data_;
+        auto& device                                        = fixture.reece.front();
+        device.parameters[Data::ReeceDataT::Parameters::Ke] = ke;
+        System system(fixture);
+        success                *= system.allocate() == 0;
+        success                *= system.initialize() == 0;
+        auto* control           = system.getComponent(device.label());
+        auto* y                 = control->y().getData();
+        y[index(Reece::IPCMD)]  = 0.0;
+        y[index(Reece::VMEAS)]  = 1.0;
+        for (double order : {0.0, 0.001, -0.001})
+        {
+          y[index(Reece::PORD)]  = order;
+          success               *= system.evaluateResidual() == 0;
+          const double expected  = ke == 0.0 ? std::max(order, 0.0) : order;
+          success               *= std::abs(control->getResidual().getData()[index(Reece::IPCMD)] - expected) < 1e-12;
+        }
+      }
+      return success.report(__func__);
+    }
+
     TestOutcome rideThrough()
     {
       TestStatus success = true;

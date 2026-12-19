@@ -13,6 +13,7 @@
 
 #include <GridKit/Model/DataReader.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/CurrentLimit.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/Reecb.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECB/ReecbData.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNode.hpp>
@@ -620,7 +621,7 @@ namespace GridKit
         f[IQBASE] = -iqbase + Math::clamp(v_pi_state, -iq_limit, iq_limit);
         f[IQRAW]  = -iqraw + q_on_ * iqbase + q_off_ * qv + iqv;
         f[IQCMD]  = -iqcmd + Math::clamp(iqraw, -iq_limit, iq_limit);
-        f[IPCMD]  = -ipcmd + Math::clamp(pord / vsafe, ZERO<RealT>, ip_limit);
+        f[IPCMD]  = -ipcmd + limitActiveCurrent(pord / vsafe, ScalarT{0.0}, ip_limit);
 
         return 0;
       }

@@ -302,7 +302,7 @@ the indicated intervals use the live values.
   (i_p^\mathrm{hld},I_p^{\max}) &=
   \begin{cases}
     (kI_p^\mathrm{cmd},L_p^\mathrm{lim})(t_d^-) & 0\le t-t_d<T_\mathrm{hld2} \\
-    (\text{clamp}(i_p;I_p^{\min},I_p^{\max}),L_p^\mathrm{lim}) & \text{otherwise}
+    (\min(I_p^{\max},\max(I_p^{\min},i_p)),L_p^\mathrm{lim}) & \text{otherwise}
   \end{cases} \\
   i_q^\mathrm{hld} &=
   \begin{cases}

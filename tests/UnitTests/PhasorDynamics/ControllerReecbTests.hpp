@@ -378,6 +378,10 @@ namespace GridKit
         };
 
         using IV = typename Data::InitialValues;
+        Fixture<ScalarT> idle(withInitialValues(makeMinimalData(), 0.0, 0.0, 0.0));
+        success *= idle.initialize();
+        success *= scalarPreserved(idle.ipcmd(), 0.0, "zero active-current command");
+
         for (RealT command : {-2.0, 2.0})
         {
           auto reactive                      = withInitialValues(makeData());
@@ -1130,8 +1134,10 @@ namespace GridKit
           auto data                       = makeData();
           data.parameters[Params::Pqflag] = false;
 
-          const std::array<DrivenCase, 4> active_limit_cases{{
+          const std::array<DrivenCase, 6> active_limit_cases{{
               {-1.0, 0.0},
+              {0.0, 0.0},
+              {0.001, 0.001},
               {0.6, 0.6},
               {1.0, 1.0},
               {3.0, 2.0},

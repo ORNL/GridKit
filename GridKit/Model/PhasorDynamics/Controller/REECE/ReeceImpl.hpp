@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include <GridKit/Model/DataReader.hpp>
+#include <GridKit/Model/PhasorDynamics/Controller/CurrentLimit.hpp>
 #include <GridKit/Model/PhasorDynamics/Controller/REECE/Reece.hpp>
 #include <GridKit/Model/VariableMonitorImpl.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -403,7 +404,7 @@ namespace GridKit
         const ValueT order = ((PEflag_ ? ypwr : pset) - y[PORD]) / Tpord_;
         const ValueT ip    = (y[PORD] + this->toComponentBase(ws[PAUX])) / v;
         const ValueT iq    = hold_q_until_ > 0 ? ValueT{held_iq_} : rawReactive(y, iqmin, iqmax);
-        const ValueT ipcmd = hold_p_until_ > 0 ? ValueT{held_ip_} : Math::clamp(ip, -Ke_ * ipmax, ipmax);
+        const ValueT ipcmd = hold_p_until_ > 0 ? ValueT{held_ip_} : limitActiveCurrent(ip, -Ke_ * ipmax, ipmax);
         f[VMEAS]           = -yp[VMEAS] + (y[VT] - y[VMEAS]) / Trv_;
         f[VCTRL]           = -yp[VCTRL] + (y[VCOMP] - y[VCTRL]) / Tr1_;
         f[PMEAS]           = -yp[PMEAS] + (this->toComponentBase(ws[PE]) - y[PMEAS]) / Tp_;

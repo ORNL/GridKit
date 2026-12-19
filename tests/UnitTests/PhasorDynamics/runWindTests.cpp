@@ -9,6 +9,7 @@ int main(int argc, char** argv)
   result += test.equilibrium();
   result += test.windSpeed();
   result += test.validation();
+  result += test.activeCurrent();
   result += test.rideThrough();
   result += test.participation();
   result += test.derivatives();
