@@ -105,9 +105,8 @@ For readability, define:
 
 ```math
 \begin{aligned}
-  0 &= -\dot P_\mathrm{v}
-       + \dfrac{1}{T_1}\text{antiwindup}
-         (P_\mathrm{v},g_v;P_\mathrm{v}^{\min},P_\mathrm{v}^{\max}) \\
+  0 &= -T_1 \dot P_\mathrm{v}
+       + \text{antiwindup}(P_\mathrm{v},g_v;P_\mathrm{v}^{\min},P_\mathrm{v}^{\max}) \\
   0 &= -T_3 \dot x_\mathrm{turb} + P_\mathrm{v} - x_\mathrm{turb}
 \end{aligned}
 ```
