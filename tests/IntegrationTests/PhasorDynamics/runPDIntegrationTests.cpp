@@ -10,6 +10,7 @@ int main()
   result += test.twoBusBasic();
   result += test.twoBusIeeet1();
   result += test.twoBusTgov1();
+  result += test.signalInputs();
   result += test.threeBusBasic();
   result += test.threeBusClassical();
   result += test.regcaReecbRepca();

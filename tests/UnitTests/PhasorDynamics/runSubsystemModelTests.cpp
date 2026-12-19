@@ -15,6 +15,7 @@ int main()
   result += test.flatVsHierarchical();
   result += test.hierarchicalInput();
   result += test.hierarchicalLookup();
+  result += test.signalInput();
   result += test.emptyIdLookup();
   result += test.duplicateIds();
   result += test.invalidHierarchy();

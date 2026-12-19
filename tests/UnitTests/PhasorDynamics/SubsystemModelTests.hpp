@@ -176,6 +176,54 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome signalInput()
+      {
+        TestStatus success = true;
+        auto       data    = readData(readJson("SubsystemHierarchical.json"));
+        SystemT    baseline(data);
+        auto&      signals = data.subsystems[1].subsystems[0].signal;
+        signals.push_back({"vr", 5});
+        signals.push_back({"vi", 6});
+        auto voltage = [](RealT t)
+        { return 1.0 - t; };
+        data.signal_inputs.emplace(5, voltage);
+        SystemT top(data);
+        auto*   vr = top.getSignalNode(5);
+        top.addSignalInput(6, [](RealT t)
+                           { return t; });
+
+        // Existing component output, duplicate input and unknown signal.
+        for (const auto id : {0U, 5U, 99U})
+        {
+          success *= throws<std::invalid_argument>([&]()
+                                                   { top.addSignalInput(id, voltage); });
+        }
+
+        ScalarT value  = 2.0;
+        IdxT    index  = 0;
+        success       *= vr->assigned() && vr->linked() && vr->getVariableIndex() == INVALID_INDEX<IdxT>;
+        success       *= throws<std::invalid_argument>([&]()
+                                                 { vr->link(&value, &index); });
+        success       *= throws<std::invalid_argument>([&]()
+                                                 { vr->linkInput(&value); });
+        vr->init(1.0);
+        success *= throws<std::invalid_argument>([&]()
+                                                 { vr->init(2.0); });
+        success *= isEqual(vr->read(), 1.0);
+
+        success *= baseline.allocate() == 0;
+        success *= top.allocate() == 0;
+        success *= top.size() == baseline.size();
+        auto* c  = top.getSubsystem(1)->getSubsystem(0);
+        c->updateTime(0.75, 0.0);
+        success *= isEqual(vr->read(), 0.25) && isEqual(c->getSignalNode(6)->read(), 0.75);
+        top.updateTime(0.25, 0.0);
+        success *= isEqual(vr->read(), 0.75);
+        success *= top.initialize() == 0;
+        success *= isEqual(vr->read(), 1.0);
+        return success.report(__func__);
+      }
+
       /**
        * @brief A branch with an empty case-file ID can be looked up.
        */

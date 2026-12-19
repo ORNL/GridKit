@@ -5,6 +5,9 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,6 +19,8 @@
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
+#include <GridKit/Utilities/FileIO.hpp>
+#include <GridKit/Utilities/Interpolation.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
 namespace GridKit
@@ -23,8 +28,6 @@ namespace GridKit
   namespace PhasorDynamics
   {
     namespace fs = ::std::filesystem;
-
-    using Log = GridKit::Utilities::Logger;
 
     /**
      * @brief Describes an event that is used to modify the simulation at the
@@ -109,6 +112,68 @@ namespace GridKit
     inline constexpr double DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
     inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
 
+    void readSignalInputs(const json& inputs, const fs::path& directory, double tmax, SystemModelData<>& model)
+    {
+      using Utilities::Interpolation;
+
+      std::map<fs::path, Utilities::CSVData> tables;
+      for (const auto& input : inputs.get_ref<const json::array_t&>())
+      {
+        const auto path   = (directory / input.at("file_name").get<fs::path>()).lexically_normal();
+        const auto name   = input.value("method", std::string{"pchip"});
+        const auto method = magic_enum::enum_cast<Interpolation::Method>(name, magic_enum::case_insensitive);
+        if (!method)
+        {
+          throw std::invalid_argument("Unknown signal input method " + name);
+        }
+        std::optional<double> lambda;
+        if (input.contains("lambda"))
+        {
+          lambda = input.at("lambda").get<double>();
+        }
+        const auto& signals = input.at("signal_map");
+        if (!signals.is_object() || signals.empty())
+        {
+          throw std::invalid_argument("signal_map must map CSV column names to signal IDs");
+        }
+        auto [it, inserted] = tables.try_emplace(path);
+        if (inserted)
+        {
+          it->second = Utilities::readCSV(path);
+        }
+        const auto& table = it->second;
+        if (!table.contains("t"))
+        {
+          throw std::invalid_argument(path.string() + " requires a time column named t");
+        }
+        const auto& t = table.at("t");
+        if (t.front() > 0 || t.back() < tmax)
+        {
+          throw std::invalid_argument(std::format("{} must cover [0, {}] seconds", path.string(), tmax));
+        }
+        for (const auto& [column, id] : signals.items())
+        {
+          if (!id.is_number_unsigned())
+          {
+            throw std::invalid_argument("Expected a nonnegative integer signal ID for " + column);
+          }
+          const auto signal_id = id.get<std::size_t>();
+          if (model.signal_inputs.contains(signal_id))
+          {
+            throw std::invalid_argument(std::format("Multiple inputs for signal {}", signal_id));
+          }
+          if (!table.contains(column))
+          {
+            throw std::invalid_argument(std::format("{} has no column '{}' for signal {}", path.string(), column, signal_id));
+          }
+          // Contingency runs share the fit and keep independent signal values.
+          auto curve = std::make_shared<const Interpolation>(t, table.at(column), *method, lambda);
+          model.signal_inputs.emplace(signal_id, [curve](double time)
+                                      { return (*curve)(time); });
+        }
+      }
+    }
+
     /**
      * @brief JSON parser implementation for `StudyData`
      */
@@ -152,7 +217,7 @@ namespace GridKit
         }
       }
 
-      for (auto& raw_event : j.at("events"))
+      for (const auto& raw_event : j.value("events", json::array()))
       {
         auto& event = c.events.emplace_back();
         raw_event.at("time").get_to(event.time);
@@ -261,7 +326,8 @@ namespace GridKit
      */
     StudyData parseStudyData(const fs::path& file_path)
     {
-      auto data = StudyData(json::parse(openFile(file_path)));
+      const auto j    = json::parse(openFile(file_path));
+      auto       data = j.get<StudyData>();
 
       auto loc = file_path.parent_path();
       if (!data.system_model_file.is_absolute())
@@ -306,6 +372,11 @@ namespace GridKit
       {
         Log::summary() << "No state_file supplied. Using model defaults for initialization "
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+      }
+
+      if (j.contains("inputs"))
+      {
+        readSignalInputs(j.at("inputs"), loc, data.tmax, data.model_data);
       }
 
       std::string model_output_file;

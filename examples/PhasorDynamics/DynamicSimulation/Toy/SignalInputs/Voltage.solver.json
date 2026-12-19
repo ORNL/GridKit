@@ -1,0 +1,12 @@
+{
+    "system_model_file": "ThreeBusCoSimServer.case.json",
+    "state_file": "ThreeBusCoSimServer.state.json",
+    "inputs": [
+        {
+            "file_name": "voltage.csv",
+            "signal_map": {"vr_history": 3, "vi_history": 4}
+        }
+    ],
+    "tmax": 4.0,
+    "dt_monitor": 0.005
+}

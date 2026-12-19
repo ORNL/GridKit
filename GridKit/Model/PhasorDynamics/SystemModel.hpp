@@ -1,8 +1,11 @@
 #pragma once
 
+#include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -76,6 +79,7 @@ namespace GridKit
       using BusT           = BusBase<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
+      using SignalLookup   = std::pair<SystemModel*, SignalNodeT*>;
       using ComponentT     = Component<ScalarT, IdxT>;
       using BranchT        = Branch<ScalarT, IdxT>;
       using MonitorT       = Model::VariableMonitorController<ScalarT>;
@@ -117,6 +121,9 @@ namespace GridKit
       void addComponent(ComponentT* component, const std::string& label = "");
       void addSubsystem(SystemModel* subsystem);
 
+      /// Drive an unassigned case signal with a function of time in seconds, before allocate().
+      void addSignalInput(IdxT signal_id, std::function<RealT(RealT)> function);
+
       void setSystemBase(RealT freq_system_base, RealT va_system_base);
 
       BusT*        getBus(IdxT bus_id);
@@ -137,13 +144,22 @@ namespace GridKit
 
     private:
       BusT*        findBus(IdxT bus_id);
-      SignalNodeT* findSignalNode(IdxT signal_id);
+      SignalLookup findSignal(IdxT signal_id);
       ComponentT*  findComponent(const std::string& label);
       void         checkUniqueIds(Model::ConfigurationChecks& checks) const;
+      void         updateSignalInputs(RealT t);
       IdxT         computeSize();
       void         bindChildren(IdxT global_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
+
+      struct SignalInput
+      {
+        std::function<RealT(RealT)> function;
+        ScalarT                     value;
+      };
+
+      std::list<SignalInput> inputs_; ///< Signal nodes retain pointers to the values.
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;

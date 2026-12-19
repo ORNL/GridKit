@@ -49,7 +49,8 @@ TestStatus runStudy(StudyData study_data)
   // Initialize simulation for first run
   real_type dt_monitor = study_data.dt_monitor;
   real_type final_time = study_data.tmax;
-  ida.initializeSimulation(0.0, false);
+  // Input functions can change the initial algebraic operating point.
+  ida.initializeSimulation(0.0, !study_data.model_data.signal_inputs.empty());
 
   for (const auto& event : study_data.events)
   {

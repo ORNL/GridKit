@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
@@ -17,6 +19,8 @@
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
+
+#include <application/PhasorDynamics/AnalysisUtilities.hpp>
 
 namespace GridKit
 {
@@ -506,6 +510,31 @@ namespace GridKit
 
         auto success = compare(set_data, file_data);
         return success.report(__func__);
+      }
+
+      TestOutcome signalInputs()
+      {
+        TestStatus status    = true;
+        const auto directory = std::filesystem::path("../../DynamicSimulation/Toy/SignalInputs");
+        auto       study     = parseStudyData(directory / "Voltage.solver.json");
+        study.model_data.monitor_sink.clear();
+        SystemModel<RealT, IdxT> sys(study.model_data);
+        sys.allocate();
+        auto* bus  = sys.getBus(1);
+        status    *= isEqual(bus->Vr(), 1.06) && isEqual(bus->Vi(), 0.0);
+        sys.updateTime(1.15, 0);
+        status *= isEqual(bus->Vr(), 0.902) && isEqual(bus->Vi(), -0.050);
+        sys.updateTime(1.125, 0);
+        status *= isEqual(bus->Vr(), 0.9060697674418604) && isEqual(bus->Vi(), -0.0485546875);
+
+        for (const auto& id : json::array({"3", -1, 3.1, true, nullptr}))
+        {
+          const json       inputs = {{{"file_name", "voltage.csv"}, {"signal_map", {{"vr_history", id}}}}};
+          SystemModelDataT model;
+          status *= throws<std::invalid_argument>([&]()
+                                                  { readSignalInputs(inputs, directory, study.tmax, model); });
+        }
+        return status.report(__func__);
       }
 
       TestOutcome threeBusBasic()

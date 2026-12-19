@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <set>
@@ -273,6 +274,12 @@ namespace GridKit
           addSubsystem(subsystem.get());
           subsystem.release();
         }
+      }
+
+      // Bind inputs after all sources and subsystems have been connected.
+      for (const auto& [id, function] : data.signal_inputs)
+      {
+        addSignalInput(id, function);
       }
 
       for (const auto& sink : data.monitor_sink)
@@ -555,6 +562,16 @@ namespace GridKit
         checkUniqueIds(checks);
       }
 
+      // Signal buses require both inputs to be linked before initialization.
+      for (const auto* bus : buses_)
+      {
+        const auto bus_checks = bus->verify();
+        for (const auto& error : bus_checks.errors())
+        {
+          checks.fail(std::format("bus {}: {}", bus->busID(), error));
+        }
+      }
+
       // Verify components
       for (const auto& component : components_)
       {
@@ -636,6 +653,8 @@ namespace GridKit
     int SystemModel<scalar_type, index_type>::initialize()
     {
       int status = 0;
+
+      updateSignalInputs(0);
 
       for (const auto& bus : buses_)
       {
@@ -851,6 +870,8 @@ namespace GridKit
     {
       time_  = t;
       alpha_ = a;
+      updateSignalInputs(t);
+
       for (const auto& component : components_)
       {
         component->updateTime(t, a);
@@ -1148,7 +1169,7 @@ namespace GridKit
     SystemModel<scalar_type, index_type>::SignalNodeT*
     SystemModel<scalar_type, index_type>::getSignalNode(IdxT signal_id)
     {
-      SignalNodeT* node = findSignalNode(signal_id);
+      auto [owner, node] = findSignal(signal_id);
       if (node == nullptr)
       {
         Log::error() << "Unknown signal " << signal_id << "\n";
@@ -1157,20 +1178,61 @@ namespace GridKit
       return node;
     }
 
-    /**
-     * @brief Return pointer to a signal of this system or its subsystems, or
-     * nullptr if there is none
-     */
     template <typename scalar_type, typename index_type>
-    SystemModel<scalar_type, index_type>::SignalNodeT*
-    SystemModel<scalar_type, index_type>::findSignalNode(IdxT signal_id)
+    void SystemModel<scalar_type, index_type>::addSignalInput(IdxT signal_id, std::function<RealT(RealT)> function)
     {
-      SignalNodeT* node = signal_nodes_.find(signal_id);
-      for (IdxT subsystem = 0; node == nullptr && subsystem < numSubsystems(); ++subsystem)
+      auto [owner, node] = findSignal(signal_id);
+      if (!node)
       {
-        node = subsystems_[subsystem]->findSignalNode(signal_id);
+        throw std::invalid_argument(std::format("Unknown input signal {}", signal_id));
       }
-      return node;
+      if (allocated_ || owner->allocated_)
+      {
+        throw std::logic_error("Signal inputs must be added before allocation");
+      }
+      if (!function)
+      {
+        throw std::invalid_argument(std::format("Missing function for signal {}", signal_id));
+      }
+
+      if (node->assigned() || node->linked())
+      {
+        throw std::invalid_argument(std::format("Signal {} already has a source", signal_id));
+      }
+      const auto value = function(0);
+      if (!std::isfinite(value))
+      {
+        throw std::invalid_argument(std::format("Signal {} has a nonfinite initial input", signal_id));
+      }
+      auto& input = owner->inputs_.emplace_back(std::move(function), ScalarT(value));
+      node->linkInput(&input.value);
+    }
+
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::updateSignalInputs(RealT t)
+    {
+      for (auto& input : inputs_)
+      {
+        input.value = input.function(t);
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
+    SystemModel<scalar_type, index_type>::SignalLookup
+    SystemModel<scalar_type, index_type>::findSignal(IdxT signal_id)
+    {
+      if (auto* node = signal_nodes_.find(signal_id))
+      {
+        return {this, node};
+      }
+      for (auto* subsystem : subsystems_)
+      {
+        if (auto [owner, node] = subsystem->findSignal(signal_id); node)
+        {
+          return {owner, node};
+        }
+      }
+      return {};
     }
 
     /**

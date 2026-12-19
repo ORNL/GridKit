@@ -19,6 +19,7 @@ install(
         EnumMap.hpp
         Errors.hpp
         FileIO.hpp
+        Interpolation.hpp
         MapFromCsr.hpp
         Stream.hpp
         String.hpp
