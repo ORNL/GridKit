@@ -103,7 +103,7 @@ namespace GridKit
               {SexsPtiSignalInputs::voel, "Over-excitation limiter input"},
           }},
           .outputs        = {{
-              {SexsPtiSignalOutputs::efd, "Required field-voltage output seeded by the machine"},
+              {SexsPtiSignalOutputs::efd, "Required field-voltage output"},
           }},
           .monitors       = {{
               {SexsPtiMonitorableVariables::efd, "p.u.", "Field-voltage output"},

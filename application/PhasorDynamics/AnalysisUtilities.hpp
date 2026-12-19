@@ -370,8 +370,7 @@ namespace GridKit
       }
       else
       {
-        Log::summary() << "No state_file supplied. Using model defaults for initialization "
-                          "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
+        Log::summary() << "No state_file supplied. Models requiring boundary values cannot initialize.\n";
       }
 
       if (j.contains("inputs"))

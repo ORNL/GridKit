@@ -75,7 +75,7 @@ namespace GridKit
 
         stab.allocate();
         success *= (stab.verify().passed());
-        stab.initialize();
+        success *= (stab.initialize() == 0);
         stab.evaluateResidual();
 
         auto        tol    = 10 * std::numeric_limits<RealT>::epsilon();
@@ -129,7 +129,7 @@ namespace GridKit
         stab.getPorts().out.template get<IeeestSignalOutputs::output>().connect(&vss_node);
 
         stab.allocate();
-        stab.initialize();
+        success *= (stab.initialize() == 0);
         setStatePoint(stab);
         stab.evaluateResidual();
 
@@ -308,6 +308,8 @@ namespace GridKit
         using Params = PhasorDynamics::Stabilizer::IeeestParameters;
 
         PhasorDynamics::Stabilizer::IeeestData<RealT, IdxT> data;
+        using IV                   = typename decltype(data)::InitialValues;
+        data.initial_values        = {{IV::input, 0.0}, {IV::output, 0.0}};
         data.device_class          = "stabilizer";
         data.disambiguation_string = "ieeest_test";
         data.monitored_variables.insert(PhasorDynamics::Stabilizer::IeeestMonitorableVariables::vss);

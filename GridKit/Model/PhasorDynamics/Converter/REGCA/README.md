@@ -87,8 +87,8 @@ characteristic above $V_{L1}$.
 Name       | Port   | Init    | Description
 -----------|--------|---------|------
 `bus`      | Bus    | Known   | Terminal bus voltage
-`ipcmd`    | Input  | Unknown | Active-current command input
-`iqcmd`    | Input  | Unknown | Reactive-current command input
+`ipcmd`    | Input  | Known   | Active-current command input
+`iqcmd`    | Input  | Known   | Reactive-current command input
 `ir`       | Output | Known   | Terminal-current real-component output
 `ii`       | Output | Known   | Terminal-current imaginary-component output
 `pbranch`  | Output | Known   | Branch active-power output
@@ -219,8 +219,6 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 \end{aligned}
 ```
 
-The state `ir` and `ii` default to zero.
-
 ### Internal Initialization
 
 Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
@@ -240,12 +238,12 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
 \end{aligned}
 ```
 
-### Output Initialization
+The supplied commands must satisfy these relations.
 
 ```math
 \begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
+  I_p^\mathrm{cmd} &= \dfrac{I_p}{k_\mathrm{base}} \\
+  I_q^\mathrm{cmd} &= \dfrac{I_q}{k_\mathrm{base}}
 \end{aligned}
 ```
 

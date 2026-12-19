@@ -61,6 +61,16 @@ namespace GridKit
         return BusTypeT::DEFAULT;
       }
 
+      const ScalarT& initialVr() const override
+      {
+        return Vr_;
+      }
+
+      const ScalarT& initialVi() const override
+      {
+        return Vi_;
+      }
+
       ScalarT& Vr() override
       {
         return y_.getData()[0];

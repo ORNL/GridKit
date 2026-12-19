@@ -46,11 +46,11 @@ None.
 Name   | Port   | Init    | Description
 -------|--------|---------|------------
 `bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
+`vref` | Input  | Known   | Voltage-control reference
 `vs`   | Input  | Known   | Stabilizer input signal
 `vuel` | Input  | Known   | Under-excitation limiter input
 `voel` | Input  | Known   | Over-excitation limiter input
-`efd`  | Output | Known   | Required field-voltage output seeded by the machine
+`efd`  | Output | Known   | Required field-voltage output
 
 ## Model Variables
 
@@ -121,14 +121,13 @@ None.
 
 ## Initialization
 
-The generator initializes the EFD signal first. SEXS-PTI then reads that value
-and any attached $V_S$, $V_{\mathrm{oel}}$, and $V_{\mathrm{uel}}$ signals and assumes steady state:
+The supplied field voltage and reference must satisfy the steady-state equations.
 
 ```math
 \begin{aligned}
 V_{\mathrm{tr}} &\leftarrow \dfrac{E_{\mathrm{fd}}}{K} \\
 x_{\mathrm{LL}} &\leftarrow V_{\mathrm{tr}} \\
-V_{\mathrm{ref}} &\leftarrow E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_{\mathrm{uel}}
+V_{\mathrm{ref}} &= E_C + V_{\mathrm{tr}} - V_S - V_{\mathrm{oel}} - V_{\mathrm{uel}}
 \end{aligned}
 ```
 

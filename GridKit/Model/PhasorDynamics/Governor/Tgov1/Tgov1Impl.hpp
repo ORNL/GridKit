@@ -64,6 +64,17 @@ namespace GridKit
         T2_    = reader.readReal(Parameter::T2).value_or(T2_);
         T3_    = reader.readNonNegative(Parameter::T3).value_or(T3_);
         Dt_    = reader.readReal(Parameter::Dt).value_or(Dt_);
+
+        if (!data.initial_values.empty())
+        {
+          using InitialValue = typename ModelDataT::InitialValues;
+          const Model::InitialValueReader initial_values(data, "Tgov1");
+
+          pmech_                    = initial_values.requireReal(InitialValue::pmech);
+          speed_                    = initial_values.requireReal(InitialValue::speed);
+          pref_                     = initial_values.requireReal(InitialValue::pref);
+          this->has_initial_values_ = true;
+        }
       }
 
       /**
@@ -181,64 +192,26 @@ namespace GridKit
         return checks;
       }
 
-      /**
-       * @brief Initialization of the Governor
-       *
-       */
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
       {
-        if (!this->verifyAndLog())
+        if (!this->readyToInitialize("Tgov1"))
         {
-          Log::error() << "Tgov1: cannot initialize with invalid configuration\n";
           return 1;
         }
 
-        const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
-        const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);
-        const auto PM    = static_cast<size_t>(Tgov1InternalVariables::PM);
-
-        auto* y = y_.getData();
-
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
+        const RealT pv        = this->toComponentBase(pmech_) + Dt_ * speed_;
+        const RealT tolerance = RealT{4} * std::numeric_limits<RealT>::epsilon();
+        if (pv < Pvmin_ - tolerance || pv > Pvmax_ + tolerance)
         {
-          omega0 = speed_port.readSignal();
-        }
-
-        const ScalarT pmech0 = y[PM];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref0  = omega0 + R_ * pv0;
-
-        const RealT pv0_value       = static_cast<RealT>(pv0);
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
-        {
-          Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
-                          "Check initial dispatch and valve limits\n";
+          Log::error() << "Tgov1: valve position outside [Pvmin, Pvmax]\n";
           return 1;
         }
 
-        y[XTURB] = pv0;
-        y[PV]    = pv0;
+        const ScalarT ws[] = {ScalarT{speed_}, ScalarT{pref_}};
+        const ScalarT y[]  = {ScalarT{pv}, ScalarT{pv}, ScalarT{pmech_}};
 
-        pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-
-        y_.setDataUpdated();
-        yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
-
-        // For DependencyTracking::Variable, set variable numbers
-        if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)
-        {
-          this->initializeDependencyTrackingVariableNumbers();
-        }
-
-        return 0;
+        return this->finishInitialization(*this, y, nullptr, ws);
       }
 
       /**
@@ -300,7 +273,7 @@ namespace GridKit
         const ScalarT pv_dot    = yp[PV];
 
         const ScalarT omega = ws[DELTAOMEGA];
-        const ScalarT pref  = ws[PREF];
+        const ScalarT pref  = this->toComponentBase(ws[PREF]);
         const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
@@ -347,8 +320,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
-        ws[PREF]       = pref_set_;
+        ws[DELTAOMEGA] = speed_;
+        ws[PREF]       = pref_;
 
         if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
         {

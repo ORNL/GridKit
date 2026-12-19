@@ -52,24 +52,24 @@ namespace GridKit
       /// Buses for the REECB electrical-control model.
       enum class ReecbBuses : size_t
       {
-        bus, ///< \f$V_\mathrm{r},V_\mathrm{i}\f$ Required Known terminal-bus voltage [p.u.]
+        bus, ///< \f$V_\mathrm{r},V_\mathrm{i}\f$ Required terminal-bus voltage [p.u.]
       };
 
       /// Signal inputs for the REECB electrical-control model.
       enum class ReecbSignalInputs : size_t
       {
-        pe,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
-        qgen,   ///< \f$Q^\mathrm{gen}\f$ Optional Known reactive-power feedback input on system base [p.u.]
-        qext,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
-        pfaref, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
-        pref,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        pe,     ///< \f$P_e\f$ Optional active-power feedback input on system base [p.u.]
+        qgen,   ///< \f$Q^\mathrm{gen}\f$ Optional reactive-power feedback input on system base [p.u.]
+        qext,   ///< \f$Q^\mathrm{ext}\f$ Optional Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
+        pfaref, ///< \f$\phi^\mathrm{ref}\f$ Optional power-factor angle-reference input [rad]
+        pref,   ///< \f$P^\mathrm{ref}\f$ Optional active-power reference input on system base [p.u.]
       };
 
       /// Signal outputs for the REECB electrical-control model.
       enum class ReecbSignalOutputs : size_t
       {
-        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Optional Known reactive-current command output on system base [p.u.]
-        ipcmd, ///< \f$I_p^\mathrm{cmd}\f$ Optional Known active-current command output on system base [p.u.]
+        iqcmd, ///< \f$I_q^\mathrm{cmd}\f$ Optional reactive-current command output on system base [p.u.]
+        ipcmd, ///< \f$I_p^\mathrm{cmd}\f$ Optional active-current command output on system base [p.u.]
       };
 
       /// Variables available through the monitor interface.

@@ -26,11 +26,13 @@ $D_\mathrm{t}$               | [p.u.] | `Dt`    | Turbine damping coefficient   
 A valid TGOV1 parameter set must satisfy the following conditions:
 
 ```math
-T_\mathrm{rate},S_\mathrm{sys}>0,\qquad R\ne0,\qquad P_\mathrm{v}^{\min}\le P_\mathrm{v}^{\max}
+\begin{aligned}
+  T_\mathrm{rate},S_\mathrm{sys} &> 0 \\
+  R &\ne 0 \\
+  P_\mathrm{v}^{\min} &\le P_\mathrm{v}^{\max}
+\end{aligned}
 ```
 
-Set $T_{\mathrm{rate}}$ equal to the connected machine MVA base. A zero
-component power base is not supported.
 
 ### Model Derived Parameters
 
@@ -49,9 +51,9 @@ raised to that floor in place, so every equation below uses the raised value:
 
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
-`speed` | Input  | Known   | Machine speed deviation; optional, defaults to zero
-`pref`  | Input  | Unknown | Governor reference; optional
-`pmech` | Output | Known   | Mechanical-power signal seeded by the machine
+`speed` | Input  | Known   | Machine speed deviation; optional
+`pref`  | Input  | Known   | Governor reference; optional
+`pmech` | Output | Known   | Mechanical-power signal
 
 ## Model Variables
 
@@ -76,13 +78,13 @@ $P_\mathrm{m}$           | [p.u.] | Mechanical-power output           | System b
 
 Symbol          | Units  | Description                       | Note
 ----------------|--------|-----------------------------------|-------
-$\omega$  | [p.u.] | Machine speed deviation           | Optional `speed` input; defaults to zero
+$\omega$  | [p.u.] | Machine speed deviation           | Optional `speed` input
 
 #### Algebraic
 
 Symbol          | Units  | Description                       | Note
 ----------------|--------|-----------------------------------|-------
-$P_\mathrm{ref}$ | [p.u.] | Governor reference               | Component base; optional `pref` input, otherwise held internally
+$P_\mathrm{ref}$ | [p.u.] | Governor reference               | System base, optional `pref` input
 
 ## Model Equations
 
@@ -91,7 +93,10 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`leadlag`](../
 For readability, define:
 
 ```math
-g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R},\qquad P_\mathrm{t}=\text{leadlag}(P_\mathrm{v},x_\mathrm{turb};T_2,T_3)
+\begin{aligned}
+  g_v &= -P_\mathrm{v}+\dfrac{(S_\mathrm{sys}/T_\mathrm{rate})P_\mathrm{ref}-\omega}{R} \\
+  P_\mathrm{t} &= \text{leadlag}(P_\mathrm{v},x_\mathrm{turb};T_2,T_3)
+\end{aligned}
 ```
 
 ### Internal Equations
@@ -103,7 +108,7 @@ g_v=-P_\mathrm{v}+\dfrac{P_\mathrm{ref}-\omega}{R},\qquad P_\mathrm{t}=\text{lea
   0 &= -\dot P_\mathrm{v}
        + \dfrac{1}{T_1}\text{antiwindup}
          (P_\mathrm{v},g_v;P_\mathrm{v}^{\min},P_\mathrm{v}^{\max}) \\
-  0 &= -\dot x_\mathrm{turb}+\dfrac{P_\mathrm{v}-x_\mathrm{turb}}{T_3}
+  0 &= -\dot x_\mathrm{turb}+\dfrac{1}{T_3}(P_\mathrm{v}-x_\mathrm{turb})
 \end{aligned}
 ```
 
@@ -120,13 +125,13 @@ None.
 
 ## Initialization
 
-The machine provides $P_\mathrm{m}$ on system base:
+Both mechanical power and the governor reference are supplied on system base.
 
 ```math
 \begin{aligned}
 P_\mathrm{v} &\leftarrow \dfrac{S_\mathrm{sys}}{T_\mathrm{rate}}P_\mathrm{m}+D_\mathrm{t}\omega \\
 x_\mathrm{turb} &\leftarrow P_\mathrm{v} \\
-P_\mathrm{ref} &\leftarrow \omega+RP_\mathrm{v} \\
+P_\mathrm{ref} &= \dfrac{T_\mathrm{rate}}{S_\mathrm{sys}}(\omega+RP_\mathrm{v}) \\
 \dot P_\mathrm{v},\dot x_\mathrm{turb} &\leftarrow 0
 \end{aligned}
 ```

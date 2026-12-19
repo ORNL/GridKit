@@ -49,6 +49,64 @@ namespace GridKit
       SubsystemModelTests()  = default;
       ~SubsystemModelTests() = default;
 
+      TestOutcome stateValidation()
+      {
+        TestStatus success  = true;
+        const auto input    = readJson("SubsystemFlat.json");
+        const auto state    = readJson("Subsystem.state.json");
+        const auto rejected = [&](const json& point)
+        {
+          auto data = input.template get<DataT>();
+          try
+          {
+            PhasorDynamics::applyState(point, data);
+          }
+          catch (const std::invalid_argument&)
+          {
+            return true;
+          }
+          return false;
+        };
+
+        auto invalid = state;
+        invalid["devices"]["5"].erase("efd");
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["5"]["speed"]       = true;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["6"]["pmech"]       = 0.3;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["6"]["unknown"]     = 0.0;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["devices"]["4"]["in_service"]  = false;
+        success                               *= rejected(invalid);
+        invalid                                = state;
+        invalid["buses"]["1"]["Vr"]            = false;
+        success                               *= rejected(invalid);
+
+        // An offline load with zero current is locally valid but breaks network balance.
+        auto data               = input.template get<DataT>();
+        invalid                 = state;
+        invalid["devices"]["4"] = {{"in_service", false}, {"ir", 0.0}, {"ii", 0.0}};
+        PhasorDynamics::applyState(invalid, data);
+        SystemT system(data);
+        bool    failed = false;
+        try
+        {
+          system.allocate();
+          failed = system.initialize() != 0;
+        }
+        catch (const std::runtime_error&)
+        {
+          failed = true;
+        }
+        success *= failed;
+        return success.report(__func__);
+      }
+
       /**
        * @brief Compare a flat system with the same system split into
        * hierarchical subsystems built programmatically.
@@ -150,11 +208,11 @@ namespace GridKit
         success *= c->numComponents() == 5;
         success *= c->getComponentLabel(0) == "Branch_2";
         success *= c->getComponentLabel(1) == "Branch_3";
-        success *= c->getComponentLabel(2) == "LoadZ_1";
-        success *= c->getComponentLabel(3) == "Genrou_1";
-        success *= c->getComponentLabel(4) == "Tgov1_1";
+        success *= c->getComponentLabel(2) == "LoadZ_4";
+        success *= c->getComponentLabel(3) == "Genrou_5";
+        success *= c->getComponentLabel(4) == "Tgov1_6";
 
-        success *= top.getComponent("LoadZ_1") == c->getComponent(2);
+        success *= top.getComponent("LoadZ_4") == c->getComponent(2);
         success *= b->getComponent("Branch_3") == c->getComponent(1);
         success *= top.getBranch("1") == a->getComponent(0);
         success *= top.getBranch("3") == c->getComponent(1);
@@ -166,7 +224,7 @@ namespace GridKit
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
         success *= componentLookupThrows(top, "LoadZ_2");
-        success *= componentLookupThrows(*a, "LoadZ_1");
+        success *= componentLookupThrows(*a, "LoadZ_4");
         success *= branchLookupThrows(top, "4");
         success *= branchLookupThrows(*a, "3");
         success *= signalLookupThrows(top, 6);

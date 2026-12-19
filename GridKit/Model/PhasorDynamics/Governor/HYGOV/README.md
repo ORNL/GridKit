@@ -39,7 +39,7 @@ $T_\mathrm{n}$                   | [s]      | `Tn`          | Speed lead–lag n
 $T_{\mathrm{np}}$       | [s]      | `Tnp`         | Speed lead–lag denominator time constant | 0.0           |
 $D_{\omega}$            | [p.u.]   | `db1`         | Type 1 speed deadband threshold          | 0.0           |
 $D_2$                   | [p.u.]   | `db2`         | Unsupported mechanical backlash deadband | 0.0           | Nonzero values warn and are ignored
-$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           | Lower bound on effective head
+$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           |
 $G_V^{(k)}$             | [p.u.]   | `Gv0`-`Gv5`   | Gate point $k$ of the gain curve         | 0.0           | $k=0,\ldots,5$
 $P_{\mathrm{GV}}^{(k)}$ | [p.u.]   | `Pgv0`-`Pgv5` | Power point $k$ of the gain curve        | 0.0           | $k=0,\ldots,5$
 
@@ -84,11 +84,10 @@ A valid HYGOV parameter set must satisfy the following conditions:
 \end{aligned}
 ```
 
-Real-valued parameters, `Known` initial values, power bases, and base-conversion
+Real-valued parameters, initial values, power bases, and base-conversion
 ratios must be finite. The bases and ratios must also be positive.
 
-The final condition uses the steady mechanical power and tolerance defined
-under [Internal Initialization](#internal-initialization).
+The final condition uses steady mechanical power at the configured dam head.
 
 ### Model Derived Parameters
 
@@ -123,14 +122,11 @@ $S^\mathrm{sys}$ is the system power base in VA.
 Name    | Port   | Init    | Description
 --------|--------|---------|------
 `speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power/load reference
+`pref`  | Input  | Known   | Active-power/load reference
 `paux`  | Input  | Known   | Auxiliary power input
 `pmech` | Output | Known   | Mechanical power output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
-`pmech` output must be assigned. The signal inputs are optional. Unattached
-`speed` and `paux` inputs default to zero.
+The `pmech` output must be assigned. Signal inputs are optional.
 
 ## Model Variables
 
@@ -168,9 +164,9 @@ None.
 
 Symbol           | Units  | Description                 | Note
 -----------------|--------|-----------------------------|-----------------------------------------------------------
-$\omega$         | [p.u.] | Machine speed deviation     | Optional signal port `speed`. Defaults to zero
+$\omega$         | [p.u.] | Machine speed deviation     | Optional signal port `speed`
 $P^\mathrm{ref}$ | [p.u.] | Active-power/load reference | Optional signal port `pref`, system base
-$P^\mathrm{aux}$ | [p.u.] | Auxiliary power input       | Optional signal port `paux`, system base, defaults to zero
+$P^\mathrm{aux}$ | [p.u.] | Auxiliary power input       | Optional signal port `paux`, system base
 
 ## Model Equations
 
@@ -179,10 +175,6 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ### Internal Equations
 
 #### Differential
-
-The effective desired-gate response limits
-$G_{\mathrm{resp}}^{\min}$ and $G_{\mathrm{resp}}^{\max}$ and the effective
-dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
 
 ```math
 \begin{aligned}
@@ -197,8 +189,8 @@ dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
   0 &=
     -\dot{c}
     + \text{antiwindup}
-      (c, r_c;\, G_{\mathrm{resp}}^{\min},
-        G_{\mathrm{resp}}^{\max}) \\
+      (c, r_c;\, G^{\min},
+        G^{\max}) \\
   0 &=
     -\dot{g}
     + \dfrac{1}{T_\mathrm{g}}
@@ -206,7 +198,7 @@ dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
   0 &=
     -\dot{q}
     + \dfrac{1}{T_\mathrm{w}}
-      (H_{\mathrm{dam}}^{\mathrm{eff}} - H)
+      (H_{\mathrm{dam}} - H)
 \end{aligned}
 ```
 
@@ -250,100 +242,18 @@ None.
 
 ## Initialization
 
-### Input Initialization
+At zero speed deviation the desired gate and actual gate agree. The reference selects the gate even on a flat segment of the turbine curve.
 
 ```math
 \begin{aligned}
-  \omega
-    &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{m}
-    &\leftarrow \text{machine mechanical power on system base} \\
-  P^\mathrm{aux}
-    &\leftarrow \text{auxiliary power input on system base}
+  R_{\mathrm{perm}}G &= k_{\mathrm{base}}(P^\mathrm{ref}+P^\mathrm{aux}) \\
+  H &= H_{\mathrm{dam}} \\
+  Q &= \sqrt{H}\,P_{\mathrm{GV}}(G) \\
+  k_{\mathrm{base}}P_\mathrm{m} &= A_\mathrm{t}H(Q-Q_{\mathrm{nl}})
 \end{aligned}
 ```
 
-Initialization never replaces the system-base value held in $P_\mathrm{m}$.
-
-### Internal Initialization
-
-Initialization requires an exactly zero speed deviation, $\omega = 0$.
-Restart initialization of a moving machine is not supported. All internal
-derivatives are set to zero.
-
-Initialization first solves the gate at the configured dam head over the full
-$[G_V^{(0)},G_V^{(5)}]$ gate curve. If that gate lies outside the configured
-$[G^{\min},G^{\max}]$ interval, the corresponding response limit is expanded
-to include it. The configured parameters are unchanged. This matches
-PowerWorld's default `Modify Limits and Run` treatment of initial limit
-violations.
-
-If the required mechanical power exceeds the value at $G_V^{(5)}$, the gate is
-pinned there and an effective dam head
-$H_{\mathrm{dam}}^{\mathrm{eff}} \ge H_{\mathrm{dam}}$ is raised to reproduce
-the operating point. Both searches use the same smooth $N_{\mathrm{GV}}$ curve
-as the residual. No upper limit is applied to the head adjustment. The
-effective values remain the response limits and water-column setpoint during
-simulation.
-
-```math
-\begin{aligned}
-  H
-    &\leftarrow H_{\mathrm{dam}}^{\mathrm{eff}} \\
-  g
-    &\leftarrow \text{gate in } [G_V^{(0)},G_V^{(5)}] \text{ satisfying} \\
-  &\qquad k_{\mathrm{base}}P_\mathrm{m}
-    = A_\mathrm{t} H\left(\sqrt{H}\,N_{\mathrm{GV}}(g) - q_{\mathrm{NL}}\right) \\
-  G_{\mathrm{resp}}^{\min}
-    &\leftarrow \min\!(G^{\min},g) \\
-  G_{\mathrm{resp}}^{\max}
-    &\leftarrow \max\!(G^{\max},g) \\
-  P_{\mathrm{GV}}
-    &\leftarrow N_{\mathrm{GV}}(g) \\
-  q
-    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
-  c
-    &\leftarrow g \\
-  \omega_{\mathrm{db}}
-    &\leftarrow \text{deadband1}\!(\omega;\, -D_{\omega}, D_{\omega}) \\
-  x_\mathrm{n}
-    &\leftarrow \omega_{\mathrm{db}} \\
-  x_\mathrm{f}
-    &\leftarrow 0 \\
-  e_f
-    &\leftarrow 0 \\
-  f_c
-    &\leftarrow 0 \\
-  r_c
-    &\leftarrow 0
-\end{aligned}
-```
-
-A value within $\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$
-below the $G_V^{(0)}$ endpoint initializes at $G_V^{(0)}$ with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A lower value, or
-a high-side value without a finite effective dam head, is rejected. All other
-accepted values initialize with every residual at machine rounding.
-
-Every check resolves before state, the effective response limits, the effective
-dam head, or signals are written, so a rejected initialization leaves them
-unchanged.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref}
-    &\leftarrow
-      \dfrac{1}{k_{\mathrm{base}}}
-      \left[
-        e_f
-        - k_{\mathrm{base}}P^\mathrm{aux}
-        + \omega_{\mathrm{db}}
-        + R_{\mathrm{perm}}c
-      \right]
-\end{aligned}
-```
+For zero permanent droop, solve the mechanical-power equation by bisection on $[G^{\min},G^{\max}]$. The gate must lie in this interval and reproduce the supplied power at the configured head. All derivatives and control errors start at zero.
 
 ## Monitors
 

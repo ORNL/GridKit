@@ -129,6 +129,10 @@ namespace GridKit
       RealT g_;
 
       std::unique_ptr<MonitorT> monitor_;
+
+      // Boundary values on system base
+      RealT ir_{};
+      RealT ii_{};
     };
 
   } // namespace PhasorDynamics

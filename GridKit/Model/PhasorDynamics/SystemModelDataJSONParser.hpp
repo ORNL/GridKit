@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cmath>
+#include <format>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -264,33 +267,63 @@ namespace GridKit
       }
     }
 
-    /// Set the initial values of the devices a state names, keyed by case device id
+    /// Read a complete device boundary and check both ends of every signal.
     template <typename DataT>
-    void applyDeviceState(const json& devices, std::vector<DataT>& list)
+    void applyDeviceState(const json& devices, std::vector<DataT>& list, std::map<typename DataT::IdxT, typename DataT::RealT>& signals)
     {
-      using InitialValues = typename DataT::InitialValues;
-      using RealT         = typename DataT::RealT;
-
+      using InitialValue = typename DataT::InitialValues;
+      using RealT        = typename DataT::RealT;
       for (auto& data : list)
       {
-        if (devices.contains(data.disambiguation_string))
+        const auto& values = devices.at(data.disambiguation_string);
+        data.initial_values.clear();
+        for (const auto& entry : values.items())
         {
-          for (const auto& entry : devices.at(data.disambiguation_string).items())
+          const auto key = Utilities::enum_cast<InitialValue>(entry.key());
+          if (!key)
           {
-            const auto key = Utilities::enum_cast<InitialValues>(entry.key());
-            if (key.has_value())
-            {
-              if (entry.value().is_boolean())
-              {
-                data.initial_values[key.value()] = entry.value().template get<bool>();
-              }
-              else
-              {
-                data.initial_values[key.value()] = entry.value().template get<RealT>();
-              }
-            }
+            throw std::invalid_argument(data.label() + ": unknown initial value " + entry.key());
+          }
+          if (entry.value().is_boolean())
+          {
+            data.initial_values[*key] = entry.value().template get<bool>();
+          }
+          else
+          {
+            data.initial_values[*key] = entry.value().template get<RealT>();
           }
         }
+
+        const Model::InitialValueReader reader(data, data.disambiguation_string.c_str());
+        if (!data.active())
+        {
+          continue;
+        }
+        for (const auto key : Utilities::enum_values<InitialValue>())
+        {
+          const auto name = Utilities::enum_name(key);
+          if (name != "in_service" && name != "tap" && name != "phase")
+          {
+            (void) reader.requireReal(key);
+          }
+        }
+
+        const auto check = [&](const auto& ports)
+        {
+          for (const auto& [port, id] : ports)
+          {
+            const auto  name          = Utilities::enum_name(port);
+            const auto  key           = Utilities::enum_cast<InitialValue>(name).value();
+            const RealT value         = reader.requireReal(key);
+            const auto [it, inserted] = signals.emplace(id, value);
+            if (!inserted && std::abs(it->second - value) > INITIAL_STATE_TOLERANCE<RealT>)
+            {
+              throw std::invalid_argument(std::format("{}: {} disagrees with signal {}", data.label(), name, id));
+            }
+          }
+        };
+        check(data.signal_inputs);
+        check(data.signal_outputs);
       }
     }
 
@@ -299,38 +332,48 @@ namespace GridKit
     template <typename RealT, typename IdxT>
     void applyState(const json& state, SystemModelData<RealT, IdxT>& sm)
     {
-      const auto& buses = state.at("buses");
+      std::map<IdxT, RealT> signals;
+      const auto&           buses = state.at("buses");
       for (auto& bus : sm.bus)
       {
-        const auto& initial                      = buses.at(std::to_string(bus.bus_id));
-        bus.initial_values[BusInitialValues::Vr] = initial.at("Vr").template get<RealT>();
-        bus.initial_values[BusInitialValues::Vi] = initial.at("Vi").template get<RealT>();
+        const auto& initial = buses.at(std::to_string(bus.bus_id));
+        for (const auto key : {BusInitialValues::Vr, BusInitialValues::Vi})
+        {
+          const auto  name  = Utilities::enum_name(key);
+          const auto& value = initial.at(std::string(name));
+          if (!value.is_number() || !std::isfinite(value.template get<RealT>()))
+          {
+            throw std::invalid_argument(std::format("Bus {}: {} must be finite and numeric", bus.bus_id, name));
+          }
+          bus.initial_values[key] = value.template get<RealT>();
+        }
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch);
-      applyDeviceState(devices, sm.regca);
-      applyDeviceState(devices, sm.reecb);
-      applyDeviceState(devices, sm.repca);
-      applyDeviceState(devices, sm.genrou);
-      applyDeviceState(devices, sm.gensal);
-      applyDeviceState(devices, sm.genclassical);
-      applyDeviceState(devices, sm.loadz);
-      applyDeviceState(devices, sm.loadzip);
-      applyDeviceState(devices, sm.gov);
-      applyDeviceState(devices, sm.esdc1a);
-      applyDeviceState(devices, sm.gastpti);
-      applyDeviceState(devices, sm.hygov);
-      applyDeviceState(devices, sm.exciter);
-      applyDeviceState(devices, sm.sexspti);
-      applyDeviceState(devices, sm.stabilizer);
-      applyDeviceState(devices, sm.constant_source);
-      applyDeviceState(devices, sm.function_source);
+      applyDeviceState(devices, sm.branch, signals);
+      applyDeviceState(devices, sm.regca, signals);
+      applyDeviceState(devices, sm.reecb, signals);
+      applyDeviceState(devices, sm.repca, signals);
+      applyDeviceState(devices, sm.genrou, signals);
+      applyDeviceState(devices, sm.gensal, signals);
+      applyDeviceState(devices, sm.genclassical, signals);
+      applyDeviceState(devices, sm.loadz, signals);
+      applyDeviceState(devices, sm.loadzip, signals);
+      applyDeviceState(devices, sm.gov, signals);
+      applyDeviceState(devices, sm.esdc1a, signals);
+      applyDeviceState(devices, sm.gastpti, signals);
+      applyDeviceState(devices, sm.hygov, signals);
+      applyDeviceState(devices, sm.exciter, signals);
+      applyDeviceState(devices, sm.sexspti, signals);
+      applyDeviceState(devices, sm.stabilizer, signals);
+      applyDeviceState(devices, sm.constant_source, signals);
+      applyDeviceState(devices, sm.function_source, signals);
 
       for (auto& subsystem : sm.subsystems)
       {
         applyState(state, subsystem);
       }
+      sm.has_state = true;
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

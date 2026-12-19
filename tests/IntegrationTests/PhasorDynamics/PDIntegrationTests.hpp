@@ -267,8 +267,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
 
         set_data.bus[1].bus_id   = 1;
@@ -306,8 +306,12 @@ namespace GridKit
         set_data.genrou[0].monitored_variables.insert(GenrouVar::speed);
 
         // Terminal current of 1 + j0.05013 p.u. at bus 0
-        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0000005862325285;
-        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.0501183043867175;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ir] = 1.0;
+        set_data.genrou[0].initial_values[GenrouInitialValues::ii] = 0.05012562893380035;
+
+        set_data.genrou[0].initial_values[GenrouInitialValues::pmech] = 1.0;
+        set_data.genrou[0].initial_values[GenrouInitialValues::efd]   = 1.9140319990757353;
+        set_data.genrou[0].initial_values[GenrouInitialValues::speed] = 0.0;
 
         std::string      in_file   = "TwoBusBasic/TwoBusBasic.case.json";
         SystemModelDataT file_data = parseSystemModelData(in_file);
@@ -342,8 +346,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
@@ -446,8 +450,8 @@ namespace GridKit
         set_data.bus[0].bus_id   = 0;
         set_data.bus[0].bus_type = BusType::DEFAULT;
 
-        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.9949877346411762;
-        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.09999703952427966;
+        set_data.bus[0].initial_values[BusInitialValues::Vr] = 0.99498743710662;
+        set_data.bus[0].initial_values[BusInitialValues::Vi] = 0.1;
         set_data.bus[0].monitored_variables.insert(BusVar::Vm);
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::SLACK;
@@ -556,14 +560,14 @@ namespace GridKit
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599558398065716;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009675621941024773;
+        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
+        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610827543495831;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
+        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
+        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
@@ -656,14 +660,14 @@ namespace GridKit
         set_data.bus[1].bus_id   = 1;
         set_data.bus[1].bus_type = BusType::DEFAULT;
 
-        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599558398065716;
-        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009675621941024773;
+        set_data.bus[1].initial_values[BusInitialValues::Vr] = 1.0599554903304942;
+        set_data.bus[1].initial_values[BusInitialValues::Vi] = -0.009713831285438504;
         set_data.bus[1].monitored_variables.insert(BusVar::Vm);
         set_data.bus[2].bus_id   = 2;
         set_data.bus[2].bus_type = BusType::DEFAULT;
 
-        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610827543495831;
-        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13122476630506485;
+        set_data.bus[2].initial_values[BusInitialValues::Vr] = 0.9610819780772559;
+        set_data.bus[2].initial_values[BusInitialValues::Vi] = -0.13123045155416033;
         set_data.bus[2].monitored_variables.insert(BusVar::Vm);
 
         set_data.branch.resize(3);
@@ -808,6 +812,11 @@ namespace GridKit
         converter.initial_values[RegcaInitialValues::ir] = INITIAL_ACTIVE_POWER;
         converter.initial_values[RegcaInitialValues::ii] = -INITIAL_REACTIVE_POWER;
 
+        converter.initial_values[RegcaInitialValues::ipcmd]   = INITIAL_ACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::iqcmd]   = INITIAL_REACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::pbranch] = INITIAL_ACTIVE_POWER;
+        converter.initial_values[RegcaInitialValues::qbranch] = INITIAL_REACTIVE_POWER;
+
         auto& controller                                     = data.reecb.emplace_back();
         controller.buses[ReecbBuses::bus]                    = RENEWABLE_BUS_ID;
         controller.signal_inputs[ReecbSignalInputs::pe]      = signalId(LoopSignal::PBRANCH);
@@ -822,6 +831,14 @@ namespace GridKit
         controller.parameters[ReecbParameters::Kvi]          = static_cast<RealT>(5.0);
         controller.parameters[ReecbParameters::QFlag]        = true;
         controller.parameters[ReecbParameters::VFlag]        = true;
+
+        controller.initial_values[ReecbInitialValues::ipcmd]  = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::iqcmd]  = INITIAL_REACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pe]     = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::qgen]   = INITIAL_REACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pref]   = INITIAL_ACTIVE_POWER;
+        controller.initial_values[ReecbInitialValues::pfaref] = ZERO<RealT>;
+        controller.initial_values[ReecbInitialValues::qext]   = INITIAL_REACTIVE_POWER;
 
         auto& plant                                    = data.repca.emplace_back();
         plant.buses[RepcaBuses::bus]                   = RENEWABLE_BUS_ID;
@@ -838,6 +855,18 @@ namespace GridKit
         plant.parameters[RepcaParameters::Dup]         = ZERO<RealT>;
         plant.parameters[RepcaParameters::Tp]          = FAST_TIME_CONSTANT;
         plant.parameters[RepcaParameters::Tlag]        = PLANT_TIME_CONSTANT;
+
+        plant.initial_values[RepcaInitialValues::qext]    = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::pext]    = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::ir]      = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::ii]      = -INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::p]       = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::q]       = INITIAL_REACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::freq]    = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::freqref] = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::vref]    = ONE<RealT>;
+        plant.initial_values[RepcaInitialValues::pref]    = INITIAL_ACTIVE_POWER;
+        plant.initial_values[RepcaInitialValues::qref]    = INITIAL_REACTIVE_POWER;
 
         auto& reference                                          = data.constant_source.emplace_back();
         reference.parameters[ConstantSignalSourceParameters::Sr] = INITIAL_ACTIVE_POWER;

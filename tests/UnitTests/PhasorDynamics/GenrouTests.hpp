@@ -59,6 +59,10 @@ namespace GridKit
         data.initial_values[InitialValue::ir] = RealT{1.0};
         data.initial_values[InitialValue::ii] = RealT{-0.05013};
 
+        data.initial_values[InitialValue::pmech] = 1.0;
+        data.initial_values[InitialValue::efd]   = 1.9140390706197896;
+        data.initial_values[InitialValue::speed] = 0.0;
+
         return data;
       }
 
@@ -108,7 +112,7 @@ namespace GridKit
         bus.evaluateResidual();
 
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         // Require results to be within machine precision
@@ -137,6 +141,8 @@ namespace GridKit
 
         auto data                       = makeGenrouData();
         data.parameters[Parameter::mva] = RealT{50.0};
+
+        data.initial_values[PhasorDynamics::GenrouInitialValues::efd] = 3.7730175699690047;
         data.monitored_variables.insert(Variable::ir);
         data.monitored_variables.insert(Variable::p);
 
@@ -150,7 +156,7 @@ namespace GridKit
 
         gen.setSystemBase(60.0, 100.0e6);
         gen.allocate();
-        gen.initialize();
+        success *= (gen.initialize() == 0);
         gen.evaluateResidual();
 
         RealT                                     time = 0.0;
@@ -252,9 +258,6 @@ namespace GridKit
 
         // Allocate but not initialize generator model
         gen.allocate();
-        // TODO: Set pmech and efd. They are currently not set in this test, as we are not
-        // calling gen.initialize(). The private members are initialized to 0 as a workaround,
-        // but this needs to be better handled in the model implementation.
 
         // Set variable values matching the answer key
         auto* y  = gen.y().getData();

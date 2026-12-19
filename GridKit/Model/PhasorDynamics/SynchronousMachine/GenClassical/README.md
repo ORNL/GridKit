@@ -47,8 +47,8 @@ the system frequency base in Hz.
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage
-`pmech` | Input  | Unknown | Mechanical-power input
-`efd`   | Input  | Unknown | Field-voltage input
+`pmech` | Input  | Known   | Mechanical-power input
+`efd`   | Input  | Known   | Field-voltage input
 `speed` | Output | Known   | Speed-deviation output
 
 ## Model Variables
@@ -82,8 +82,8 @@ Symbol          | Units  | Init    | Description                           | Not
 ----------------|--------|---------|---------------------------------------|------
 $V_\mathrm{r}$  | [p.u.] | Known   | Terminal voltage, real component      | Bus input
 $V_\mathrm{i}$  | [p.u.] | Known   | Terminal voltage, imaginary component | Bus input
-$P_\mathrm{m}$  | [p.u.] | Unknown | Mechanical power                      | Optional signal port `pmech`; system base
-$E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Optional signal port `efd`; component base
+$P_\mathrm{m}$  | [p.u.] | Known   | Mechanical power                      | Optional signal port `pmech`; system base
+$E_\mathrm{fd}$ | [p.u.] | Known   | Field voltage                         | Optional signal port `efd`; component base
 
 ## Model Equations
 
@@ -130,8 +130,6 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 \end{aligned}
 ```
 
-The state `ir` and `ii` default to zero.
-
 ### Internal Initialization
 
 All internal derivatives are initialized to zero:
@@ -151,14 +149,14 @@ All internal derivatives are initialized to zero:
 \end{aligned}
 ```
 
-### Output Initialization
+The supplied mechanical power and field voltage must satisfy these relations.
 
 ```math
 \begin{aligned}
   P_\mathrm{m}
-    &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
+    &= \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
   E_\mathrm{fd}
-    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
+    &= |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
 \end{aligned}
 ```
 

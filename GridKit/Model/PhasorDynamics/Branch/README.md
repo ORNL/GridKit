@@ -41,10 +41,9 @@ A valid Branch parameter set must satisfy the following conditions:
 
 ```math
 \begin{aligned}
-  &R, X, G, B, G_\mathrm{mag}, B_\mathrm{mag}, \tau, \theta
+  &R, X, G, B, G_\mathrm{mag}, B_\mathrm{mag}
     \in \mathbb{R}\ \text{and finite} \\
-  &R^2 + X^2 > 0 \\
-  &\tau > 0
+  &R^2 + X^2 > 0
 \end{aligned}
 ```
 
@@ -228,19 +227,9 @@ None.
 
 ## Initialization
 
-```math
-\begin{aligned}
-  \tau, \theta &\leftarrow \text{state tap and phase}
-\end{aligned}
-```
-
-The state `tap` defaults to one and `phase` to zero.
-
-The Branch model has no internal state to initialize. During construction or
-parameter updates, the component computes $\mathbf{Y}$ from the current
-parameter values. Terminal current and power monitor values are evaluated
-from the connected bus voltages and trip inputs when read. Parameter verification
-enforces the conditions in [Parameter Validation](#parameter-validation).
+Initialization checks all four supplied terminal currents against the branch admittance.
+The initial `tap` and `phase` must be finite, with `tap > 0`.
+The defaults are `tap = 1` and `phase = 0` rad.
 
 ## Monitors
 
