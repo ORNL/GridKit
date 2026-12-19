@@ -145,6 +145,12 @@ namespace GridKit
           raw_component.get_to(loadzip);
           sm.loadzip.push_back(loadzip);
         }
+        else if (kind == "Pmu")
+        {
+          typename SystemModelData<RealT, IdxT>::PmuDataT pmu;
+          raw_component.get_to(pmu);
+          sm.pmu.push_back(pmu);
+        }
         else if (kind == "Regca")
         {
           typename SystemModelData<RealT, IdxT>::RegcaDataT regca;
@@ -432,6 +438,7 @@ namespace GridKit
       applyDeviceState(devices, sm.genclassical, signals);
       applyDeviceState(devices, sm.loadz, signals);
       applyDeviceState(devices, sm.loadzip, signals);
+      applyDeviceState(devices, sm.pmu, signals);
       applyDeviceState(devices, sm.gov, signals);
       applyDeviceState(devices, sm.esdc1a, signals);
       applyDeviceState(devices, sm.gastpti, signals);

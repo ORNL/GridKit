@@ -55,12 +55,15 @@ namespace GridKit::Testing
       data_.wtgtb   = grid.wtgtb;
       data_.wtgptb  = grid.wtgptb;
       data_.wtgtrqa = grid.wtgtrqa;
+      data_.signal  = grid.signal;
       for (const auto& bus : grid.bus)
         if (bus.bus_id == 1050 || bus.bus_id == 7310)
+        {
           data_.bus.push_back(bus);
-      for (const auto& signal : grid.signal)
-        if (signal.name.find("_wind_") != std::string::npos)
-          data_.signal.push_back(signal);
+          for (const auto& pmu : grid.pmu)
+            if (pmu.buses.at(Data::PmuDataT::Buses::bus) == bus.bus_id)
+              data_.pmu.push_back(pmu);
+        }
     }
 
     TestOutcome equilibrium()
@@ -70,7 +73,7 @@ namespace GridKit::Testing
       success *= system.allocate() == 0;
       success *= system.initialize() == 0;
       success *= system.evaluateResidual() == 0;
-      success *= system.numComponents() == 25;
+      success *= system.numComponents() == 27;
       success *= system.rootCount() == 40;
       // The network has been removed, so the first four rows are the injected currents.
       for (size_t i = 4; i < system.size(); ++i)
@@ -103,6 +106,30 @@ namespace GridKit::Testing
       success *= std::abs(aero->getResidual().getData()[0] + 0.007 * theta) < 1e-12;
       success *= system.initialize() == 0;
       success *= theta == reference;
+      return success.report(__func__);
+    }
+
+    TestOutcome frequency()
+    {
+      TestStatus success = true;
+      System     system(data_);
+      success *= system.allocate() == 0;
+      success *= system.initialize() == 0;
+      for (const auto& pmu : data_.pmu)
+      {
+        auto* meter  = system.getComponent(pmu.label());
+        auto& freq   = meter->y().getData()[index(PhasorDynamics::Measurement::PmuInternalVariables::FREQ)];
+        success     *= freq == 1.0;
+        freq         = 0.999;
+        system.evaluateResidual();
+        for (const auto& plant : data_.repce)
+        {
+          const bool local  = plant.buses.at(Data::RepceDataT::Buses::bus) == pmu.buses.at(Data::PmuDataT::Buses::bus);
+          const auto rate   = system.getComponent(plant.label())->getResidual().getData()[index(Repce::FMEAS)];
+          success          *= local ? rate < 0.0 : std::abs(rate) < 1e-12;
+        }
+        freq = 1.0;
+      }
       return success.report(__func__);
     }
 

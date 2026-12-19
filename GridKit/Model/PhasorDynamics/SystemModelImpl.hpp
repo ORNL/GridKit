@@ -167,6 +167,14 @@ namespace GridKit
         loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
       }
 
+      for (const auto& pmudata : data.pmu)
+      {
+        auto* pmu = new Measurement::Pmu<ScalarT, IdxT>(pmudata);
+        addComponent(pmu, pmudata.label());
+        pmu->getBusPorts().connect(pmudata, lookup_bus);
+        pmu->getPorts().connect(pmudata, signal_nodes_);
+      }
+
       // Add GENROU generators
       for (const auto& gendata : data.genrou)
       {

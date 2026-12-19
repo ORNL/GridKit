@@ -9,6 +9,7 @@ int main()
   GridKit::Testing::SparsityPatternTests<double, size_t> test;
 
   result += test.variable();
+  result += test.angle();
 
   return result.summary();
 }

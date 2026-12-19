@@ -1,5 +1,7 @@
 # ACTIVSg2000 Validation
 
+## Bus fault and wind speed changes
+
 The [ACTIVSg2000 case](../../../../cases/PhasorDynamics/ACTIVSg2000/README.md)
 reads wind speeds in m/s from `wind.csv`. The fault at bus 7346 clears
 at 1.15 s. Wind changes start at 2 s.
@@ -25,3 +27,23 @@ reference file describe the original case.
 ![Generator real power](figures/ACTIVSg2000.p.png)
 ![Generator reactive power](figures/ACTIVSg2000.q.png)
 ![Bus voltage magnitude](figures/ACTIVSg2000.vmag.png)
+
+## Generator outage
+
+[`GeneratorOutage.solver.json`](GeneratorOutage.solver.json) opens transformer
+`branch_7099_7095_1` at 1 s. This isolates the generator at bus 7099 without
+tripping its turbine. Wind speeds stay at 10.0 and 10.5 m/s.
+
+The PMUs at buses 1050 and 7310 supply the four local REPCE controllers.
+The PMU at bus 7095 measures frequency on the grid side of the transformer.
+The plot converts p.u. to Hz and compares the three measurements with the
+inertia-weighted frequency of the 333 connected machines.
+
+Run from the repository root.
+
+```bash
+cmake --build build --target DynamicSimulation
+ctest --test-dir build -R '^ACTIVSg2000_generator_outage$' --output-on-failure
+cd build/examples/PhasorDynamics/Validation/ACTIVSg2000
+python3 plot_outage.py
+```

@@ -70,6 +70,22 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      TestOutcome angle()
+      {
+        using Variable      = DependencyTracking::Variable;
+        TestStatus success  = true;
+        const auto a        = std::atan2(Variable(0.6, 0), Variable(0.8, 1));
+        success            *= std::abs(a.getDependencies().at(0) - 0.8) < 1.0e-14;
+        success            *= std::abs(a.getDependencies().at(1) + 0.6) < 1.0e-14;
+        const auto b        = std::atan2(Variable(2.0, 0), Variable(0.0, 1));
+        success            *= b.getDependencies().at(0) == 0.0;
+        success            *= b.getDependencies().at(1) == -0.5;
+        const Variable x(0.3, 0);
+        const auto     angle  = std::atan2(std::sin(x), std::cos(x));
+        success              *= std::abs(angle.der(0) - 1.0) < 1.0e-14;
+        return success.report(__func__);
+      }
+
     private:
       template <typename T>
       void residualFunction(std::vector<T>&       f,

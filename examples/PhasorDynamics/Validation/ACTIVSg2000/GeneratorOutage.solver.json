@@ -1,0 +1,16 @@
+{
+    "system_model_file": "ACTIVSg2000.case.json",
+    "state_file": "ACTIVSg2000.state.json",
+    "inputs": [
+        {
+            "file_name": "constant_wind.csv",
+            "signal_map": {"west_wind_ms": 1363, "east_wind_ms": 1364}
+        }
+    ],
+    "output_file": "GeneratorOutage.csv",
+    "dt_monitor": 0.01,
+    "tmax": 20.0,
+    "events": [
+        { "time": 1.0, "type": "out_of_service", "device": "branch_7099_7095_1" }
+    ]
+}

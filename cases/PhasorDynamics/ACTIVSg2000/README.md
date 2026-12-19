@@ -20,6 +20,13 @@ Bus  | Original configuration | Wind speed [m/s] | Signal | Initial speed [m/s]
 1050 | WTGARA and WTGTA       | `west_wind_ms`   | 1363   | 10.0
 7310 | WTGTB                  | `east_wind_ms`   | 1364   | 10.5
 
+## Frequency measurements
+
+At buses 1050 and 7310, both REPCE controllers share the local
+[PMU](../../../GridKit/Model/PhasorDynamics/Measurement/PMU/README.md)
+frequency in p.u. A third PMU measures bus 7095 on the grid side of the
+generator transformer at bus 7099. TGOV1 and HYGOV use rotor speed deviation.
+
 ## Development
 
 > **Developer note**
