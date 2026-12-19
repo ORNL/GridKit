@@ -1,8 +1,12 @@
 #pragma once
 
+#include <format>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -308,29 +312,73 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch);
-      applyDeviceState(devices, sm.regca);
-      applyDeviceState(devices, sm.reecb);
-      applyDeviceState(devices, sm.repca);
-      applyDeviceState(devices, sm.genrou);
-      applyDeviceState(devices, sm.gensal);
-      applyDeviceState(devices, sm.genclassical);
-      applyDeviceState(devices, sm.loadz);
-      applyDeviceState(devices, sm.loadzip);
-      applyDeviceState(devices, sm.gov);
-      applyDeviceState(devices, sm.esdc1a);
-      applyDeviceState(devices, sm.gastpti);
-      applyDeviceState(devices, sm.hygov);
-      applyDeviceState(devices, sm.exciter);
-      applyDeviceState(devices, sm.sexspti);
-      applyDeviceState(devices, sm.stabilizer);
-      applyDeviceState(devices, sm.constant_source);
-      applyDeviceState(devices, sm.function_source);
+      visitDeviceData([&](const auto&, auto& instances)
+                      { applyDeviceState(devices, instances); },
+                      sm);
 
       for (auto& subsystem : sm.subsystems)
       {
         applyState(state, subsystem);
       }
+    }
+
+    template <typename DataT, typename Id>
+    bool applyMonitors(const json& monitors, std::string_view kind, std::vector<DataT>& instances, Id id)
+    {
+      using Variable         = typename DataT::MonitorableVariables;
+      using MonitorSelection = std::map<std::string, std::vector<std::string>>;
+
+      if (instances.empty())
+      {
+        return false;
+      }
+
+      const auto selection = monitors.value(kind, MonitorSelection{});
+      auto       parse     = [&](const std::vector<std::string>& names)
+      {
+        std::set<Variable> variables;
+        for (const auto& name : names)
+        {
+          const auto variable = Utilities::enum_cast<Variable>(name);
+          if (!variable)
+          {
+            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind, name));
+          }
+          variables.insert(*variable);
+        }
+        return variables;
+      };
+
+      const auto wildcard = selection.find("*");
+      const auto defaults = wildcard == selection.end() ? std::set<Variable>{} : parse(wildcard->second);
+      bool       selected = false;
+      for (auto& data : instances)
+      {
+        const auto target         = selection.find(id(data));
+        data.monitored_variables  = target == selection.end() ? defaults : parse(target->second);
+        selected                 |= !data.monitored_variables.empty();
+      }
+      return selected;
+    }
+
+    /// Replace the monitored variables across the hierarchy and return whether any are selected.
+    template <typename RealT, typename IdxT>
+    bool applyMonitors(const json& monitors, SystemModelData<RealT, IdxT>& model)
+    {
+      const auto bus_id = [](const auto& bus)
+      { return std::to_string(bus.bus_id); };
+      const auto device_id = [](const auto& device) -> const std::string&
+      { return device.disambiguation_string; };
+
+      bool selected = applyMonitors(monitors, "Bus", model.bus, bus_id);
+      visitDeviceData([&](const auto& manifest, auto& devices)
+                      { selected |= applyMonitors(monitors, manifest.class_name, devices, device_id); },
+                      model);
+      for (auto& subsystem : model.subsystems)
+      {
+        selected |= applyMonitors(monitors, subsystem);
+      }
+      return selected;
     }
   } // namespace PhasorDynamics
 } // namespace GridKit
