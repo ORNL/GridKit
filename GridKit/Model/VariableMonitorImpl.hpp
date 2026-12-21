@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <magic_enum/magic_enum.hpp>
 
 #include <GridKit/Model/VariableMonitor.hpp>
@@ -11,8 +13,6 @@ namespace GridKit
     template <typename scalar_type>
     class VariableMonitorController;
 
-    using magic_enum::enum_count;
-    using magic_enum::enum_integer;
     using magic_enum::enum_name;
 
     /**
@@ -59,7 +59,11 @@ namespace GridKit
         : device_class_(device_class),
           id_(id)
       {
-        std::ranges::copy(variables, std::back_inserter(variables_));
+        selected_.reserve(variables.size());
+        for (auto v : variables)
+        {
+          selected_.emplace_back(v, GetterT{});
+        }
       }
 
       /**
@@ -80,7 +84,7 @@ namespace GridKit
 
       bool empty() const override
       {
-        return variables_.empty();
+        return selected_.empty();
       }
 
       /**
@@ -95,31 +99,32 @@ namespace GridKit
         using RetT = std::remove_cvref_t<std::invoke_result_t<FuncT>>;
         static_assert(std::is_floating_point_v<RetT> || std::is_same_v<RetT, ScalarT>,
                       "Monitored variables must be real valued");
-        f_[static_cast<size_t>(enum_integer(v))] = [f]
-        { return static_cast<RealT>(f()); };
+        for (auto& [variable, getter] : selected_)
+        {
+          if (variable == v)
+          {
+            getter = [f]
+            { return static_cast<RealT>(f()); };
+            return;
+          }
+        }
       }
 
     private:
       void appendEntries(std::vector<Entry>& entries) const override
       {
-        for (auto v : variables_)
+        for (const auto& [v, getter] : selected_)
         {
-          entries.emplace_back(device_class_, id_, enum_name(v), f_[static_cast<size_t>(enum_integer(v))]);
+          entries.emplace_back(device_class_, id_, enum_name(v), getter);
         }
       }
 
-    private:
-      /// Compile-time constant size: length of enum value list
-      static constexpr auto enum_size_ = enum_count<VariableEnum>();
-
-      /// Set of functions associated with each enum value
-      std::array<GetterT, enum_size_> f_;
-      /// Set of selected enum values
-      std::vector<VariableEnum>       variables_;
+      /// Keep the selection's enum order even when getters are registered out of order.
+      std::vector<std::pair<VariableEnum, GetterT>> selected_;
       /// Device class, such as `Genrou`
-      std::string                     device_class_;
+      std::string                                   device_class_;
       /// Device identifier within its class
-      std::string                     id_;
+      std::string                                   id_;
     };
   } // namespace Model
 } // namespace GridKit

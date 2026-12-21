@@ -6,9 +6,6 @@
 #]]
 
 add_subdirectory(PhasorDynamics)
-add_subdirectory(PowerFlow)
-add_subdirectory(PowerElectronics)
-add_subdirectory(OptimalPowerFlow)
 
 install(
   FILES ConfigurationChecks.hpp

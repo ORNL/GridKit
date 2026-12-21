@@ -1,7 +1,6 @@
 #include "PartitionData.hpp"
 
-#include <fstream>
-
+#include <GridKit/Model/PhasorDynamics/InputFile.hpp>
 #include <GridKit/Model/PhasorDynamics/Partition/PartitionDataJSONParser.hpp>
 
 namespace GridKit
@@ -17,13 +16,7 @@ namespace GridKit
 
     PartitionData<size_t> parsePartitionData(const std::filesystem::path& file_path)
     {
-      auto stream = std::ifstream(file_path);
-      if (!stream)
-      {
-        Log::error() << "Could not open partition file: " << file_path << "\n";
-        throw std::runtime_error("JSON parser failed");
-      }
-      return parsePartitionData(stream);
+      return readInputFile(file_path).get<PartitionData<size_t>>();
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

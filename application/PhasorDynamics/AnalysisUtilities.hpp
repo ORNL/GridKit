@@ -1,10 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -15,8 +17,9 @@
 #include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/InputFile.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
-#include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -88,15 +91,15 @@ namespace GridKit
     }
 
     /**
-     * @brief Data defined in JSON file for parameterized study
+     * @brief Input data for a parameterized study
      */
     struct StudyData
     {
-      /// path to system model JSON file
+      /// path to system model file
       fs::path                                       system_model_file;
-      /// path to state JSON file with the initial operating point
+      /// path to state file with the initial operating point
       fs::path                                       state_file;
-      /// optional path to partition JSON file, not used by ContingencyAnalysis
+      /// optional path to partition file, not used by ContingencyAnalysis
       fs::path                                       partition_file;
       /// monitor output time step size, or 0 for no intermediate monitoring
       double                                         dt_monitor;
@@ -120,6 +123,8 @@ namespace GridKit
       fs::path                                       output_file;
       /// table layout of the output file
       ::GridKit::Model::VariableMonitorLayout        output_layout;
+      /// format of the output file, CSV or binary
+      ::GridKit::Model::VariableMonitorFormat        output_format;
       /// path to reference file for validation
       fs::path                                       reference_file;
       /// Error tolerance (between output file and reference file)
@@ -180,7 +185,9 @@ namespace GridKit
       c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
       c.abs_tol            = j.value("abs_tol", DEFAULT_SOLVER_ABS_TOL);
       c.dt_fixed           = j.value("dt_fixed", 0.0);
-      c.max_steps          = j.value("max_steps", std::size_t{0});
+      // IDA counts steps in a long; a larger limit means no limit, also where long or size_t is 32-bit
+      c.max_steps          = static_cast<std::size_t>(std::min<std::uint64_t>(
+          j.value("max_steps", std::uint64_t{0}), static_cast<std::uint64_t>(std::numeric_limits<long>::max())));
       c.max_order          = j.value("max_order", 5);
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
       if (j.contains("consistent_ic_type"))
@@ -251,6 +258,24 @@ namespace GridKit
         c.output_layout = OutputLayout::WIDE;
       }
 
+      using OutputFormat = ::GridKit::Model::VariableMonitorFormat;
+      if (j.contains("output_format"))
+      {
+        auto format_str  = j.at("output_format").get<std::string>();
+        auto format_wrap = enum_cast<OutputFormat>(format_str, case_insensitive);
+        if (format_wrap != OutputFormat::CSV && format_wrap != OutputFormat::BINARY)
+        {
+          Log::error() << "Invalid output format \"" << format_str << "\"; "
+                       << "must be either \"csv\" or \"binary\"";
+          throw std::invalid_argument("Invalid output_format");
+        }
+        c.output_format = format_wrap.value();
+      }
+      else
+      {
+        c.output_format = OutputFormat::CSV;
+      }
+
       if (j.contains("reference_file"))
       {
         j.at("reference_file").get_to(c.reference_file);
@@ -294,29 +319,13 @@ namespace GridKit
     }
 
     /**
-     * @brief Check for existence and successful input file open
-     */
-    std::ifstream openFile(const fs::path& file_path)
-    {
-      if (!exists(file_path))
-      {
-        Log::error() << "File not found: " << file_path << std::endl;
-      }
-      auto fs = std::ifstream(file_path);
-      if (!fs)
-      {
-        Log::error() << "Failed to open file: " << file_path << std::endl;
-      }
-      return fs;
-    }
-
-    /**
-     * @brief Wrapper function to parse `StudyData` from JSON and perform
+     * @brief Wrapper function to parse `StudyData` from a solver file and perform
      * follow-up configuration
      */
     StudyData parseStudyData(const fs::path& file_path)
     {
-      auto data = StudyData(json::parse(openFile(file_path)));
+      const auto input = readInputFile(file_path);
+      auto       data  = input.get<StudyData>();
 
       auto loc = file_path.parent_path();
       if (!data.system_model_file.is_absolute())
@@ -351,7 +360,12 @@ namespace GridKit
         throw std::invalid_argument("reference_file is not supported with the long output_layout");
       }
 
-      auto csv        = ::GridKit::Model::VariableMonitorFormat::CSV;
+      // Reference comparison reads CSV output
+      if (data.output_format != ::GridKit::Model::VariableMonitorFormat::CSV && !data.reference_file.empty())
+      {
+        throw std::invalid_argument("reference_file is not supported with the binary output_format");
+      }
+
       data.model_data = parseSystemModelData(data.system_model_file);
       if (!data.state_file.empty())
       {
@@ -363,11 +377,18 @@ namespace GridKit
                           "(bus voltage Vr=1, Vi=0 and branch tap=1, phase=0).\n";
       }
 
+      const auto monitors = input.find("monitored_variables");
+      if (monitors != input.end() && !applyMonitors(*monitors, data.model_data))
+      {
+        data.output_file.clear();
+        return data;
+      }
+
       std::string model_output_file;
-      // Find output file (CSV) specified in model input file
+      // Find an output file of the study's format specified in model input file
       for (const auto& sink : data.model_data.monitor_sink)
       {
-        if (sink.format == csv && sink.delim == "," && sink.layout == data.output_layout)
+        if (sink.format == data.output_format && sink.delim == "," && sink.layout == data.output_layout)
         {
           model_output_file = sink.file_name;
         }
@@ -378,7 +399,7 @@ namespace GridKit
         if (!data.output_file.empty())
         {
           // Add study output file to model if one did not already exist
-          data.model_data.monitor_sink.emplace_back(csv, data.output_file, ",", data.output_layout);
+          data.model_data.monitor_sink.emplace_back(data.output_format, data.output_file.string(), ",", data.output_layout);
         }
       }
       else
@@ -416,9 +437,9 @@ namespace GridKit
                      << std::format(
                             "\n"
                             "Usage:\n"
-                            "       {} <json-input-file>\n"
+                            "       {} <solver-file>\n"
                             "\n"
-                            "Please provide a json input file for the study to run.\n"
+                            "Provide a JSON or MessagePack (.msgpack) solver file.\n"
                             "\n",
                             appName);
         exit(1);
@@ -437,8 +458,8 @@ namespace GridKit
       const auto& ref_file = study_data.reference_file;
       if (!out_file.empty() && !ref_file.empty())
       {
-        auto errorSet = Testing::compareCSV(out_file,
-                                            ref_file,
+        auto errorSet = Testing::compareCSV(out_file.string(),
+                                            ref_file.string(),
                                             study_data.error_type,
                                             study_data.abs_err_threshold);
 

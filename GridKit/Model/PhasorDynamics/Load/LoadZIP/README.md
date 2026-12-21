@@ -1,8 +1,7 @@
 # LoadZIP
 
 Static ZIP load model with constant impedance, constant current, and constant
-power fractions. `LoadZIP` owns terminal current states and adds their current
-contribution to the connected bus residual.
+power fractions. `LoadZIP` adds the terminal current directly to the bus residual.
 
 ## Model Parameters
 
@@ -43,10 +42,7 @@ None.
 
 #### Algebraic
 
-Symbol | Units  | Description                              | Note
--------|--------|------------------------------------------|------
-$I_r$  | [p.u.] | Terminal current, real component         | Added to connected bus residual
-$I_i$  | [p.u.] | Terminal current, imaginary component    | Added to connected bus residual
+None.
 
 ### External Variables
 
@@ -63,7 +59,7 @@ $V_i$  | [p.u.] | Terminal voltage, imaginary component    | Owned by connected 
 
 ## Model Equations
 
-Let $V = \sqrt{V_r^2 + V_i^2}$.
+Let $V = \sqrt{V_r^2 + V_i^2}$. For a pure impedance load, $k = 1$ even at $V = 0$.
 
 ### Internal Equations
 
@@ -73,27 +69,15 @@ None.
 
 #### Algebraic
 
-```math
-\begin{aligned}
-0 &= I_r + (G V_r - B V_i)
-\left[
-\alpha_Z
-+ \alpha_I \dfrac{V_\mathrm{nom}}{V}
-+ \alpha_P \dfrac{V_\mathrm{nom}^2}{V^2}
-\right] \\
-0 &= I_i + (G V_i + B V_r)
-\left[
-\alpha_Z
-+ \alpha_I \dfrac{V_\mathrm{nom}}{V}
-+ \alpha_P \dfrac{V_\mathrm{nom}^2}{V^2}
-\right]
-\end{aligned}
-```
+None.
 
 ### External Equations
 
 ```math
 \begin{aligned}
+k &:= \alpha_Z + \alpha_I \dfrac{V_\mathrm{nom}}{V} + \alpha_P \dfrac{V_\mathrm{nom}^2}{V^2} \\
+I_r &:= -(G V_r - B V_i) k \\
+I_i &:= -(G V_i + B V_r) k \\
 I_r^{\mathrm{bus}} &\leftarrow I_r^{\mathrm{bus}} + I_r \\
 I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 \end{aligned}
@@ -101,15 +85,8 @@ I_i^{\mathrm{bus}} &\leftarrow I_i^{\mathrm{bus}} + I_i
 
 ## Initialization
 
-```math
-\begin{aligned}
-    I_r, I_i &\leftarrow \text{state terminal current on system base}
-\end{aligned}
-```
-
-The state `ir` and `ii` default to zero.
-
-The derivative vector entries initialize to zero.
+The state values `ir` and `ii` set the terminal current on system base at
+$V_\mathrm{nom}$ and default to zero.
 
 ## Monitors
 

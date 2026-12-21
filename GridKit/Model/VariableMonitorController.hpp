@@ -4,8 +4,12 @@
  * @file
  */
 
+#include <algorithm>
+#include <chrono>
+#include <numeric>
 #include <ostream>
 #include <string>
+#include <tuple>
 
 namespace GridKit
 {
@@ -85,6 +89,11 @@ namespace GridKit
         }
       }
 
+      bool hasSinks() const
+      {
+        return !sinks_.empty();
+      }
+
       bool empty() const override
       {
         return (!time_) || entries_.empty();
@@ -145,6 +154,33 @@ namespace GridKit
       template <typename SinkT>
       void printFull(const SinkT& sink) const
       {
+        if constexpr (SinkT::format == Format::BINARY)
+        {
+          if (sink.order.size() != entries_.size())
+          {
+            if (sink.batch)
+            {
+              throw std::logic_error("Monitor columns changed during binary output");
+            }
+            sink.prepare(entries_);
+          }
+          if (!sink.batch)
+          {
+            sink.batch = std::make_unique<BinaryBatch>(entries_.size() + 1);
+          }
+          auto& batch                = *sink.batch;
+          batch.values[batch.used++] = *time_;
+          for (const auto column : sink.order)
+          {
+            batch.values[batch.used++] = entries_[column].value();
+          }
+          if (batch.used == batch.values.size() || BinaryBatch::Clock::now() >= batch.deadline)
+          {
+            batch.flush(*sink.os);
+          }
+          return;
+        }
+
         buffer_.clear();
         if constexpr (SinkT::layout == Layout::LONG)
         {
@@ -162,6 +198,7 @@ namespace GridKit
           buffer_ += '\n';
         }
         sink.os->write(buffer_.data(), static_cast<std::streamsize>(buffer_.size()));
+        sink.os->flush();
       }
 
       /**
@@ -184,6 +221,15 @@ namespace GridKit
       template <typename SinkT>
       void printFullFooter(const SinkT& sink) const
       {
+        if constexpr (SinkT::format == Format::BINARY)
+        {
+          if (sink.batch)
+          {
+            sink.batch->flush(*sink.os);
+            sink.batch.reset();
+          }
+          return;
+        }
         buffer_.clear();
         appendFooter(buffer_, sink);
         sink.os->write(buffer_.data(), static_cast<std::streamsize>(buffer_.size()));
@@ -209,17 +255,22 @@ namespace GridKit
       template <typename SinkT>
       void appendHeader(std::string& out, const SinkT& sink) const
       {
-        if constexpr (SinkT::format == Format::CSV && SinkT::layout == Layout::WIDE)
+        if constexpr ((SinkT::format == Format::CSV || SinkT::format == Format::BINARY) && SinkT::layout == Layout::WIDE)
         {
           out += "t";
-          for (auto&& entry : entries_)
+          if constexpr (SinkT::format == Format::BINARY)
           {
-            out += sink.delim;
-            out += entry.device_class;
-            out += '_';
-            out += entry.id;
-            out += '_';
-            out += entry.variable;
+            sink.prepare(entries_);
+          }
+          for (std::size_t i = 0; i < entries_.size(); ++i)
+          {
+            const auto& entry  = entries_[SinkT::format == Format::BINARY ? sink.order[i] : i];
+            out               += sink.delim;
+            out               += entry.device_class;
+            out               += '_';
+            out               += entry.id;
+            out               += '_';
+            out               += entry.variable;
           }
         }
         else if constexpr (SinkT::format == Format::CSV)
@@ -401,6 +452,34 @@ namespace GridKit
       /// Time variable; printed first
       const RealT* time_{nullptr};
 
+      // Reuse up to 1 MiB per binary sink, rounded down to complete rows.
+      // Always fit one wide row. Deliver the first sample immediately.
+      struct BinaryBatch
+      {
+        using Clock = std::chrono::steady_clock;
+
+        explicit BinaryBatch(std::size_t width)
+          : values(std::max<std::size_t>(1, (1 << 20) / sizeof(double) / width) * width)
+        {
+        }
+
+        void flush(std::ostream& os)
+        {
+          if (used != 0)
+          {
+            os.write(reinterpret_cast<const char*>(values.data()),
+                     static_cast<std::streamsize>(used * sizeof(double)));
+            os.flush();
+            used     = 0;
+            deadline = Clock::now() + std::chrono::milliseconds(50);
+          }
+        }
+
+        std::vector<double> values;
+        std::size_t         used{0};
+        Clock::time_point   deadline{Clock::time_point::min()};
+      };
+
       /**
        * @brief Define sink for a specific output format and layout
        */
@@ -436,6 +515,21 @@ namespace GridKit
          */
         Sink(Sink&&) = default;
 
+        // A binary field occupies one contiguous span. Preserve device order
+        // within a field and the original grouping for the text sinks.
+        void prepare(const std::vector<Entry>& entries) const
+        {
+          order.resize(entries.size());
+          std::iota(order.begin(), order.end(), std::size_t{0});
+          std::stable_sort(order.begin(), order.end(), [&](auto a, auto b)
+                           {
+                             const auto& x = entries[a];
+                             const auto& y = entries[b];
+                             return std::tie(x.device_class, x.variable) < std::tie(y.device_class, y.variable); });
+        }
+
+        mutable std::vector<std::size_t> order;
+
         void start()
         {
           if (file_name.empty())
@@ -446,8 +540,9 @@ namespace GridKit
           {
             return;
           }
-          file_stream = std::make_unique<std::ofstream>(file_name);
-          os          = file_stream.get();
+          file_stream = std::make_unique<std::ofstream>(
+              file_name, format == Format::BINARY ? std::ios::binary : std::ios::openmode{});
+          os = file_stream.get();
         }
 
         void stop()
@@ -460,20 +555,22 @@ namespace GridKit
           os = nullptr;
         }
 
+        mutable std::unique_ptr<BinaryBatch> batch;
         /// Output file name
-        std::string                    file_name;
+        std::string                          file_name;
         /// Output file stream (if we opened one)
-        std::unique_ptr<std::ofstream> file_stream;
+        std::unique_ptr<std::ofstream>       file_stream;
         /// Output stream for printing
-        std::ostream*                  os{nullptr};
+        std::ostream*                        os{nullptr};
         /// Delimiter for CSV output
-        std::string                    delim;
+        std::string                          delim;
       };
 
       /// Variant type for all possible sink types
       using SinkVariant = std::variant<Sink<Format::CSV, Layout::WIDE>,
                                        Sink<Format::JSON, Layout::WIDE>,
                                        Sink<Format::YAML, Layout::WIDE>,
+                                       Sink<Format::BINARY, Layout::WIDE>,
                                        Sink<Format::CSV, Layout::LONG>,
                                        Sink<Format::JSON, Layout::LONG>,
                                        Sink<Format::YAML, Layout::LONG>>;

@@ -1,7 +1,7 @@
 /**
  * @file PartitionData.hpp
  * @author Nicholson Koukpaizan (koukpaizannk@ornl.gov)
- * @brief Contents of a `.partition.json` file.
+ * @brief Contents of a partition file.
  */
 #pragma once
 
@@ -31,11 +31,11 @@ namespace GridKit
     };
 
     /**
-     * @brief Generate partition data from a JSON input stream or file
+     * @brief Read a JSON stream or a JSON or MessagePack (.msgpack) partition file
      *
      * @throws std::runtime_error for an unreadable file, an empty name or an
      * unknown key
-     * @throws nlohmann::json exceptions for invalid JSON, a missing name or
+     * @throws nlohmann::json exceptions for invalid input, a missing name or
      * wrong value types
      */
     PartitionData<size_t> parsePartitionData(std::istream& stream);

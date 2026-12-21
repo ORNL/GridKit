@@ -1,7 +1,6 @@
 #include "SystemModelData.hpp"
 
-#include <fstream>
-
+#include <GridKit/Model/PhasorDynamics/InputFile.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
 
 namespace GridKit
@@ -22,28 +21,12 @@ namespace GridKit
 
     SystemModelData<double, size_t> parseSystemModelData(const std::filesystem::path& filePath)
     {
-      auto stream = std::ifstream(filePath);
-      if (!stream)
-      {
-        std::stringstream ss;
-        ss << "Could not open file: " << filePath;
-        Log::error() << ss.str() << std::endl;
-        throw std::runtime_error(ss.str());
-      }
-      return parseSystemModelData(stream);
+      return readInputFile(filePath).get<SystemModelData<double, size_t>>();
     }
 
     void applyState(const std::filesystem::path& filePath, SystemModelData<double, size_t>& data)
     {
-      auto stream = std::ifstream(filePath);
-      if (!stream)
-      {
-        std::stringstream ss;
-        ss << "Could not open file: " << filePath;
-        Log::error() << ss.str() << std::endl;
-        throw std::runtime_error(ss.str());
-      }
-      applyState(json::parse(stream), data);
+      applyState(readInputFile(filePath), data);
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

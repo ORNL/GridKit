@@ -27,7 +27,7 @@ namespace GridKit
       initializeParameters(data);
       initializeMonitor();
 
-      size_ = 17;
+      size_ = static_cast<IdxT>(Utilities::enum_size<GenrouInternalVariables>());
       setDerivedParams();
     }
 
@@ -85,13 +85,13 @@ namespace GridKit
       using Variable = typename ModelDataT::MonitorableVariables;
       // Convert monitored terminal values to system base.
       monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[15]); });
+                    { return this->toSystemBase(y_.getData()[6]); });
       monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[16]); });
+                    { return this->toSystemBase(y_.getData()[7]); });
       monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[15] + Vi() * y_.getData()[16]); });
+                    { return this->toSystemBase(Vr() * y_.getData()[6] + Vi() * y_.getData()[7]); });
       monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[15] - Vr() * y_.getData()[16]); });
+                    { return this->toSystemBase(Vi() * y_.getData()[6] - Vr() * y_.getData()[7]); });
       monitor_->set(Variable::delta, [this]
                     { return y_.getData()[0]; });
       monitor_->set(Variable::omega, [this]
@@ -194,8 +194,8 @@ namespace GridKit
       // rotation, so saturation is available directly from network quantities.
       const ScalarT Vint_r = vr + Ra_ * ir - Xqpp_ * ii;
       const ScalarT Vint_i = vi + Ra_ * ii + Xqpp_ * ir;
-      ScalarT       psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
-      ScalarT       ksat   = SB_ * Math::qramp(psipp - SA_);
+      const ScalarT psipp  = std::sqrt(Vint_r * Vint_r + Vint_i * Vint_i);
+      const ScalarT ksat   = SB_ * Math::qramp(psipp - SA_);
 
       const ScalarT ksat_prime = ONE<RealT> + Xqd_ * ksat;
       const ScalarT xsat_delta = ksat_prime * Xdpp_ + Xq_ - Xqpp_;
@@ -214,34 +214,24 @@ namespace GridKit
       auto*   y  = y_.getData();
       auto*   yp = yp_.getData();
 
-      y[0]           = delta;
-      y[1]           = omega;
-      y[2]           = Eqp;
-      y[3]           = psidp;
-      y[4]           = psiqp;
-      y[5]           = Edp;
-      ScalarT psiqpp = -psiqp * Xq4_ - Edp * Xq5_;
-      ScalarT psidpp = psidp * Xd4_ + Eqp * Xd5_;
-      y[6]           = psiqpp;
-      y[7]           = psidpp;
-      y[8] = psipp = std::sqrt(psiqpp * psiqpp + psidpp * psidpp);
-      y[9] = ksat = SB_ * Math::qramp(psipp - SA_);
-      ScalarT vd  = -psiqpp * (ONE<RealT> + omega);
-      vq          = psidpp * (ONE<RealT> + omega);
-      y[10]       = vd;
-      y[11]       = vq;
-      y[12]       = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
-      y[13]       = id;
-      y[14]       = iq;
-      y[15]       = ir;
-      y[16]       = ii;
+      y[0] = delta;
+      y[1] = omega;
+      y[2] = Eqp;
+      y[3] = psidp;
+      y[4] = psiqp;
+      y[5] = Edp;
+      y[6] = ir;
+      y[7] = ii;
+
+      const ScalarT psiqpp = -psiqp * Xq4_ - Edp * Xq5_;
+      const ScalarT psidpp = psidp * Xd4_ + Eqp * Xd5_;
 
       // TODO: Writing to an input signal seems very wrong. Check to see if this
       //       could be handled differently
 
-      // Convert Te to system base for governor PM signal.
-      ScalarT Te = y[12];
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
+      // Preserve the rounding of the initial torque at governor valve limits.
+      const ScalarT Te = (psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id;
+      pmech_set_       = static_cast<RealT>(this->toSystemBase(Te));
       if (auto pmech_port = ports_.in.template get<GenrouSignalInputs::pmech>())
       {
         pmech_port.writeValue(pmech_set_);
@@ -315,23 +305,14 @@ namespace GridKit
         ScalarT*       f)
     {
       /* Read variables */
-      ScalarT delta  = y[0];
-      ScalarT omega  = y[1];
-      ScalarT Eqp    = y[2];
-      ScalarT psidp  = y[3];
-      ScalarT psiqp  = y[4];
-      ScalarT Edp    = y[5];
-      ScalarT psiqpp = y[6];
-      ScalarT psidpp = y[7];
-      ScalarT psipp  = y[8];
-      ScalarT ksat   = y[9];
-      ScalarT vd     = y[10];
-      ScalarT vq     = y[11];
-      ScalarT telec  = y[12];
-      ScalarT id     = y[13];
-      ScalarT iq     = y[14];
-      ScalarT ir     = y[15];
-      ScalarT ii     = y[16];
+      ScalarT delta = y[0];
+      ScalarT omega = y[1];
+      ScalarT Eqp   = y[2];
+      ScalarT psidp = y[3];
+      ScalarT psiqp = y[4];
+      ScalarT Edp   = y[5];
+      ScalarT ir    = y[6];
+      ScalarT ii    = y[7];
 
       /* Read derivatives */
       ScalarT delta_dot = yp[0];
@@ -351,6 +332,18 @@ namespace GridKit
 
       static constexpr auto pi = std::numbers::pi_v<RealT>;
 
+      const ScalarT sin_delta = std::sin(delta);
+      const ScalarT cos_delta = std::cos(delta);
+      const ScalarT psiqpp    = -psiqp * Xq4_ - Edp * Xq5_;
+      const ScalarT psidpp    = psidp * Xd4_ + Eqp * Xd5_;
+      const ScalarT psipp     = std::sqrt(psidpp * psidpp + psiqpp * psiqpp);
+      const ScalarT ksat      = SB_ * Math::qramp(psipp - SA_);
+      const ScalarT vd        = -psiqpp * (ONE<RealT> + omega);
+      const ScalarT vq        = psidpp * (ONE<RealT> + omega);
+      const ScalarT id        = ir * sin_delta - ii * cos_delta;
+      const ScalarT iq        = ir * cos_delta + ii * sin_delta;
+      const ScalarT telec     = psidpp * iq - psiqpp * id;
+
       /* 6 Genrou differential equations */
       f[0] = delta_dot - omega * (TWO<RealT> * pi * freq_system_base_);
       f[1] = omega_dot - (ONE<RealT> / (TWO<RealT> * H_)) * ((pmech - D_ * omega) / (ONE<RealT> + omega) - telec);
@@ -359,18 +352,11 @@ namespace GridKit
       f[4] = psiqp_dot - (ONE<RealT> / Tqopp_) * (Edp - psiqp + Xq2_ * iq);
       f[5] = Edp_dot - (ONE<RealT> / Tqop_) * (-Edp + Xqd_ * psiqpp * ksat + Xq1_ * (iq - Xq3_ * (Edp + iq * Xq2_ - psiqp)));
 
-      /* 11 Genrou algebraic equations */
-      f[6]  = psiqpp - (-psiqp * Xq4_ - Edp * Xq5_);
-      f[7]  = psidpp - (psidp * Xd4_ + Eqp * Xd5_);
-      f[8]  = psipp - std::sqrt((psidpp * psidpp) + (psiqpp * psiqpp));
-      f[9]  = ksat - SB_ * Math::qramp(psipp - SA_);
-      f[10] = vd + psiqpp * (ONE<RealT> + omega);
-      f[11] = vq - psidpp * (ONE<RealT> + omega);
-      f[12] = telec - ((psidpp - id * Xdpp_) * iq - (psiqpp - iq * Xdpp_) * id);
-      f[13] = id - (ir * std::sin(delta) - ii * std::cos(delta));
-      f[14] = iq - (ir * std::cos(delta) + ii * std::sin(delta));
-      f[15] = ir - (G_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) - B_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
-      f[16] = ii - (B_ * (std::sin(delta) * vd + std::cos(delta) * vq - vr) + G_ * (-std::cos(delta) * vd + std::sin(delta) * vq - vi));
+      // Network-frame currents on the machine base
+      const ScalarT Vint_r = sin_delta * vd + cos_delta * vq;
+      const ScalarT Vint_i = -cos_delta * vd + sin_delta * vq;
+      f[6]                 = ir - (G_ * (Vint_r - vr) - B_ * (Vint_i - vi));
+      f[7]                 = ii - (B_ * (Vint_r - vr) + G_ * (Vint_i - vi));
 
       return 0;
     }
@@ -386,8 +372,8 @@ namespace GridKit
         [[maybe_unused]] const ScalarT* wb,
         ScalarT*                        h)
     {
-      ScalarT ir = y[15];
-      ScalarT ii = y[16];
+      ScalarT ir = y[6];
+      ScalarT ii = y[7];
 
       // Convert current injection to system base for the network.
       h[0] = this->toSystemBase(ir);

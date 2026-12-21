@@ -14,6 +14,7 @@ int main()
   result += test.fixedStep();
   result += test.suppressAlgebraicErrors();
   result += test.consistentICType();
+  result += test.changingPivots();
 
   return result.summary();
 }

@@ -1,5 +1,11 @@
 # Input file for GridKit phasor dynamics application
 
+The solver, case, state, and partition files can each use JSON or MessagePack.
+Use `.msgpack` for a MessagePack document with the same fields and types as
+the corresponding JSON document. The solver resolves input paths relative
+to its own directory, so a `.solver.json` can reference a `.state.msgpack`
+and a `.solver.msgpack` can reference a `.case.json`.
+
 ## Root elements
 
    Name                | Value
@@ -16,8 +22,10 @@
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
   `events`             | An array of event groups (see [Events](#events) below)
-  `output_file`        | Path to output (CSV) file (optional)
+  `output_file`        | Path to output file (optional)
+  `output_format`      | Format of `output_file`; one of { "csv", "binary" } (default: "csv"). "binary" writes the CSV header line, then each sample as native doubles (`t` first) with no separators. Wide layout only; not supported with `reference_file`
   `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Event times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
+  `monitored_variables` | [Variables to record](#monitored-variables) (default: case `mon` selections)
   `reference_file`     | A string containing the name of the case (optional)
   `error_type`         | One of { "relative" (default), "absolute" }
   `error_tolerance`    | A floating-point value for highest allowable total error (default: 1.0e-4)
@@ -25,6 +33,27 @@
 
 [^1]: See system model [case format](../../GridKit/Model/PhasorDynamics/INPUT_FORMAT.md)
 [^2]: See [partition format](../../GridKit/Model/PhasorDynamics/Partition/README.md)
+
+## Monitored variables
+
+Set `monitored_variables` in the solver file to replace all case `mon` selections,
+including those in subsystems. Omit it to use the case selections.
+
+```json
+{
+    "monitored_variables": {
+        "Bus": { "*": ["Vm"], "1001": ["Vm", "Va"] },
+        "Genrou": { "*": ["omega"], "1050_1_genrou": [] }
+    }
+}
+```
+
+Use `Bus` with bus numbers as strings, or a device class with case device IDs.
+Class and variable names are case-sensitive. Within each class, `"*"` sets the
+default list. An explicit ID replaces that list for one instance. Use `[]` to
+exclude it. Unlisted classes and instances without a default are unmonitored.
+If nothing is selected, including when `monitored_variables` is `{}`, the study
+writes no monitor output.
 
 ## Events
 

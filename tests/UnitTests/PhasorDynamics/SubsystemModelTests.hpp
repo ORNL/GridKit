@@ -9,6 +9,7 @@
 #include <exception>
 #include <fstream>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -111,6 +112,49 @@ namespace GridKit
 
         compareSystems(flat, top, success);
 
+        return success.report(__func__);
+      }
+
+      TestOutcome monitorSelection()
+      {
+        using BusVar = PhasorDynamics::BusMonitorableVariables;
+        using GenVar = PhasorDynamics::GenrouMonitorableVariables;
+
+        TestStatus success       = true;
+        auto       input         = readJson("SubsystemHierarchical.json");
+        input["buses"][0]["mon"] = {"Vr"};
+        auto        data         = readData(input);
+        const auto& a            = data.subsystems[0];
+        const auto& b            = data.subsystems[1];
+        const auto& c            = b.subsystems[0];
+
+        // A bus override replaces the wildcard. An empty list excludes bus 2.
+        const json monitors = {
+            {"Bus", {{"*", {"Vm"}}, {"2", json::array()}, {"4", {"Va"}}}},
+            {"Genrou", {{"1", {"omega"}}}}};
+        success *= PhasorDynamics::applyMonitors(monitors, data);
+        success *= data.bus[0].monitored_variables == std::set{BusVar::Vm};
+        success *= a.bus[0].monitored_variables.empty();
+        success *= b.bus[0].monitored_variables == std::set{BusVar::Vm};
+        success *= c.bus[0].monitored_variables == std::set{BusVar::Va};
+        success *= c.genrou[0].monitored_variables == std::set{GenVar::omega};
+
+        // A selection in the innermost subsystem alone still enables output.
+        success *= PhasorDynamics::applyMonitors({{"Genrou", {{"*", {"omega"}}}}}, data);
+        success *= data.bus[0].monitored_variables.empty();
+        success *= c.bus[0].monitored_variables.empty();
+        success *= c.genrou[0].monitored_variables == std::set{GenVar::omega};
+        success *= !PhasorDynamics::applyMonitors(json::object(), data);
+        success *= c.genrou[0].monitored_variables.empty();
+
+        try
+        {
+          PhasorDynamics::applyMonitors({{"Bus", {{"1", {"vm"}}}}}, data);
+          success *= false;
+        }
+        catch (const std::invalid_argument&)
+        {
+        }
         return success.report(__func__);
       }
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <format>
 #include <iostream>
@@ -443,7 +444,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     void SystemModel<scalar_type, index_type>::bindChildren(IdxT global_offset)
     {
-      offset_ = global_offset;
+      *cache_valid_ = false;
+      offset_       = global_offset;
 
       // New indices invalidate a subsystem's Jacobian.
       if (is_subsystem_)
@@ -495,6 +497,7 @@ namespace GridKit
 
       for (const auto& component : components_)
       {
+        component->bindLinearCache(cache_valid_);
         const int bind_status = component->bind(y_, yp_, f_, abs_tol_, offset);
         if (bind_status != 0)
         {
@@ -635,6 +638,8 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::initialize()
     {
+      *cache_valid_ = false;
+
       int status = 0;
 
       fault_buses_.reset();
@@ -723,7 +728,7 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     bool SystemModel<scalar_type, index_type>::monitoring() const
     {
-      return !monitor_->empty();
+      return monitor_->hasSinks() && !monitor_->empty();
     }
 
     template <typename scalar_type, typename index_type>
@@ -823,12 +828,27 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int SystemModel<scalar_type, index_type>::evaluateResidual()
     {
-      for (const auto& bus : buses_)
+      if (*cache_valid_)
+      {
+        std::fill_n(f_.getData(), size_, ScalarT{0});
+      }
+
+      for (const auto& bus : evaluatedBuses())
       {
         bus->evaluateResidual();
       }
 
-      for (const auto& component : components_)
+      if (*cache_valid_ && !linear_entries_.empty())
+      {
+        const auto* y = y_.getData();
+        auto*       f = f_.getData();
+        for (const auto& [row, col, value] : linear_entries_)
+        {
+          f[row] += value * y[col];
+        }
+      }
+
+      for (const auto& component : evaluatedComponents())
       {
         component->evaluateResidual();
       }
@@ -871,7 +891,7 @@ namespace GridKit
         bus->updateTime(t, a);
       }
 
-      for (const auto& component : components_)
+      for (const auto& component : evaluatedComponents())
       {
         component->updateTime(t, a);
       }

@@ -17,6 +17,7 @@
 #include <GridKit/Model/PhasorDynamics/Load/LoadZ/LoadZ.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/VariableMonitorController.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
@@ -468,6 +469,110 @@ namespace GridKit
         return status.report(__func__);
       }
 
+      TestOutcome monitorFlushesCompleteRows()
+      {
+        struct Buffer : std::stringbuf
+        {
+          int  flushes  = 0;
+          bool complete = true;
+
+          int sync() override
+          {
+            ++flushes;
+            complete = complete && !str().empty() && str().back() == '\n';
+            return 0;
+          }
+        } buffer;
+
+        std::ostream                              output(&buffer);
+        RealT                                     time = 0;
+        Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, output);
+        monitor.print();
+        time = 1;
+        monitor.print();
+        monitor.print();
+
+        TestStatus success = buffer.complete && buffer.flushes == 3;
+        return success.report(__func__);
+      }
+
+      TestOutcome binaryMonitorRows()
+      {
+        struct Channels : Model::VariableMonitorBase
+        {
+          bool empty() const override
+          {
+            return false;
+          }
+
+          void appendEntries(std::vector<Entry>& out) const override
+          {
+            out.push_back({"Bus", "2", "Vm", []
+                           { return 2.5; }});
+            out.push_back({"Bus", "2", "Va", []
+                           { return 0.2; }});
+            out.push_back({"Bus", "1", "Vm", []
+                           { return 1.5; }});
+            out.push_back({"Bus", "1", "Va", []
+                           { return 0.1; }});
+          }
+        } channels;
+
+        RealT                                     time = 0;
+        std::ostringstream                        first, second, text;
+        Model::VariableMonitorController<ScalarT> monitor(time);
+        monitor.addMonitor(&channels);
+        monitor.addSink({Model::VariableMonitorFormat::BINARY}, first);
+        monitor.addSink({Model::VariableMonitorFormat::CSV}, text);
+        monitor.addSink({Model::VariableMonitorFormat::BINARY}, second);
+        monitor.start();
+        std::string expected = "t,Bus_2_Va,Bus_1_Va,Bus_2_Vm,Bus_1_Vm\n";
+        TestStatus  success  = true;
+        for (const auto t : {0.0, 1.0, 1.0, 2.0})
+        {
+          time = t;
+          monitor.print();
+          const double row[] = {t, 0.2, 0.1, 2.5, 1.5};
+          expected.append(reinterpret_cast<const char*>(row), sizeof(row));
+          if (t == 0.0)
+          {
+            success *= first.str() == expected;
+          }
+        }
+        monitor.stop();
+        success *= first.str() == expected;
+        success *= second.str() == expected;
+        success *= text.str().starts_with("t,Bus_2_Vm,Bus_2_Va,Bus_1_Vm,Bus_1_Va\n");
+        return success.report(__func__);
+      }
+
+      TestOutcome monitoringRequiresSink()
+      {
+        TestStatus success = true;
+
+        const auto monitoring = [](bool add_sink)
+        {
+          PhasorDynamics::SystemModelData<RealT, IdxT> data;
+          data.bus.resize(1);
+          data.bus[0].bus_id   = 0;
+          data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
+          data.bus[0].monitored_variables.insert(PhasorDynamics::BusData<RealT, IdxT>::MonitorableVariables::Vr);
+          if (add_sink)
+          {
+            data.monitor_sink.push_back({Model::VariableMonitorFormat::CSV});
+          }
+          PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+          system.initializeMonitor();
+          return system.monitoring();
+        };
+
+        success *= !monitoring(false);
+        success *= monitoring(true);
+
+        return success.report(__func__);
+      }
+
       /**
        * @brief Test for exception when a child cannot bind to system storage
        */
@@ -523,6 +628,58 @@ namespace GridKit
       }
 
 #ifdef GRIDKIT_ENABLE_ENZYME
+      /// Parameter and fault changes reach the cached residual and Jacobian.
+      TestOutcome linearCacheTracksChanges()
+      {
+        using namespace PhasorDynamics;
+
+        TestStatus success = true;
+
+        SystemModel<ScalarT, IdxT> system;
+        Bus<ScalarT, IdxT>         bus(ScalarT{1.0}, ScalarT{0.0});
+        LoadZ<ScalarT, IdxT>       load(loadZData(1.0, 0.0));
+        load.getBusPorts().template get<LoadZBuses::bus>().connect(&bus);
+        bus.setBusID(0);
+        system.addBus(&bus);
+        system.addComponent(&load);
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+
+        const auto expectConductances = [&](RealT load_g, RealT fault_g)
+        {
+          // The first pass rebuilds the cache after a change; the second reuses it.
+          for (int pass = 0; pass < 2; ++pass)
+          {
+            success *= system.evaluateResidual() == 0;
+            success *= isEqual(load.getResidual().getData()[0], ScalarT{load_g - 1.0});
+            success *= isEqual(bus.Ir(), ScalarT{-1.0 - fault_g});
+
+            success       *= system.evaluateJacobian() == 0;
+            auto jacobian  = GridKit::Testing::MapFromCsr(system.getCsrJacobian());
+            success       *= isEqual(jacobian[load.getResidualIndex(0)][bus.getVariableIndex(0)], load_g);
+            success       *= isEqual(jacobian[bus.getResidualIndex(0)][bus.getVariableIndex(0)], -fault_g);
+          }
+        };
+
+        expectConductances(1.0, 0.0);
+        success *= bus.setFault(true, 1.0, 0.0, 1.0) == 0;
+        success *= bus.clearFault(2.0) == 0;
+        system.updateTime(0.0, 0.0);
+        expectConductances(1.0, 0.0);
+        system.updateTime(1.0, 0.0);
+        expectConductances(1.0, 0.5);
+        system.updateTime(1.5, 0.0);
+        expectConductances(1.0, 1.0);
+        load.setR(2.0);
+        expectConductances(0.5, 1.0);
+        system.updateTime(2.0, 0.0);
+        expectConductances(0.5, 0.5);
+        system.updateTime(2.5, 0.0);
+        expectConductances(0.5, 0.0);
+
+        return success.report(__func__);
+      }
+
       TestOutcome jacobian()
       {
         TestStatus success = true;

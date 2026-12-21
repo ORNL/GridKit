@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Model/PhasorDynamics/Component.hpp>
@@ -22,13 +24,6 @@ namespace GridKit
       using Component<scalar_type, index_type>::nnz_;
       using Component<scalar_type, index_type>::time_;
       using Component<scalar_type, index_type>::alpha_;
-      using Component<scalar_type, index_type>::y_;
-      using Component<scalar_type, index_type>::yp_;
-      using Component<scalar_type, index_type>::abs_tol_;
-      using Component<scalar_type, index_type>::tag_;
-      using Component<scalar_type, index_type>::wb_;
-      using Component<scalar_type, index_type>::h_;
-      using Component<scalar_type, index_type>::f_;
       using Component<scalar_type, index_type>::J_rows_buffer_;
       using Component<scalar_type, index_type>::J_cols_buffer_;
       using Component<scalar_type, index_type>::J_vals_buffer_;
@@ -88,9 +83,10 @@ namespace GridKit
       }
 
     private:
-      void initializeParameters(const ModelDataT& data);
-      void initializeMonitor();
-      void setDerivedParams();
+      void                   initializeParameters(const ModelDataT& data);
+      void                   initializeMonitor();
+      void                   setDerivedParams();
+      std::array<ScalarT, 2> currentInjection();
 
       ScalarT& Vr()
       {
@@ -116,8 +112,6 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-      __attribute__((always_inline)) inline int evaluateInternalResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 
     private:

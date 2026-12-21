@@ -43,8 +43,7 @@ namespace GridKit
 
         initializeMonitor();
 
-        // 9 Internal Variables
-        size_ = 9;
+        size_ = static_cast<IdxT>(Utilities::enum_size<Ieeet1InternalVariables>());
       }
 
       /**
@@ -102,7 +101,7 @@ namespace GridKit
         // Set output signals
         if (auto efd_port = ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
-          efd_port.link(&y_.getData()[7], &(this->getVariableIndex(7)));
+          efd_port.link(&y_.getData()[5], &(this->getVariableIndex(5)));
         }
 
         allocated_ = true;
@@ -191,7 +190,7 @@ namespace GridKit
         }
 
         // External Variables
-        ScalarT efd0{0};
+        ScalarT efd{0};
         auto*   y  = y_.getData();
         auto*   yp = yp_.getData();
 
@@ -203,7 +202,7 @@ namespace GridKit
         // other variables.
         if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
         {
-          efd0 = y[7]; ///<- generator needs to be initialized first
+          efd = y[5]; ///<- generator needs to be initialized first
         }
 
         // Setpoint members provide the defaults for unattached signals.
@@ -239,7 +238,7 @@ namespace GridKit
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
-        ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
+        ScalarT efdp = efd / (ONE<RealT> + omega * Ispdlim_);
         ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
         if (Ke_ == ZERO<RealT>)
         {
@@ -257,23 +256,18 @@ namespace GridKit
           Ke_eff_ = Ke_;
         }
 
-        ScalarT ve  = ksat;
-        ScalarT vr  = Ke_eff_ * efdp + ve;
+        ScalarT vr  = Ke_eff_ * efdp + ksat;
         ScalarT vtr = vr / Ka_;
-        ScalarT vf{0};
         ScalarT vfx = (Kf_ / Tf_) * efdp;
 
-        const ScalarT vref = Ec + vtr + vf - vs - uel_on_ * vuel - oel_on_ * voel;
+        const ScalarT vref = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
 
         y[0] = Ec;   // y0 - vts  - Sensed term volt
         y[1] = vr;   // y1 - vr   - Voltage reg
         y[2] = efdp; // y2 - efdp - Efd pre mult
         y[3] = vfx;  // y3 - vfx  - Exciter feedback
         y[4] = vtr;  // y4 - vtr  - Term Volt Err
-        y[5] = vf;   // y5 - vf   - Feedback volt
-        y[6] = ve;   // y6 - ve   - Excit. Cntrl Volt
-        y[7] = efd0; // y7 - efd  - Efd
-        y[8] = ksat; // y8 - ksat - Saturation
+        y[5] = efd;  // y5 - efd  - Efd
 
         for (IdxT i = 0; i < yp_.getSize(); ++i)
         {
@@ -316,10 +310,7 @@ namespace GridKit
         tag_[2] = true;  // y2 - efdp - Efd pre mult
         tag_[3] = true;  // y3 - vfx  - Exciter feedback
         tag_[4] = false; // y4 - vtr  - Term Volt Err
-        tag_[5] = false; // y5 - vf   - Feedback volt
-        tag_[6] = false; // y6 - ve   - Excit. Cntrl Volt
-        tag_[7] = false; // y7 - efd  - Efd
-        tag_[8] = false; // y8 - ksat - Saturation
+        tag_[5] = false; // y5 - efd  - Efd
 
         return 0;
       }
@@ -372,10 +363,7 @@ namespace GridKit
         ScalarT efdp = y[2]; // y2 - Efd pre mult
         ScalarT vfx  = y[3]; // y3 - Exciter feedback
         ScalarT vtr  = y[4]; // y4 - Term Volt Err
-        ScalarT vf   = y[5]; // y5 - Feedback volt
-        ScalarT ve   = y[6]; // y6 - Excit. Cntrl Volt
-        ScalarT efd  = y[7]; // y7 - Efd
-        ScalarT ksat = y[8]; // y8 - Saturation
+        ScalarT efd  = y[5]; // y5 - Efd
 
         // Read Internal Derivatives
         ScalarT vts_dot  = yp[0];
@@ -390,21 +378,21 @@ namespace GridKit
         ScalarT vuel  = ws[VUEL];
         ScalarT voel  = ws[VOEL];
 
+        const ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
+        const ScalarT vf   = (Kf_ / Tf_) * efdp - vfx;
+
         // The 'pre-limit' derivative of Vr.
         ScalarT func = (-vr + Ka_ * vtr) / Ta_;
 
         // Internal Differential Equations
         f[0] = -vts_dot + (Ec - vts) / Tr_;
         f[1] = -vr_dot + Math::antiwindup(vr, func, Vrmin_, Vrmax_);
-        f[2] = -efdp_dot + (vr - ve - Ke_eff_ * efdp) / Te_;
+        f[2] = -efdp_dot + (vr - ksat - Ke_eff_ * efdp) / Te_;
         f[3] = -vfx_dot + vf / Tf_;
 
         // Internal Algebraic Equations
         f[4] = -vts + vref + vs + uel_on_ * vuel + oel_on_ * voel - vtr - vf;
-        f[5] = -Tf_ * (vf + vfx) + Kf_ * efdp;
-        f[6] = -ve + ksat;
-        f[7] = -efd + efdp + omega * efdp * Ispdlim_;
-        f[8] = -ksat + SB_ * Math::qramp(efdp - SA_);
+        f[5] = -efd + efdp + omega * efdp * Ispdlim_;
 
         return 0;
       }
@@ -623,7 +611,7 @@ namespace GridKit
       {
         using Variable = ModelDataT::MonitorableVariables;
         monitor_->set(Variable::efd, [this]
-                      { return y_.getData()[7]; });
+                      { return y_.getData()[5]; });
         monitor_->set(Variable::ksat, [this]
                       { return SB_ * Math::qramp(y_.getData()[2] - SA_); });
       }

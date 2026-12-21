@@ -13,10 +13,14 @@ int main()
   result += test.reallocateAfterTopologyChange();
   result += test.modelVectorsAliasSystemStorage();
 #ifdef GRIDKIT_ENABLE_ENZYME
+  result += test.linearCacheTracksChanges();
   result += test.jacobian();
   result += test.isolatedBusJacobian();
 #endif
 
+  result += test.monitorFlushesCompleteRows();
+  result += test.binaryMonitorRows();
+  result += test.monitoringRequiresSink();
   result += test.allocationError();
   result += test.componentInitializationError();
   result += test.signalError();

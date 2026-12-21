@@ -60,9 +60,10 @@ namespace GridKit
      */
     enum class VariableMonitorFormat
     {
-      CSV,  ///< CSV format
-      JSON, ///< JSON format
-      YAML  ///< YAML format
+      CSV,   ///< CSV format
+      JSON,  ///< JSON format
+      YAML,  ///< YAML format
+      BINARY ///< CSV header line, then one row of native doubles per sample
     };
 
     /**

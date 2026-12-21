@@ -1,6 +1,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <string>
 
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -74,7 +75,7 @@ namespace GridKit
 
       bus_id_        = data.bus_id;
       size_          = 2;
-      monitor_       = std::make_unique<MonitorT>("Bus", data.name, data.monitored_variables);
+      monitor_       = std::make_unique<MonitorT>("Bus", std::to_string(data.bus_id), data.monitored_variables);
       using Variable = typename ModelDataT::MonitorableVariables;
       monitor_->set(Variable::Vr, [this]
                     { return Vr(); });
@@ -172,6 +173,10 @@ namespace GridKit
       const RealT g = status ? R / z2 : 0.0;
       const RealT b = status ? -X / z2 : 0.0;
       faults_.push_back({time, g, b, transition_time / SIGMOID_WIDTH});
+      if (auto valid = linear_cache_valid_.lock())
+      {
+        *valid = false;
+      }
       return 0;
     }
 

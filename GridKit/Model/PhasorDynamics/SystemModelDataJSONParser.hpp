@@ -1,8 +1,12 @@
 #pragma once
 
+#include <format>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -102,117 +106,131 @@ namespace GridKit
         j.at("signals").get_to(sm.signal);
       }
 
-      /// Gets all components
-      for (auto& raw_component : j.at("devices"))
+      // Reserve each device vector once, including when parsing a subsystem.
+      const auto&                             devices = j.at("devices");
+      std::map<std::string_view, std::size_t> counts;
+      for (const auto& device : devices)
       {
-        auto kind = raw_component.at("class").get<std::string>();
+        ++counts[device.at("class").get_ref<const std::string&>()];
+      }
+      visitDeviceData([&](const auto& manifest, auto& instances)
+                      {
+                        if (const auto it = counts.find(manifest.class_name); it != counts.end())
+                        {
+                          instances.reserve(instances.size() + it->second);
+                        } },
+                      sm);
+
+      for (const auto& raw_component : devices)
+      {
+        const auto& kind = raw_component.at("class").get_ref<const std::string&>();
         if (kind == "Branch")
         {
           typename SystemModelData<RealT, IdxT>::BranchDataT branch;
           raw_component.get_to(branch);
-          sm.branch.push_back(branch);
+          sm.branch.push_back(std::move(branch));
         }
         else if (kind == "Genrou")
         {
           typename SystemModelData<RealT, IdxT>::GenrouDataT genrou;
           raw_component.get_to(genrou);
-          sm.genrou.push_back(genrou);
+          sm.genrou.push_back(std::move(genrou));
         }
         else if (kind == "Gensal")
         {
           typename SystemModelData<RealT, IdxT>::GensalDataT gensal;
           raw_component.get_to(gensal);
-          sm.gensal.push_back(gensal);
+          sm.gensal.push_back(std::move(gensal));
         }
         else if (kind == "GenClassical")
         {
           typename SystemModelData<RealT, IdxT>::GenClassicalDataT gen_classical;
           raw_component.get_to(gen_classical);
-          sm.genclassical.push_back(gen_classical);
+          sm.genclassical.push_back(std::move(gen_classical));
         }
         else if (kind == "LoadZ")
         {
           typename SystemModelData<RealT, IdxT>::LoadZDataT loadz;
           raw_component.get_to(loadz);
-          sm.loadz.push_back(loadz);
+          sm.loadz.push_back(std::move(loadz));
         }
         else if (kind == "LoadZIP")
         {
           typename SystemModelData<RealT, IdxT>::LoadZIPDataT loadzip;
           raw_component.get_to(loadzip);
-          sm.loadzip.push_back(loadzip);
+          sm.loadzip.push_back(std::move(loadzip));
         }
         else if (kind == "Regca")
         {
           typename SystemModelData<RealT, IdxT>::RegcaDataT regca;
           raw_component.get_to(regca);
-          sm.regca.push_back(regca);
+          sm.regca.push_back(std::move(regca));
         }
         else if (kind == "Reecb")
         {
           typename SystemModelData<RealT, IdxT>::ReecbDataT reecb;
           raw_component.get_to(reecb);
-          sm.reecb.push_back(reecb);
+          sm.reecb.push_back(std::move(reecb));
         }
         else if (kind == "Repca")
         {
           typename SystemModelData<RealT, IdxT>::RepcaDataT repca;
           raw_component.get_to(repca);
-          sm.repca.push_back(repca);
+          sm.repca.push_back(std::move(repca));
         }
         else if (kind == "Tgov1")
         {
           typename SystemModelData<RealT, IdxT>::Tgov1DataT gov;
           raw_component.get_to(gov);
-          sm.gov.push_back(gov);
+          sm.gov.push_back(std::move(gov));
         }
         else if (kind == "GastPti")
         {
           typename SystemModelData<RealT, IdxT>::GastPtiDataT gastpti;
           raw_component.get_to(gastpti);
-          sm.gastpti.push_back(gastpti);
+          sm.gastpti.push_back(std::move(gastpti));
         }
         else if (kind == "Hygov")
         {
           typename SystemModelData<RealT, IdxT>::HygovDataT hygov;
           raw_component.get_to(hygov);
-          sm.hygov.push_back(hygov);
+          sm.hygov.push_back(std::move(hygov));
         }
         else if (kind == "Ieeet1")
         {
           typename SystemModelData<RealT, IdxT>::Ieeet1DataT exciter;
           raw_component.get_to(exciter);
-          sm.exciter.push_back(exciter);
+          sm.exciter.push_back(std::move(exciter));
         }
         else if (kind == "Esdc1a")
         {
           typename SystemModelData<RealT, IdxT>::Esdc1aDataT exciter;
           raw_component.get_to(exciter);
-          sm.esdc1a.push_back(exciter);
+          sm.esdc1a.push_back(std::move(exciter));
         }
         else if (kind == "SexsPti")
         {
           typename SystemModelData<RealT, IdxT>::SexsPtiDataT exciter;
           raw_component.get_to(exciter);
-          sm.sexspti.push_back(exciter);
+          sm.sexspti.push_back(std::move(exciter));
         }
         else if (kind == "Ieeest")
         {
           typename SystemModelData<RealT, IdxT>::IeeestDataT stabilizer;
           raw_component.get_to(stabilizer);
-          sm.stabilizer.push_back(stabilizer);
+          sm.stabilizer.push_back(std::move(stabilizer));
         }
         else if (kind == "ConstantSignalSource")
         {
           typename SystemModelData<RealT, IdxT>::ConstantSourceT source;
           raw_component.get_to(source);
-          sm.constant_source.push_back(source);
+          sm.constant_source.push_back(std::move(source));
         }
         else if (kind == "FunctionSignalSource")
         {
           typename SystemModelData<RealT, IdxT>::FunctionSourceT source;
           raw_component.get_to(source);
-          sm.function_source.push_back(source);
+          sm.function_source.push_back(std::move(source));
         }
         else
         {
@@ -308,29 +326,73 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch);
-      applyDeviceState(devices, sm.regca);
-      applyDeviceState(devices, sm.reecb);
-      applyDeviceState(devices, sm.repca);
-      applyDeviceState(devices, sm.genrou);
-      applyDeviceState(devices, sm.gensal);
-      applyDeviceState(devices, sm.genclassical);
-      applyDeviceState(devices, sm.loadz);
-      applyDeviceState(devices, sm.loadzip);
-      applyDeviceState(devices, sm.gov);
-      applyDeviceState(devices, sm.esdc1a);
-      applyDeviceState(devices, sm.gastpti);
-      applyDeviceState(devices, sm.hygov);
-      applyDeviceState(devices, sm.exciter);
-      applyDeviceState(devices, sm.sexspti);
-      applyDeviceState(devices, sm.stabilizer);
-      applyDeviceState(devices, sm.constant_source);
-      applyDeviceState(devices, sm.function_source);
+      visitDeviceData([&](const auto&, auto& instances)
+                      { applyDeviceState(devices, instances); },
+                      sm);
 
       for (auto& subsystem : sm.subsystems)
       {
         applyState(state, subsystem);
       }
+    }
+
+    template <typename DataT, typename Id>
+    bool applyMonitors(const json& monitors, std::string_view kind, std::vector<DataT>& instances, Id id)
+    {
+      using Variable         = typename DataT::MonitorableVariables;
+      using MonitorSelection = std::map<std::string, std::vector<std::string>>;
+
+      if (instances.empty())
+      {
+        return false;
+      }
+
+      const auto selection = monitors.value(kind, MonitorSelection{});
+      auto       parse     = [&](const std::vector<std::string>& names)
+      {
+        std::set<Variable> variables;
+        for (const auto& name : names)
+        {
+          const auto variable = Utilities::enum_cast<Variable>(name);
+          if (!variable)
+          {
+            throw std::invalid_argument(std::format("Unknown {} monitor '{}'", kind, name));
+          }
+          variables.insert(*variable);
+        }
+        return variables;
+      };
+
+      const auto wildcard = selection.find("*");
+      const auto defaults = wildcard == selection.end() ? std::set<Variable>{} : parse(wildcard->second);
+      bool       selected = false;
+      for (auto& data : instances)
+      {
+        const auto target         = selection.find(id(data));
+        data.monitored_variables  = target == selection.end() ? defaults : parse(target->second);
+        selected                 |= !data.monitored_variables.empty();
+      }
+      return selected;
+    }
+
+    /// Replace the monitored variables across the hierarchy and return whether any are selected.
+    template <typename RealT, typename IdxT>
+    bool applyMonitors(const json& monitors, SystemModelData<RealT, IdxT>& model)
+    {
+      const auto bus_id = [](const auto& bus)
+      { return std::to_string(bus.bus_id); };
+      const auto device_id = [](const auto& device) -> const std::string&
+      { return device.disambiguation_string; };
+
+      bool selected = applyMonitors(monitors, "Bus", model.bus, bus_id);
+      visitDeviceData([&](const auto& manifest, auto& devices)
+                      { selected |= applyMonitors(monitors, manifest.class_name, devices, device_id); },
+                      model);
+      for (auto& subsystem : model.subsystems)
+      {
+        selected |= applyMonitors(monitors, subsystem);
+      }
+      return selected;
     }
   } // namespace PhasorDynamics
 } // namespace GridKit

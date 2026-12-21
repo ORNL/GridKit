@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -243,6 +244,17 @@ namespace GridKit
         return coo_jac_;
       }
 
+      /// The complete residual is J*y, independent of time and yp.
+      bool hasLinearResidual() const
+      {
+        return linear_residual_;
+      }
+
+      void bindLinearCache(const std::shared_ptr<bool>& valid)
+      {
+        linear_cache_valid_ = valid;
+      }
+
       /// @todo Remove this method. It should be part of DynamicSolver class.
       bool hasJacobian() override
       {
@@ -293,6 +305,16 @@ namespace GridKit
       }
 
     protected:
+      /// Recomputing coefficients invalidates the cache even if the model stays linear.
+      void setLinearResidual(bool linear)
+      {
+        linear_residual_ = linear;
+        if (auto valid = linear_cache_valid_.lock())
+        {
+          *valid = false;
+        }
+      }
+
       /**
        * @brief Log every problem verify() reports.
        *
@@ -574,6 +596,9 @@ namespace GridKit
       VectorT           abs_tol_;
       VectorT           f_;
       bool              allocated_{false};
+
+      bool                linear_residual_{false};
+      std::weak_ptr<bool> linear_cache_valid_;
 
       std::vector<ScalarT> g_;
 

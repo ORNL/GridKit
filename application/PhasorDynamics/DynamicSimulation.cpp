@@ -38,6 +38,7 @@ int runApplication(int argc, const char* argv[])
 
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study.model_data);
+  study.model_data = {};
   scheduleFaults(sys, study.events);
   sys.allocate();
 

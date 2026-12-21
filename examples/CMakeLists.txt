@@ -50,14 +50,9 @@ macro(gridkit_example_add_file _filename)
   install(FILES ${_source_filepath} DESTINATION ${_ex_install_path})
 endmacro()
 
-add_subdirectory(PowerFlow)
-add_subdirectory(PowerElectronics)
-add_subdirectory(Experimental)
-add_subdirectory(OptimalPowerFlow)
-
+# Keep solver input files and regression cases.
 if(TARGET SUNDIALS::idas)
   add_subdirectory(PhasorDynamics)
-  add_subdirectory(Network)
 endif()
 
 add_subdirectory(Consumer)

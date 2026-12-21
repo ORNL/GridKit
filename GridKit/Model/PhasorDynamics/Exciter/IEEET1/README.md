@@ -169,10 +169,7 @@ $V_\mathrm{fx}$           | [p.u.] | Exciter feedback internal state           |
 Symbol            | Units  | Description                              | Note
 ------------------|--------|------------------------------------------|--------------------------------------
 $V_{\mathrm{tr}}$ | [p.u.] | Terminal Voltage Error                   |
-$V_\mathrm{f}$             | [p.u.] | Feedback Voltage                         |
-$V_E$             | [p.u.] | Excitation control voltage               |
 $E_{\mathrm{fd}}$ | [p.u.] | Field winding voltage                    |
-$k_\mathrm{sat}$  | [p.u.] | Scaled-quadratic saturation contribution | $E_{\mathrm{fd}}'S(E_{\mathrm{fd}}')$
 
 ### External Variables
 
@@ -200,12 +197,12 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [$q$](..
 
 #### Differential
 
-For readability, define the pre-limit derivative of $V_R$ and voltage-sensing input:
-
 ```math
 \begin{aligned}
 f_R &:= \dfrac{1}{T_A}(-V_R + K_A V_{\mathrm{tr}}) \\
-E_C &:= \sqrt{V_r^2 + V_i^2}
+E_C &:= \sqrt{V_r^2 + V_i^2} \\
+V_\mathrm{f} &:= \dfrac{K_F}{T_F} E_{\mathrm{fd}}' - V_\mathrm{fx} \\
+k_\mathrm{sat} &:= S_B\,q(E_{\mathrm{fd}}' - S_A)
 \end{aligned}
 ```
 
@@ -217,7 +214,7 @@ The IEEET1 differential equations, as derived from the model diagram, are:
    0 &= -\dot V_R
       + \text{antiwindup}
         (V_R, f_R; V_R^{\min}, V_R^{\max}) \\
-   0 &= -\dot E_{\mathrm{fd}}' + \dfrac{1}{T_E}(V_R - V_E - K_E^{\mathrm{eff}} E_{\mathrm{fd}}') \\
+   0 &= -\dot E_{\mathrm{fd}}' + \dfrac{1}{T_E}(V_R - k_\mathrm{sat} - K_E^{\mathrm{eff}} E_{\mathrm{fd}}') \\
    0 &= -\dot V_\mathrm{fx} + \dfrac{1}{T_F}(V_\mathrm{f})
 \end{aligned}
 ```
@@ -227,10 +224,7 @@ The IEEET1 differential equations, as derived from the model diagram, are:
 ```math
 \begin{aligned}
    0 &= -V_\mathrm{ts} + V_\mathrm{ref} + V_{\mathrm{uel}} + V_{\mathrm{oel}} + V_S - V_{\mathrm{tr}} - V_\mathrm{f} \\
-   0 &= -T_F(V_\mathrm{f} + V_\mathrm{fx}) + K_F E_{\mathrm{fd}}' \\
-   0 &= -V_E + k_\mathrm{sat} \\
-   0 &= -E_{\mathrm{fd}} + (1 + \omega I_{\mathrm{spdlim}})E_{\mathrm{fd}}' \\
-   0 &= -k_\mathrm{sat} + S_B\, q(E_{\mathrm{fd}}' - S_A)
+   0 &= -E_{\mathrm{fd}} + (1 + \omega I_{\mathrm{spdlim}})E_{\mathrm{fd}}'
 \end{aligned}
 ```
 
@@ -248,8 +242,7 @@ the $V_{\mathrm{tr}}$ equation:
    E_C      &\leftarrow \sqrt{V_r^2 + V_i^2} \\
    E_{\mathrm{fd}}'  &\leftarrow \dfrac{E_{\mathrm{fd}}}{1 + I_{\mathrm{spdlim}}\,\omega} \\
    k_\mathrm{sat}  &\leftarrow S_B\, q(E_{\mathrm{fd}}' - S_A) \\
-   V_E      &\leftarrow k_\mathrm{sat} \\
-   V_R      &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + V_E \\
+   V_R      &\leftarrow K_E^{\mathrm{eff}} E_{\mathrm{fd}}' + k_\mathrm{sat} \\
    V_{\mathrm{tr}}   &\leftarrow \dfrac{V_R}{K_A} \\
    V_\mathrm{fx}   &\leftarrow \dfrac{K_F}{T_F}\, E_{\mathrm{fd}}' \\
    V_\mathrm{ts}   &\leftarrow E_C \\
