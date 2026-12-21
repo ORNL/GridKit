@@ -26,7 +26,7 @@ namespace GridKit
       const IdxT phases   = data.Csm > 0 ? 3 : 0;
       const IdxT arms     = 2 * phases;
       const IdxT supplies = arms * active_;
-      this->setLayout({3, 1, 2, 2, 6, phases, arms, arms * cells_, supplies, supplies, supplies, supplies}, {3, 1, 1}, {1, 2, 1, 1}, {});
+      this->setLayout({3, 1, 2, 2, 6, phases, arms, static_cast<IdxT>(data.Csm > 0), arms * cells_, supplies, supplies, supplies, supplies}, {3, 1, 1}, {1, 2, 1, 1}, {});
       vlow_  = this->offset(Var::vlow);
       il_    = this->offset(Var::il);
       outer_ = this->offset(Var::outer);
@@ -54,7 +54,7 @@ namespace GridKit
       checks.check(d.Tmeas >= 0, "Tmeas must be nonnegative");
       if (d.Csm > 0)
       {
-
+        checks.check(d.Kbal >= 0, "Kbal must be nonnegative");
         checks.check(d.Kcirc > 0 && d.Ke > 0 && d.Kb > 0, "Arm control gains must be positive");
         checks.check(d.Vpv > 0 && d.Vpv < d.Vsm && d.Vess > 0 && d.Vess < d.Vsm, "Input voltages must be positive and below Vsm");
         checks.check(d.Ldc > 0 && d.Cdc > 0 && d.Ress > 0, "Ldc, Cdc and Ress must be positive");
@@ -121,7 +121,9 @@ namespace GridKit
       if (d.Csm > 0)
       {
         std::fill_n(y + IC, 3, ic);
-        std::fill(y + VAVG, y + vlow_, d.Vsm);
+        std::fill(y + VAVG, y + IBAL, d.Vsm);
+        y[IBAL] = 0;
+        std::fill(y + VC, y + vlow_, d.Vsm);
         const RealT pess = w[PESS] * this->va_system_base_ / static_cast<RealT>(6 * d.Ness);
         const RealT disc = d.Vess * d.Vess - 4 * d.Ress * pess;
         if (disc < 0)
@@ -157,7 +159,7 @@ namespace GridKit
       internalResidual<RealT>(y, yp, w.data(), nullptr, f.data());
       for (IdxT k = 0; k < this->size(); ++k)
       {
-        if (k < IDC || (k >= IC && k < VAVG) || k >= VC)
+        if (k < IDC || (k >= IC && k < VAVG) || k >= IBAL)
         {
           yp[k] += f[k];
         }
@@ -212,7 +214,7 @@ namespace GridKit
     {
       for (IdxT k = 0; k < this->size(); ++k)
       {
-        this->tag_[k] = (data_.Tmeas > 0 && (k == VD || k == VQ)) || k < IDC || (k >= IC && k < VAVG) || k >= VC;
+        this->tag_[k] = (data_.Tmeas > 0 && (k == VD || k == VQ)) || k < IDC || (k >= IC && k < VAVG) || k >= IBAL;
       }
       return 0;
     }
@@ -227,6 +229,7 @@ namespace GridKit
       const RealT dc                       = rel_tol * this->va_system_base_ / (count_ * data_.Vsm);
       this->absoluteTolerance(Var::idc)[0] = dc;
       std::ranges::fill(this->absoluteTolerance(Var::ic), dc / THREE<RealT>);
+      std::ranges::fill(this->absoluteTolerance(Var::ibal), dc);
       for (auto var : {Var::i, Var::idq})
       {
         std::ranges::fill(this->absoluteTolerance(var), itol);
@@ -271,7 +274,7 @@ namespace GridKit
 
     template <typename scalar_type, typename index_type>
     template <typename T>
-    T Mmc<scalar_type, index_type>::armVoltage(IdxT arm, const T& current, const T* y, const T* yp, const T* w, T* f) const
+    T Mmc<scalar_type, index_type>::armVoltage(IdxT arm, const T& current, T& variance, const T* y, const T* yp, const T* w, T* f) const
     {
       const auto& d    = data_;
       const T&    mean = y[VAVG + arm];
@@ -286,7 +289,12 @@ namespace GridKit
         const RealT copies = d.grouped ? static_cast<RealT>(group) : ONE<RealT>;
         const T&    vc     = y[j];
 
-        const T s = n + n * (ONE<RealT> - n) * std::tanh(bias * (mean - vc));
+        const T deviation  = mean - vc;
+        variance          += copies * deviation * deviation;
+        // Two monotone corrections retain both insertion limits at large imbalances.
+        const T shift      = std::tanh(bias * deviation);
+        const T first      = n + n * (ONE<RealT> - n) * shift;
+        const T s          = first + first * (ONE<RealT> - first) * shift;
         T       supply{ZERO<RealT>};
         if (k < active_)
         {
@@ -318,6 +326,7 @@ namespace GridKit
       const RealT rated = d.Vsm * count_;
       const T     power = RealT{0.75} * rated * (w[MD] * i.d + w[MQ] * i.q);
       T           dc{ZERO<RealT>};
+      T           variance{ZERO<RealT>};
       for (IdxT k = 0; k < 3; ++k)
       {
         const T    angle = w[THETA] - TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(k) / THREE<RealT>;
@@ -339,24 +348,36 @@ namespace GridKit
           const T& ic  = y[IC + k];
           const T  iu  = ic + HALF<RealT> * y[I + k];
           const T  il  = ic - HALF<RealT> * y[I + k];
-          vu           = armVoltage(u, iu, y, yp, w, f);
-          vl           = armVoltage(l, il, y, yp, w, f);
+          vu           = armVoltage(u, iu, variance, y, yp, w, f);
+          vl           = armVoltage(l, il, variance, y, yp, w, f);
           dc          += iu;
           f[IC + k]    = (HALF<RealT> * (vdc - vu - vl) - d.Ro * ic) / d.Lo - yp[IC + k];
 
           // Control total leg energy and transfer energy between its arms.
-          const T& top    = y[VAVG + u];
-          const T& bottom = y[VAVG + l];
-          const T  ref    = (power - local) / (THREE<RealT> * rated) + d.Ke * (d.Vsm - HALF<RealT> * (top + bottom) + m * (top - bottom));
-          const T  common = HALF<RealT> * vdc - d.Ro * ref + d.Kcirc * (ic - ref);
-          const T  phase  = HALF<RealT> * rated * m;
-          const T  upper  = count_ * Math::max(top, ONE<RealT>);
-          const T  lower  = count_ * Math::max(bottom, ONE<RealT>);
-          f[N + u]        = (upper * Math::clamp((common - phase) / upper, ZERO<RealT>, ONE<RealT>) - vu) / rated;
-          f[N + l]        = (lower * Math::clamp((common + phase) / lower, ZERO<RealT>, ONE<RealT>) - vl) / rated;
+          const T& top        = y[VAVG + u];
+          const T& bottom     = y[VAVG + l];
+          // Quadrature current redistributes energy without commanding AC power.
+          const T  quadrature = w[MD] * std::sin(angle) + w[MQ] * std::cos(angle);
+          const T  balance    = y[IBAL] * quadrature;
+          const T  drop       = TWO<RealT> * std::numbers::pi_v<RealT> * this->freq_system_base_ * d.Lo * y[IBAL] * m;
+          const T  ref        = balance + (power - local) / (THREE<RealT> * rated) + d.Ke * (d.Vsm - HALF<RealT> * (top + bottom) + m * (top - bottom));
+          const T  common     = HALF<RealT> * vdc - drop - d.Ro * ref + d.Kcirc * (ic - ref);
+          const T  phase      = HALF<RealT> * rated * m;
+          const T  upper      = count_ * Math::max(top, ONE<RealT>);
+          const T  lower      = count_ * Math::max(bottom, ONE<RealT>);
+          f[N + u]            = (upper * Math::clamp((common - phase) / upper, ZERO<RealT>, ONE<RealT>) - vu) / rated;
+          f[N + l]            = (lower * Math::clamp((common + phase) / lower, ZERO<RealT>, ONE<RealT>) - vl) / rated;
         }
         const T e = mid + HALF<RealT> * (vl - vu);
         f[I + k]  = (e - w[BUS + k] - (d.Rs + HALF<RealT> * d.Ro) * y[I + k]) / (d.Ls + HALF<RealT> * d.Lo) - yp[I + k];
+      }
+      if (d.Csm > 0)
+      {
+        // Filter the within-arm RMS deviation over one cycle. Smooth at equal voltage.
+        const RealT epsilon = RealT{1e-3} * d.Vsm;
+        const T     spread  = std::sqrt(variance / (RealT{6} * count_) + epsilon * epsilon) - epsilon;
+        const RealT limit   = this->va_system_base_ / rated;
+        f[IBAL]             = this->freq_system_base_ * (limit * std::tanh(d.Kbal * spread / limit) - y[IBAL]) - yp[IBAL];
       }
       f[IDC] = d.Csm == ZERO<RealT> ? (dc - local - vdc * y[IDC]) / rated : dc - y[IDC];
     }

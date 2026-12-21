@@ -29,6 +29,7 @@ namespace GridKit
       Kcirc,
       Ke,
       Kb,
+      Kbal,
       Vpv,
       Vess,
       Ress,
@@ -66,6 +67,7 @@ namespace GridKit
       n,
       ic,
       vavg,
+      ibal,
       vc,
       vlow,
       il,
@@ -101,6 +103,7 @@ namespace GridKit
             {MmcParameters::Kcirc, "ohm", "K_c", "Circulating current gain"},
             {MmcParameters::Ke, "A/V", "K_e", "Arm energy feedback gain"},
             {MmcParameters::Kb, "-", "K_b", "Cell voltage balancing gain"},
+            {MmcParameters::Kbal, "A/V", "K_{bal}", "Fundamental circulating current per RMS cell voltage deviation"},
             {MmcParameters::Vpv, "V", "V_{pv}", "PV input voltage reference"},
             {MmcParameters::Vess, "V", "V_{ess}", "Storage terminal voltage reference"},
             {MmcParameters::Ress, "ohm", "R_{ess}", "Storage series resistance"},
@@ -133,6 +136,7 @@ namespace GridKit
             {MmcInternalVariables::n, "-", "Arm insertion fractions"},
             {MmcInternalVariables::ic, "A", "Circulating currents"},
             {MmcInternalVariables::vavg, "V", "Mean capacitor voltage per arm"},
+            {MmcInternalVariables::ibal, "A", "Balancing current amplitude"},
             {MmcInternalVariables::vc, "V", "Cell capacitor voltages"},
             {MmcInternalVariables::vlow, "V", "Cell input voltages"},
             {MmcInternalVariables::il, "A", "Cell converter inductor currents"},
@@ -170,6 +174,7 @@ namespace GridKit
       RealT                Kcirc{};
       RealT                Ke{};
       RealT                Kb{};
+      RealT                Kbal{};
       RealT                Vpv{};
       RealT                Vess{};
       RealT                Ress{};
@@ -195,6 +200,7 @@ namespace GridKit
                                              Parameter{Parameters::Kcirc, &MmcData::Kcirc},
                                              Parameter{Parameters::Ke, &MmcData::Ke},
                                              Parameter{Parameters::Kb, &MmcData::Kb},
+                                             Parameter{Parameters::Kbal, &MmcData::Kbal},
                                              Parameter{Parameters::Vpv, &MmcData::Vpv},
                                              Parameter{Parameters::Vess, &MmcData::Vess},
                                              Parameter{Parameters::Ress, &MmcData::Ress},

@@ -31,6 +31,7 @@ JSON | Units | Description
 ---- | ----- | -----------
 `grouped` | – | One state set per identical cell type and arm when true (default)
 `Kcirc`, `Ke`, `Kb` | Ω, A/V, – | Circulating current, energy and cell balancing gains
+`Kbal` | A/V | Fundamental circulating current gain for cell balancing, zero disables it
 `Vpv`, `Vess`, `Ress` | V, V, Ω | PV voltage reference and storage Thévenin equivalent
 `Cdc`, `Ldc` | F, H | Input capacitance and DC–DC inductance per active cell
 `Kpv`, `Kdc` | S, Ω | PV voltage and inner current gains
@@ -66,9 +67,24 @@ C_\mathrm{sm}\dot v_j &= s_j i_\mathrm{arm}+i_{\mathrm{dc},j}.
 
 The common arm voltage regulates circulating current from power feedforward
 and mean and differential arm voltage errors. Each arm solves for a common
-insertion `n` to match its requested voltage. A bounded correction
-$n(1-n)\tanh[b(\bar v-v_j)]$ favors low cells when charging and high
-cells when discharging. The sign of $b$ follows a smooth current reversal.
+insertion `n` to match its requested voltage. Apply the map
+$x \mapsto x+x(1-x)\tanh[b(\bar v-v_j)]$ twice starting at $x=n$.
+Each pass preserves $[0,1]$. The gain $b$ reverses smoothly with arm
+current to favor low cells when charging and high cells when discharging.
+
+When PV and storage exchange power, each leg also tracks a fundamental
+current in quadrature with its modulation. Arm inductance feedforward
+compensates the sinusoidal voltage drop. For $N$ cells per arm,
+$\epsilon=10^{-3}V_\mathrm{sm}$ and $I_b=S_b/(NV_\mathrm{sm})$, the
+amplitude `ibal` follows the within-arm voltage spread with a one-cycle
+time constant.
+
+```math
+\begin{aligned}
+\sigma &= \sqrt{\epsilon^2 + \frac{1}{6N}\sum_{a,j}(v_{aj}-\bar v_a)^2}-\epsilon,\\
+\dot i_\mathrm{bal} &= f_b\left[I_b\tanh(K_\mathrm{bal}\sigma/I_b)-i_\mathrm{bal}\right].
+\end{aligned}
+```
 
 Normal cells have zero local supply. PV cells use a current source at the
 specified operating point and a voltage PI. Storage cells use a power PI.
@@ -79,7 +95,8 @@ $i_{\mathrm{dc},j}=s i_L$.
 ## Initialization
 
 Supply `i` as balanced peak phasors and `theta`, `mdq`, `ppv` and
-`pess` as real values. Start each cell at `Vsm`. The operating point fixes
+`pess` as real values. Start each cell at `Vsm` and `ibal` at zero.
+The operating point fixes
 the circulating and supply currents. Instantaneous arm voltages and
 currents set the initial derivatives. Arms are ordered upper then lower
 per phase, with PV, storage and normal cells in each arm. Grouping assumes

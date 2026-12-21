@@ -12,6 +12,7 @@
 
 #include <GridKit/Definitions.hpp>
 #include <GridKit/Model/EMT/Bus/Bus.hpp>
+#include <GridKit/Model/EMT/Component/Line/LineDistributed/LineDistributed.hpp>
 #include <GridKit/Model/EMT/Component/Line/LineLumped/LineLumped.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadRLC/LoadRLC.hpp>
 #include <GridKit/Model/EMT/Component/Load/LoadZ/LoadZ.hpp>
@@ -65,6 +66,7 @@ namespace GridKit
       static void forEach(VisitorT&& visit)
       {
         visit(std::type_identity<Bus<ScalarT, IdxT>>{}, BUS_MANIFEST);
+        visit(std::type_identity<LineDistributed<ScalarT, IdxT>>{}, LINEDISTRIBUTED_MANIFEST);
         visit(std::type_identity<LineLumped<ScalarT, IdxT>>{}, LINELUMPED_MANIFEST);
         visit(std::type_identity<LoadRLC<ScalarT, IdxT>>{}, LOADRLC_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);

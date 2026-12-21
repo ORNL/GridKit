@@ -82,6 +82,39 @@ namespace GridKit
       ComponentT& bus(const std::string& number) const;
       ComponentT& device(const std::string& id) const;
 
+      bool hasHistory() const override
+      {
+        return !histories_.empty();
+      }
+
+      void acceptStep(RealT t, bool restart) override
+      {
+        for (auto* block : histories_)
+        {
+          block->acceptStep(t, restart);
+        }
+      }
+
+      RealT nextArrival() const override
+      {
+        RealT t = std::numeric_limits<RealT>::infinity();
+        for (const auto* block : histories_)
+        {
+          t = std::min(t, block->nextArrival());
+        }
+        return t;
+      }
+
+      bool applyArrival(RealT t) override
+      {
+        bool jump = false;
+        for (auto* block : histories_)
+        {
+          jump |= block->applyArrival(t);
+        }
+        return jump;
+      }
+
       /// The variables that the waiting values wait for
       IdxT sizeRoots() override
       {
@@ -322,6 +355,7 @@ namespace GridKit
       int                         refill(CsrMatrixT& matrix, const Assembly& assembly) const;
 
       std::vector<std::unique_ptr<ComponentT>> components_; ///< Buses, then devices, then the signals that the system adds
+      std::vector<ComponentT*>                 histories_;  ///< Blocks with delayed signals
       std::vector<ComponentT*>                 blocks_;     ///< Components and submodels, parents first
       std::map<std::string, ComponentT*>       system_buses_;
       std::map<std::string, ComponentT*>       devices_;

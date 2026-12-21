@@ -142,6 +142,7 @@ def charging(name, d, folder, on):
     t = ref["t"]
     width = t[1] - t[0]
     event, panel = {
+        "XFC15.SteadyState": ("Steady operation", "8a"),
         "XFC15.PowerStep": ("Power step at 15 chargers", "9a"),
         "XFC15.VoltageStep": ("Supply voltage step", "10a"),
     }[name]
@@ -151,15 +152,17 @@ def charging(name, d, folder, on):
         ("p", "Charger AC consumption", "MW", -d["Pmu_meter1A_p"] * 1e-6, "10c"),
     ]:
         if key in ref:
-            detail = f"Charger 1A  ·  {event.lower()} at {on:g} s  ·  {width * 1000:g} ms means"
+            timing = f" at {on:g} s" if on else ""
+            detail = f"Charger 1A  ·  {event.lower()}{timing}  ·  {width * 1000:g} ms means"
             y = means(d["t"], signal, t, width)
             compare(f"{name}.paper.{key}", title, unit, detail, f"Debnath & Choi, Fig. {figure}  ·  digitized",
-                    t, y, t, ref[key], (on,))
+                    t, y, t, ref[key], (on,) if on else ())
 
 
 def charging_network(name, d, folder):
-    if name.endswith("OneCycle"):
-        fig, axes = panels(1, "XFC300", "First cycle at bus 8", "Switched converters  ·  adaptive BDF, maximum order 2  ·  10 µs output")
+    if name.endswith(("OneCycle", "Grouped")):
+        layout = "300 chargers" if name.endswith("OneCycle") else "Three identical-charger groups"
+        fig, axes = panels(1, "XFC300", "First cycle at bus 8", f"{layout}  ·  switched PWM  ·  π lines  ·  10 µs output")
         t = 1000 * d["t"]
         for phase, color in enumerate([BLUE, ORANGE, GREEN], 1):
             axes[0, 0].plot(t, .001 * d[f"Bus_1502_v[{phase}]"], color=color, label="ABC"[phase - 1])
@@ -175,7 +178,7 @@ def charging_network(name, d, folder):
         ref = read(folder / f"{name}.paper.csv")
         for key, title, signal, scale, unit, panel in [
             ("v", "Feeder voltage", "Bus_1502_v", .001, "kV", "a"),
-            ("i", "Feeder current", "LineLumped_ds15_main_i12", .001 / np.sqrt(3), "kA", "b"),
+            ("i", "Feeder current", "LineLumped_ds15_main_i12", .001 / (6 * np.sqrt(3)), "kA", "b"),
         ]:
             t = ref["t"]
             phases = [means(d["t"], d[f"{signal}[{j}]"], t, .0005) for j in range(1, 4)]
@@ -197,7 +200,7 @@ def charging_network(name, d, folder):
             ("vdc", "DC link voltage", "kV", d[f"Bus_{rail}_v"] - d[f"Bus_{rail + 1}_v"]),
         ]:
             values = means(d["t"], signal * .001, t, .001)
-            detail = f"{label}  ·  bus {8 if ds == 15 else 5}  ·  charger 1A  ·  1 ms means"
+            detail = f"{label}  ·  bus {8 if ds == 15 else 5}  ·  grouped PWM  ·  Bergeron lines  ·  1 ms means"
             source = "Baseline" if steady else "Advanced model"
             compare(f"{stem}.paper.{key}", title, unit, detail, f"{source}, Fig. {figure}a  ·  digitized",
                     t, values, t, ref[key], () if steady else (.2,))
@@ -277,12 +280,14 @@ def power_flow(name, d, folder):
 
 
 def feeder_step(name, d, folder):
-    ref = read(folder / f"{name}.paper.csv")
+    ref = read(folder / "XFC150.PowerStep.paper.csv")
+    layout = {"PowerStep": "Continuous duty, π lines", "Switched": "Switched PWM, π lines",
+              "Bergeron": "Switched PWM, local Bergeron lines"}[name.split(".")[1]]
     for key, title, unit, column, scale, panel in [
         ("i", "Phase A feeder current", "kA", "LineLumped_ds1_main_i12[1]", .001, "a"),
         ("p", "Power into the feeder", "MW", "Pmu_ds1_poc_p", 1e-6, "b"),
     ]:
-        compare(f"{name}.paper.{key}", title, unit, "Bus 97  ·  assumed feeder and power orders  ·  step at 0.1 s",
+        compare(f"{name}.paper.{key}", title, unit, f"{layout}  ·  bus 97  ·  step at 0.1 s",
                 f"Debnath & Choi, Fig. 15{panel}  ·  baseline, digitized", d["t"], d[column] * scale,
                 ref["t"], ref[key], (.1,))
 
@@ -314,7 +319,7 @@ def reduced(name, d, folder):
 
 
 def cell_response(name, d):
-    fig, axes = panels(2, "MARSPittsburg", "Individual cell model", "Phase A  ·  32.8 MW PV  ·  32.8 MW charging  ·  first 20 ms")
+    fig, axes = panels(2, "MARSPittsburg", "Individual cell model", "Phase A  ·  32.8 MW PV  ·  32.8 MW charging  ·  continuous duty")
     for arm, label in enumerate(["Upper arm", "Lower arm"]):
         top, bottom = axes[:, arm]
         for kind, index, color in [("PV", 1, BLUE), ("Storage", 112, ORANGE), ("Normal", 149, GREEN)]:
@@ -322,9 +327,57 @@ def cell_response(name, d):
             if kind != "Normal":
                 bottom.plot(1000 * d["t"], d[f"Mmc_plant_il[{148 * arm + index}]"], color=color)
         top.set_title(label + " cell voltage (V)", loc="left", fontsize=10, color=INK)
+        lo, hi = top.get_ylim()
+        top.set_ylim(lo, hi + .16 * (hi - lo))
         top.legend(loc="upper right", fontsize=8, frameon=False, ncol=3)
         bottom.set_title("Cell converter current (A)", loc="left", fontsize=10, color=INK)
         bottom.set_xlabel("Time (ms)")
+    save(fig, name)
+
+    # Check the full plant boundary, including the energy stored on both sides of each leg.
+    folder = ROOT.parents[1] / "cases/EMT/MARSPittsburg"
+    case = json.loads((folder / f"{name}.case.json").read_text())
+    state = json.loads((folder / f"{name}.state.json").read_text())
+    p = next(item["params"] for item in case["devices"] if item["id"] == "plant")
+    pv_power = state["devices"]["plant"]["ppv"][0] * case["params"]["va_base"]
+
+    def channels(key):
+        return np.array([v for k, v in d.items() if k.startswith(f"Mmc_plant_{key}[")])
+
+    def squared(x):
+        return np.sum(x * x, axis=0)
+
+    i, ic = channels("i"), channels("ic")
+    vlow = channels("vlow").reshape(6, p["Npv"] + p["Ness"], -1)
+    pv, ess = vlow[:, :p["Npv"]], vlow[:, p["Npv"]:]
+    local = pv_power * pv.mean(axis=(0, 1)) / p["Vpv"]
+    local += np.sum(ess * (p["Vess"] - ess), axis=(0, 1)) / p["Ress"]
+    dc = (d["Bus_100_v"] - d["Bus_101_v"]) * d["Mmc_plant_idc"] + d["Bus_101_v"] * i.sum(axis=0)
+    ac = sum(d[f"Bus_3_v[{j}]"] * phase for j, phase in enumerate(i, 1))
+    losses = (p["Rs"] + p["Ro"] / 2) * squared(i) + 2 * p["Ro"] * squared(ic)
+    energy = .5 * ((p["Ls"] + p["Lo"] / 2) * squared(i) + 2 * p["Lo"] * squared(ic)
+                   + p["Csm"] * squared(channels("vc")) + p["Ldc"] * squared(channels("il"))
+                   + p["Cdc"] * squared(vlow).sum(axis=0))
+    residual = np.trapz(dc + local - ac - losses, d["t"]) - (energy[-1] - energy[0])
+    print(f"{name}   energy imbalance {residual / 1e6:.3f} MJ   {residual / np.trapz(ac, d['t']):.2%} of AC export")
+
+
+def switched_cells(name, d):
+    fig, axes = panels(2, "MARSPittsburg", "Cell supply switching", "Grouped cells  ·  10 kHz DC–DC legs  ·  100 MW AC order", sharex=False)
+    t = 1000 * d["t"]
+    axes[0, 0].plot(t, d["Mmc_plant_idc"], color=BLUE, lw=1.1)
+    axes[0, 0].set_title("Positive rail current (A)", loc="left", fontsize=10, color=INK)
+    for phase, color in enumerate([BLUE, ORANGE, GREEN], 1):
+        axes[0, 1].plot(t, d[f"Mmc_plant_ic[{phase}]"], color=color, label="ABC"[phase - 1], lw=1.1)
+    axes[0, 1].set_title("Circulating current (A)", loc="left", fontsize=10, color=INK)
+    axes[0, 1].legend(ncol=3, loc="upper left", fontsize=8, frameon=False)
+    end = t >= t[-1] - 1
+    for j, (label, color) in enumerate([("PV", BLUE), ("Storage", ORANGE)]):
+        ax = axes[1, j]
+        ax.plot(t[end], d[f"Mmc_plant_il[{j + 1}]"][end], color=color, lw=1.25)
+        ax.set_title(f"{label} inductor current (A)  ·  final 1 ms", loc="left", fontsize=10, color=INK)
+    for ax in axes.flat:
+        ax.set_xlabel("Time (ms)")
     save(fig, name)
 
 
@@ -398,8 +451,8 @@ def battery(name, d, folder, on):
 
 
 
-def panels(rows, case, title, description):
-    fig, axes = plt.subplots(rows, 2, sharex="col", figsize=(11, 1.8 * rows + 1.55), dpi=160, squeeze=False)
+def panels(rows, case, title, description, sharex="col"):
+    fig, axes = plt.subplots(rows, 2, sharex=sharex, figsize=(11, 1.8 * rows + 1.55), dpi=160, squeeze=False)
     height = fig.get_figheight()
     fig.patch.set_facecolor(SURFACE)
     fig.subplots_adjust(left=.078, right=.975, top=1 - 1.12 / height, bottom=.62 / height, hspace=.53, wspace=.22)
@@ -532,6 +585,10 @@ def main():
             reduced(file.stem, data, folder / "reference")
         elif file.stem == "MARSPittsburg.Cells":
             cell_response(file.stem, data)
+        elif file.stem == "MARSPittsburg.Switched":
+            switched_cells(file.stem, data)
+        elif file.stem == "XFC15.SteadyState":
+            charging(file.stem, data, folder / "reference", None)
         elif case == "XFC300":
             charging_network(file.stem, data, folder / "reference")
         elif case == "ReintegratePV":

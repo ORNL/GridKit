@@ -4,6 +4,9 @@ gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSPittsburg/MARSPittsbu
 gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSPittsburg/MARSPittsburg.Cells.state.json)
 gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSPittsburg/MARSPittsburg.VSG.state.json)
 gridkit_example_add_file(MARSPittsburg.Cells.solver.json)
+gridkit_example_add_file(
+  ${CMAKE_SOURCE_DIR}/cases/EMT/MARSPittsburg/MARSPittsburg.Switched.case.json)
+gridkit_example_add_file(MARSPittsburg.Switched.solver.json)
 add_subdirectory(reference)
 
 foreach(scenario IN ITEMS LineToLineFault ThreePhaseFault)

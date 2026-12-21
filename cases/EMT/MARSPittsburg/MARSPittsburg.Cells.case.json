@@ -165,7 +165,8 @@
         "Tmeas": 6e-05,
         "Kcirc": 30.0,
         "Ke": 1.0,
-        "Kb": 3.0,
+        "Kb": 40.0,
+        "Kbal": 16.0,
         "Vpv": 800.0,
         "Vess": 800.0,
         "Ress": 0.2,
@@ -177,7 +178,7 @@
         "Tv": 0.02,
         "pwm": {"N": 1, "fc": 10000.0, "mu": 240.0, "injection": false}
       },
-      "mon": ["i", "idc", "vavg", "vc", "il"]
+      "mon": ["i", "idc", "ic", "ibal", "vavg", "vc", "il", "vlow"]
     },
     {
       "class": "Pmu",

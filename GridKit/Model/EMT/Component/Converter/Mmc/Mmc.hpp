@@ -48,7 +48,7 @@ namespace GridKit
       int checkInitialState(std::span<InitialState> state) override;
 
       template <typename T>
-      T armVoltage(IdxT arm, const T& current, const T* y, const T* yp, const T* w, T* f) const;
+      T armVoltage(IdxT arm, const T& current, T& variance, const T* y, const T* yp, const T* w, T* f) const;
       template <typename T>
       T cellSupply(IdxT j, bool pv, const T& vc, const T* y, const T* yp, const T* w, T* f) const;
 
@@ -63,7 +63,8 @@ namespace GridKit
         N,
         IC   = N + 6,
         VAVG = IC + 3,
-        VC   = VAVG + 6
+        IBAL = VAVG + 6,
+        VC
       };
 
       enum : size_t

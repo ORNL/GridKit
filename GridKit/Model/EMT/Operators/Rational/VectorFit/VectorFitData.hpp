@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <tuple>
 #include <vector>
@@ -97,6 +98,53 @@ namespace GridKit
         }
       }
       return data;
+    }
+
+    /// A transfer function with finite coefficients, stable poles and no input derivative.
+    template <typename RealT, typename IdxT>
+    bool stableProper(const VectorFitData<RealT, IdxT>& data)
+    {
+      for (const auto& p : data.poles)
+      {
+        if (p[0] >= ZERO<RealT> || !std::isfinite(p[0]) || !std::isfinite(p[1]))
+        {
+          return false;
+        }
+      }
+      for (const auto& row : data.E)
+      {
+        for (RealT e : row)
+        {
+          if (e != ZERO<RealT>)
+          {
+            return false;
+          }
+        }
+      }
+      for (const auto& row : data.D)
+      {
+        for (RealT d : row)
+        {
+          if (!std::isfinite(d))
+          {
+            return false;
+          }
+        }
+      }
+      for (const auto& row : data.residues)
+      {
+        for (const auto& entry : row)
+        {
+          for (const auto& r : entry)
+          {
+            if (!std::isfinite(r[0]) || !std::isfinite(r[1]))
+            {
+              return false;
+            }
+          }
+        }
+      }
+      return true;
     }
 
     /// True if the case gives no `D`, `E` or residues

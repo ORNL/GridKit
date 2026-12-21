@@ -1,0 +1,22 @@
+{
+    "system_model_file": "XFC150.Bergeron.case.json",
+    "state_file": "XFC150.Bergeron.state.json",
+    "output_file": "XFC150.Bergeron.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.2,
+    "events": [
+        {
+            "time": 0.1,
+            "devices": {
+                "ds1_xfc1A_power": {
+                    "pref": [
+                        -0.006583121973566809
+                    ]
+                }
+            }
+        }
+    ]
+}

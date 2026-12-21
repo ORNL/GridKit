@@ -21,6 +21,8 @@
 
 ## Reference comparisons
 
+[Simulation times and validation results](Comparison.md) summarize the three studies.
+
 [XFC15](XFC15/README.md#reference-comparisons),
 [XFC150](XFC150/README.md#reference-comparisons),
 [XFC300](XFC300/README.md#reference-comparisons),
@@ -49,12 +51,11 @@ python3 examples/EMT/plot.py examples/EMT/ReintegratePV/ReintegratePV.csv
 ```
 
 To run the transmission and charger examples after configuring the build,
-use the example directories for monitor output. The three long XFC300
-studies take several minutes each. Run the one-cycle check separately
-as described in [XFC300](XFC300/README.md).
+use the example directories for monitor output. The [XFC300](XFC300/README.md) transmission
+studies use parallel groups. The full 300-charger solver stops after one cycle.
 
 ```bash
-for name in IEEE9 IEEE118 XFC15 XFC150 MARSReduced MARSPittsburg; do
+for name in IEEE9 IEEE118 XFC15 XFC150 XFC300 MARSReduced MARSPittsburg; do
     (cd examples/EMT/"$name" || exit 1
      for solver in *.solver.json; do
          ../../../build/application/EMT/TransientSimulation "../../../build/examples/EMT/$name/$solver" || exit 1
@@ -72,13 +73,9 @@ LineDistributed
     Yc[1]: VectorFit
     Yc[2]: VectorFit
     H21: Propagation
-      input: VectorFit
-      delays[M]: Delay
-      output: VectorFit
+      modes[M]: VectorFit followed by Delay
     H12: Propagation
-      input: VectorFit
-      delays[M]: Delay
-      output: VectorFit
+      modes[M]: VectorFit followed by Delay
 ```
 
 Yc represents characteristic admittance. H21 and H12 represent directional

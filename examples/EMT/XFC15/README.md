@@ -14,11 +14,13 @@ the errors against the published baseline.
 
 | Published baseline | Signal |
 | --- | --- |
+| Steady operation, Fig. 8a | [DC link voltage](figures/XFC15.SteadyState.paper.vdc.png) · [Inductor current](figures/XFC15.SteadyState.paper.i.png) |
 | Power step, Fig. 9a | [DC link voltage](figures/XFC15.PowerStep.paper.vdc.png) · [Inductor current](figures/XFC15.PowerStep.paper.i.png) |
 | Voltage step, Fig. 10 | [DC link voltage](figures/XFC15.VoltageStep.paper.vdc.png) · [Inductor current](figures/XFC15.VoltageStep.paper.i.png) · [AC power](figures/XFC15.VoltageStep.paper.p.png) |
 
 ## Charger controls
 
+The [steady run](XFC15.SteadyState.solver.json) uses the 0.2 s duration from Table I.
 The power step halves the battery power order. The supply voltage step
 leaves it unchanged. Both hold the DC voltage reference at 1,200 V and
 the reactive power reference at zero. The control traces average one

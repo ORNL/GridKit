@@ -1,0 +1,211 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "MARSPittsburg.Switched",
+    "case_description": "Six-arm MMC on the Pittsburg two-section grid",
+    "case_comments": "ORNL/TM-2022/2572, Tables 5-6. Estimated grid and gains. Nonisolated PV and storage stages."
+  },
+  "params": {"freq_base": 60.0, "va_base": 400000000.0},
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "Grid",
+      "params": {"N": 3, "kv": 220}
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "Midpoint",
+      "params": {"N": 3, "kv": 220}
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "Pittsburg",
+      "params": {"N": 3, "kv": 220},
+      "mon": ["v"]
+    },
+    {
+      "number": 4,
+      "class": "Bus",
+      "name": "Three-phase fault",
+      "params": {"N": 3, "kv": 220}
+    },
+    {
+      "number": 5,
+      "class": "Bus",
+      "name": "A-B fault",
+      "params": {"N": 3, "kv": 220}
+    },
+    {
+      "number": 100,
+      "class": "Bus",
+      "name": "positive rail",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
+    },
+    {
+      "number": 101,
+      "class": "Bus",
+      "name": "negative rail",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
+    }
+  ],
+  "devices": [
+    {
+      "class": "LineLumped",
+      "id": "line23",
+      "buses": {"bus1": 2, "bus2": 3},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 50000,
+        "Zp": {
+          "D": [[1e-05, 0, 0], [0, 1e-05, 0], [0, 0, 1e-05]],
+          "E": [[4.5629499698776e-07, 0, 0], [0, 4.5629499698776e-07, 0], [0, 0, 4.5629499698776e-07]]
+        },
+        "Yp": {"E": [[1e-11, 0, 0], [0, 1e-11, 0], [0, 0, 1e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line12",
+      "buses": {"bus1": 1, "bus2": 2},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 50000,
+        "Zp": {
+          "D": [[1e-05, 0, 0], [0, 1e-05, 0], [0, 0, 1e-05]],
+          "E": [[4.5629499698776e-07, 0, 0], [0, 4.5629499698776e-07, 0], [0, 0, 4.5629499698776e-07]]
+        },
+        "Yp": {"E": [[1e-11, 0, 0], [0, 1e-11, 0], [0, 0, 1e-11]]}
+      }
+    },
+    {
+      "class": "VoltageSource",
+      "id": "grid",
+      "buses": {"bus": 1},
+      "params": {
+        "N": 3,
+        "E": [127231.768573944, 127231.768573944, 127231.768573944],
+        "phi": [-0.0339555773727721, -2.12835067976597, 2.06043952502042],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.42857142857143, 0, 0], [0, 1.42857142857143, 0], [0, 0, 1.42857142857143]]}
+      }
+    },
+    {
+      "class": "Switch",
+      "id": "SW_ABC",
+      "buses": {"bus1": 2, "bus2": 4},
+      "params": {"N": 3},
+      "mon": ["i12"]
+    },
+    {
+      "class": "LoadRLC",
+      "id": "fault_ABC",
+      "buses": {"bus": 4},
+      "params": {"N": 3, "R": [165, 165, 165], "L": [0.0436, 0.0436, 0.0436]}
+    },
+    {
+      "class": "Switch",
+      "id": "SW_AB",
+      "buses": {"bus1": 2, "bus2": 5},
+      "params": {"N": 3},
+      "mon": ["i12"]
+    },
+    {
+      "class": "VectorFit",
+      "id": "fault_AB",
+      "inputs": {"u": 5},
+      "outputs": {"y": 5},
+      "params": {
+        "D": [[-0.00108108108108108, 0.00108108108108108, 0], [0.00108108108108108, -0.00108108108108108, 0], [0, 0, 0]],
+        "poles": [[0, 0]],
+        "residues": [
+          [[[-4.08163265306122, 0]], [[4.08163265306122, 0]], [[0, 0]]],
+          [[[4.08163265306122, 0]], [[-4.08163265306122, 0]], [[0, 0]]],
+          [[[0, 0]], [[0, 0]], [[0, 0]]]
+        ]
+      }
+    },
+    {
+      "class": "VoltageSource",
+      "id": "positive",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "E": [141598.455487656], "phi": [0.0], "omega": 0.0, "Y": {"D": [[1.0]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "negative",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "E": [141598.455487656], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[1.0]]}}
+    },
+    {
+      "class": "Mmc",
+      "id": "plant",
+      "buses": {"bus": 3, "vpos": 100, "vneg": 101},
+      "inputs": {"theta": "pcc.theta", "mdq": "current.mdq"},
+      "params": {
+        "Nnormal": 102,
+        "Npv": 111,
+        "Ness": 37,
+        "Vsm": 1600.0,
+        "Ls": 0.04,
+        "Lo": 0.03,
+        "Rs": 0.83333,
+        "Ro": 0.1,
+        "Csm": 0.0077,
+        "grouped": true,
+        "Tmeas": 6e-05,
+        "Kcirc": 30.0,
+        "Ke": 1.0,
+        "Kb": 40.0,
+        "Kbal": 16.0,
+        "Vpv": 800.0,
+        "Vess": 800.0,
+        "Ress": 0.2,
+        "Ldc": 0.0025,
+        "Cdc": 0.001,
+        "Kdc": 4.0,
+        "Kpv": 0.25,
+        "Ti": 0.002,
+        "Tv": 0.02,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "injection": false}
+      },
+      "mon": ["i", "idc", "ic", "ibal", "vavg", "il"]
+    },
+    {
+      "class": "Pmu",
+      "id": "pcc",
+      "inputs": {"v": 3, "i": "plant.i"},
+      "params": {"pll": {"Kp": 0.000549212946812372, "Ki": 0.0137303236703093}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "MmcControl",
+      "id": "control",
+      "inputs": {"vt": "pcc.vrms", "omega": "pcc.omega"},
+      "params": {"V": 220000.0, "Imax": 1.0, "Tf": 0.03, "Kd": 2.0, "Ki": 0.025, "Kv": 2.0}
+    },
+    {
+      "class": "CurrentControl",
+      "id": "current",
+      "inputs": {
+        "vpos": 100,
+        "vneg": 101,
+        "vdq": "plant.vdq",
+        "idq": "plant.idq",
+        "omega": "pcc.omega",
+        "ip": "control.ipcmd",
+        "iq": "control.iqcmd"
+      },
+      "params": {"V": 220000.0, "Kp": 44.0, "Ki": 3520.0, "L": 0.055, "C": 0.0, "Mmax": 1.0}
+    }
+  ]
+}

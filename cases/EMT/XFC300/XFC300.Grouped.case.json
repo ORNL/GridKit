@@ -1,0 +1,610 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "XFC300.Grouped",
+    "case_description": "IEEE 9-bus network supplying 300 fast chargers",
+    "case_comments": "One switched charger per transmission load bus. Parallel feeders, stations and chargers have identical parameters, commands and initial states."
+  },
+  "params": {
+    "freq_base": 60.0,
+    "va_base": 100000000.0
+  },
+  "buses": [
+    {"number": 1, "class": "Bus", "name": "Source 1", "params": {"N": 3, "kv": 16.5}},
+    {"number": 2, "class": "Bus", "name": "Source 2", "params": {"N": 3, "kv": 18.0}},
+    {"number": 3, "class": "Bus", "name": "Source 3", "params": {"N": 3, "kv": 13.8}},
+    {"number": 4, "class": "Bus", "name": "Bus 4", "params": {"N": 3, "kv": 230.0}},
+    {"number": 5, "class": "Bus", "name": "Bus 5", "params": {"N": 3, "kv": 230.0}, "mon": ["v"]},
+    {"number": 6, "class": "Bus", "name": "Bus 6", "params": {"N": 3, "kv": 230.0}, "mon": ["v"]},
+    {"number": 7, "class": "Bus", "name": "Bus 7", "params": {"N": 3, "kv": 230.0}},
+    {"number": 8, "class": "Bus", "name": "Bus 8", "params": {"N": 3, "kv": 230.0}, "mon": ["v"]},
+    {"number": 9, "class": "Bus", "name": "Bus 9", "params": {"N": 3, "kv": 230.0}},
+    {"number": 10, "class": "Bus", "name": "A-B fault", "params": {"N": 3, "kv": 230.0}},
+    {"number": 102, "class": "Bus", "name": "ds1_POC", "params": {"N": 3, "kv": 34.5}, "mon": ["v"]},
+    {"number": 103, "class": "Bus", "name": "ds1_Distribution", "params": {"N": 3, "kv": 34.5}},
+    {"number": 110, "class": "Bus", "name": "ds1_Feeder 1", "params": {"N": 3, "kv": 34.5}},
+    {"number": 111, "class": "Bus", "name": "ds1_Station 1", "params": {"N": 3, "kv": 0.48}, "mon": ["v"]},
+    {"number": 902, "class": "Bus", "name": "ds9_POC", "params": {"N": 3, "kv": 34.5}},
+    {"number": 903, "class": "Bus", "name": "ds9_Distribution", "params": {"N": 3, "kv": 34.5}},
+    {"number": 910, "class": "Bus", "name": "ds9_Feeder 1", "params": {"N": 3, "kv": 34.5}},
+    {"number": 911, "class": "Bus", "name": "ds9_Station 1", "params": {"N": 3, "kv": 0.48}},
+    {"number": 1502, "class": "Bus", "name": "ds15_POC", "params": {"N": 3, "kv": 34.5}, "mon": ["v"]},
+    {"number": 1503, "class": "Bus", "name": "ds15_Distribution", "params": {"N": 3, "kv": 34.5}},
+    {"number": 1510, "class": "Bus", "name": "ds15_Feeder 1", "params": {"N": 3, "kv": 34.5}},
+    {"number": 1511, "class": "Bus", "name": "ds15_Station 1", "params": {"N": 3, "kv": 0.48}, "mon": ["v"]},
+    {"number": 3000, "class": "Bus", "name": "ds1_xfc1A DC pos", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 3001, "class": "Bus", "name": "ds1_xfc1A DC neg", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 3002, "class": "Bus", "name": "ds1_xfc1A storage", "params": {"N": 1, "kv": 0.5}, "mon": ["v"]},
+    {"number": 3360, "class": "Bus", "name": "ds9_xfc1A DC pos", "params": {"N": 1, "kv": 0.6}},
+    {"number": 3361, "class": "Bus", "name": "ds9_xfc1A DC neg", "params": {"N": 1, "kv": 0.6}},
+    {"number": 3362, "class": "Bus", "name": "ds9_xfc1A storage", "params": {"N": 1, "kv": 0.5}},
+    {"number": 3630, "class": "Bus", "name": "ds15_xfc1A DC pos", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 3631, "class": "Bus", "name": "ds15_xfc1A DC neg", "params": {"N": 1, "kv": 0.6}, "mon": ["v"]},
+    {"number": 3632, "class": "Bus", "name": "ds15_xfc1A storage", "params": {"N": 1, "kv": 0.5}, "mon": ["v"]}
+  ],
+  "devices": [
+    {
+      "class": "Transformer",
+      "id": "GT1",
+      "buses": {"bus1": 1, "bus2": 4},
+      "params": {"S": 100000000.0, "V1": 16500.0, "V2": 230000.0, "f": 60.0, "R": 0.0, "X": 0.0576, "I0": 1e-05, "P0": 0.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "source1",
+      "buses": {"bus": 1},
+      "params": {
+        "N": 3,
+        "E": [12352.9974211337, 12352.9974211337, 12352.9974211337],
+        "phi": [-0.0761064267350571, -2.17050152912825, 2.01828867565814],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}
+      }
+    },
+    {
+      "class": "Transformer",
+      "id": "GT2",
+      "buses": {"bus1": 2, "bus2": 7},
+      "params": {"S": 100000000.0, "V1": 18000.0, "V2": 230000.0, "f": 60.0, "R": 0.0, "X": 0.0625, "I0": 1e-05, "P0": 0.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "source2",
+      "buses": {"bus": 2},
+      "params": {
+        "N": 3,
+        "E": [15753.5741874461, 15753.5741874461, 15753.5741874461],
+        "phi": [0.153458502019515, -1.94093660037368, 2.24785360441271],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}
+      }
+    },
+    {
+      "class": "Transformer",
+      "id": "GT3",
+      "buses": {"bus1": 3, "bus2": 9},
+      "params": {"S": 100000000.0, "V1": 13800.0, "V2": 230000.0, "f": 60.0, "R": 0.0, "X": 0.0586, "I0": 1e-05, "P0": 0.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "source3",
+      "buses": {"bus": 3},
+      "params": {
+        "N": 3,
+        "E": [11645.4069428825, 11645.4069428825, 11645.4069428825],
+        "phi": [0.129879234518435, -1.96451586787476, 2.22427433691163],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line45",
+      "buses": {"bus1": 4, "bus2": 5},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[5.29, 0.0, 0.0], [0.0, 5.29, 0.0], [0.0, 0.0, 5.29]],
+          "E": [[0.095418693548361, 0.0, 0.0], [0.0, 0.095418693548361, 0.0], [0.0, 0.0, 0.095418693548361]]
+        },
+        "Yp": {"E": [[8.82522683811392e-07, 0.0, 0.0], [0.0, 8.82522683811392e-07, 0.0], [0.0, 0.0, 8.82522683811392e-07]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line46",
+      "buses": {"bus1": 4, "bus2": 6},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[8.993, 0.0, 0.0], [0.0, 8.993, 0.0], [0.0, 0.0, 8.993]],
+          "E": [[0.129095879506606, 0.0, 0.0], [0.0, 0.129095879506606, 0.0], [0.0, 0.0, 0.129095879506606]]
+        },
+        "Yp": {"E": [[7.92264682057954e-07, 0.0, 0.0], [0.0, 7.92264682057954e-07, 0.0], [0.0, 0.0, 7.92264682057954e-07]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line57",
+      "buses": {"bus1": 5, "bus2": 7},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[16.928, 0.0, 0.0], [0.0, 16.928, 0.0], [0.0, 0.0, 16.928]],
+          "E": [[0.225917789136561, 0.0, 0.0], [0.0, 0.225917789136561, 0.0], [0.0, 0.0, 0.225917789136561]]
+        },
+        "Yp": {"E": [[1.53438602980844e-06, 0.0, 0.0], [0.0, 1.53438602980844e-06, 0.0], [0.0, 0.0, 1.53438602980844e-06]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line69",
+      "buses": {"bus1": 6, "bus2": 9},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[20.631, 0.0, 0.0], [0.0, 20.631, 0.0], [0.0, 0.0, 20.631]],
+          "E": [[0.243878954980958, 0.0, 0.0], [0.0, 0.243878954980958, 0.0], [0.0, 0.0, 0.243878954980958]]
+        },
+        "Yp": {"E": [[1.79513136820726e-06, 0.0, 0.0], [0.0, 1.79513136820726e-06, 0.0], [0.0, 0.0, 1.79513136820726e-06]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line78",
+      "buses": {"bus1": 7, "bus2": 8},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[4.4965, 0.0, 0.0], [0.0, 4.4965, 0.0], [0.0, 0.0, 4.4965]],
+          "E": [[0.0808252462997881, 0.0, 0.0], [0.0, 0.0808252462997881, 0.0], [0.0, 0.0, 0.0808252462997881]]
+        },
+        "Yp": {"E": [[7.47135681181235e-07, 0.0, 0.0], [0.0, 7.47135681181235e-07, 0.0], [0.0, 0.0, 7.47135681181235e-07]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line89",
+      "buses": {"bus1": 8, "bus2": 9},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 1.0,
+        "Zp": {
+          "D": [[6.2951, 0.0, 0.0], [0.0, 6.2951, 0.0], [0.0, 0.0, 6.2951]],
+          "E": [[0.141444181024629, 0.0, 0.0], [0.0, 0.141444181024629, 0.0], [0.0, 0.0, 0.141444181024629]]
+        },
+        "Yp": {"E": [[1.04799568702603e-06, 0.0, 0.0], [0.0, 1.04799568702603e-06, 0.0], [0.0, 0.0, 1.04799568702603e-06]]}
+      }
+    },
+    {
+      "class": "Bridge",
+      "id": "ds1_xfc1A",
+      "buses": {"bus": 111, "vpos": 3000, "vneg": 3001},
+      "inputs": {"theta": "ds1_meter1A.theta", "mdq": "ds1_xfc1A_ctrl.mdq"},
+      "params": {
+        "N": 3,
+        "Rs": 0.001,
+        "Ls": 0.0003,
+        "C": 0.0002,
+        "G": 5e-05,
+        "Rg": 0.001,
+        "Lg": 0.000125,
+        "pwm": {"N": 3, "fc": 8000.0, "mu": 200000.0, "injection": false}
+      },
+      "mon": ["i", "ig", "vo"]
+    },
+    {
+      "id": "ds1_parallel",
+      "class": "VectorFit",
+      "inputs": {"u": "ds1_xfc1A.ig"},
+      "outputs": {"y": 111},
+      "params": {"D": [[119.0, 0.0, 0.0], [0.0, 119.0, 0.0], [0.0, 0.0, 119.0]]}
+    },
+    {
+      "class": "DcLinkControl",
+      "id": "ds1_xfc1A_link",
+      "inputs": {"vpos": 3000, "vneg": 3001, "q": "ds1_meter1A.q"},
+      "params": {"Kvp": 5e-06, "Kvi": 2.5e-05, "Kqp": 0.3, "Kqi": 15.0, "Imax": 0.015},
+      "mon": ["ipcmd", "iqcmd"]
+    },
+    {
+      "class": "CurrentControl",
+      "id": "ds1_xfc1A_ctrl",
+      "inputs": {
+        "vpos": 3000,
+        "vneg": 3001,
+        "vdq": "ds1_xfc1A.vodq",
+        "idq": "ds1_xfc1A.idq",
+        "omega": "ds1_meter1A.omega",
+        "ip": "ds1_xfc1A_link.ipcmd",
+        "iq": "ds1_xfc1A_link.iqcmd"
+      },
+      "params": {"V": 480.0, "Kp": 0.15, "Ki": 1.875, "L": 0.0003, "C": 0.0002, "G": 5e-05, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "ds1_xfc1A_power",
+      "inputs": {"vlow": 3002, "vneg": 3001, "i": "ds1_xfc1A_dc.i"},
+      "params": {"Tp": 0.0001, "Kp": 100.0, "Ki": 200.0},
+      "mon": ["p", "duty"]
+    },
+    {
+      "class": "DcDc",
+      "id": "ds1_xfc1A_dc",
+      "buses": {"vpos": 3000, "vneg": 3001, "vlow": 3002},
+      "inputs": {"duty": "ds1_xfc1A_power.duty"},
+      "params": {
+        "R": 0.001,
+        "L": 0.001,
+        "pwm": {"N": 1, "fc": 3600.0, "mu": 90000.0, "alignment": 0.171257140717415, "injection": false}
+      },
+      "mon": ["i", "s"]
+    },
+    {"class": "LoadRLC", "id": "ds1_xfc1A_pos", "buses": {"bus": 3000}, "params": {"N": 1, "C": [0.0099]}},
+    {"class": "LoadRLC", "id": "ds1_xfc1A_neg", "buses": {"bus": 3001}, "params": {"N": 1, "C": [0.0099]}},
+    {
+      "class": "LineLumped",
+      "id": "ds1_xfc1A_bleeder",
+      "buses": {"bus1": 3000, "bus2": 3001},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[20000.0]]}}
+    },
+    {"class": "VectorFit", "id": "ds1_xfc1A_src", "outputs": {"y": 3002}, "params": {"D": [[50.0]]}},
+    {"class": "VectorFit", "id": "ds1_xfc1A_ret", "outputs": {"y": 3001}, "params": {"D": [[-50.0]]}},
+    {
+      "class": "LineLumped",
+      "id": "ds1_xfc1A_storage",
+      "buses": {"bus1": 3002, "bus2": 3001},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-50000.05, 0.0]], "residues": [[[[1000.0, 0.0]]]]}}
+    },
+    {
+      "class": "Pmu",
+      "id": "ds1_meter1A",
+      "inputs": {"v": 111, "i": "ds1_xfc1A.ig"},
+      "params": {"pll": {"Kp": 0.248011042154106, "Ki": 6.20027605385265}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "Transformer",
+      "id": "ds1_T1",
+      "buses": {"bus1": 110, "bus2": 111},
+      "params": {"S": 160000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 160000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds1_feeder1",
+      "buses": {"bus1": 103, "bus2": 110},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[5e-06, 0.0, 0.0], [0.0, 5e-06, 0.0], [0.0, 0.0, 5e-06]],
+          "E": [[2.5e-08, 0.0, 0.0], [0.0, 2.5e-08, 0.0], [0.0, 0.0, 2.5e-08]]
+        },
+        "Yp": {"E": [[4e-10, 0.0, 0.0], [0.0, 4e-10, 0.0], [0.0, 0.0, 4e-10]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds1_main",
+      "buses": {"bus1": 102, "bus2": 103},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 2000.0,
+        "Zp": {
+          "D": [[2.5e-05, 0.0, 0.0], [0.0, 2.5e-05, 0.0], [0.0, 0.0, 2.5e-05]],
+          "E": [[1.25e-07, 0.0, 0.0], [0.0, 1.25e-07, 0.0], [0.0, 0.0, 1.25e-07]]
+        },
+        "Yp": {"E": [[8e-11, 0.0, 0.0], [0.0, 8e-11, 0.0], [0.0, 0.0, 8e-11]]}
+      },
+      "mon": ["i12"]
+    },
+    {
+      "class": "Pmu",
+      "id": "ds1_poc",
+      "inputs": {"v": 102, "i": "ds1_main.i12"},
+      "params": {"pll": {"Kp": 0.00339909855750665, "Ki": 0.0849774639376662}},
+      "mon": ["vrms", "p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "ds1_T0",
+      "buses": {"bus1": 5, "bus2": 102},
+      "params": {"S": 160000000.0, "V1": 230000.0, "V2": 34500.0, "f": 60.0, "R": 0.005, "X": 0.08, "I0": 0.01, "P0": 160000.0}
+    },
+    {
+      "class": "Bridge",
+      "id": "ds9_xfc1A",
+      "buses": {"bus": 911, "vpos": 3360, "vneg": 3361},
+      "inputs": {"theta": "ds9_meter1A.theta", "mdq": "ds9_xfc1A_ctrl.mdq"},
+      "params": {
+        "N": 3,
+        "Rs": 0.001,
+        "Ls": 0.0003,
+        "C": 0.0002,
+        "G": 5e-05,
+        "Rg": 0.001,
+        "Lg": 0.000125,
+        "pwm": {"N": 3, "fc": 8000.0, "mu": 200000.0, "injection": false}
+      }
+    },
+    {
+      "id": "ds9_parallel",
+      "class": "VectorFit",
+      "inputs": {"u": "ds9_xfc1A.ig"},
+      "outputs": {"y": 911},
+      "params": {"D": [[89.0, 0.0, 0.0], [0.0, 89.0, 0.0], [0.0, 0.0, 89.0]]}
+    },
+    {
+      "class": "DcLinkControl",
+      "id": "ds9_xfc1A_link",
+      "inputs": {"vpos": 3360, "vneg": 3361, "q": "ds9_meter1A.q"},
+      "params": {"Kvp": 5e-06, "Kvi": 2.5e-05, "Kqp": 0.3, "Kqi": 15.0, "Imax": 0.015}
+    },
+    {
+      "class": "CurrentControl",
+      "id": "ds9_xfc1A_ctrl",
+      "inputs": {
+        "vpos": 3360,
+        "vneg": 3361,
+        "vdq": "ds9_xfc1A.vodq",
+        "idq": "ds9_xfc1A.idq",
+        "omega": "ds9_meter1A.omega",
+        "ip": "ds9_xfc1A_link.ipcmd",
+        "iq": "ds9_xfc1A_link.iqcmd"
+      },
+      "params": {"V": 480.0, "Kp": 0.15, "Ki": 1.875, "L": 0.0003, "C": 0.0002, "G": 5e-05, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "ds9_xfc1A_power",
+      "inputs": {"vlow": 3362, "vneg": 3361, "i": "ds9_xfc1A_dc.i"},
+      "params": {"Tp": 0.0001, "Kp": 100.0, "Ki": 200.0}
+    },
+    {
+      "class": "DcDc",
+      "id": "ds9_xfc1A_dc",
+      "buses": {"vpos": 3360, "vneg": 3361, "vlow": 3362},
+      "inputs": {"duty": "ds9_xfc1A_power.duty"},
+      "params": {
+        "R": 0.001,
+        "L": 0.001,
+        "pwm": {"N": 1, "fc": 3600.0, "mu": 90000.0, "alignment": 0.169127878112917, "injection": false}
+      }
+    },
+    {"class": "LoadRLC", "id": "ds9_xfc1A_pos", "buses": {"bus": 3360}, "params": {"N": 1, "C": [0.0099]}},
+    {"class": "LoadRLC", "id": "ds9_xfc1A_neg", "buses": {"bus": 3361}, "params": {"N": 1, "C": [0.0099]}},
+    {
+      "class": "LineLumped",
+      "id": "ds9_xfc1A_bleeder",
+      "buses": {"bus1": 3360, "bus2": 3361},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[20000.0]]}}
+    },
+    {"class": "VectorFit", "id": "ds9_xfc1A_src", "outputs": {"y": 3362}, "params": {"D": [[50.0]]}},
+    {"class": "VectorFit", "id": "ds9_xfc1A_ret", "outputs": {"y": 3361}, "params": {"D": [[-50.0]]}},
+    {
+      "class": "LineLumped",
+      "id": "ds9_xfc1A_storage",
+      "buses": {"bus1": 3362, "bus2": 3361},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-50000.05, 0.0]], "residues": [[[[1000.0, 0.0]]]]}}
+    },
+    {
+      "class": "Pmu",
+      "id": "ds9_meter1A",
+      "inputs": {"v": 911, "i": "ds9_xfc1A.ig"},
+      "params": {"pll": {"Kp": 0.246417530604791, "Ki": 6.16043826511977}}
+    },
+    {
+      "class": "Transformer",
+      "id": "ds9_T1",
+      "buses": {"bus1": 910, "bus2": 911},
+      "params": {"S": 120000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 120000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds9_feeder1",
+      "buses": {"bus1": 903, "bus2": 910},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[6.66666666666667e-06, 0.0, 0.0], [0.0, 6.66666666666667e-06, 0.0], [0.0, 0.0, 6.66666666666667e-06]],
+          "E": [[3.33333333333333e-08, 0.0, 0.0], [0.0, 3.33333333333333e-08, 0.0], [0.0, 0.0, 3.33333333333333e-08]]
+        },
+        "Yp": {"E": [[3e-10, 0.0, 0.0], [0.0, 3e-10, 0.0], [0.0, 0.0, 3e-10]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds9_main",
+      "buses": {"bus1": 902, "bus2": 903},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 2000.0,
+        "Zp": {
+          "D": [[3.33333333333333e-05, 0.0, 0.0], [0.0, 3.33333333333333e-05, 0.0], [0.0, 0.0, 3.33333333333333e-05]],
+          "E": [[1.66666666666667e-07, 0.0, 0.0], [0.0, 1.66666666666667e-07, 0.0], [0.0, 0.0, 1.66666666666667e-07]]
+        },
+        "Yp": {"E": [[6e-11, 0.0, 0.0], [0.0, 6e-11, 0.0], [0.0, 0.0, 6e-11]]}
+      }
+    },
+    {
+      "class": "Transformer",
+      "id": "ds9_T0",
+      "buses": {"bus1": 6, "bus2": 902},
+      "params": {"S": 120000000.0, "V1": 230000.0, "V2": 34500.0, "f": 60.0, "R": 0.005, "X": 0.08, "I0": 0.01, "P0": 120000.0}
+    },
+    {
+      "class": "Bridge",
+      "id": "ds15_xfc1A",
+      "buses": {"bus": 1511, "vpos": 3630, "vneg": 3631},
+      "inputs": {"theta": "ds15_meter1A.theta", "mdq": "ds15_xfc1A_ctrl.mdq"},
+      "params": {
+        "N": 3,
+        "Rs": 0.001,
+        "Ls": 0.0003,
+        "C": 0.0002,
+        "G": 5e-05,
+        "Rg": 0.001,
+        "Lg": 0.000125,
+        "pwm": {"N": 3, "fc": 8000.0, "mu": 200000.0, "injection": false}
+      },
+      "mon": ["i", "ig", "vo"]
+    },
+    {
+      "id": "ds15_parallel",
+      "class": "VectorFit",
+      "inputs": {"u": "ds15_xfc1A.ig"},
+      "outputs": {"y": 1511},
+      "params": {"D": [[89.0, 0.0, 0.0], [0.0, 89.0, 0.0], [0.0, 0.0, 89.0]]}
+    },
+    {
+      "class": "DcLinkControl",
+      "id": "ds15_xfc1A_link",
+      "inputs": {"vpos": 3630, "vneg": 3631, "q": "ds15_meter1A.q"},
+      "params": {"Kvp": 5e-06, "Kvi": 2.5e-05, "Kqp": 0.3, "Kqi": 15.0, "Imax": 0.015},
+      "mon": ["ipcmd", "iqcmd"]
+    },
+    {
+      "class": "CurrentControl",
+      "id": "ds15_xfc1A_ctrl",
+      "inputs": {
+        "vpos": 3630,
+        "vneg": 3631,
+        "vdq": "ds15_xfc1A.vodq",
+        "idq": "ds15_xfc1A.idq",
+        "omega": "ds15_meter1A.omega",
+        "ip": "ds15_xfc1A_link.ipcmd",
+        "iq": "ds15_xfc1A_link.iqcmd"
+      },
+      "params": {"V": 480.0, "Kp": 0.15, "Ki": 1.875, "L": 0.0003, "C": 0.0002, "G": 5e-05, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "ds15_xfc1A_power",
+      "inputs": {"vlow": 3632, "vneg": 3631, "i": "ds15_xfc1A_dc.i"},
+      "params": {"Tp": 0.0001, "Kp": 100.0, "Ki": 200.0},
+      "mon": ["p", "duty"]
+    },
+    {
+      "class": "DcDc",
+      "id": "ds15_xfc1A_dc",
+      "buses": {"vpos": 3630, "vneg": 3631, "vlow": 3632},
+      "inputs": {"duty": "ds15_xfc1A_power.duty"},
+      "params": {
+        "R": 0.001,
+        "L": 0.001,
+        "pwm": {"N": 1, "fc": 3600.0, "mu": 90000.0, "alignment": 0.145232051393826, "injection": false}
+      },
+      "mon": ["i", "s"]
+    },
+    {"class": "LoadRLC", "id": "ds15_xfc1A_pos", "buses": {"bus": 3630}, "params": {"N": 1, "C": [0.0099]}},
+    {"class": "LoadRLC", "id": "ds15_xfc1A_neg", "buses": {"bus": 3631}, "params": {"N": 1, "C": [0.0099]}},
+    {
+      "class": "LineLumped",
+      "id": "ds15_xfc1A_bleeder",
+      "buses": {"bus1": 3630, "bus2": 3631},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[20000.0]]}}
+    },
+    {"class": "VectorFit", "id": "ds15_xfc1A_src", "outputs": {"y": 3632}, "params": {"D": [[50.0]]}},
+    {"class": "VectorFit", "id": "ds15_xfc1A_ret", "outputs": {"y": 3631}, "params": {"D": [[-50.0]]}},
+    {
+      "class": "LineLumped",
+      "id": "ds15_xfc1A_storage",
+      "buses": {"bus1": 3632, "bus2": 3631},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-50000.05, 0.0]], "residues": [[[[1000.0, 0.0]]]]}}
+    },
+    {
+      "class": "Pmu",
+      "id": "ds15_meter1A",
+      "inputs": {"v": 1511, "i": "ds15_xfc1A.ig"},
+      "params": {"pll": {"Kp": 0.248491892623182, "Ki": 6.21229731557956}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "Transformer",
+      "id": "ds15_T1",
+      "buses": {"bus1": 1510, "bus2": 1511},
+      "params": {"S": 120000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 120000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds15_feeder1",
+      "buses": {"bus1": 1503, "bus2": 1510},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[6.66666666666667e-06, 0.0, 0.0], [0.0, 6.66666666666667e-06, 0.0], [0.0, 0.0, 6.66666666666667e-06]],
+          "E": [[3.33333333333333e-08, 0.0, 0.0], [0.0, 3.33333333333333e-08, 0.0], [0.0, 0.0, 3.33333333333333e-08]]
+        },
+        "Yp": {"E": [[3e-10, 0.0, 0.0], [0.0, 3e-10, 0.0], [0.0, 0.0, 3e-10]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "ds15_main",
+      "buses": {"bus1": 1502, "bus2": 1503},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 2000.0,
+        "Zp": {
+          "D": [[3.33333333333333e-05, 0.0, 0.0], [0.0, 3.33333333333333e-05, 0.0], [0.0, 0.0, 3.33333333333333e-05]],
+          "E": [[1.66666666666667e-07, 0.0, 0.0], [0.0, 1.66666666666667e-07, 0.0], [0.0, 0.0, 1.66666666666667e-07]]
+        },
+        "Yp": {"E": [[6e-11, 0.0, 0.0], [0.0, 6e-11, 0.0], [0.0, 0.0, 6e-11]]}
+      },
+      "mon": ["i12"]
+    },
+    {
+      "class": "Pmu",
+      "id": "ds15_poc",
+      "inputs": {"v": 1502, "i": "ds15_main.i12"},
+      "params": {"pll": {"Kp": 0.00340547846178675, "Ki": 0.0851369615446687}},
+      "mon": ["vrms", "p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "ds15_T0",
+      "buses": {"bus1": 8, "bus2": 1502},
+      "params": {"S": 120000000.0, "V1": 230000.0, "V2": 34500.0, "f": 60.0, "R": 0.005, "X": 0.08, "I0": 0.01, "P0": 120000.0}
+    },
+    {"class": "Switch", "id": "SW_AB", "buses": {"bus1": 8, "bus2": 10}, "params": {"N": 3}, "mon": ["i12"]},
+    {
+      "class": "VectorFit",
+      "id": "fault_AB",
+      "inputs": {"u": 10},
+      "outputs": {"y": 10},
+      "params": {"D": [[-1.0, 1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 0.0, 0.0]]}
+    }
+  ]
+}

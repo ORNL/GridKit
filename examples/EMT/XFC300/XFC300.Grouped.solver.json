@@ -1,0 +1,11 @@
+{
+    "system_model_file": "XFC300.Grouped.case.json",
+    "state_file": "XFC300.Grouped.state.json",
+    "output_file": "XFC300.Grouped.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.016666666666666666,
+    "events": []
+}

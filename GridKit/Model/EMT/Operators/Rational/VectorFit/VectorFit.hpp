@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -58,6 +59,10 @@ namespace GridKit
       {
         return num_inputs_;
       }
+
+      /// One output of a fit, optionally mapping its inputs to bus phases. A proper fit needs no input derivative.
+      template <typename T>
+      T outputEntry(IdxT row, const T* y, const T* u, const T* up = nullptr, std::span<const IdxT> c = {}) const;
 
       int initialize(const InitialValue<RealT>& u, InitialValue<RealT>& y);
 

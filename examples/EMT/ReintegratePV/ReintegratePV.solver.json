@@ -3,7 +3,7 @@
     "state_file": "ReintegratePV.state.json",
     "output_file": "ReintegratePV.csv",
     "rel_tol": 1e-3,
-    "max_order": 5,
+    "max_order": 2,
     "suppress_algebraic_errors": false,
     "dt_monitor": 1e-5,
     "tmax": 3.0,
