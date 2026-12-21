@@ -7,6 +7,25 @@ The [reference files](reference/) are digitized from
 Figure 11 includes a PSCAD baseline. Figures 12–14 report the authors'
 advanced or detailed model.
 
+## One-cycle check
+
+Use the [one-cycle solver](XFC300.OneCycle.solver.json) for a short check
+with the original switched PWM and maximum adaptive BDF order two.
+
+```bash
+../../../build/application/EMT/TransientSimulation ../../../build/examples/EMT/XFC300/XFC300.OneCycle.solver.json
+python3 ../plot.py XFC300.OneCycle.csv
+```
+
+![Raw feeder voltages and DC link](figures/XFC300.OneCycle.png)
+
+The longer runs below retain their original order-five limit. Treat
+their high-frequency content cautiously. From 2 ms to the end of the
+first cycle, fitting a 60 Hz sinusoid to each phase at `ds15` gives
+14.57 kV RMS residual across phases in the saved steady-state run and
+0.044 kV in the order-two check. The check covers the pre-event interval
+only. It does not establish convergence during the fault.
+
 ## Reference comparisons
 
 The [power step](XFC300.PowerStep.solver.json) halves all 90 battery

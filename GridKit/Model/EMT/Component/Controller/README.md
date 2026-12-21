@@ -35,6 +35,7 @@ Model | Inputs | Read by other models | Ratings
 `Ieeeg1` | `omega`, `pref`, `paux` | `pmech_hp`, `pmech_lp` | `Trate` [MW]
 `Ieeest` | `u` | `vss` |
 `Ieeet1` | `vt` [V], `omega`, `vref`, `vs`, `vuel`, `voel` | `efd` | `V` [V]
+[MmcControl](#mmccontrol) | `vt` [V], `omega` [rad/s], `pref`, `qref`, `vref` [V], `support` | `ipcmd`, `iqcmd` | `V` [V]
 `Mppt` | `vpos` [V], `vneg` [V], `i` [A] | `pref` |
 `Reeca` | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref`, `omega` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
 `Reecb` | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
@@ -49,6 +50,24 @@ without `VFlag`, and a reactive power otherwise.
 The voltage, the powers and the frequency may come from
 [Pmu](../../Operators/Reference/Pmu/README.md), and the speed, the field
 current and the currents from [Machine](../Source/Machine/README.md).
+
+## MmcControl
+
+[Mmc](../Converter/Mmc/README.md) uses active and reactive current commands
+through [CurrentControl](CurrentControl/README.md). Supply the six inputs
+in the state file. The controller computes both commands at initialization.
+Let $x$ be the frequency deficit in per unit filtered with time constant
+`Tf`. The support input $u$ enables frequency and voltage response.
+
+```math
+P = P_\mathrm{ref}+u(K_d x+K_i\dot x),\qquad
+Q = Q_\mathrm{ref}+uK_v(V_\mathrm{ref}-V_t)/V.
+```
+
+The commands divide $P,Q$ by $V_t/V$ with a smooth 0.05 p.u. floor.
+A common scale limits the current magnitude to `Imax`. Set `support`
+to zero for constant power orders or one to enable the gains `Kd`,
+`Ki` [s] and `Kv`.
 
 ## Mppt
 

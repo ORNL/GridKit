@@ -58,6 +58,7 @@ Model | Required initial values
 `Pll` | `v`, `theta`, `omega`
 `Pmu` | `v`, `i`, `vrms`, `theta`, `omega`, `p`, `q`
 `Switch` | `i12`, `open` (0 closed, 1 open per phase)
+[LoadPQ](Component/Load/LoadPQ/README.md) | `i`, phase currents injected into the bus [A]
 `LoadRLC` | `i`, phase currents injected into the bus [A]
 `Machine` | `theta`, `omega`, `pm`, `efd`, `i`, `id`, `iq`, `i0`, `ifd`, `i1d`, `i1q`, `i2q`, `te`
 `Transformer` | `i1`, `i2`, `e1`, `e2`, `im1`, `im2`, `iw1`, `iw2`
@@ -65,6 +66,7 @@ Model | Required initial values
 [Bridge](Component/Converter/Bridge/README.md) | `i`, `vo`, `ig`, `theta`, `mdq`
 [CurrentControl](Component/Controller/CurrentControl/README.md) | `vpos`, `vneg`, `vdq`, `idq`, `omega`, `axis`, `ip`, `iq`, `mdq`
 [DcDc](Component/Converter/DcDc/README.md) | `i`, `duty`
+[Mmc](Component/Converter/Mmc/README.md) | `i`, `theta`, `mdq`, `ppv`, `pess`
 `Regca` | `vt`, `theta`, `ipcmd`, `iqcmd`, `i`
 [Controllers](Component/Controller/README.md) | All inputs and the variables listed under “Read by other models”
 

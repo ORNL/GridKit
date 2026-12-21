@@ -1,0 +1,92 @@
+{
+    "system_model_file": "XFC150.case.json",
+    "state_file": "XFC150.state.json",
+    "output_file": "XFC150.PowerStep.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 5e-05,
+    "tmax": 0.2,
+    "events": [
+        {
+            "time": 0.1,
+            "devices": {
+                "ds1_xfc1A_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc1B_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc1C_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc2A_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc2B_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc2C_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc3A_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc3B_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc3C_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc4A_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc4B_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc4C_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc5A_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc5B_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                },
+                "ds1_xfc5C_power": {
+                    "pref": [
+                        -0.006583121761498
+                    ]
+                }
+            }
+        }
+    ]
+}

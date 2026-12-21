@@ -1,0 +1,94 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "MARSReduced",
+    "case_description": "Fixed-cell MMC operating point at 220 kV",
+    "case_comments": "ORNL/TM-2022/2572, Tables 5-6. Fig. 6, equal group insertion."
+  },
+  "params": {"freq_base": 60.0, "va_base": 100000000.0},
+  "buses": [
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "AC terminal",
+      "params": {"N": 3, "kv": 220.0},
+      "mon": ["v"]
+    },
+    {
+      "number": 100,
+      "class": "Bus",
+      "name": "positive rail",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
+    },
+    {
+      "number": 101,
+      "class": "Bus",
+      "name": "negative rail",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
+    }
+  ],
+  "devices": [
+    {
+      "class": "VoltageSource",
+      "id": "grid",
+      "buses": {"bus": 3},
+      "params": {
+        "N": 3,
+        "E": [126833.356863339, 126833.356863339, 126833.356863339],
+        "phi": [0.0, -2.0943951023932, 2.0943951023932],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.42857142857143, 0.0, 0.0], [0.0, 1.42857142857143, 0.0], [0.0, 0.0, 1.42857142857143]]}
+      }
+    },
+    {
+      "class": "VoltageSource",
+      "id": "positive",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "E": [141598.132927228], "phi": [0.0], "omega": 0.0, "Y": {"D": [[1.0]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "negative",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "E": [141598.132927228], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[1.0]]}}
+    },
+    {
+      "class": "Mmc",
+      "id": "plant",
+      "buses": {"bus": 3, "vpos": 100, "vneg": 101},
+      "inputs": {"theta": "pcc.theta", "mdq": "current.mdq"},
+      "params": {"Nnormal": 102, "Npv": 111, "Ness": 37, "Vsm": 1600.0, "Ls": 0.04, "Lo": 0.03, "Rs": 0.0, "Ro": 0.0, "Csm": 0.0},
+      "mon": ["i", "idc"]
+    },
+    {
+      "class": "Pmu",
+      "id": "pcc",
+      "inputs": {"v": 3, "i": "plant.i"},
+      "params": {"pll": {"Kp": 0.000556702214268904, "Ki": 0.0139175553567226}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "MmcControl",
+      "id": "control",
+      "inputs": {"vt": "pcc.vrms", "omega": "pcc.omega"},
+      "params": {"V": 220000.0, "Imax": 1.16, "Tf": 0.03, "Kd": 2.0, "Ki": 0.025, "Kv": 2.0}
+    },
+    {
+      "class": "CurrentControl",
+      "id": "current",
+      "inputs": {
+        "vpos": 100,
+        "vneg": 101,
+        "vdq": "plant.vdq",
+        "idq": "plant.idq",
+        "omega": "pcc.omega",
+        "ip": "control.ipcmd",
+        "iq": "control.iqcmd"
+      },
+      "params": {"V": 220000.0, "Kp": 44.0, "Ki": 3520.0, "L": 0.055, "C": 0.0, "Mmax": 1.0}
+    }
+  ]
+}

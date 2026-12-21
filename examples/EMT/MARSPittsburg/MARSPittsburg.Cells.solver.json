@@ -1,0 +1,11 @@
+{
+    "system_model_file": "MARSPittsburg.Cells.case.json",
+    "state_file": "MARSPittsburg.Cells.state.json",
+    "output_file": "MARSPittsburg.Cells.csv",
+    "rel_tol": 0.001,
+    "max_order": 5,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 0.0001,
+    "tmax": 0.02,
+    "events": []
+}

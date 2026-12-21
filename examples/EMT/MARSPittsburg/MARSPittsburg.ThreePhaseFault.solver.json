@@ -2,15 +2,37 @@
     "system_model_file": "MARSPittsburg.case.json",
     "state_file": "MARSPittsburg.state.json",
     "output_file": "MARSPittsburg.ThreePhaseFault.csv",
-    "rel_tol": 1e-3,
+    "rel_tol": 0.001,
     "max_order": 5,
     "suppress_algebraic_errors": false,
-    "dt_monitor": 1e-5,
-    "tmax": 5.0,
+    "dt_monitor": 0.0001,
+    "tmax": 5,
     "events": [
-        { "time": 3.5, "devices": { "SW_ABC": { "open": [0.0, 0.0, 0.0] } } },
-        { "time": 3.75, "devices": { "SW_ABC": { "open": [1.0, 1.0, 1.0] } } }
+        {
+            "time": 3.5,
+            "devices": {
+                "SW_ABC": {
+                    "open": [
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            }
+        },
+        {
+            "time": 3.75,
+            "devices": {
+                "SW_ABC": {
+                    "open": [
+                        1,
+                        1,
+                        1
+                    ]
+                }
+            }
+        }
     ],
     "reference_file": "reference/MARSPittsburg.ThreePhaseFault.ref.csv",
-    "error_tolerance": 1e-3
+    "error_tolerance": 0.001
 }

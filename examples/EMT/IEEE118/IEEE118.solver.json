@@ -1,0 +1,11 @@
+{
+    "system_model_file": "IEEE118.case.json",
+    "state_file": "IEEE118.state.json",
+    "output_file": "IEEE118.csv",
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 5e-05,
+    "tmax": 0.15,
+    "events": []
+}

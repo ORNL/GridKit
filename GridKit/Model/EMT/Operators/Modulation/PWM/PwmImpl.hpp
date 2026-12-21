@@ -105,7 +105,7 @@ namespace GridKit
     {
       constexpr RealT TWO_PI = TWO<RealT> * std::numbers::pi_v<RealT>;
 
-      T m0 = ZERO<RealT>;
+      T m0{ZERO<RealT>};
       if (CHANNELS == 3 && injection_)
       {
         const T m_max = Math::max(Math::max(m[0], m[1]), m[2]);
@@ -143,8 +143,8 @@ namespace GridKit
         if constexpr (series == PwmSeries::pulses)
         {
           // tanh(x) - tanh(y) = tanh(x - y) (1 - tanh(x) tanh(y))
-          const RealT scale  = HALF<RealT> * c_;
-          T           pulses = ZERO<RealT>;
+          const RealT scale = HALF<RealT> * c_;
+          T           pulses{ZERO<RealT>};
 #pragma clang loop unroll(full)
           for (int k = -RADIUS; k <= RADIUS; ++k)
           {
@@ -197,9 +197,9 @@ namespace GridKit
     template <typename T>
     [[gnu::always_inline]] T Pwm<RealT, IdxT, CHANNELS>::harmonicSum(T angle) const
     {
-      const T c    = TWO<RealT> * std::cos(angle);
-      T       next = ZERO<RealT>;
-      T       last = ZERO<RealT>;
+      const T c = TWO<RealT> * std::cos(angle);
+      T       next{ZERO<RealT>};
+      T       last{ZERO<RealT>};
 #pragma clang loop unroll(full)
       for (int h = HARMONICS; h > 0; --h)
       {

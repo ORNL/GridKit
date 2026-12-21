@@ -1,0 +1,11 @@
+{
+    "system_model_file": "MARSReduced.case.json",
+    "state_file": "MARSReduced.state.json",
+    "output_file": "MARSReduced.csv",
+    "rel_tol": 0.001,
+    "max_order": 5,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 0.0001,
+    "tmax": 3.0,
+    "events": []
+}

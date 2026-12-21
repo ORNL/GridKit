@@ -32,6 +32,7 @@
 #include <GridKit/Model/EMT/Component/Controller/Ieeeg1.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeest.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Ieeet1.hpp>
+#include <GridKit/Model/EMT/Component/Controller/MmcControl.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Mppt.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Reeca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Reecb.hpp>
@@ -40,7 +41,9 @@
 #include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Bridge/Bridge.hpp>
 #include <GridKit/Model/EMT/Component/Converter/DcDc/DcDc.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Mmc/Mmc.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
+#include <GridKit/Model/EMT/Component/Load/LoadPQ/LoadPQ.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Source/PvArray/PvArray.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
@@ -81,6 +84,9 @@ namespace GridKit
         visit(std::type_identity<Ieeeg1<ScalarT, IdxT>>{}, IEEEG1_MANIFEST);
         visit(std::type_identity<Ieeest<ScalarT, IdxT>>{}, IEEEST_MANIFEST);
         visit(std::type_identity<Ieeet1<ScalarT, IdxT>>{}, IEEET1_MANIFEST);
+        visit(std::type_identity<LoadPQ<ScalarT, IdxT>>{}, LOADPQ_MANIFEST);
+        visit(std::type_identity<Mmc<ScalarT, IdxT>>{}, MMC_MANIFEST);
+        visit(std::type_identity<MmcControl<ScalarT, IdxT>>{}, MMCCONTROL_MANIFEST);
         visit(std::type_identity<Mppt<ScalarT, IdxT>>{}, MPPT_MANIFEST);
         visit(std::type_identity<Machine<ScalarT, IdxT>>{}, MACHINE_MANIFEST);
         visit(std::type_identity<Park<ScalarT, IdxT>>{}, PARK_MANIFEST);
