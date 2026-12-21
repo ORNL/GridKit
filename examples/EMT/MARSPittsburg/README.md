@@ -4,14 +4,15 @@ The [reduced MARS case](../../../cases/EMT/MARSPittsburg/README.md)
 starts at 100 MW. Shading marks the 250 ms fault command. Each affected
 contact opens at its next current zero.
 
-The fault runs use adaptive IDA with `rel_tol = 1e-3` and 50 µs monitor
-output. The right column shows the common pre-fault operating point from
-a 0.1 s adaptive run with 5 µs monitor output to resolve the PWM ripple.
+Adaptive IDA uses `rel_tol = 1e-3` with 10 µs monitor output. Positive
+inductor current supplies the DC link from storage. The left column
+averages DC quantities over each 100 µs carrier period. The right
+column shows individual samples around fault onset.
 
 ## Three-phase fault
 
-![Terminal voltage, power and phase currents during the three-phase fault](figures/MARSPittsburg.ThreePhaseFault.png)
+![Terminal voltage, plant power and DC–DC switching during the three-phase fault](figures/MARSPittsburg.ThreePhaseFault.png)
 
 ## A–B fault
 
-![Terminal voltage, power and phase currents during the A–B fault](figures/MARSPittsburg.LineToLineFault.png)
+![Terminal voltage, plant power and DC–DC switching during the A–B fault](figures/MARSPittsburg.LineToLineFault.png)

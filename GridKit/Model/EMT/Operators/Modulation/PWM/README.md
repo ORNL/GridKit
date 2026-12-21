@@ -12,11 +12,11 @@ None.
 
 Symbol | Units | JSON | Description | Note
 ------ | ----- | ---- | ----------- | ----
-$N$ | [-] | `N` | Number of channels | Fixed at $3$
+$N$ | [-] | `N` | Number of channels | One for `DcDc`, three for `Bridge`
 $f_{\mathrm{c}}$ | [Hz] | `fc` | Carrier frequency | Required, positive
 $\mu$ | [s$^{-1}$] | `mu` | Switching-edge smoothing scale | Default $240$
 $\alpha$ | [-] | `alignment` | Pulse alignment | Default $\frac{1}{2}$
-$\mathrm{injection}$ | [-] | `injection` | Zero-sequence injection | Optional Boolean, `true` injects (default)
+$\mathrm{injection}$ | [-] | `injection` | Zero-sequence injection | Default `true`, use `false` for a single leg
 $k_0$ | [-] | `k0` | Zero-state partition | Default $\frac{1}{2}$
 
 ### Parameter Validation
@@ -25,7 +25,7 @@ All real parameters must be finite.
 
 ```math
 \begin{aligned}
-N &= 3 \\
+N &\in \{1,3\} \\
 f_{\mathrm{c}} &> 0, \quad \mu > 0 \\
 0 &\le \alpha \le 1 \\
 0 &\le k_0 \le 1
@@ -47,9 +47,9 @@ $\mathbf{s}$ | `s` | Output | [-] | Switching functions | $\mathbf{s} \in \mathb
 
 The modulation signals must give duty ratios $0 \le d_n \le 1$. Each
 switching function satisfies $0 \le s_n \le 1$.
-[Bridge](../../../Component/Converter/Bridge/README.md) uses this model as a
-submodel. The model has no variables, so its parent evaluates the switching
-functions inside its own equations.
+[Bridge](../../../Component/Converter/Bridge/README.md) and
+[DcDc](../../../Component/Converter/DcDc/README.md) evaluate these functions
+in their residual equations.
 
 ## Submodels
 

@@ -27,8 +27,8 @@ namespace GridKit
      * harmonics are summed, and the duty ratios are used alone once the
      * ripple is below round-off. `verify` reports invalid data.
      */
-    template <typename RealT, typename IdxT>
-    Pwm<RealT, IdxT>::Pwm(const ModelDataT& data)
+    template <typename RealT, typename IdxT, size_t CHANNELS>
+    Pwm<RealT, IdxT, CHANNELS>::Pwm(const ModelDataT& data)
       : N_(data.N),
         fc_(data.fc),
         alignment_(data.alignment),
@@ -74,11 +74,12 @@ namespace GridKit
      *
      * @return The failed checks.
      */
-    template <typename RealT, typename IdxT>
-    Model::ConfigurationChecks Pwm<RealT, IdxT>::verify() const
+    template <typename RealT, typename IdxT, size_t CHANNELS>
+    Model::ConfigurationChecks Pwm<RealT, IdxT, CHANNELS>::verify() const
     {
       Model::ConfigurationChecks checks("Pwm");
-      checks.check(N_ == CHANNELS, "N must be 3");
+      checks.check(N_ == CHANNELS, "N must match the number of converter legs");
+      checks.check(CHANNELS == 3 || !injection_, "Single-leg PWM requires injection = false");
       checks.check(std::isfinite(fc_) && fc_ > ZERO<RealT>, "fc must be positive");
       checks.check(std::isfinite(mu_) && mu_ > ZERO<RealT>, "mu must be finite and positive");
       checks.check(alignment_ >= ZERO<RealT> && alignment_ <= ONE<RealT>, "alignment must be between 0 and 1");
@@ -98,14 +99,14 @@ namespace GridKit
      *
      * @pre The modulation signals give duty ratios between 0 and 1.
      */
-    template <typename RealT, typename IdxT>
+    template <typename RealT, typename IdxT, size_t CHANNELS>
     template <PwmSeries series, typename T>
-    [[gnu::always_inline]] void Pwm<RealT, IdxT>::switching(const T* m, RealT t, T* s) const
+    [[gnu::always_inline]] void Pwm<RealT, IdxT, CHANNELS>::switching(const T* m, RealT t, T* s) const
     {
       constexpr RealT TWO_PI = TWO<RealT> * std::numbers::pi_v<RealT>;
 
       T m0 = ZERO<RealT>;
-      if (injection_)
+      if (CHANNELS == 3 && injection_)
       {
         const T m_max = Math::max(Math::max(m[0], m[1]), m[2]);
         const T m_min = Math::min(Math::min(m[0], m[1]), m[2]);
@@ -171,9 +172,9 @@ namespace GridKit
      *
      * @pre The modulation signals give duty ratios between 0 and 1.
      */
-    template <typename RealT, typename IdxT>
+    template <typename RealT, typename IdxT, size_t CHANNELS>
     template <typename T>
-    void Pwm<RealT, IdxT>::switching(const T* m, RealT t, T* s) const
+    void Pwm<RealT, IdxT, CHANNELS>::switching(const T* m, RealT t, T* s) const
     {
       switch (series_)
       {
@@ -192,9 +193,9 @@ namespace GridKit
      *
      * @tparam T Scalar type of the kernel.
      */
-    template <typename RealT, typename IdxT>
+    template <typename RealT, typename IdxT, size_t CHANNELS>
     template <typename T>
-    [[gnu::always_inline]] T Pwm<RealT, IdxT>::harmonicSum(T angle) const
+    [[gnu::always_inline]] T Pwm<RealT, IdxT, CHANNELS>::harmonicSum(T angle) const
     {
       const T c    = TWO<RealT> * std::cos(angle);
       T       next = ZERO<RealT>;
@@ -207,6 +208,22 @@ namespace GridKit
         next            = current;
       }
       return std::sin(angle) * next;
+    }
+
+    template <typename RealT, typename IdxT, size_t CHANNELS>
+    template <typename ModelT, typename EvaluateT>
+    int Pwm<RealT, IdxT, CHANNELS>::evaluate(const ModelT& model, EvaluateT evaluate) const
+    {
+      switch (series_)
+      {
+      case PwmSeries::pulses:
+        return evaluate(Kernels<ModelT, PwmSeries::pulses>{model});
+      case PwmSeries::harmonics:
+        return evaluate(Kernels<ModelT, PwmSeries::harmonics>{model});
+      case PwmSeries::duty:
+        break;
+      }
+      return evaluate(Kernels<ModelT, PwmSeries::duty>{model});
     }
   } // namespace EMT
 } // namespace GridKit

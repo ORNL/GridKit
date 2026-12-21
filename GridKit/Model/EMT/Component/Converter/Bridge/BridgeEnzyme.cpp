@@ -15,15 +15,15 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bridge<scalar_type, index_type>::evaluateResidual()
     {
-      return evaluate([this](const auto& kernels)
-                      { return this->ComponentT::evaluateResidual(kernels); });
+      return pwm_.evaluate(*this, [this](const auto& kernels)
+                           { return this->ComponentT::evaluateResidual(kernels); });
     }
 
     template <typename scalar_type, typename index_type>
     int Bridge<scalar_type, index_type>::evaluateJacobian()
     {
-      return evaluate([this](const auto& kernels)
-                      { return this->ComponentT::evaluateJacobian(kernels); });
+      return pwm_.evaluate(*this, [this](const auto& kernels)
+                           { return this->ComponentT::evaluateJacobian(kernels); });
     }
 
     // Available template instantiations

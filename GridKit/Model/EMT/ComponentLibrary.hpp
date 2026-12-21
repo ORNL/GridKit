@@ -36,6 +36,7 @@
 #include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Bridge/Bridge.hpp>
+#include <GridKit/Model/EMT/Component/Converter/DcDc/DcDc.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
@@ -63,6 +64,7 @@ namespace GridKit
 #ifdef GRIDKIT_ENABLE_ENZYME
         visit(std::type_identity<Bridge<ScalarT, IdxT>>{}, BRIDGE_MANIFEST);
         visit(std::type_identity<CurrentControl<ScalarT, IdxT>>{}, CURRENTCONTROL_MANIFEST);
+        visit(std::type_identity<DcDc<ScalarT, IdxT>>{}, DCDC_MANIFEST);
         visit(std::type_identity<Esdc1a<ScalarT, IdxT>>{}, ESDC1A_MANIFEST);
         visit(std::type_identity<Esst1a<ScalarT, IdxT>>{}, ESST1A_MANIFEST);
         visit(std::type_identity<Esst4b<ScalarT, IdxT>>{}, ESST4B_MANIFEST);

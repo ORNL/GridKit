@@ -5,14 +5,24 @@ show five feeders behind a 230/34.5 kV transformer. Each station supplies
 three chargers through a 34.5 kV/480 V transformer. Each 1 MW rectifier uses a
 [Bridge](../../../GridKit/Model/EMT/Component/Converter/Bridge/README.md)
 with a damped LCL filter, a dq current loop and 5 kHz PWM
-($\mu=125{,}000$ s⁻¹). The assumed split DC link starts at ±600 V. Each
-rail has a 20 mF capacitor and a DC source behind 20 mΩ to represent the
-charger load. The DC–DC stage and battery dynamics are omitted.
+($\mu=125{,}000$ s⁻¹). Each rail starts at ±600 V with 20 mF to ground.
+
+A [DcDc](../../../GridKit/Model/EMT/Component/Converter/DcDc/README.md)
+leg connects each link to a floating battery as in Figure 1. The assumed
+10 kHz leg uses 300 µH, 3 mΩ and duty 0.43. Negative current charges
+the battery. The power steps act on the AC current orders. The paper's
+outer power and DC voltage control loops are omitted.
+
+The battery is a 491.3 V source behind 10 mΩ with 10 mF across its
+terminals. The two `VectorFit` injections form the Norton source.
+`LineLumped` implements the parallel RC impedance $R/(1+sRC)$.
+PWM alignment balances the two converters' instantaneous link currents
+at initialization.
 
 The 60 Hz grid, controls, filters and impedances are assumed. A 2 km
 trunk and five 3 km feeders each use one uncoupled π section with
-0.2 Ω/km, 1 mH/km and 10 nF/km per phase. Transformer ratings are 20 MVA and 4 MVA. The source
-voltage accounts for losses and voltage drop at full load.
+0.2 Ω/km, 1 mH/km and 10 nF/km per phase. Transformer ratings are 20 MVA
+and 4 MVA. The source voltage includes the full-load drop.
 
 The [examples](../../../examples/EMT/XFC15) use adaptive IDA. Event sizes
 are estimates from the plots. Charger power is negative for consumption,

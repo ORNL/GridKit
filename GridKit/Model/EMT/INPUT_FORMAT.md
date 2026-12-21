@@ -63,6 +63,7 @@ Model | Required initial values
 `Park` | `abc`, `theta`, `dq`, `axis`
 [Bridge](Component/Converter/Bridge/README.md) | `i`, `vo`, `ig`, `theta`, `mdq`
 [CurrentControl](Component/Controller/CurrentControl/README.md) | `vpos`, `vneg`, `vdq`, `idq`, `omega`, `axis`, `ip`, `iq`, `mdq`
+[DcDc](Component/Converter/DcDc/README.md) | `i`, `duty`
 `Regca` | `vt`, `theta`, `ipcmd`, `iqcmd`, `i`
 [Controllers](Component/Controller/README.md) | All inputs and the variables listed under “Read by other models”
 

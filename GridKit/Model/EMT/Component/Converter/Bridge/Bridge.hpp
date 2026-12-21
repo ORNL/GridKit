@@ -53,45 +53,13 @@ namespace GridKit
       int evaluateResidual() override;
       int evaluateJacobian() override;
 
-    private:
       template <PwmSeries series, typename T>
       [[gnu::always_inline]] void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
       template <typename T>
       [[gnu::always_inline]] void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const;
 
-      /// Kernels of a bridge whose switching functions are evaluated by `series`
-      template <PwmSeries series>
-      struct Kernels final
-      {
-        using InternalVariablesT = BridgeInternalVariables;
-        using BusesT             = BridgeBuses;
-        using InputsT            = BridgeInputs;
-        using OutputsT           = Utilities::EmptyEnum;
-
-        static constexpr auto NUM_INTERNAL_VARIABLES = Bridge::NUM_INTERNAL_VARIABLES;
-        static constexpr auto NUM_BUS_VARIABLES      = Bridge::NUM_BUS_VARIABLES;
-        static constexpr auto NUM_INPUT_VARIABLES    = Bridge::NUM_INPUT_VARIABLES;
-        static constexpr auto NUM_OUTPUT_VARIABLES   = Bridge::NUM_OUTPUT_VARIABLES;
-
-        template <typename T>
-        [[gnu::always_inline]] void internalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const
-        {
-          bridge.template internalResidual<series>(y, yp, w, wp, f);
-        }
-
-        template <typename T>
-        [[gnu::always_inline]] void externalResidual(const T* y, const T* yp, const T* w, const T* wp, T* f) const
-        {
-          bridge.externalResidual(y, yp, w, wp, f);
-        }
-
-        const Bridge& bridge;
-      };
-
-      template <typename EvaluateT>
-      int evaluate(EvaluateT evaluate) const;
-
+    private:
       using InitialState = typename ComponentT::InitialState;
 
       int initializeSignals(std::span<InitialState> state) override;

@@ -2,16 +2,22 @@
 
 This case uses the two π sections and midpoint fault of Figure 10 in
 *Multi-Port Autonomous Reconfigurable Solar Power Plant* (ORNL/TM-2022/2572).
-It starts at 223 kV and 100 MW on the 220 kV system. A 60 Hz source supplies the grid.
-A `Reecb` controller drives the inner current loop of a two-level PWM bridge
-through its active and reactive current orders. The model omits the MMC
-submodules, PV and storage converters, WECC frequency dynamics and VSG support.
+The plant starts at 223 kV and 100 MW. A 60 Hz source supplies the grid.
+`Reecb` supplies current orders to the two-level bridge. The model omits
+the MMC submodules, PV controls, WECC frequency dynamics and VSG support.
 
 Table 5 supplies the grid impedance (0.83333 Ω, 40 mH) and the arm values
 (0.1 Ω, 30 mH) used here on the converter side. The 1 µF shunt with 40 Ω
-series damping, 4.5 kHz carrier ($\mu=112{,}500$ s⁻¹), inner gains and
-split DC source are assumptions. The rails start at ±200 kV with 100 µF
-and 5 Ω source resistance per rail.
+series damping, 4.5 kHz carrier and current gains are assumed. The rails
+start at ±200 kV with 100 µF each.
+
+One [DcDc](../../../GridKit/Model/EMT/Component/Converter/DcDc/README.md)
+leg supplies the link at the 10 kHz frequency in Table 5. For this
+aggregate approximation, scaling 2.5 mH by $250/6$ and 1 mF by $6/250$
+gives 104.17 mH and 24 µF. The six arms and 250 positions per arm motivate
+the scaling. The duty of 0.60, winding resistance of 2.5 Ω and floating
+243.57 kV source behind 6 Ω are assumed. The source uses the
+[same Norton circuit as XFC15](../XFC15/README.md).
 
 The assumed grid has two 50 km sections and a 0.7 Ω source. Total series
 impedance targets a short-circuit ratio of 7 on 400 MVA. The controller

@@ -5,7 +5,7 @@
     "rel_tol": 1e-3,
     "max_order": 5,
     "suppress_algebraic_errors": false,
-    "dt_monitor": 5e-5,
+    "dt_monitor": 1e-5,
     "tmax": 10.0,
     "events": [
         { "time": 8.0, "devices": { "SW_AB": { "open": [0.0, 0.0, 0.0] } } },

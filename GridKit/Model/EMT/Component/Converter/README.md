@@ -6,4 +6,5 @@ buses.
 ## Models
 
 - [Bridge](Bridge/README.md) (requires Enzyme)
+- [DcDc](DcDc/README.md) (requires Enzyme)
 - [Regca](Regca/README.md) (requires Enzyme)

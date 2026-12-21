@@ -190,22 +190,6 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
-    template <typename EvaluateT>
-    int Bridge<scalar_type, index_type>::evaluate(EvaluateT evaluate) const
-    {
-      switch (pwm_.series())
-      {
-      case PwmSeries::pulses:
-        return evaluate(Kernels<PwmSeries::pulses>{*this});
-      case PwmSeries::harmonics:
-        return evaluate(Kernels<PwmSeries::harmonics>{*this});
-      case PwmSeries::duty:
-        break;
-      }
-      return evaluate(Kernels<PwmSeries::duty>{*this});
-    }
-
-    template <typename scalar_type, typename index_type>
     template <PwmSeries series, typename T>
     [[gnu::always_inline]] void
     Bridge<scalar_type, index_type>::internalResidual(const T* y, const T* yp, const T* w, const T*, T* f) const

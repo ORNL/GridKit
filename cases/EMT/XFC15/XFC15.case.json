@@ -4,7 +4,7 @@
     "format_revision": 0,
     "case_name": "XFC15",
     "case_description": "Five 34.5 kV feeders supplying fifteen 480 V fast chargers",
-    "case_comments": "Debnath and Choi, Figs. 2-3. Fifteen 1 MW PWM rectifiers with assumed LCL filters, DC terminations, feeders and transformers."
+    "case_comments": "Debnath and Choi, Figs. 1-3. Fifteen 1 MW PWM rectifiers with bidirectional DC-DC converters and battery equivalents."
   },
   "params": {"freq_base": 60.0, "va_base": 15000000.0},
   "buses": [
@@ -275,6 +275,97 @@
       "class": "Bus",
       "name": "xfc5C DC neg",
       "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 200,
+      "class": "Bus",
+      "name": "xfc1A storage",
+      "params": {"N": 1, "kv": 0.5103},
+      "mon": ["v"]
+    },
+    {
+      "number": 201,
+      "class": "Bus",
+      "name": "xfc1B storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 202,
+      "class": "Bus",
+      "name": "xfc1C storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 203,
+      "class": "Bus",
+      "name": "xfc2A storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 204,
+      "class": "Bus",
+      "name": "xfc2B storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 205,
+      "class": "Bus",
+      "name": "xfc2C storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 206,
+      "class": "Bus",
+      "name": "xfc3A storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 207,
+      "class": "Bus",
+      "name": "xfc3B storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 208,
+      "class": "Bus",
+      "name": "xfc3C storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 209,
+      "class": "Bus",
+      "name": "xfc4A storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 210,
+      "class": "Bus",
+      "name": "xfc4B storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 211,
+      "class": "Bus",
+      "name": "xfc4C storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 212,
+      "class": "Bus",
+      "name": "xfc5A storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 213,
+      "class": "Bus",
+      "name": "xfc5B storage",
+      "params": {"N": 1, "kv": 0.5103}
+    },
+    {
+      "number": 214,
+      "class": "Bus",
+      "name": "xfc5C storage",
+      "params": {"N": 1, "kv": 0.5103}
     }
   ],
   "devices": [
@@ -302,16 +393,45 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc1A_pos",
-      "buses": {"bus": 100},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc1A_dc",
+      "buses": {"vpos": 100, "vneg": 101, "vlow": 200},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      },
+      "mon": ["i", "s"]
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc1A_pos",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc1A_neg",
       "buses": {"bus": 101},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1A_src",
+      "outputs": {"y": 200},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1A_ret",
+      "outputs": {"y": 101},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc1A_storage",
+      "buses": {"bus1": 200, "bus2": 101},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -336,16 +456,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc1B_pos",
-      "buses": {"bus": 102},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc1B_dc",
+      "buses": {"vpos": 102, "vneg": 103, "vlow": 201},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc1B_pos",
+      "buses": {"bus": 102},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc1B_neg",
       "buses": {"bus": 103},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1B_src",
+      "outputs": {"y": 201},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1B_ret",
+      "outputs": {"y": 103},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc1B_storage",
+      "buses": {"bus1": 201, "bus2": 103},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -370,16 +518,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc1C_pos",
-      "buses": {"bus": 104},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc1C_dc",
+      "buses": {"vpos": 104, "vneg": 105, "vlow": 202},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc1C_pos",
+      "buses": {"bus": 104},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc1C_neg",
       "buses": {"bus": 105},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1C_src",
+      "outputs": {"y": 202},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc1C_ret",
+      "outputs": {"y": 105},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc1C_storage",
+      "buses": {"bus1": 202, "bus2": 105},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Pmu",
@@ -433,16 +609,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc2A_pos",
-      "buses": {"bus": 106},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc2A_dc",
+      "buses": {"vpos": 106, "vneg": 107, "vlow": 203},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc2A_pos",
+      "buses": {"bus": 106},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc2A_neg",
       "buses": {"bus": 107},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2A_src",
+      "outputs": {"y": 203},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2A_ret",
+      "outputs": {"y": 107},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc2A_storage",
+      "buses": {"bus1": 203, "bus2": 107},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -467,16 +671,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc2B_pos",
-      "buses": {"bus": 108},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc2B_dc",
+      "buses": {"vpos": 108, "vneg": 109, "vlow": 204},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc2B_pos",
+      "buses": {"bus": 108},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc2B_neg",
       "buses": {"bus": 109},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2B_src",
+      "outputs": {"y": 204},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2B_ret",
+      "outputs": {"y": 109},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc2B_storage",
+      "buses": {"bus1": 204, "bus2": 109},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -501,16 +733,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc2C_pos",
-      "buses": {"bus": 110},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc2C_dc",
+      "buses": {"vpos": 110, "vneg": 111, "vlow": 205},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc2C_pos",
+      "buses": {"bus": 110},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc2C_neg",
       "buses": {"bus": 111},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2C_src",
+      "outputs": {"y": 205},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc2C_ret",
+      "outputs": {"y": 111},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc2C_storage",
+      "buses": {"bus1": 205, "bus2": 111},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Pmu",
@@ -564,16 +824,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc3A_pos",
-      "buses": {"bus": 112},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc3A_dc",
+      "buses": {"vpos": 112, "vneg": 113, "vlow": 206},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc3A_pos",
+      "buses": {"bus": 112},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc3A_neg",
       "buses": {"bus": 113},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3A_src",
+      "outputs": {"y": 206},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3A_ret",
+      "outputs": {"y": 113},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc3A_storage",
+      "buses": {"bus1": 206, "bus2": 113},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -598,16 +886,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc3B_pos",
-      "buses": {"bus": 114},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc3B_dc",
+      "buses": {"vpos": 114, "vneg": 115, "vlow": 207},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc3B_pos",
+      "buses": {"bus": 114},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc3B_neg",
       "buses": {"bus": 115},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3B_src",
+      "outputs": {"y": 207},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3B_ret",
+      "outputs": {"y": 115},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc3B_storage",
+      "buses": {"bus1": 207, "bus2": 115},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -632,16 +948,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc3C_pos",
-      "buses": {"bus": 116},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc3C_dc",
+      "buses": {"vpos": 116, "vneg": 117, "vlow": 208},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc3C_pos",
+      "buses": {"bus": 116},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc3C_neg",
       "buses": {"bus": 117},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3C_src",
+      "outputs": {"y": 208},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc3C_ret",
+      "outputs": {"y": 117},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc3C_storage",
+      "buses": {"bus1": 208, "bus2": 117},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Pmu",
@@ -695,16 +1039,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc4A_pos",
-      "buses": {"bus": 118},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc4A_dc",
+      "buses": {"vpos": 118, "vneg": 119, "vlow": 209},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc4A_pos",
+      "buses": {"bus": 118},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc4A_neg",
       "buses": {"bus": 119},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4A_src",
+      "outputs": {"y": 209},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4A_ret",
+      "outputs": {"y": 119},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc4A_storage",
+      "buses": {"bus1": 209, "bus2": 119},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -729,16 +1101,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc4B_pos",
-      "buses": {"bus": 120},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc4B_dc",
+      "buses": {"vpos": 120, "vneg": 121, "vlow": 210},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc4B_pos",
+      "buses": {"bus": 120},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc4B_neg",
       "buses": {"bus": 121},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4B_src",
+      "outputs": {"y": 210},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4B_ret",
+      "outputs": {"y": 121},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc4B_storage",
+      "buses": {"bus1": 210, "bus2": 121},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -763,16 +1163,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc4C_pos",
-      "buses": {"bus": 122},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc4C_dc",
+      "buses": {"vpos": 122, "vneg": 123, "vlow": 211},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc4C_pos",
+      "buses": {"bus": 122},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc4C_neg",
       "buses": {"bus": 123},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4C_src",
+      "outputs": {"y": 211},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc4C_ret",
+      "outputs": {"y": 123},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc4C_storage",
+      "buses": {"bus1": 211, "bus2": 123},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Pmu",
@@ -826,16 +1254,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc5A_pos",
-      "buses": {"bus": 124},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc5A_dc",
+      "buses": {"vpos": 124, "vneg": 125, "vlow": 212},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc5A_pos",
+      "buses": {"bus": 124},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc5A_neg",
       "buses": {"bus": 125},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5A_src",
+      "outputs": {"y": 212},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5A_ret",
+      "outputs": {"y": 125},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc5A_storage",
+      "buses": {"bus1": 212, "bus2": 125},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -860,16 +1316,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc5B_pos",
-      "buses": {"bus": 126},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc5B_dc",
+      "buses": {"vpos": 126, "vneg": 127, "vlow": 213},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc5B_pos",
+      "buses": {"bus": 126},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc5B_neg",
       "buses": {"bus": 127},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5B_src",
+      "outputs": {"y": 213},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5B_ret",
+      "outputs": {"y": 127},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc5B_storage",
+      "buses": {"bus1": 213, "bus2": 127},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Bridge",
@@ -894,16 +1378,44 @@
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
     },
     {
-      "class": "VoltageSource",
-      "id": "xfc5C_pos",
-      "buses": {"bus": 128},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "class": "DcDc",
+      "id": "xfc5C_dc",
+      "buses": {"vpos": 128, "vneg": 129, "vlow": 214},
+      "params": {
+        "R": 0.003,
+        "L": 0.0003,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.116127351688618, "injection": false}
+      }
     },
     {
-      "class": "VoltageSource",
+      "class": "LoadRLC",
+      "id": "xfc5C_pos",
+      "buses": {"bus": 128},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
       "id": "xfc5C_neg",
       "buses": {"bus": 129},
-      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5C_src",
+      "outputs": {"y": 214},
+      "params": {"D": [[100.0]]}
+    },
+    {
+      "class": "VectorFit",
+      "id": "xfc5C_ret",
+      "outputs": {"y": 129},
+      "params": {"D": [[-100.0]]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "xfc5C_storage",
+      "buses": {"bus1": 214, "bus2": 129},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-10000.0, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
     },
     {
       "class": "Pmu",
