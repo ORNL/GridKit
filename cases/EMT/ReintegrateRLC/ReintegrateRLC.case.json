@@ -1,0 +1,73 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ReintegrateRLC",
+    "case_description": "5 V battery charging two parallel series RLC branches",
+    "case_comments": "RE-INTEGRATE EMT, Fig. 4. Bus 1 measures v0-1 and bus 2 measures v5-4. Each capacitor bank is at the grounded end of its branch."
+  },
+  "params": { "freq_base": 60.0, "va_base": 50.0 },
+  "buses": [
+    { "number": 1, "class": "Bus", "params": { "N": 1, "kv": 0.005 }, "mon": ["v"] },
+    { "number": 2, "class": "Bus", "params": { "N": 1, "kv": 0.005 }, "mon": ["v"] },
+    { "number": 3, "class": "Bus", "params": { "N": 1, "kv": 0.005 } },
+    { "number": 4, "class": "Bus", "params": { "N": 1, "kv": 0.005 } },
+    { "number": 5, "class": "Bus", "params": { "N": 1, "kv": 0.005 } }
+  ],
+  "devices": [
+    {
+      "class": "VoltageSource",
+      "id": "battery",
+      "buses": { "bus": 5 },
+      "params": { "N": 1, "E": [3.5355339059327373], "phi": [0.0], "omega": 0.0, "Y": { "D": [[1000.0]] } },
+      "mon": ["i"]
+    },
+    {
+      "class": "Switch",
+      "id": "S1",
+      "buses": { "bus1": 5, "bus2": 4 },
+      "params": { "N": 1 }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L21",
+      "buses": { "bus1": 1, "bus2": 4 },
+      "params": {
+        "N": 1, "K": 1, "conductors": [1], "dx": 1.0,
+        "Zp": { "D": [[0.05]], "E": [[0.0045]] }
+      },
+      "mon": ["i12"]
+    },
+    {
+      "class": "LoadRLC",
+      "id": "C01",
+      "buses": { "bus": 1 },
+      "params": { "N": 1, "C": [0.012] }
+    },
+    {
+      "class": "LineLumped",
+      "id": "R05",
+      "buses": { "bus1": 4, "bus2": 3 },
+      "params": {
+        "N": 1, "K": 1, "conductors": [1], "dx": 1.0,
+        "Zp": { "D": [[1.5]] }
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "L43",
+      "buses": { "bus1": 3, "bus2": 2 },
+      "params": {
+        "N": 1, "K": 3, "conductors": [1, 1, 1], "dx": 1.0,
+        "Zp": { "E": [[0.0096, 0.0, 0.0], [0.0, 0.0036, 0.0], [0.0, 0.0, 0.1]] }
+      },
+      "mon": ["i12"]
+    },
+    {
+      "class": "LoadRLC",
+      "id": "C54",
+      "buses": { "bus": 2 },
+      "params": { "N": 1, "C": [0.01] }
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "MARSPittsburg",
+    "case_description": "Pittsburg 220 kV AC fault study with a 100 MW AC injection",
+    "case_comments": "ORNL/TM-2022/2572, Figs. 10, 16 and 17. Synthetic two-section grid and fault impedances. Fixed source frequency, no VSG, MMC or DC system."
+  },
+  "params": {"freq_base": 60.0, "va_base": 400000000.0},
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "Grid",
+      "params": {"N": 3, "kv": 220.0}
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "Midpoint",
+      "params": {"N": 3, "kv": 220.0}
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "Pittsburg",
+      "params": {"N": 3, "kv": 220.0},
+      "mon": ["v"]
+    },
+    {
+      "number": 4,
+      "class": "Bus",
+      "name": "Three-phase fault",
+      "params": {"N": 3, "kv": 220.0}
+    },
+    {
+      "number": 5,
+      "class": "Bus",
+      "name": "A-B fault",
+      "params": {"N": 3, "kv": 220.0}
+    }
+  ],
+  "devices": [
+    {
+      "class": "Regca",
+      "id": "plant",
+      "buses": {"bus": 3},
+      "inputs": {
+        "vt": "pcc.vrms",
+        "theta": "pcc.theta",
+        "ipcmd": "control.ipcmd",
+        "iqcmd": "control.iqcmd"
+      },
+      "params": {
+        "V": 220000.0,
+        "mva": 400.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      },
+      "mon": ["i"]
+    },
+    {
+      "class": "Pmu",
+      "id": "pcc",
+      "inputs": {"v": 3, "i": "plant.i"},
+      "params": {"pll": {"Kp": 0.000549212946812372, "Ki": 0.0137303236703093}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "Reecb",
+      "id": "control",
+      "inputs": {"vt": "pcc.vrms", "p": "pcc.p", "q": "pcc.q"},
+      "params": {
+        "mva": 100.0,
+        "V": 220000.0,
+        "PfFlag": false,
+        "VFlag": false,
+        "QFlag": false,
+        "Pqflag": true,
+        "Trv": 0.02,
+        "Tp": 0.02,
+        "Vdip": 0.85,
+        "Vup": 1.15,
+        "dbd1": 0.0,
+        "dbd2": 0.0,
+        "kqv": 0.0,
+        "Iql1": -1.0,
+        "Iqh1": 1.0,
+        "Qmax": 1.0,
+        "Qmin": -1.0,
+        "Kqp": 0.0,
+        "Kqi": 0.1,
+        "Vmax": 1.1,
+        "Vmin": 0.9,
+        "Kvp": 1.0,
+        "Kvi": 1.0,
+        "Tiq": 0.02,
+        "Tpord": 0.02,
+        "dPmax": 10.0,
+        "dPmin": -10.0,
+        "Pmax": 1.0,
+        "Pmin": 0.0,
+        "Imax": 1.16,
+        "Vref0": 1.0
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line23",
+      "buses": {"bus1": 2, "bus2": 3},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 50000.0,
+        "Zp": {
+          "D": [[1e-05, 0.0, 0.0], [0.0, 1e-05, 0.0], [0.0, 0.0, 1e-05]],
+          "E": [[4.5629499698776e-07, 0.0, 0.0], [0.0, 4.5629499698776e-07, 0.0], [0.0, 0.0, 4.5629499698776e-07]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "line12",
+      "buses": {"bus1": 1, "bus2": 2},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 50000.0,
+        "Zp": {
+          "D": [[1e-05, 0.0, 0.0], [0.0, 1e-05, 0.0], [0.0, 0.0, 1e-05]],
+          "E": [[4.5629499698776e-07, 0.0, 0.0], [0.0, 4.5629499698776e-07, 0.0], [0.0, 0.0, 4.5629499698776e-07]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "VoltageSource",
+      "id": "grid",
+      "buses": {"bus": 1},
+      "params": {
+        "N": 3,
+        "E": [127968.070115084, 127968.070115084, 127968.070115084],
+        "phi": [-0.0343266591263168, -2.12872176151951, 2.06006844326688],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.42857142857143, 0.0, 0.0], [0.0, 1.42857142857143, 0.0], [0.0, 0.0, 1.42857142857143]]}
+      }
+    },
+    {
+      "class": "Switch",
+      "id": "SW_ABC",
+      "buses": {"bus1": 2, "bus2": 4},
+      "params": {"N": 3},
+      "mon": ["i12"]
+    },
+    {
+      "class": "LoadRLC",
+      "id": "fault_ABC",
+      "buses": {"bus": 4},
+      "params": {"N": 3, "R": [165.0, 165.0, 165.0], "L": [0.0436, 0.0436, 0.0436]}
+    },
+    {
+      "class": "Switch",
+      "id": "SW_AB",
+      "buses": {"bus1": 2, "bus2": 5},
+      "params": {"N": 3},
+      "mon": ["i12"]
+    },
+    {
+      "class": "VectorFit",
+      "id": "fault_AB",
+      "inputs": {"u": 5},
+      "outputs": {"y": 5},
+      "params": {
+        "D": [[-0.00108108108108108, 0.00108108108108108, 0.0], [0.00108108108108108, -0.00108108108108108, 0.0], [0.0, 0.0, 0.0]],
+        "poles": [[0.0, 0.0]],
+        "residues": [
+          [[[-4.08163265306122, 0.0]], [[4.08163265306122, 0.0]], [[0.0, 0.0]]],
+          [[[4.08163265306122, 0.0]], [[-4.08163265306122, 0.0]], [[0.0, 0.0]]],
+          [[[0.0, 0.0]], [[0.0, 0.0]], [[0.0, 0.0]]]
+        ]
+      }
+    }
+  ]
+}

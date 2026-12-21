@@ -1,0 +1,645 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "XFC15",
+    "case_description": "Five 34.5 kV feeders supplying fifteen 480 V fast chargers",
+    "case_comments": "Debnath and Choi, Figs. 2-3. Synthetic feeder and transformer impedances. Each charger draws 1 MW initially using a current-controlled AC equivalent."
+  },
+  "params": {"freq_base": 60.0, "va_base": 15000000.0},
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "Grid",
+      "params": {"N": 3, "kv": 230.0}
+    },
+    {
+      "number": 2,
+      "class": "Bus",
+      "name": "POC",
+      "params": {"N": 3, "kv": 34.5},
+      "mon": ["v"]
+    },
+    {
+      "number": 3,
+      "class": "Bus",
+      "name": "Distribution",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 4,
+      "class": "Bus",
+      "name": "Voltage step",
+      "params": {"N": 3, "kv": 230.0}
+    },
+    {
+      "number": 10,
+      "class": "Bus",
+      "name": "Feeder 1",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 11,
+      "class": "Bus",
+      "name": "Station 1",
+      "params": {"N": 3, "kv": 0.48},
+      "mon": ["v"]
+    },
+    {
+      "number": 20,
+      "class": "Bus",
+      "name": "Feeder 2",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 21,
+      "class": "Bus",
+      "name": "Station 2",
+      "params": {"N": 3, "kv": 0.48}
+    },
+    {
+      "number": 30,
+      "class": "Bus",
+      "name": "Feeder 3",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 31,
+      "class": "Bus",
+      "name": "Station 3",
+      "params": {"N": 3, "kv": 0.48}
+    },
+    {
+      "number": 40,
+      "class": "Bus",
+      "name": "Feeder 4",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 41,
+      "class": "Bus",
+      "name": "Station 4",
+      "params": {"N": 3, "kv": 0.48}
+    },
+    {
+      "number": 50,
+      "class": "Bus",
+      "name": "Feeder 5",
+      "params": {"N": 3, "kv": 34.5}
+    },
+    {
+      "number": 51,
+      "class": "Bus",
+      "name": "Station 5",
+      "params": {"N": 3, "kv": 0.48}
+    }
+  ],
+  "devices": [
+    {
+      "class": "Regca",
+      "id": "xfc1A",
+      "buses": {"bus": 11},
+      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      },
+      "mon": ["ip", "i"]
+    },
+    {
+      "class": "Regca",
+      "id": "xfc1B",
+      "buses": {"bus": 11},
+      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc1C",
+      "buses": {"bus": 11},
+      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Pmu",
+      "id": "meter1A",
+      "inputs": {"v": 11, "i": "xfc1A.i"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["vrms", "p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T1",
+      "buses": {"bus1": 10, "bus2": 11},
+      "params": {"S": 4000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 4000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "feeder1",
+      "buses": {"bus1": 3, "bus2": 10},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc2A",
+      "buses": {"bus": 21},
+      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc2B",
+      "buses": {"bus": 21},
+      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc2C",
+      "buses": {"bus": 21},
+      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Pmu",
+      "id": "meter2A",
+      "inputs": {"v": 21, "i": "xfc2A.i"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T2",
+      "buses": {"bus1": 20, "bus2": 21},
+      "params": {"S": 4000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 4000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "feeder2",
+      "buses": {"bus1": 3, "bus2": 20},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc3A",
+      "buses": {"bus": 31},
+      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc3B",
+      "buses": {"bus": 31},
+      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc3C",
+      "buses": {"bus": 31},
+      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Pmu",
+      "id": "meter3A",
+      "inputs": {"v": 31, "i": "xfc3A.i"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T3",
+      "buses": {"bus1": 30, "bus2": 31},
+      "params": {"S": 4000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 4000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "feeder3",
+      "buses": {"bus1": 3, "bus2": 30},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc4A",
+      "buses": {"bus": 41},
+      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc4B",
+      "buses": {"bus": 41},
+      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc4C",
+      "buses": {"bus": 41},
+      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Pmu",
+      "id": "meter4A",
+      "inputs": {"v": 41, "i": "xfc4A.i"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T4",
+      "buses": {"bus1": 40, "bus2": 41},
+      "params": {"S": 4000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 4000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "feeder4",
+      "buses": {"bus1": 3, "bus2": 40},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc5A",
+      "buses": {"bus": 51},
+      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc5B",
+      "buses": {"bus": 51},
+      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Regca",
+      "id": "xfc5C",
+      "buses": {"bus": 51},
+      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "params": {
+        "V": 480.0,
+        "mva": 1.0,
+        "Tg": 0.005,
+        "TM": 0.02,
+        "Rqmax": 0.0,
+        "Rqmin": 0.0,
+        "Rpmax": 10.0,
+        "IL1": 1.2,
+        "VL0": 0.5,
+        "VL1": 0.9,
+        "VA0": 0.4,
+        "VA1": 0.8,
+        "Vhvmax": 1.2,
+        "Khv": 0.0,
+        "Qmin": -1.0
+      }
+    },
+    {
+      "class": "Pmu",
+      "id": "meter5A",
+      "inputs": {"v": 51, "i": "xfc5A.i"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T5",
+      "buses": {"bus1": 50, "bus2": 51},
+      "params": {"S": 4000000.0, "V1": 34500.0, "V2": 480.0, "f": 60.0, "R": 0.01, "X": 0.06, "I0": 0.01, "P0": 4000.0}
+    },
+    {
+      "class": "LineLumped",
+      "id": "feeder5",
+      "buses": {"bus1": 3, "bus2": 50},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 3000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      }
+    },
+    {
+      "class": "LineLumped",
+      "id": "main",
+      "buses": {"bus1": 2, "bus2": 3},
+      "params": {
+        "N": 3,
+        "K": 3,
+        "conductors": [1, 2, 3],
+        "dx": 2000.0,
+        "Zp": {
+          "D": [[0.0002, 0.0, 0.0], [0.0, 0.0002, 0.0], [0.0, 0.0, 0.0002]],
+          "E": [[1e-06, 0.0, 0.0], [0.0, 1e-06, 0.0], [0.0, 0.0, 1e-06]]
+        },
+        "Yp": {"E": [[1e-11, 0.0, 0.0], [0.0, 1e-11, 0.0], [0.0, 0.0, 1e-11]]}
+      },
+      "mon": ["i12"]
+    },
+    {
+      "class": "Pmu",
+      "id": "poc",
+      "inputs": {"v": 2, "i": "main.i12"},
+      "params": {"pll": {"Kp": 0.00349374726739532, "Ki": 0.0873436816848829}},
+      "mon": ["vrms", "p"]
+    },
+    {
+      "class": "Transformer",
+      "id": "T0",
+      "buses": {"bus1": 1, "bus2": 2},
+      "params": {"S": 20000000.0, "V1": 230000.0, "V2": 34500.0, "f": 60.0, "R": 0.005, "X": 0.08, "I0": 0.01, "P0": 20000.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "grid",
+      "buses": {"bus": 1},
+      "params": {
+        "N": 3,
+        "E": [136263.268367955, 136263.268367955, 136263.268367955],
+        "phi": [0.114636425975519, -1.97975867641768, 2.20903152836871],
+        "omega": 376.991118430775,
+        "Y": {"D": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}
+      }
+    },
+    {
+      "class": "Switch",
+      "id": "SW",
+      "buses": {"bus1": 1, "bus2": 4},
+      "params": {"N": 3}
+    },
+    {
+      "class": "LoadRLC",
+      "id": "shunt",
+      "buses": {"bus": 4},
+      "params": {"N": 3, "R": [4.0, 4.0, 4.0]}
+    }
+  ]
+}

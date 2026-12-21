@@ -1,0 +1,14 @@
+{
+    "system_model_file": "XFC15.case.json",
+    "state_file": "XFC15.state.json",
+    "output_file": "XFC15.VoltageStep.csv",
+    "rel_tol": 1e-3,
+    "dt_monitor": 0.0001,
+    "dt_fixed": 1e-6,
+    "tmax": 0.4,
+    "events": [
+        { "time": 0.2, "devices": { "SW": { "open": [0.0, 0.0, 0.0] } } }
+    ],
+    "reference_file": "reference/XFC15.VoltageStep.ref.csv",
+    "error_tolerance": 1e-3
+}

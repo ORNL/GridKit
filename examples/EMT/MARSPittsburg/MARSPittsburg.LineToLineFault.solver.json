@@ -1,0 +1,15 @@
+{
+    "system_model_file": "MARSPittsburg.case.json",
+    "state_file": "MARSPittsburg.state.json",
+    "output_file": "MARSPittsburg.LineToLineFault.csv",
+    "rel_tol": 1e-3,
+    "dt_monitor": 0.0005,
+    "dt_fixed": 1e-5,
+    "tmax": 10.0,
+    "events": [
+        { "time": 8.0, "devices": { "SW_AB": { "open": [0.0, 0.0, 0.0] } } },
+        { "time": 8.25, "devices": { "SW_AB": { "open": [1.0, 0.0, 0.0] } } }
+    ],
+    "reference_file": "reference/MARSPittsburg.LineToLineFault.ref.csv",
+    "error_tolerance": 1e-3
+}

@@ -1,0 +1,15 @@
+{
+    "system_model_file": "ReintegrateRLC.case.json",
+    "state_file": "ReintegrateRLC.state.json",
+    "output_file": "ReintegrateRLC.100us.csv",
+    "rel_tol": 1e-3,
+    "dt_monitor": 0.0001,
+    "dt_fixed": 0.0001,
+    "max_order": 1,
+    "tmax": 0.51,
+    "events": [
+        { "time": 0.01, "devices": { "S1": { "open": [0.0] } } }
+    ],
+    "reference_file": "reference/ReintegrateRLC.100us.ref.csv",
+    "error_tolerance": 1e-6
+}
