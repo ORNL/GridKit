@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <memory>
 #include <set>
 #include <vector>
@@ -19,6 +20,10 @@ namespace GridKit
   namespace PhasorDynamics
   {
     using Log = ::GridKit::Utilities::Logger;
+
+    /// Width of Math::sigmoid from 10% to 90%.
+    inline const double SIGMOID_WIDTH                 = 2.0 * std::log(9.0) / Math::MU<double>;
+    inline const double DEFAULT_FAULT_TRANSITION_TIME = 0.0625 * SIGMOID_WIDTH;
 
     /*!
      * @brief BusBase model implementation base class.
@@ -227,7 +232,6 @@ namespace GridKit
 
       void updateTime(RealT /* t */, RealT /* a */) override
       {
-        // No time to update in bus models
       }
 
       virtual ScalarT&       Vr()       = 0;
@@ -241,17 +245,17 @@ namespace GridKit
 
       virtual int setBusID(IdxT) = 0;
 
-      /// Apply (status true) or clear a fault to ground with impedance R + jX.
-      virtual int setFault(bool /* status */, RealT /* R */, RealT /* X */)
+      /// Schedule fault application or clearing at time [s].
+      virtual int setFault(bool /* status */, RealT /* R */, RealT /* X */, RealT /* time */, RealT /* transition_time */ = DEFAULT_FAULT_TRANSITION_TIME)
       {
         Log::error() << "Faults are not supported by this bus type\n";
         return 1;
       }
 
-      /// Clear a fault to ground.
-      int clearFault()
+      /// Schedule fault clearing at time [s].
+      int clearFault(RealT time, RealT fall_time = DEFAULT_FAULT_TRANSITION_TIME)
       {
-        return setFault(false, 0.0, 0.0);
+        return setFault(false, 0.0, 0.0, time, fall_time);
       }
 
       virtual const IdxT busID() const

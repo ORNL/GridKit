@@ -1,6 +1,7 @@
 #include <complex>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -122,23 +123,41 @@ namespace GridKit
         // Fault current I = -V / (R + jX)
         const std::complex<RealT> current = -std::complex<RealT>(Vr, Vi) / std::complex<RealT>(R, X);
 
-        success *= bus.setFault(true, R, X) == 0;
+        success *= bus.setFault(true, R, X, 1.0, 0.010) == 0;
+        success *= bus.clearFault(2.0, 0.020) == 0;
+
+        // The second fault starts clearing during the rise. At 3 s the fraction is 0.5 * 0.9.
+        success *= bus.setFault(true, R, X, 3.0, 0.020) == 0;
+        success *= bus.clearFault(3.005, 0.010) == 0;
+
+        bus.updateTime(1.5, 0.0);
         bus.evaluateResidual();
         success *= isEqual(bus.Ir(), current.real());
         success *= isEqual(bus.Ii(), current.imag());
 
-        success *= bus.clearFault() == 0;
+        bus.updateTime(2.5, 0.0);
         bus.evaluateResidual();
         success *= isEqual(bus.Ir(), 0.0);
         success *= isEqual(bus.Ii(), 0.0);
 
+        const std::pair<RealT, RealT> samples[] = {
+            {0.995, 0.1}, {1.0, 0.5}, {1.005, 0.9}, {1.99, 0.9}, {2.0, 0.5}, {2.01, 0.1}, {3.0, 0.45}};
+        for (const auto& [t, fraction] : samples)
+        {
+          bus.updateTime(t, 0.0);
+          bus.evaluateResidual();
+          success *= isEqual(bus.Ir(), fraction * current.real(), 1e-14);
+          success *= isEqual(bus.Ii(), fraction * current.imag(), 1e-14);
+        }
+
         // A zero fault impedance is rejected
-        success *= bus.setFault(true, 0.0, 0.0) != 0;
+        success *= bus.setFault(true, 0.0, 0.0, 4.0) != 0;
+        success *= bus.clearFault(4.0, 0.0) != 0;
 
         // An infinite bus cannot be faulted
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus_inf;
-        success *= bus_inf.setFault(true, R, X) != 0;
-        success *= bus_inf.clearFault() != 0;
+        success *= bus_inf.setFault(true, R, X, 1.0) != 0;
+        success *= bus_inf.clearFault(2.0) != 0;
 
         return success.report(__func__);
       }
@@ -159,7 +178,8 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT> dependency_tracking_bus(Vr, Vi);
         dependency_tracking_bus.allocate();
         dependency_tracking_bus.initialize();
-        dependency_tracking_bus.setFault(true, R, X);
+        dependency_tracking_bus.setFault(true, R, X, 1.0);
+        dependency_tracking_bus.updateTime(1.0, 0.0);
         dependency_tracking_bus.evaluateResidual();
 
         const auto* f    = dependency_tracking_bus.getResidual().getData();
@@ -178,7 +198,9 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 2.0);
         bus.allocate();
         bus.initialize();
-        bus.setFault(true, R, X);
+        bus.setFault(true, R, X, 1.0);
+        bus.clearFault(2.0);
+        bus.updateTime(1.0, 0.0);
         bus.evaluateResidual();
         bus.evaluateJacobian();
 
@@ -199,8 +221,8 @@ namespace GridKit
         }
 
         // Clearing the fault keeps the same entries with zero values
-        const IdxT nnz  = jacobian->getNnz();
-        success        *= bus.clearFault() == 0;
+        const IdxT nnz = jacobian->getNnz();
+        bus.updateTime(3.0, 0.0);
         bus.evaluateResidual();
         bus.evaluateJacobian();
         success *= bus.nnz() == nnz;

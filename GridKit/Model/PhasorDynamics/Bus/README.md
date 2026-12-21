@@ -2,7 +2,7 @@
 
 A bus owns the terminal voltage components $V_r$ and $V_i$ and the
 current-balance residuals. Each connected device adds its current injection
-after the bus resets the residuals to zero.
+after the bus sets the residuals to the fault current, zero for an unfaulted bus.
 
 ## Notes
 
@@ -69,7 +69,18 @@ None.
 
 #### Algebraic
 
-Let $\mathcal{D}$ denote the set of components connected to the bus, and let $G_f$, $B_f$ be the conductance and susceptance of a fault applied to the Bus, respectively, with $G_f + jB_f = 1/(R_f + jX_f)$, both zero when no fault is applied.
+Let $\mathcal{D}$ denote the components connected to the bus. At each time $t$,
+start with $Y_f = G_f + jB_f = 0$ and apply the fault events in chronological order
+using the [CommonMath sigmoid](../../../CommonMath.md#logistic-function).
+
+```math
+\begin{aligned}
+Y_f &\leftarrow Y_f + \sigma\!\left(\frac{2\ln(9)}{\mu}\frac{t-t_e}{\tau_e}\right)(Y_e-Y_f)
+\end{aligned}
+```
+
+On application, $Y_e=1/(R_f+jX_f)$ and $\tau_e$ is the 10–90% `rise_time`.
+On clearing, $Y_e=0$ and $\tau_e$ is the 90–10% `fall_time`.
 
 ```math
 \begin{aligned}

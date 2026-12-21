@@ -151,6 +151,8 @@ int main()
                                            sys.getSignalNode(2),
                                            sys.getSignalNode(3),
                                            sys.getSignalNode(4));
+  sys.getBus(3)->setFault(true, 0.0, 1e-5, 1.0);
+  sys.getBus(3)->clearFault(1.1);
   sys.allocate();
   client.exchange();
 
@@ -168,18 +170,9 @@ int main()
 
   RealT dt = 1.0 / 4.0 / 60.0;
 
-  // Run for 1s
   ida.initializeSimulation(0.0);
-  ida.runSimulation(1.0, dt, step_cb);
-
-  // Introduce fault and run for the next 0.1s
-  sys.getBus(3)->setFault(true, 0.0, 1e-5);
-  ida.initializeSimulation(1.0);
-  ida.runSimulation(1.1, dt, step_cb);
-
-  // Clear the fault and run until t = 10s.
-  sys.getBus(3)->setFault(false, 0.0, 1e-5);
-  ida.initializeSimulation(1.1);
+  ida.runToStop(1.0, dt, step_cb);
+  ida.runToStop(1.1, dt, step_cb);
   ida.runSimulation(10.0, dt, step_cb);
 
   return 0;

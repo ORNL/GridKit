@@ -13,6 +13,9 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
+#include <GridKit/Model/PhasorDynamics/Branch/Branch.hpp>
+#include <GridKit/Model/PhasorDynamics/BusBase.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Solver/Dynamic/Ida.hpp>
 #include <GridKit/Testing/TestHelpers.hpp>
@@ -55,7 +58,34 @@ namespace GridKit
       double      X{0.0};
       /// Case-file `id` of the branch to put in or out of service
       std::string device;
+      /// Fault rise or fall time [s]
+      double      transition_time{DEFAULT_FAULT_TRANSITION_TIME};
+
+      bool isFault() const
+      {
+        return type == Type::FAULT_ON || type == Type::FAULT_OFF;
+      }
     };
+
+    // A sigmoid starts changing before its center, so register it before integration.
+    void scheduleFaults(SystemModel<double, std::size_t>& sys, const std::vector<SystemEvent>& events)
+    {
+      for (const auto& event : events)
+      {
+        if (event.isFault())
+        {
+          if (event.bus == INVALID_INDEX<std::size_t>)
+          {
+            throw std::invalid_argument(std::format("Fault event at time {} requires a bus number", event.time));
+          }
+          const bool on = event.type == SystemEvent::Type::FAULT_ON;
+          if (sys.getBus(event.bus)->setFault(on, event.R, event.X, event.time, event.transition_time) != 0)
+          {
+            throw std::invalid_argument(std::format("Invalid fault on bus {} at time {}", event.bus, event.time));
+          }
+        }
+      }
+    }
 
     /**
      * @brief Data defined in JSON file for parameterized study
@@ -101,6 +131,26 @@ namespace GridKit
       /// Instance of model data
       SystemModelData<>                              model_data;
     };
+
+    inline void runSimulation(AnalysisManager::Sundials::Ida<double, std::size_t>& ida,
+                              SystemModel<double, std::size_t>&                    sys,
+                              const StudyData&                                     study)
+    {
+      ida.initializeSimulation(0.0);
+      for (const auto& event : study.events)
+      {
+        if (event.isFault())
+        {
+          ida.runToStop(event.time, study.dt_monitor);
+          continue;
+        }
+
+        ida.runSimulation(event.time, study.dt_monitor);
+        sys.getBranch(event.device)->setInService(event.type == SystemEvent::Type::IN_SERVICE);
+        ida.initializeSimulation(event.time);
+      }
+      ida.runSimulation(study.tmax, study.dt_monitor);
+    }
 
     using json = ::nlohmann::json;
     using Log  = ::GridKit::Utilities::Logger;
@@ -171,6 +221,11 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
+          event.transition_time = raw_event.value("rise_time", event.transition_time);
+        }
+        else if (event.type == EventType::FAULT_OFF)
+        {
+          event.transition_time = raw_event.value("fall_time", event.transition_time);
         }
       }
 

@@ -53,18 +53,6 @@ int runApplication(int argc, const char* argv[])
     ret = 1;
   }
 
-  for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
-  {
-    const auto& event = study.events[event_index];
-    if ((event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
-        && event.bus == GridKit::INVALID_INDEX<index_type>)
-    {
-      Log::error() << "Fault event at time " << event.time
-                   << " requires a bus number\n";
-      ret = 1;
-    }
-  }
-
   int exit_code = 1;
   if (ret == 0)
   {
@@ -75,6 +63,7 @@ int runApplication(int argc, const char* argv[])
 
     // Instantiate system
     SystemModel<scalar_type, index_type> sys(study.model_data);
+    scheduleFaults(sys, study.events);
     sys.allocate();
 
     // Each top-level subsystem is a partition and the remaining variables couple them
@@ -113,39 +102,19 @@ int runApplication(int argc, const char* argv[])
     auto      dt_monitor = study.dt_monitor;
     real_type final_time = study.tmax;
     solver.initializeSimulation(0.0);
-    for (size_t event_index = 0; event_index < study.events.size() && ret == 0; event_index++)
+    bool restarted = false;
+    for (const auto& event : study.events)
     {
-      const auto& event = study.events[event_index];
-
-      // Run to event time
-      solver.runSimulation(event.time, dt_monitor);
-
-      // Set up run for event (to start at event time)
-      switch (event.type)
+      if (!event.isFault())
       {
-      case EventType::FAULT_ON:
-        ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-        break;
-      case EventType::FAULT_OFF:
-        ret = sys.getBus(event.bus)->clearFault();
-        break;
-      case EventType::IN_SERVICE:
-        sys.getBranch(event.device)->setInService(true);
-        break;
-      case EventType::OUT_OF_SERVICE:
-        sys.getBranch(event.device)->setInService(false);
-        break;
-      }
-
-      if (ret != 0)
-      {
-        Log::error() << "Fault event failed for bus " << event.bus
-                     << " at time " << event.time << '\n';
-      }
-      else
-      {
-        // Re-initialize simulation at event time
+        solver.runSimulation(event.time, dt_monitor);
+        ret = sys.getBranch(event.device)->setInService(event.type == EventType::IN_SERVICE);
+        if (ret != 0)
+        {
+          break;
+        }
         solver.initializeSimulation(event.time);
+        restarted = true;
       }
     }
 
@@ -177,9 +146,9 @@ int runApplication(int argc, const char* argv[])
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_iters_ << '\n';
       Log::summary() << std::setw(label_width) << "Coupling nonlinear failures" << " : "
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
-      if (!study.events.empty())
+      if (restarted)
       {
-        Log::summary() << "Each event restarts the integrator,"
+        Log::summary() << "Branch switching restarts the integrator,"
                        << " so these counts cover only the run after the last event\n";
       }
       if (study.output_file.empty() || study.reference_file.empty())

@@ -571,23 +571,17 @@ namespace GridKit
         // sigmoid with different formulas.
         const RealT tol = 100 * std::numeric_limits<RealT>::epsilon();
 
-        // Nonzero alpha, so the Jacobians include the derivative terms.
-        for (auto* system : {&flat, &top})
-        {
-          system->updateTime(0.0, 1.0);
-        }
-        top_dt.updateTime(0.0, 1.0);
+        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        success *= top_dt.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
 
-        for (const bool fault : {false, true})
+        // Nonzero alpha, so the Jacobians include the derivative terms.
+        for (RealT t : {0.0, 1.0, 1.5})
         {
-          if (fault)
-          {
-            success *= flat.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top_dt.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-          }
+          top_dt.updateTime(t, 1.0);
           for (auto* system : {&flat, &top})
           {
+            system->updateTime(t, 1.0);
             success *= system->evaluateResidual() == 0;
             success *= system->evaluateJacobian() == 0;
           }
@@ -837,16 +831,13 @@ namespace GridKit
         success *= top.getBus(3) == bus3;
         success *= top.getBus(4) == c->getBus(4);
 
-        for (const bool fault : {false, true})
+        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        for (RealT t : {0.0, 1.0, 1.5})
         {
-          if (fault)
-          {
-            success *= flat.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-            success *= top.getBus(4)->setFault(true, 0.0, 0.01) == 0;
-          }
-
           for (auto* system : {&flat, &top})
           {
+            system->updateTime(t, 0.0);
             success *= system->evaluateResidual() == 0;
           }
           const auto* f_flat = flat.getResidual().getData();

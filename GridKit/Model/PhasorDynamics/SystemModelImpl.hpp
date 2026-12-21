@@ -851,6 +851,11 @@ namespace GridKit
     {
       time_  = t;
       alpha_ = a;
+      for (const auto& bus : buses_)
+      {
+        bus->updateTime(t, a);
+      }
+
       for (const auto& component : components_)
       {
         component->updateTime(t, a);
