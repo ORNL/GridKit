@@ -150,11 +150,11 @@ namespace GridKit
         success *= c->numComponents() == 5;
         success *= c->getComponentLabel(0) == "Branch_2";
         success *= c->getComponentLabel(1) == "Branch_3";
-        success *= c->getComponentLabel(2) == "LoadZ_1";
-        success *= c->getComponentLabel(3) == "Genrou_1";
-        success *= c->getComponentLabel(4) == "Tgov1_1";
+        success *= c->getComponentLabel(2) == "LoadZ_4";
+        success *= c->getComponentLabel(3) == "Genrou_5";
+        success *= c->getComponentLabel(4) == "Tgov1_6";
 
-        success *= top.getComponent("LoadZ_1") == c->getComponent(2);
+        success *= top.getComponent("LoadZ_4") == c->getComponent(2);
         success *= b->getComponent("Branch_3") == c->getComponent(1);
         success *= top.getBranch("1") == a->getComponent(0);
         success *= top.getBranch("3") == c->getComponent(1);
@@ -166,7 +166,7 @@ namespace GridKit
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
         success *= componentLookupThrows(top, "LoadZ_2");
-        success *= componentLookupThrows(*a, "LoadZ_1");
+        success *= componentLookupThrows(*a, "LoadZ_4");
         success *= branchLookupThrows(top, "4");
         success *= branchLookupThrows(*a, "3");
         success *= signalLookupThrows(top, 6);
