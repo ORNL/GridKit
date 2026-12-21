@@ -13,6 +13,20 @@
 | [SystemResponse](SystemResponse/README.md) | Phase waveforms, one-cycle RMS values and frequency response for each EMT case. |
 | [TransientSimulation](TransientSimulation/README.md) | Faults, a generator trip and reference steps on the ACTIVSg200, Hawaii and WECC240 cases. |
 
+## Reference comparisons
+
+[XFC15](XFC15/README.md#reference-comparisons),
+[MARSPittsburg](MARSPittsburg/README.md#reference-comparisons) and
+[ReintegrateRLC](ReintegrateRLC/README.md#reference-comparisons) show
+one signal per figure. Orange overlays the blue GridKit trace. Green
+shows GridKit minus reference with the same units and vertical span.
+The circle marks the largest absolute difference. Relative RMSE uses
+the reference RMS, and relative peak error uses its largest magnitude.
+
+Published traces are digitized estimates. Gaps mark unreadable samples.
+Numerical comparisons use adaptive IDA at two tolerances on the same
+model. The RLC example also has an analytical reference.
+
 ## LineDistributed
 
 ```text
