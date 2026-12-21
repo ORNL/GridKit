@@ -17,9 +17,10 @@ $K_P$ | [ohm] | `Kp` | Proportional gain | Required, positive
 $K_I$ | [ohm/s] | `Ki` | Integral gain | Required, positive
 $L$ | [H] | `L` | Decoupling inductance | Required, positive
 $C$ | [F] | `C` | Filter capacitance for grid-current commands | Default $0$
+$G$ | [S] | `G` | Conductance in parallel with the filter capacitor | Default $0$
 $M^{\max}$ | [-] | `Mmax` | Maximum modulation magnitude | Default $1$
 
-For a grid-side current command, supply the LCL shunt capacitance `C` for fundamental capacitor-current feedforward. Converter-side current commands use the default `C = 0`.
+For a grid-side current command, supply the LCL shunt parameters `C` and `G` for fundamental current feedforward. Both default to zero for converter-side commands.
 
 ### Parameter Validation
 
@@ -29,7 +30,7 @@ V &\in \mathbb{R}_{>0} \\
 K_P &\in \mathbb{R}_{>0} \\
 K_I &\in \mathbb{R}_{>0} \\
 L &\in \mathbb{R}_{>0} \\
-C &\in \mathbb{R}_{\ge 0} \\
+C, G &\in \mathbb{R}_{\ge 0} \\
 M^{\max} &\in \mathbb{R}_{>0}
 \end{aligned}
 ```
@@ -136,8 +137,8 @@ The voltage commands are
 
 ```math
 \begin{aligned}
-e_d &= i_d^\mathrm{cmd} - \omega C v_q - i_d \\
-e_q &= i_q^\mathrm{cmd} + \omega C v_d - i_q \\
+e_d &= i_d^\mathrm{cmd} + G v_d - \omega C v_q - i_d \\
+e_q &= i_q^\mathrm{cmd} + G v_q + \omega C v_d - i_q \\
 u_d &= v_d - \omega L i_q + K_P e_d + x_d \\
 u_q &= v_q + \omega L i_d + K_P e_q + x_q
 \end{aligned}

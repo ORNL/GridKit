@@ -1,48 +1,30 @@
 # Fifteen fast chargers
 
-Figures 2 and 3 of [Debnath and Choi](https://doi.org/10.1109/TPWRS.2022.3212639)
-show five feeders behind a 230/34.5 kV transformer. Each station supplies
-three chargers through a 34.5 kV/480 V transformer. Each 1 MW rectifier uses a
-[Bridge](../../../GridKit/Model/EMT/Component/Converter/Bridge/README.md)
-with a damped LCL filter, a dq current loop and 5 kHz PWM
-($\mu=125{,}000$ s⁻¹). Each rail starts at ±600 V with 20 mF to ground.
+Figures 1–3 of [Debnath and Choi](https://doi.org/10.1109/TPWRS.2022.3212639)
+show five 34.5 kV feeders behind a 230/34.5 kV transformer. Each station
+supplies three 1 MW chargers through a 34.5 kV/480 V transformer.
 
-A [DcDc](../../../GridKit/Model/EMT/Component/Converter/DcDc/README.md)
-leg connects each link to a floating battery as in Figure 1. The assumed
-10 kHz leg uses 300 µH and 3 mΩ. It starts at duty 0.43 and −1,900 A.
-[DcPowerControl](../../../GridKit/Model/EMT/Component/Controller/README.md#dcpowercontrol)
-regulates battery terminal power through the duty ratio. At 510.3 V the
-initial order is −969.57 kW, or −0.064638 p.u. on the 15 MVA system base.
-Negative current charges the battery.
+Each [Bridge](../../../GridKit/Model/EMT/Component/Converter/Bridge/README.md)
+uses a 300 µH, 200 µF, 125 µH LCL filter with 1 mΩ windings and a 20 kΩ
+capacitor shunt. The two 9.9 mF rails start at ±600 V. A 20 kΩ resistor
+spans the link. The [DcDc](../../../GridKit/Model/EMT/Component/Converter/DcDc/README.md)
+leg connects through 1 mH and 1 mΩ to a floating 500 V battery behind
+20 mΩ. The Norton equivalent includes a parallel 1 mF and 20 kΩ branch.
 
-Each [DcLinkControl](../../../GridKit/Model/EMT/Component/Controller/README.md#dclinkcontrol)
-regulates the link to 1,200 V and grid reactive power to zero through the
-dq current loop. Its PMU measures that charger's grid-side current and
-station voltage. The current limit is 0.1 p.u. on the system base.
+The [ORNL project](https://code.ornl.gov/2qx/oedi/-/blob/main/model/IBR_a.pscx#L2986)
+contains an unused XFC definition. Its component values, controller settings
+and carrier constants motivate this reconstruction. The 8 kHz rectifier,
+3.6 kHz DC leg and PI gains are estimates. Both PWM models use
+$\mu/f_c=25$. The current loop uses 0.15 Ω and an 80 ms integral time.
+The link and power gains use the 15 MVA system base. The link reference
+is 1,200 V and the reactive power order is zero.
 
-The battery is a 491.3 V source behind 10 mΩ with 10 mF across its
-terminals. The two `VectorFit` injections form the Norton source.
-`LineLumped` implements the parallel RC impedance $R/(1+sRC)$.
-PWM alignment balances the two converters' instantaneous link currents
-at initialization.
+The [initial state](XFC15.state.json) balances the instantaneous rail
+currents by PWM alignment. Each battery initially charges at 1,840 A
+and 536.8 V. Its terminal power is negative. Power into the feeders is
+positive. The assumed 2 km trunk and five 3 km feeders use one uncoupled
+π section each with 0.2 Ω/km, 1 mH/km and 10 nF/km per phase.
+Transformer ratings are 20 MVA and 4 MVA.
 
-The 60 Hz grid, controller gains, filters and impedances are assumed. A 2 km
-trunk and five 3 km feeders each use one uncoupled π section with
-0.2 Ω/km, 1 mH/km and 10 nF/km per phase. Transformer ratings are 20 MVA
-and 4 MVA. The source voltage includes the full-load drop.
-
-The [examples](../../../examples/EMT/XFC15) use adaptive IDA. Event sizes
-are estimates from the plots. Charger power is negative for consumption,
-and power at the point of connection (POC) is positive into the feeders.
-
-| Example | Event | Paper |
-| --- | --- | --- |
-| PowerStep | Halve all 15 DC power orders at 0.2 s | Fig. 9 |
-| VoltageStep | Switch a 4 Ω per-phase shunt onto the 1 Ω source at 0.2 s for a 20% voltage drop | Fig. 10 |
-| POCStep | Halve the DC power orders of chargers A and B at each station at 0.1 s to approximate the 15 to 10 MW step | Fig. 15 |
-
-The voltage-loop gains were estimated from Figures 9 and 10. The DC link
-is still recovering at 0.4 s. The reference files sample separate adaptive
-GridKit runs at `rel_tol = 1e-5` before and during each transient. They
-check numerical agreement for this feeder model. The paper's PSCAD traces
-and IEEE 9- and 118-bus networks are excluded.
+The [examples](../../../examples/EMT/XFC15/README.md) halve all 15 battery
+power orders or switch a 4 Ω shunt across the 1 Ω supply at 0.2 s.

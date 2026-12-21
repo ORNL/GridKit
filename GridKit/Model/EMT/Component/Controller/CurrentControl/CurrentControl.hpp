@@ -91,6 +91,7 @@ namespace GridKit
       RealT Ki_{ZERO<RealT>};
       RealT L_{ZERO<RealT>};
       RealT C_{ZERO<RealT>};
+      RealT G_{ZERO<RealT>};
       RealT Mmax_{ONE<RealT>};
     };
   } // namespace EMT

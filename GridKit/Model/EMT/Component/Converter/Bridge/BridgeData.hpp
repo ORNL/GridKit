@@ -38,6 +38,7 @@ namespace GridKit
       Rs,  ///< \f$R_\mathrm{s}\f$ Converter-side resistance [Ohm]
       Ls,  ///< \f$L_\mathrm{s}\f$ Converter-side inductance [H]
       C,   ///< \f$C\f$ Filter capacitance [F]
+      G,   ///< Conductance in parallel with the filter capacitor [S]
       Rd,  ///< Damping resistance in series with the capacitor [Ohm]
       Rg,  ///< \f$R_g\f$ Grid-side resistance [Ohm]
       Lg,  ///< \f$L_g\f$ Grid-side inductance [H]
@@ -76,6 +77,7 @@ namespace GridKit
       RealT                Rs{ZERO<RealT>};
       RealT                Ls{ZERO<RealT>};
       RealT                C{ZERO<RealT>};
+      RealT                G{ZERO<RealT>};
       RealT                Rd{ZERO<RealT>};
       RealT                Rg{ZERO<RealT>};
       RealT                Lg{ZERO<RealT>};
@@ -85,6 +87,7 @@ namespace GridKit
                                              Parameter{Parameters::Rs, &BridgeData::Rs},
                                              Parameter{Parameters::Ls, &BridgeData::Ls},
                                              Parameter{Parameters::C, &BridgeData::C},
+                                             Parameter{Parameters::G, &BridgeData::G},
                                              Parameter{Parameters::Rd, &BridgeData::Rd},
                                              Parameter{Parameters::Rg, &BridgeData::Rg},
                                              Parameter{Parameters::Lg, &BridgeData::Lg},
@@ -101,6 +104,7 @@ namespace GridKit
             {BridgeParameters::Rs, "ohm", "R_s", "Converter-side resistance"},
             {BridgeParameters::Ls, "H", "L_s", "Converter-side inductance"},
             {BridgeParameters::C, "F", "C", "Filter capacitance"},
+            {BridgeParameters::G, "S", "G", "Filter shunt conductance"},
             {BridgeParameters::Rd, "ohm", "R_d", "Capacitor damping resistance"},
             {BridgeParameters::Rg, "ohm", "R_g", "Grid-side resistance"},
             {BridgeParameters::Lg, "H", "L_g", "Grid-side inductance"},

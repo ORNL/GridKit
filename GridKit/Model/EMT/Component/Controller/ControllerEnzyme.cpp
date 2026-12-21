@@ -34,6 +34,7 @@
 #include "Ieeeg1.hpp"
 #include "Ieeest.hpp"
 #include "Ieeet1.hpp"
+#include "Mppt.hpp"
 #include "Reeca.hpp"
 #include "Reecb.hpp"
 #include "Repca.hpp"
@@ -79,6 +80,7 @@ namespace GridKit
     template class Controller<Ieeeg1Data, double, size_t>;
     template class Controller<IeeestData, double, size_t>;
     template class Controller<Ieeet1Data, double, size_t>;
+    template class Controller<MpptData, double, size_t>;
     template class Controller<ReecaData, double, size_t>;
     template class Controller<ReecbData, double, size_t>;
     template class Controller<RepcaData, double, size_t>;

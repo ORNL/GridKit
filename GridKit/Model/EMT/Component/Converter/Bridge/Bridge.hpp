@@ -98,6 +98,7 @@ namespace GridKit
       RealT Rs_{ZERO<RealT>};
       RealT Ls_{ZERO<RealT>};
       RealT C_{ZERO<RealT>};
+      RealT G_{ZERO<RealT>};
       RealT Rd_{ZERO<RealT>};
       RealT Rg_{ZERO<RealT>};
       RealT Lg_{ZERO<RealT>};

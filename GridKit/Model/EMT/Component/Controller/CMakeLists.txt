@@ -16,6 +16,7 @@ gridkit_add_library(
           Ieeeg1.hpp
           Ieeest.hpp
           Ieeet1.hpp
+          Mppt.hpp
           Reeca.hpp
           Reecb.hpp
           Repca.hpp

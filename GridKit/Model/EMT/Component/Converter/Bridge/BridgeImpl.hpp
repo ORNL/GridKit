@@ -30,6 +30,7 @@ namespace GridKit
         Rs_(data.Rs),
         Ls_(data.Ls),
         C_(data.C),
+        G_(data.G),
         Rd_(data.Rd),
         Rg_(data.Rg),
         Lg_(data.Lg),
@@ -143,6 +144,7 @@ namespace GridKit
       checks.check(Ls_ > ZERO<RealT> && Lg_ > ZERO<RealT>, "Ls and Lg must be positive");
       checks.check(Rd_ >= ZERO<RealT>, "Rd must be nonnegative");
       checks.check(C_ > ZERO<RealT>, "C must be positive");
+      checks.check(std::isfinite(G_) && G_ >= ZERO<RealT>, "G must be finite and nonnegative");
       const Model::ConfigurationChecks pwm_checks = pwm_.verify();
       for (const auto& error : pwm_checks.errors())
       {
@@ -203,7 +205,7 @@ namespace GridKit
         const T e  = w[VNEG] + y[S + n] * (w[VPOS] - w[VNEG]);
         const T vf = y[VO + n] + Rd_ * (y[I + n] - y[IG + n]);
         f[I + n]   = Ls_ * yp[I + n] + Rs_ * y[I + n] + vf - e;
-        f[VO + n]  = C_ * yp[VO + n] + y[IG + n] - y[I + n];
+        f[VO + n]  = C_ * yp[VO + n] + G_ * y[VO + n] + y[IG + n] - y[I + n];
         f[IG + n]  = Lg_ * yp[IG + n] + Rg_ * y[IG + n] + w[BUS + n] - vf;
         f[S + n]   = s[n] - y[S + n];
       }

@@ -37,6 +37,7 @@ namespace GridKit
       L,    ///< \f$L\f$ Decoupling inductance [H]
       Mmax, ///< \f$M^{\max}\f$ Maximum modulation magnitude
       C,    ///< \f$C\f$ Filter capacitance for grid-current commands [F]
+      G,    ///< Conductance in parallel with the filter capacitor [S]
     };
 
     enum class CurrentControlInternalVariables : size_t
@@ -73,13 +74,15 @@ namespace GridKit
       RealT L{ZERO<RealT>};
       RealT Mmax{ONE<RealT>};
       RealT C{ZERO<RealT>};
+      RealT G{ZERO<RealT>};
 
       static constexpr std::tuple PARAMETERS{Parameter{Parameters::V, &CurrentControlData::V},
                                              Parameter{Parameters::Kp, &CurrentControlData::Kp},
                                              Parameter{Parameters::Ki, &CurrentControlData::Ki},
                                              Parameter{Parameters::L, &CurrentControlData::L},
                                              Parameter{Parameters::Mmax, &CurrentControlData::Mmax},
-                                             Parameter{Parameters::C, &CurrentControlData::C}};
+                                             Parameter{Parameters::C, &CurrentControlData::C},
+                                             Parameter{Parameters::G, &CurrentControlData::G}};
     };
 
     using CurrentControlManifest = ComponentManifest<CurrentControlParameters, Utilities::EmptyEnum, CurrentControlInputs, Utilities::EmptyEnum, CurrentControlInternalVariables, CurrentControlInitialValues>;
@@ -94,6 +97,7 @@ namespace GridKit
             {CurrentControlParameters::L, "H", "L", "Converter-side inductance"},
             {CurrentControlParameters::Mmax, "-", "M^{max}", "Modulation limit"},
             {CurrentControlParameters::C, "F", "C", "Filter capacitance"},
+            {CurrentControlParameters::G, "S", "G", "Filter shunt conductance"},
         }},
         .buses          = {},
         .inputs         = {{

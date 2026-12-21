@@ -1,5 +1,7 @@
 # Monitor files from runs in the example directories
+/IEEE9/IEEE9.csv
 /MARSPittsburg/MARSPittsburg.*.csv
 /ReintegratePV/ReintegratePV.csv
 /ReintegrateRLC/ReintegrateRLC.*.csv
 /XFC15/XFC15.*.csv
+/XFC300/XFC300.*.csv

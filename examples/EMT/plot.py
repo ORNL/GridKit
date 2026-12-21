@@ -111,9 +111,21 @@ def photovoltaic(d, folder):
         ("vdc", "DC link voltage", "kV", d["Bus_100_v"] - d["Bus_101_v"], "b"),
     ]:
         y = means(t, signal * .001, dc["t"], .01)
-        compare(f"ReintegratePV.paper.{key}", title, unit, "Constant irradiance and duty  ·  10 ms means",
+        compare(f"ReintegratePV.paper.{key}", title, unit, "MPPT and DC power control  ·  10 ms means",
                 f"Marthi et al., Fig. 3{panel}  ·  digitized", dc["t"], y, dc["t"], dc[key])
-    end = t >= 2.9
+    pv = read(folder / "ReintegratePV.Vpv.paper.csv")
+    voltage = means(t, d["Bus_200_v"] - d["Bus_101_v"], pv["t"], .01)
+    compare("ReintegratePV.paper.vpv", "PV array voltage", "V", "MPPT and DC power control  ·  10 ms means",
+            "Choi et al., Fig. 4a  ·  PSCAD, digitized", pv["t"], voltage, pv["t"], pv["vpv"])
+    end = t >= 2.9 - 1e-9
+    grid = read(folder / "ReintegratePV.Filter.paper.csv")
+    for key, title, unit, scale, panel in [
+        ("vo", "Filter capacitor voltage", "V", 1, "a"),
+        ("ig", "Grid-side current", "kA", .001, "b"),
+    ]:
+        compare(f"ReintegratePV.paper.{key}", title, unit, "Phase A  ·  final six cycles",
+                f"Choi et al., Fig. 5{panel}  ·  PSCAD, digitized", t[end], d[f"Bridge_inverter_{key}[1]"][end] * scale,
+                grid["t"], grid[key])
     for j, phase in enumerate("abc", 1):
         key = "i" + phase
         compare(f"ReintegratePV.paper.{key}", f"Inverter current · phase {phase.upper()}", "kA",
@@ -128,20 +140,89 @@ def charging(name, d, folder, on):
     event, panel = {
         "XFC15.PowerStep": ("Power step at 15 chargers", "9a"),
         "XFC15.VoltageStep": ("Supply voltage step", "10a"),
-        "XFC15.POCStep": ("Power step at 10 chargers", "15b"),
     }[name]
     for key, title, unit, signal, figure in [
         ("i", "DC–DC inductor current", "kA", d["DcDc_xfc1A_dc_i"] * .001, panel),
         ("vdc", "DC link voltage", "kV", (d["Bus_100_v"] - d["Bus_101_v"]) * .001, panel),
         ("p", "Charger AC consumption", "MW", -d["Pmu_meter1A_p"] * 1e-6, "10c"),
-        ("poc", "Power into the feeders", "MW", d["Pmu_poc_p"] * 1e-6, panel),
     ]:
         if key in ref:
-            scope = "Five feeders" if key == "poc" else "Charger 1A"
-            detail = f"{scope}  ·  {event.lower()} at {on:g} s  ·  {width * 1000:g} ms means"
+            detail = f"Charger 1A  ·  {event.lower()} at {on:g} s  ·  {width * 1000:g} ms means"
             y = means(d["t"], signal, t, width)
             compare(f"{name}.paper.{key}", title, unit, detail, f"Debnath & Choi, Fig. {figure}  ·  digitized",
                     t, y, t, ref[key], (on,))
+
+
+def charging_network(name, d, folder):
+    if name.endswith("LineToLineFault"):
+        ref = read(folder / f"{name}.paper.csv")
+        for key, title, signal, scale, unit, panel in [
+            ("v", "Feeder voltage", "Bus_1502_v", .001, "kV", "a"),
+            ("i", "Feeder current", "LineLumped_ds15_main_i12", .001 / np.sqrt(3), "kA", "b"),
+        ]:
+            t = ref["t"]
+            phases = [means(d["t"], d[f"{signal}[{j}]"], t, .0005) for j in range(1, 4)]
+            values = np.linalg.norm(phases, axis=0) * scale
+            compare(f"{name}.paper.{key}", title, unit, "34.5 kV side  ·  magnitude of 0.5 ms phase means  ·  A–B fault at 80 ms",
+                    f"Debnath & Choi, Fig. 14{panel}  ·  digitized", t, values, t, ref[key], (.08,))
+        return
+
+    steady = name.endswith("SteadyState")
+    studies = [("SteadyState", "Steady operation", "11", 15)] if steady else [
+        ("PowerStep", "Power order halved", "12", 15), ("NoChange", "Unchanged order", "13", 1)]
+    for scenario, label, figure, ds in studies:
+        stem = f"XFC300.{scenario}"
+        ref = read(folder / f"{stem}.paper.csv")
+        t = ref["t"]
+        rail = 3000 + 45 * (ds - 1)
+        for key, title, unit, signal in [
+            ("i", "DC–DC inductor current", "kA", d[f"DcDc_ds{ds}_xfc1A_dc_i"]),
+            ("vdc", "DC link voltage", "kV", d[f"Bus_{rail}_v"] - d[f"Bus_{rail + 1}_v"]),
+        ]:
+            values = means(d["t"], signal * .001, t, .001)
+            detail = f"{label}  ·  bus {8 if ds == 15 else 5}  ·  charger 1A  ·  1 ms means"
+            source = "Baseline" if steady else "Advanced model"
+            compare(f"{stem}.paper.{key}", title, unit, detail, f"{source}, Fig. {figure}a  ·  digitized",
+                    t, values, t, ref[key], () if steady else (.2,))
+
+
+def ieee9(d, folder):
+    ref = np.genfromtxt(folder / "IEEE9.pscad.csv", delimiter=",", names=True, dtype=None, encoding="utf-8")
+    case = json.loads((ROOT.parents[1] / "cases/EMT/IEEE9/IEEE9.case.json").read_text())
+    lines = {dev["id"]: dev["params"] for dev in case["devices"] if dev["class"] == "LineLumped"}
+    t = d["t"]
+    # Extract the phase-A fundamental over the last six complete cycles.
+    mask = t >= t[-1] - .1 - 1e-10
+    kernel = 20 * np.exp(-2j * np.pi * case["params"]["freq_base"] * t[mask])
+
+    def fundamental(signal):
+        return np.trapz(d[signal + "[1]"][mask] * kernel, t[mask])
+
+    power = []
+    for terminal in ref["terminal"]:
+        if "-" not in terminal:
+            power.append(np.mean(d[f"Pmu_gen{terminal}_p"][mask] + 1j * d[f"Pmu_gen{terminal}_q"][mask]))
+            continue
+        a, b = terminal.split("-")
+        line = "line" + "".join(sorted([a, b]))
+        v = fundamental(f"Bus_{a}_v")
+        i = fundamental(f"LineLumped_{line}_i12") * (1 if a < b else -1)
+        # The line monitor reports series current, excluding the near-end shunt.
+        i += 1j * np.pi * case["params"]["freq_base"] * lines[line]["Yp"]["E"][0][0] * v
+        power.append(1.5 * v * np.conj(i))
+
+    values = np.asarray(power) / case["params"]["va_base"]
+    fig, axes = panels(1, "IEEE9", "Source and sending-end power", "PSCAD technical note, Table 4  ·  final six cycles  ·  100 MVA base")
+    x = np.arange(len(power))
+    for ax, key, title, result in zip(axes[0], ["p", "q"], ["Active", "Reactive"], [values.real, values.imag]):
+        ax.set_title(title + " power (p.u.)", loc="left", fontsize=10)
+        ax.plot(x, result, "o", color=BLUE, ms=7, label="GridKit")
+        ax.plot(x, ref[key], "x", color=ORANGE, ms=6, mew=1.6, label="PSCAD")
+        ax.set_xticks(x, ref["terminal"])
+        ax.set_xlabel("Source bus or line", color=MUTED)
+        ax.legend(frameon=False, fontsize=9)
+        print(f"IEEE9 {key}   maximum difference {max(abs(result - ref[key])):.5g} p.u.")
+    save(fig, "IEEE9.Power")
 
 
 def pittsburg(name, d, folder, on):
@@ -233,7 +314,7 @@ def event_response(name, d, on):
     case, scene = name.split(".")
     mars = case == "MARSPittsburg"
     title = {"ThreePhaseFault": "Three-phase fault", "LineToLineFault": "A–B fault",
-             "PowerStep": "Power step at 15 chargers", "POCStep": "Power step at 10 chargers",
+             "PowerStep": "Power step at 15 chargers",
              "VoltageStep": "Supply voltage step"}[scene]
     t = d["t"]
     if mars:
@@ -272,19 +353,19 @@ def event_response(name, d, on):
 
 
 def charger_controls(power, voltage):
-    fig, axes = panels(3, "XFC15", "Charger 1A controls", "One carrier period per sample  ·  200 µs means on a 15 MVA base")
+    fig, axes = panels(3, "XFC15", "Charger 1A controls", "One bridge carrier period per sample  ·  125 µs means on a 15 MVA base")
     waves, phases = panels(1, "XFC15", "Filter capacitor voltages", "Charger 1A  ·  one 60 Hz cycle on each side of the command")
     for j, (event, d) in enumerate([("Power step", power), ("Voltage step", voltage)]):
         t = d["t"]
         on = .2
-        centers = np.arange(.0001, .4, .0002)
+        centers = np.arange(.0000625, .4, .000125)
         for ax, (label, key, scale) in zip(axes[:, j], [
             ("Charging power (kW)", "DcPowerControl_xfc1A_power_p", -15000),
             ("Upper switch duty", "DcPowerControl_xfc1A_power_duty", 1),
             ("Active current order (p.u.)", "DcLinkControl_xfc1A_link_ipcmd", 1),
         ]):
             ax.set_title(f"{event}  ·  {label}" if ax == axes[0, j] else label, loc="left", fontsize=10)
-            ax.plot(centers, means(t, d[key] * scale, centers, .0002), color=BLUE, lw=1.25)
+            ax.plot(centers, means(t, d[key] * scale, centers, .000125), color=BLUE, lw=1.25)
             ax.axvline(on, color=MUTED, ls=":", lw=1)
         axes[-1, j].set_xlabel("Time (s)", color=MUTED)
         ax = phases[0, j]
@@ -324,7 +405,11 @@ def main():
         data = read(file)
         if abs(data["t"][-1] - solver["tmax"]) > 1e-9:
             raise ValueError(f"Incomplete simulation in {file}")
-        if case == "ReintegratePV":
+        if case == "IEEE9":
+            ieee9(data, folder / "reference")
+        elif case == "XFC300":
+            charging_network(file.stem, data, folder / "reference")
+        elif case == "ReintegratePV":
             photovoltaic(data, folder / "reference")
         else:
             plot = {"MARSPittsburg": pittsburg, "XFC15": charging, "ReintegrateRLC": battery}[case]

@@ -3,8 +3,8 @@
     "format_version": 0.2,
     "format_revision": 0,
     "case_name": "ReintegratePV",
-    "case_description": "Grid-connected photovoltaic inverter with a boost stage and LCL filter",
-    "case_comments": "Marthi et al., Fig. 2. Assumed array curve and equipment parameters, constant irradiance and boost duty."
+    "case_description": "Grid-connected photovoltaic inverter with MPPT, boost stage and LCL filter",
+    "case_comments": "Marthi et al. Fig. 2. Equipment based on Choi et al. Tables I-II. Estimated array and control gains."
   },
   "params": {"freq_base": 60.0, "va_base": 1000000.0},
   "buses": [
@@ -18,14 +18,14 @@
     {
       "number": 100,
       "class": "Bus",
-      "name": "Positive rail",
+      "name": "inverter DC pos",
       "params": {"N": 1, "kv": 0.6},
       "mon": ["v"]
     },
     {
       "number": 101,
       "class": "Bus",
-      "name": "Negative rail",
+      "name": "inverter DC neg",
       "params": {"N": 1, "kv": 0.6},
       "mon": ["v"]
     },
@@ -33,7 +33,7 @@
       "number": 200,
       "class": "Bus",
       "name": "PV positive terminal",
-      "params": {"N": 1, "kv": 0.75},
+      "params": {"N": 1, "kv": 0.8},
       "mon": ["v"]
     }
   ],
@@ -42,43 +42,21 @@
       "class": "PvArray",
       "id": "array",
       "buses": {"vpos": 200, "vneg": 101},
-      "params": {"V": [0.0, 500.0, 735.0, 790.0, 920.0], "I": [1430.0, 1410.0, 1350.0, 1170.0, 0.0]},
+      "params": {"V": [0.0, 480.0, 800.0, 880.0, 960.0], "I": [1410.0, 1390.0, 1310.0, 950.0, 0.0]},
       "mon": ["i"]
     },
     {
       "class": "LineLumped",
       "id": "array_rc",
       "buses": {"bus1": 200, "bus2": 101},
-      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-0.1, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-0.05, 0.0]], "residues": [[[[1000.0, 0.0]]]]}}
     },
     {
-      "class": "DcDc",
-      "id": "boost",
-      "buses": {"vpos": 100, "vneg": 101, "vlow": 200},
-      "params": {
-        "R": 0.003,
-        "L": 0.00022,
-        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.246907347559183, "injection": false}
-      },
-      "mon": ["i", "s"]
-    },
-    {
-      "class": "LineLumped",
-      "id": "bleeder",
-      "buses": {"bus1": 100, "bus2": 101},
-      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[1000.0]]}}
-    },
-    {
-      "class": "LoadRLC",
-      "id": "positive",
-      "buses": {"bus": 100},
-      "params": {"N": 1, "C": [0.02]}
-    },
-    {
-      "class": "LoadRLC",
-      "id": "negative",
-      "buses": {"bus": 101},
-      "params": {"N": 1, "C": [0.02]}
+      "class": "Mppt",
+      "id": "mppt",
+      "inputs": {"vpos": 200, "vneg": 101, "i": "array.i"},
+      "params": {"Tp": 0.0003, "Veps": 0.3, "Km": 15000.0, "Kp": 0.0005, "Ki": 0.03},
+      "mon": ["vref", "pref"]
     },
     {
       "class": "Bridge",
@@ -87,15 +65,28 @@
       "inputs": {"theta": "pcc.theta", "mdq": "current.mdq"},
       "params": {
         "N": 3,
-        "Rs": 0.002,
-        "Ls": 0.00015,
-        "C": 0.0006,
-        "Rd": 0.08,
-        "Rg": 0.003,
-        "Lg": 5e-05,
-        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
+        "Rs": 0.001,
+        "Ls": 0.0003,
+        "C": 0.0002,
+        "G": 5e-05,
+        "Rg": 0.001,
+        "Lg": 0.000125,
+        "pwm": {"N": 3, "fc": 10000.0, "mu": 250000.0, "injection": false}
       },
       "mon": ["i", "ig", "vo"]
+    },
+    {
+      "class": "DcLinkControl",
+      "id": "link",
+      "inputs": {"vpos": 100, "vneg": 101, "q": "pcc.q"},
+      "params": {"Kvp": 0.001, "Kvi": 0.02, "Kqp": 0.1, "Kqi": 20.0, "Imax": 1.25},
+      "mon": ["ipcmd", "iqcmd"]
+    },
+    {
+      "class": "VectorFit",
+      "id": "voltage",
+      "inputs": {"u": "inverter.vodq"},
+      "params": {"poles": [[-10000.0, 0.0]], "residues": [[[[10000.0, 0.0]], [[0.0, 0.0]]], [[[0.0, 0.0]], [[10000.0, 0.0]]]]}
     },
     {
       "class": "CurrentControl",
@@ -103,20 +94,50 @@
       "inputs": {
         "vpos": 100,
         "vneg": 101,
-        "vdq": "inverter.vodq",
+        "vdq": "voltage.y",
         "idq": "inverter.idq",
         "omega": "pcc.omega",
         "ip": "link.ipcmd",
         "iq": "link.iqcmd"
       },
-      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+      "params": {"V": 480.0, "Kp": 0.15, "Ki": 1.875, "L": 0.0003, "C": 0.0002, "G": 5e-05, "Mmax": 1.0}
     },
     {
-      "class": "DcLinkControl",
-      "id": "link",
-      "inputs": {"vpos": 100, "vneg": 101, "q": "pcc.q"},
-      "params": {"Kvp": 0.001, "Kvi": 0.02, "Kqp": 0.1, "Kqi": 20.0, "Imax": 1.2},
-      "mon": ["ipcmd", "iqcmd"]
+      "class": "DcPowerControl",
+      "id": "power",
+      "inputs": {"vlow": 200, "vneg": 101, "i": "boost.i", "pref": "mppt.pref"},
+      "params": {"Tp": 0.0001, "Kp": 0.8, "Ki": 80.0},
+      "mon": ["p", "duty"]
+    },
+    {
+      "class": "DcDc",
+      "id": "boost",
+      "buses": {"vpos": 100, "vneg": 101, "vlow": 200},
+      "inputs": {"duty": "power.duty"},
+      "params": {
+        "R": 0.001,
+        "L": 0.001,
+        "pwm": {"N": 1, "fc": 5000.0, "mu": 125000.0, "alignment": 0.453499703354821, "injection": false}
+      },
+      "mon": ["i", "s"]
+    },
+    {
+      "class": "LoadRLC",
+      "id": "positive",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "C": [0.0099]}
+    },
+    {
+      "class": "LoadRLC",
+      "id": "negative",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "C": [0.0099]}
+    },
+    {
+      "class": "LineLumped",
+      "id": "bleeder",
+      "buses": {"bus1": 100, "bus2": 101},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[20000.0]]}}
     },
     {
       "class": "Pmu",
@@ -131,8 +152,8 @@
       "buses": {"bus": 1},
       "params": {
         "N": 3,
-        "E": [271.42685707887, 271.42685707887, 271.42685707887],
-        "phi": [-1.62663217837976, -3.72102728077296, 0.467762924013434],
+        "E": [271.305452600257, 271.305452600257, 271.305452600257],
+        "phi": [-1.58887890159291, -3.6832740039861, 0.505516200800288],
         "omega": 376.991118430775,
         "Y": {"D": [[200.0, 0.0, 0.0], [0.0, 200.0, 0.0], [0.0, 0.0, 200.0]]}
       }

@@ -1,0 +1,11 @@
+{
+    "system_model_file": "IEEE9.case.json",
+    "state_file": "IEEE9.state.json",
+    "output_file": "IEEE9.csv",
+    "rel_tol": 1e-3,
+    "max_order": 5,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-5,
+    "tmax": 0.25,
+    "events": []
+}

@@ -1,0 +1,18 @@
+{
+    "system_model_file": "XFC300.case.json",
+    "state_file": "XFC300.state.json",
+    "output_file": "XFC300.LineToLineFault.csv",
+    "rel_tol": 1e-3,
+    "max_order": 5,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-5,
+    "tmax": 0.24,
+    "events": [
+        {
+            "time": 0.08,
+            "devices": {
+                "SW_AB": { "open": [0.0, 0.0, 0.0] }
+            }
+        }
+    ]
+}

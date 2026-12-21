@@ -18,6 +18,7 @@ $N$ | [-] | `N` | Number of legs | Fixed at $3$
 $R_\mathrm{s}$ | [ohm] | `Rs` | Converter-side resistance | Nonnegative
 $L_\mathrm{s}$ | [H] | `Ls` | Converter-side inductance | Required, positive
 $C$ | [F] | `C` | Filter capacitance | Required, positive
+$G$ | [S] | `G` | Conductance in parallel with the filter capacitor | Default $0$
 $R_d$ | [ohm] | `Rd` | Damping resistance in series with the capacitor | Default $0$
 $R_g$ | [ohm] | `Rg` | Grid-side resistance | Nonnegative
 $L_g$ | [H] | `Lg` | Grid-side inductance | Required, positive
@@ -30,7 +31,7 @@ N &= 3 \\
 R_\mathrm{s} &\ge 0 \\
 L_\mathrm{s} &> 0 \\
 C &> 0 \\
-R_d, R_g &\ge 0 \\
+G, R_d, R_g &\ge 0 \\
 L_g &> 0
 \end{aligned}
 ```
@@ -146,7 +147,7 @@ For each leg $n \in \mathcal{N}$,
 0 &= L_\mathrm{s}\dfrac{\mathrm{d}i_n}{\mathrm{d}t}
      + R_\mathrm{s}i_n + v_{f,n} - e_n \\
 0 &= C\dfrac{\mathrm{d}v_{\mathrm{o},n}}{\mathrm{d}t}
-     + i_{g,n} - i_n \\
+     + G v_{\mathrm{o},n} + i_{g,n} - i_n \\
 0 &= L_g\dfrac{\mathrm{d}i_{g,n}}{\mathrm{d}t}
      + R_g i_{g,n} + v_n - v_{f,n}
 \end{aligned}

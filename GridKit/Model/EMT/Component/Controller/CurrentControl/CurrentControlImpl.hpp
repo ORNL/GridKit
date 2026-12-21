@@ -28,6 +28,7 @@ namespace GridKit
         Ki_(data.Ki),
         L_(data.L),
         C_(data.C),
+        G_(data.G),
         Mmax_(data.Mmax)
     {
       if (!data.initial_values.empty())
@@ -124,6 +125,7 @@ namespace GridKit
       checks.check(Ki_ > ZERO<RealT>, "Ki must be positive");
       checks.check(L_ > ZERO<RealT>, "L must be positive");
       checks.check(std::isfinite(C_) && C_ >= ZERO<RealT>, "C must be finite and nonnegative");
+      checks.check(std::isfinite(G_) && G_ >= ZERO<RealT>, "G must be finite and nonnegative");
       checks.check(Mmax_ > ZERO<RealT>, "Mmax must be positive");
       return checks;
     }
@@ -164,8 +166,8 @@ namespace GridKit
       const T id_cmd = peak * (w[AXIS_D] * w[IP_CMD] + w[AXIS_Q] * w[IQ_CMD]);
       const T iq_cmd = peak * (w[AXIS_Q] * w[IP_CMD] - w[AXIS_D] * w[IQ_CMD]);
       const T vdc    = w[VPOS] - w[VNEG];
-      const T ed     = id_cmd - w[OMEGA] * C_ * w[VQ] - w[ID];
-      const T eq     = iq_cmd + w[OMEGA] * C_ * w[VD] - w[IQ];
+      const T ed     = id_cmd + G_ * w[VD] - w[OMEGA] * C_ * w[VQ] - w[ID];
+      const T eq     = iq_cmd + G_ * w[VQ] + w[OMEGA] * C_ * w[VD] - w[IQ];
       const T ud     = w[VD] - w[OMEGA] * L_ * w[IQ] + Kp_ * ed + y[XD];
       const T uq     = w[VQ] + w[OMEGA] * L_ * w[ID] + Kp_ * eq + y[XQ];
 

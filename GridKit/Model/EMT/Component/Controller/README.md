@@ -1,5 +1,6 @@
 # Controller Models
 
+[Mppt](#mppt) supplies the power order for a PV boost stage.
 [DcPowerControl](#dcpowercontrol) sets the duty of a DC–DC converter.
 [DcLinkControl](#dclinkcontrol) supplies active and reactive current orders to
 [CurrentControl](CurrentControl/README.md), which regulates converter current in dq coordinates.
@@ -34,6 +35,7 @@ Model | Inputs | Read by other models | Ratings
 `Ieeeg1` | `omega`, `pref`, `paux` | `pmech_hp`, `pmech_lp` | `Trate` [MW]
 `Ieeest` | `u` | `vss` |
 `Ieeet1` | `vt` [V], `omega`, `vref`, `vs`, `vuel`, `voel` | `efd` | `V` [V]
+`Mppt` | `vpos` [V], `vneg` [V], `i` [A] | `pref` |
 `Reeca` | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref`, `omega` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
 `Reecb` | `vt` [V], `p` [W], `q` [var], `qext`, `pfaref` [rad], `pref` | `ipcmd`, `iqcmd` | `V` [V], `mva` [MVA]
 `Repca` | `v` [V], `p` [W], `q` [var], `omega` [rad/s], `vref`, `pref`, `qref`, `freqref` | `pext`, `qext` | `V` [V], `mva` [MVA]
@@ -47,6 +49,31 @@ without `VFlag`, and a reactive power otherwise.
 The voltage, the powers and the frequency may come from
 [Pmu](../../Operators/Reference/Pmu/README.md), and the speed, the field
 current and the currents from [Machine](../Source/Machine/README.md).
+
+## Mppt
+
+Connect `vpos`, `vneg` and `i` to the [array](../Source/PvArray/README.md)
+terminals and output current. The converter ripple provides the perturbation
+for continuous maximum power point tracking. A positive power slope raises
+the voltage reference. The voltage PI increases the power drawn by
+[DcPowerControl](#dcpowercontrol) when the array voltage exceeds this reference.
+
+With $u=v_+-v_-$, $\Delta v=u-v$ and $\Delta p=ui/S_\mathrm{base}-p$,
+
+```math
+\begin{aligned}
+0 &= -\dot v + \Delta v/T_p \\
+0 &= -\dot p + \Delta p/T_p \\
+0 &= -\dot v^\mathrm{ref} + K_m \Delta p\,\Delta v/(\Delta v^2+V_e^2) \\
+0 &= -\dot x + K_i (v-v^\mathrm{ref}) \\
+0 &= -p^\mathrm{ref} + x + K_p(v-v^\mathrm{ref}).
+\end{aligned}
+```
+
+Use positive `Tp` [s], `Veps` [V], `Km` [V²/s], `Kp` [p.u./V] and
+`Ki` [p.u./(V s)]. The voltage scale `Veps` keeps the slope estimate finite
+as ripple vanishes. With constant voltage and power the reference holds.
+Initialize `v` and `vref` to $u$, `p` to the array power and `x` to `pref`.
 
 ## DcPowerControl
 

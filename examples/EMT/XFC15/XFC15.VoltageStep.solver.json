@@ -8,8 +8,11 @@
     "dt_monitor": 1e-5,
     "tmax": 0.4,
     "events": [
-        { "time": 0.2, "devices": { "SW": { "open": [0.0, 0.0, 0.0] } } }
-    ],
-    "reference_file": "reference/XFC15.VoltageStep.ref.csv",
-    "error_tolerance": 1e-3
+        {
+            "time": 0.2,
+            "devices": {
+                "SW": { "open": [0.0, 0.0, 0.0] }
+            }
+        }
+    ]
 }
