@@ -24,8 +24,7 @@ The circle marks the largest absolute difference. Relative RMSE uses
 the reference RMS, and relative peak error uses its largest magnitude.
 
 Published traces are digitized estimates. Gaps mark unreadable samples.
-Numerical comparisons use adaptive IDA at two tolerances on the same
-model. The RLC example also has an analytical reference.
+The RLC example also has an analytical reference.
 
 ## LineDistributed
 

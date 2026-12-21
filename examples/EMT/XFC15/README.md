@@ -18,26 +18,6 @@ which this case omits.
 | Voltage step, Fig. 10 | [DC link voltage](figures/XFC15.VoltageStep.paper.vdc.png) · [Inductor current](figures/XFC15.VoltageStep.paper.i.png) · [AC power](figures/XFC15.VoltageStep.paper.p.png) |
 | Feeder power step, Fig. 15b | [Power into the feeders](figures/XFC15.POCStep.paper.poc.png) |
 
-### Adaptive IDA at `1e-3` and `1e-5`
-
-These [numerical comparisons](../README.md#reference-comparisons) use
-matched 10 µs samples. The inductor current and filter voltage plots
-zoom in on switching around the step. Each link gives the RMSE over the
-displayed interval.
-
-| Signal | Power step | Voltage step | POC step |
-| --- | --- | --- | --- |
-| DC link voltage | [19.2 mV](figures/XFC15.PowerStep.vdc.png) | [18 mV](figures/XFC15.VoltageStep.vdc.png) | [16.9 mV](figures/XFC15.POCStep.vdc.png) |
-| DC–DC inductor current | [47.1 mA](figures/XFC15.PowerStep.i.png) | [62.3 mA](figures/XFC15.VoltageStep.i.png) | [106 mA](figures/XFC15.POCStep.i.png) |
-| Upper switch duty | [2.2 × 10⁻⁵](figures/XFC15.PowerStep.duty.png) | [2.11 × 10⁻⁵](figures/XFC15.VoltageStep.duty.png) | [2.11 × 10⁻⁵](figures/XFC15.POCStep.duty.png) |
-| Battery power | [47 W](figures/XFC15.PowerStep.pdc.png) | [36.5 W](figures/XFC15.VoltageStep.pdc.png) | [44.3 W](figures/XFC15.POCStep.pdc.png) |
-| Active current order | [1.03 × 10⁻⁶ p.u.](figures/XFC15.PowerStep.ip.png) | [9.08 × 10⁻⁷ p.u.](figures/XFC15.VoltageStep.ip.png) | [7.88 × 10⁻⁷ p.u.](figures/XFC15.POCStep.ip.png) |
-| Reactive current order | [3.44 × 10⁻⁷ p.u.](figures/XFC15.PowerStep.iq.png) | [2.82 × 10⁻⁷ p.u.](figures/XFC15.VoltageStep.iq.png) | [4.2 × 10⁻⁷ p.u.](figures/XFC15.POCStep.iq.png) |
-| AC consumption | [22 W](figures/XFC15.PowerStep.p.png) | [13.7 W](figures/XFC15.VoltageStep.p.png) | [18.8 W](figures/XFC15.POCStep.p.png) |
-| Grid reactive power | [9.27 var](figures/XFC15.PowerStep.q.png) | [7.83 var](figures/XFC15.VoltageStep.q.png) | [10.5 var](figures/XFC15.POCStep.q.png) |
-| Phase A filter voltage | [18.3 mV](figures/XFC15.PowerStep.vo.png) | [23.7 mV](figures/XFC15.VoltageStep.vo.png) | [38.8 mV](figures/XFC15.POCStep.vo.png) |
-| Power into the feeders | [1.07 kW](figures/XFC15.PowerStep.poc.png) | [1.34 kW](figures/XFC15.VoltageStep.poc.png) | [0.999 kW](figures/XFC15.POCStep.poc.png) |
-
 ## Charger controls
 
 The power step halves the battery power order. The supply voltage step
