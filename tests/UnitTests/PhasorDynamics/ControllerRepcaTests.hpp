@@ -439,13 +439,13 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check initialization domains, adjusted limits, and atomicity.
+      /// Check initialization domains, limits, and atomicity.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
         const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and limit-adjustment warnings from the cases below.
+        // Suppress expected errors from the cases below.
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
@@ -700,97 +700,32 @@ namespace GridKit
           success *= allResidualsWithinInitTolerance(collapsed_limits.repca);
         }
 
-        struct LimitCase
-        {
-          const char* label;
-          RealT       qext;
-          RealT       pext;
-          Vars        output;
-          RealT       expected;
-        };
-
-        const std::array<LimitCase, 4> limit_cases{{
-            {"adjusted Qmin", -0.5, 0.45, Vars::QPI, -1.0},
-            {"adjusted Qmax", 0.9, 0.45, Vars::QPI, 1.8},
-            {"adjusted Pmin", 0.25, -0.1, Vars::PPI, -0.2},
-            {"adjusted Pmax", 0.25, 1.1, Vars::PPI, 2.2},
+        // The base ratio doubles each command into the PI output.
+        const std::array<RejectionCase, 4> limit_cases{{
+            {"reactive PI output below Qmin", -0.5, 0.45},
+            {"reactive PI output above Qmax", 0.9, 0.45},
+            {"active PI output below Pmin", 0.25, -0.1},
+            {"active PI output above Pmax", 0.25, 1.1},
         }};
 
         for (const auto& test_case : limit_cases)
         {
-          Fixture<ScalarT> adjusted(data, 0.8, 0.6);
-          adjusted.attachAllInputs();
-          setInitializationInputs(adjusted);
-          success *= adjusted.initialize(test_case.qext, test_case.pext);
-          success *= stateMatches(adjusted.repca,
-                                  {{test_case.output, test_case.expected}},
-                                  test_case.label);
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= allResidualsWithinInitTolerance(adjusted.repca);
+          success *= initializationRejectedAtomically(data,
+                                                      test_case.qext,
+                                                      test_case.pext,
+                                                      test_case.label);
         }
 
-        {
-          auto disabled_data                         = data;
-          disabled_data.parameters[Params::Freqflag] = false;
-          disabled_data.parameters[Params::Pmax]     = 0.5;
+        // With frequency control disabled the active PI output follows the
+        // measured power, 0.8 on the component base.
+        auto disabled_data                         = data;
+        disabled_data.parameters[Params::Freqflag] = false;
+        disabled_data.parameters[Params::Pmax]     = 0.5;
 
-          Fixture<ScalarT> disabled_frequency(disabled_data, 0.8, 0.6);
-          disabled_frequency.attachAllInputs();
-          setInitializationInputs(disabled_frequency);
-          success *= disabled_frequency.initialize(0.25, 0.45);
-          success *= stateMatches(disabled_frequency.repca,
-                                  {{Vars::PREF, 0.8},
-                                   {Vars::PPI, 0.8},
-                                   {Vars::PEXT, 0.0}},
-                                  "measured-power limit");
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= allResidualsWithinInitTolerance(disabled_frequency.repca);
-
-          setState(disabled_frequency.repca,
-                   {{Vars::XPPI, 0.6}, {Vars::PPI, 0.77}});
-          setDerivative(disabled_frequency.repca, {{Vars::XPPI, 0.0}});
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= residualsMatch(disabled_frequency.repca,
-                                    {{Vars::XPPI, 0.18}},
-                                    "measured-power limit");
-
-          setState(disabled_frequency.repca, {{Vars::PMEAS, 0.5}});
-          success *= (disabled_frequency.repca.evaluateResidual() == 0);
-          success *= residualsMatch(disabled_frequency.repca,
-                                    {{Vars::EP, 0.0}},
-                                    "disabled active-power error");
-        }
-
-        {
-          Fixture<ScalarT> adjusted(data, 0.8, 0.6);
-          adjusted.attachAllInputs();
-          setInitializationInputs(adjusted);
-          success *= adjusted.initialize(1.0, 1.25);
-
-          setState(adjusted.repca,
-                   {{Vars::QPI, 1.75},
-                    {Vars::XQPI, 1.55},
-                    {Vars::SFRZ, 1.0},
-                    {Vars::PPI, 2.25},
-                    {Vars::XPPI, 2.08}});
-          setDerivative(adjusted.repca, {{Vars::XQPI, 0.0}, {Vars::XPPI, 0.0}});
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= residualsMatch(adjusted.repca,
-                                    {{Vars::XQPI, 0.3}, {Vars::XPPI, 0.18}},
-                                    "adjusted antiwindup limits");
-
-          setState(adjusted.repca,
-                   {{Vars::QPI, 0.0},
-                    {Vars::ERQLIM, 0.0},
-                    {Vars::XQPI, 1.75},
-                    {Vars::PPI, 0.0},
-                    {Vars::EPLIM, 0.0},
-                    {Vars::XPPI, 2.25}});
-          success *= (adjusted.repca.evaluateResidual() == 0);
-          success *= residualsMatch(adjusted.repca,
-                                    {{Vars::QPI, 1.75}, {Vars::PPI, 2.25}},
-                                    "adjusted command limits");
-        }
+        success *= initializationRejectedAtomically(disabled_data,
+                                                    0.25,
+                                                    0.45,
+                                                    "measured power above Pmax");
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);

@@ -8,7 +8,6 @@
 
 #include <cstddef>
 #include <memory>
-#include <optional>
 
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
@@ -159,12 +158,6 @@ namespace GridKit
 
         struct InitialPoint;
 
-        struct InitialCurrentLimit
-        {
-          RealT total_limit;
-          RealT off_axis_capacity;
-        };
-
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
 
@@ -175,15 +168,9 @@ namespace GridKit
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT sqrtramp(ValueT x);
 
-        /// Analytic nonnegative seed for inverting sqrtramp().
-        static RealT isqrtramp(RealT y);
-
         /// Overflow-resistant difference of squares.
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
-
-        /// Solve a feasible initial limit at or above `lower`.
-        static std::optional<InitialCurrentLimit> solveInitialLimit(RealT lower, RealT high, RealT low);
 
         bool buildInitialPoint(InitialPoint& point);
         void commitInitialPoint(const InitialPoint& point);

@@ -39,7 +39,7 @@ $T_\mathrm{n}$                   | [s]      | `Tn`          | Speed lead–lag n
 $T_{\mathrm{np}}$       | [s]      | `Tnp`         | Speed lead–lag denominator time constant | 0.0           |
 $D_{\omega}$            | [p.u.]   | `db1`         | Type 1 speed deadband threshold          | 0.0           |
 $D_2$                   | [p.u.]   | `db2`         | Unsupported mechanical backlash deadband | 0.0           | Nonzero values warn and are ignored
-$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           | Lower bound on effective head
+$H_{\mathrm{dam}}$      | [p.u.]   | `Hdam`        | Configured dam head                      | 1.0           |
 $G_V^{(k)}$             | [p.u.]   | `Gv0`-`Gv5`   | Gate point $k$ of the gain curve         | 0.0           | $k=0,\ldots,5$
 $P_{\mathrm{GV}}^{(k)}$ | [p.u.]   | `Pgv0`-`Pgv5` | Power point $k$ of the gain curve        | 0.0           | $k=0,\ldots,5$
 
@@ -180,10 +180,6 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 
 #### Differential
 
-The effective desired-gate response limits
-$G_{\mathrm{resp}}^{\min}$ and $G_{\mathrm{resp}}^{\max}$ and the effective
-dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
-
 ```math
 \begin{aligned}
   0 &=
@@ -197,8 +193,7 @@ dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
   0 &=
     -\dot{c}
     + \text{antiwindup}
-      (c, r_c;\, G_{\mathrm{resp}}^{\min},
-        G_{\mathrm{resp}}^{\max}) \\
+      (c, r_c;\, G^{\min}, G^{\max}) \\
   0 &=
     -\dot{g}
     + \dfrac{1}{T_\mathrm{g}}
@@ -206,7 +201,7 @@ dam head $H_{\mathrm{dam}}^{\mathrm{eff}}$ are resolved during initialization.
   0 &=
     -\dot{q}
     + \dfrac{1}{T_\mathrm{w}}
-      (H_{\mathrm{dam}}^{\mathrm{eff}} - H)
+      (H_{\mathrm{dam}} - H)
 \end{aligned}
 ```
 
@@ -271,33 +266,19 @@ Initialization requires an exactly zero speed deviation, $\omega = 0$.
 Restart initialization of a moving machine is not supported. All internal
 derivatives are set to zero.
 
-Initialization first solves the gate at the configured dam head over the full
-$[G_V^{(0)},G_V^{(5)}]$ gate curve. If that gate lies outside the configured
-$[G^{\min},G^{\max}]$ interval, the corresponding response limit is expanded
-to include it. The configured parameters are unchanged. This matches
-PowerWorld's default `Modify Limits and Run` treatment of initial limit
-violations.
-
-If the required mechanical power exceeds the value at $G_V^{(5)}$, the gate is
-pinned there and an effective dam head
-$H_{\mathrm{dam}}^{\mathrm{eff}} \ge H_{\mathrm{dam}}$ is raised to reproduce
-the operating point. Both searches use the same smooth $N_{\mathrm{GV}}$ curve
-as the residual. No upper limit is applied to the head adjustment. The
-effective values remain the response limits and water-column setpoint during
-simulation.
+Initialization solves the gate at the configured dam head over
+$[G^{\min},G^{\max}]$, using the same smooth $N_{\mathrm{GV}}$ curve as the
+residual. The gate limits and dam head are not changed. PowerWorld's default
+`Modify Limits and Run` would widen them instead.
 
 ```math
 \begin{aligned}
   H
-    &\leftarrow H_{\mathrm{dam}}^{\mathrm{eff}} \\
+    &\leftarrow H_{\mathrm{dam}} \\
   g
-    &\leftarrow \text{gate in } [G_V^{(0)},G_V^{(5)}] \text{ satisfying} \\
+    &\leftarrow \text{gate in } [G^{\min},G^{\max}] \text{ satisfying} \\
   &\qquad k_{\mathrm{base}}P_\mathrm{m}
     = A_\mathrm{t} H\left(\sqrt{H}\,N_{\mathrm{GV}}(g) - q_{\mathrm{NL}}\right) \\
-  G_{\mathrm{resp}}^{\min}
-    &\leftarrow \min\!(G^{\min},g) \\
-  G_{\mathrm{resp}}^{\max}
-    &\leftarrow \max\!(G^{\max},g) \\
   P_{\mathrm{GV}}
     &\leftarrow N_{\mathrm{GV}}(g) \\
   q
@@ -319,15 +300,15 @@ simulation.
 \end{aligned}
 ```
 
-A value within $\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$
-below the $G_V^{(0)}$ endpoint initializes at $G_V^{(0)}$ with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A lower value, or
-a high-side value without a finite effective dam head, is rejected. All other
-accepted values initialize with every residual at machine rounding.
+A mechanical power up to
+$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
+reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
+mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
+outside is rejected. All other accepted values initialize with every residual
+at machine rounding.
 
-Every check resolves before state, the effective response limits, the effective
-dam head, or signals are written, so a rejected initialization leaves them
-unchanged.
+Every check resolves before state or signals are written, so a rejected
+initialization leaves them unchanged.
 
 ### Output Initialization
 

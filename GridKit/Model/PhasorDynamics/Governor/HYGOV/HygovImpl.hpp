@@ -232,8 +232,7 @@ namespace GridKit
        *       rounding; a value clipped to the achievable-power range edge
        *       leaves a mechanical-power residual up to the initialization
        *       tolerance.
-       * @post On failure state, effective response limits, effective Hdam,
-       *       and signal storage are unchanged.
+       * @post On failure state and signal storage are unchanged.
        *
        * @return int 0 on success; nonzero when the configuration or initial
        *             values are invalid, the initial speed deviation is
@@ -317,36 +316,16 @@ namespace GridKit
           return 1;
         }
 
-        const RealT pmech0_value  = static_cast<RealT>(pmech0);
-        const RealT maximum_power = initialMechanicalPower(Gv_[5], Hdam_);
-        RealT       Hdam0         = Hdam_;
-        RealT       gate0         = Gv_[5];
-
-        if (pmech0_value > maximum_power)
+        const RealT gate0 = solveInitialGate(static_cast<RealT>(pmech0));
+        if (!std::isfinite(gate0))
         {
-          Hdam0 = solveInitialDamHead(pmech0_value);
-          if (!std::isfinite(Hdam0))
-          {
-            Log::error() << "Hygov: no finite Hdam reproduces the initial mechanical power\n";
-            return 1;
-          }
-        }
-        else
-        {
-          gate0 = solveInitialGate(pmech0_value);
-          if (!std::isfinite(gate0))
-          {
-            Log::error() << "Hygov: initial mechanical power is below the first Gv endpoint\n";
-            return 1;
-          }
+          Log::error() << "Hygov: no gate in [Gmin, Gmax] reproduces the initial mechanical power at Hdam\n";
+          return 1;
         }
 
-        const RealT Gmin_response = std::min(Gmin_, gate0);
-        const RealT Gmax_response = std::max(Gmax_, gate0);
-
-        const ScalarT h0       = static_cast<ScalarT>(Hdam0);
+        const ScalarT h0       = static_cast<ScalarT>(Hdam_);
         const ScalarT pgv0     = gatePower(static_cast<ScalarT>(gate0));
-        const ScalarT q0       = std::sqrt(Hdam0) * pgv0;
+        const ScalarT q0       = std::sqrt(Hdam_) * pgv0;
         const ScalarT omegadb0 = Math::deadband1(omega0, -db1_, db1_);
         const ScalarT xn0      = omegadb0;
         const ScalarT yomega0  = Math::leadlag(omegadb0, xn0, Tn_, Tnp_);
@@ -377,25 +356,12 @@ namespace GridKit
         y[PGV]     = pgv0;
         y[H]       = h0;
 
-        Gmin_response_ = Gmin_response;
-        Gmax_response_ = Gmax_response;
-        Hdam_eff_      = Hdam0;
-        pref_set_      = static_cast<RealT>(pref0);
-        paux_set_      = static_cast<RealT>(paux0_system);
+        pref_set_ = static_cast<RealT>(pref0);
+        paux_set_ = static_cast<RealT>(paux0_system);
 
         if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
         {
           pref_port.writeValue(pref_set_);
-        }
-
-        if (Hdam_eff_ > Hdam_)
-        {
-          Log::warning() << "Hygov: effective Hdam raised to match initial mechanical power\n";
-        }
-        if (gate0 < Gmin_ || gate0 > Gmax_)
-        {
-          Log::warning() << "Hygov: initial gate is outside [Gmin, Gmax]; "
-                            "response limits are adjusted to include the initialized value\n";
         }
 
         y_.setDataUpdated();
@@ -609,9 +575,9 @@ namespace GridKit
 
         f[XN]      = -xn_dot + (omegadb - xn) / Tnp_;
         f[XF]      = -xf_dot + (ef - xf) / Tf_;
-        f[C]       = -c_dot + Math::antiwindup(c, rc, Gmin_response_, Gmax_response_);
+        f[C]       = -c_dot + Math::antiwindup(c, rc, Gmin_, Gmax_);
         f[G]       = -g_dot + (c - g) / Tg_;
-        f[Q]       = -q_dot + (Hdam_eff_ - head) / Tw_;
+        f[Q]       = -q_dot + (Hdam_ - head) / Tw_;
         f[OMEGADB] = -omegadb + Math::deadband1(omega, -db1_, db1_);
         f[EF]      = -ef + this->toComponentBase(pref + paux) - yomega - Rperm_ * c;
         f[FC]      = -Rtemp_ * fc + xf / Tr_ + (ef - xf) / Tf_;
@@ -728,7 +694,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Resolve the default gate curve, time constants, response limits, and head.
+       * @brief Resolve the default gate curve and time constants.
        */
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::setDerivedParameters()
@@ -772,10 +738,6 @@ namespace GridKit
         Tg_  = std::max(Tg_, TIME_CONSTANT_MINIMUM);
         Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
         Tnp_ = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
-
-        Gmin_response_ = Gmin_;
-        Gmax_response_ = Gmax_;
-        Hdam_eff_      = Hdam_;
       }
 
       /**
@@ -893,17 +855,15 @@ namespace GridKit
       /**
        * @brief Solve the steady gate position for a given mechanical power
        *
-       * Initialization requires a zero speed deviation and verify() requires
-       * the steady power to rise across [Gv0, Gv5], so the full gate-curve
-       * endpoint residuals decide feasibility and bisection converges to a
-       * root of the nondecreasing steady-power curve at the configured dam
-       * head.
+       * Initialization requires a zero speed deviation, so the residuals at
+       * Gmin and Gmax decide feasibility and bisection converges to a root of
+       * the nondecreasing steady-power curve at the configured dam head.
        *
        * @pre verify() reports no errors.
        *
        * @param[in] pmech Mechanical power on the component base.
        * @return The gate position, or a quiet NaN when no gate inside
-       *         [Gv0, Gv5] reproduces the value within the initialization
+       *         [Gmin, Gmax] reproduces the value within the initialization
        *         tolerance.
        *
        * @warning This function contains conditional branching and may be used
@@ -916,13 +876,13 @@ namespace GridKit
         const auto residual = [this, pmech](RealT gate)
         { return initialMechanicalPower(gate, Hdam_) - pmech; };
 
-        RealT a  = Gv_[0];
-        RealT b  = Gv_[5];
+        RealT a  = Gmin_;
+        RealT b  = Gmax_;
         RealT fa = residual(a);
         RealT fb = residual(b);
 
-        // A value just below the achievable range pins to the first gate
-        // point when it is within the initialization tolerance of the edge.
+        // A value just outside the achievable range pins to the nearer gate
+        // limit when it is within the initialization tolerance of that edge.
         if (fa > ZERO<RealT>)
         {
           if (fa <= INITIALIZATION_TOLERANCE)
@@ -933,70 +893,11 @@ namespace GridKit
         }
         if (fb < ZERO<RealT>)
         {
+          if (-fb <= INITIALIZATION_TOLERANCE)
+          {
+            return b;
+          }
           return std::numeric_limits<RealT>::quiet_NaN();
-        }
-
-        return bisectInitialRoot(a, b, fa, fb, residual);
-      }
-
-      /**
-       * @brief Solve the effective dam head for a high initial power
-       *
-       * Starting from the configured dam head, brackets a higher value whose
-       * steady mechanical power at Gv5 reaches the initial value, then
-       * bisects to machine rounding.
-       *
-       * @pre verify() reports no errors.
-       * @pre The initial mechanical power exceeds the last gate-curve endpoint.
-       *
-       * @param[in] pmech Mechanical power on the component base.
-       * @return Effective dam head, or a quiet NaN when no finite value is found.
-       *
-       * @warning This function contains conditional branching and may be used
-       *          during initialization, but not during residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Hygov<scalar_type, index_type>::RealT
-      Hygov<scalar_type, index_type>::solveInitialDamHead(RealT pmech) const
-      {
-        const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
-        const auto  residual = [this, pmech](RealT Hdam)
-        { return initialMechanicalPower(Gv_[5], Hdam) - pmech; };
-
-        RealT a  = Hdam_;
-        RealT b  = Hdam_;
-        RealT fa = residual(a);
-        RealT fb = fa;
-
-        if (!std::isfinite(fa) || !(fa < ZERO<RealT>) )
-        {
-          return nan;
-        }
-
-        const RealT maximum_head = std::numeric_limits<RealT>::max();
-        while (fb < ZERO<RealT>)
-        {
-          a  = b;
-          fa = fb;
-
-          if (b >= maximum_head)
-          {
-            return nan;
-          }
-          if (b > maximum_head / TWO<RealT>)
-          {
-            b = maximum_head;
-          }
-          else
-          {
-            b *= TWO<RealT>;
-          }
-
-          fb = residual(b);
-          if (std::isnan(fb))
-          {
-            return nan;
-          }
         }
 
         return bisectInitialRoot(a, b, fa, fb, residual);

@@ -358,13 +358,13 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Check adjusted limits, initialization rejection, and atomicity.
+      /// Check limits, initialization rejection, and atomicity.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
         const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and limit-adjustment warnings from the cases below.
+        // Suppress expected errors from the cases below.
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
@@ -377,96 +377,80 @@ namespace GridKit
 
         auto pord_above                     = data;
         pord_above.parameters[Params::Pmax] = 1.0;
-        Fixture<ScalarT> adjusted_pmax(pord_above);
-        success *= adjusted_pmax.initialize(0.75, 0.75);
-        success *= (adjusted_pmax.evaluate() == 0);
-        success *= stateMatches(adjusted_pmax.reecb, {{Vars::PORD, 1.5}}, "adjusted Pmax");
-        success *= allResidualsWithinInitTolerance(adjusted_pmax.reecb);
-        setState(adjusted_pmax.reecb, {{Vars::PORD, 1.25}, {Vars::RPORD, 1.0}});
-        success *= (adjusted_pmax.evaluate() == 0);
-        success *= residualsMatch(adjusted_pmax.reecb, {{Vars::PORD, 1.0}}, "adjusted Pmax");
+
+        success *= initializationRejectedAtomically(pord_above, 0.75, 0.75, "active-power order above Pmax");
 
         auto pord_below                     = data;
         pord_below.parameters[Params::Pmin] = 2.0;
-        Fixture<ScalarT> adjusted_pmin(pord_below);
-        success *= adjusted_pmin.initialize(0.75, 0.75);
-        success *= (adjusted_pmin.evaluate() == 0);
-        success *= stateMatches(adjusted_pmin.reecb, {{Vars::PORD, 1.5}}, "adjusted Pmin");
-        success *= allResidualsWithinInitTolerance(adjusted_pmin.reecb);
-        setState(adjusted_pmin.reecb, {{Vars::PORD, 1.75}, {Vars::RPORD, -1.0}});
-        success *= (adjusted_pmin.evaluate() == 0);
-        success *= residualsMatch(adjusted_pmin.reecb, {{Vars::PORD, -1.0}}, "adjusted Pmin");
 
-        auto expanded_current                     = data;
-        expanded_current.parameters[Params::Imax] = 1.0;
-        Fixture<ScalarT> adjusted_imax(expanded_current);
-        success *= adjusted_imax.initialize(0.75, 0.75);
-        success *= (adjusted_imax.evaluate() == 0);
-        success *= stateMatches(adjusted_imax.reecb, {{Vars::ILCAP, 1.5}}, "adjusted Imax");
-        success *= allResidualsWithinInitTolerance(adjusted_imax.reecb);
+        success *= initializationRejectedAtomically(pord_below, 0.75, 0.75, "active-power order below Pmin");
+
+        auto small_current                     = data;
+        small_current.parameters[Params::Imax] = 1.0;
+
+        success *= initializationRejectedAtomically(small_current, 0.75, 0.75, "current commands above Imax");
+
+        struct CircleCase
+        {
+          bool        p_priority;
+          RealT       iqcmd;
+          RealT       ipcmd;
+          const char* label;
+        };
+
+        // The smooth off-axis capacity is below the ideal circle leg, so a
+        // command on the ideal current circle exceeds it.
+        const std::array<CircleCase, 3> circle_cases{{
+            {true, 1.0, 0.75, "upper reactive-current command on the ideal circle"},
+            {true, -1.0, 0.75, "lower reactive-current command on the ideal circle"},
+            {false, 0.75, 1.0, "upper active-current command on the ideal circle"},
+        }};
+        for (const auto& test_case : circle_cases)
+        {
+          auto circle_data                       = data;
+          circle_data.parameters[Params::Pqflag] = test_case.p_priority;
+
+          success *= initializationRejectedAtomically(circle_data, test_case.iqcmd, test_case.ipcmd, test_case.label);
+        }
+
+        // An active command at Imax leaves no capacity for a reactive command.
+        success *= initializationRejectedAtomically(
+            small_current, 5.0e-13, 0.5, "reactive-current command with no off-axis capacity");
 
         auto reactive_pi                      = data;
         reactive_pi.parameters[Params::QFlag] = true;
         reactive_pi.parameters[Params::VFlag] = true;
         reactive_pi.parameters[Params::Kqi]   = 5.0;
-        const std::array<RealT, 2> q_limits{{-1.25, 1.25}};
-        for (const RealT qgen : q_limits)
+        const std::array<std::pair<const char*, RealT>, 2> q_limits{{
+            {"reactive power below Qmin", -1.25},
+            {"reactive power above Qmax", 1.25},
+        }};
+        for (const auto& [label, qgen] : q_limits)
         {
-          Fixture<ScalarT> adjusted_q(reactive_pi);
-          adjusted_q.attachAllInputs();
-          adjusted_q.input(Ext::pe)    = 0.75;
-          adjusted_q.input(Ext::qgen)  = qgen;
-          success                     *= adjusted_q.initialize(0.75, 0.75);
-          success                     *= (adjusted_q.evaluate() == 0);
-          success                     *= allResidualsWithinInitTolerance(adjusted_q.reecb);
+          success *= initializationRejectedAtomically(reactive_pi, 0.75, 0.75, label, 0.75, qgen);
         }
 
         auto voltage_pi                    = reactive_pi;
         voltage_pi.parameters[Params::Kqi] = 0.0;
         voltage_pi.parameters[Params::Kvi] = 5.0;
 
-        struct VoltageLimitCase
-        {
-          RealT voltage;
-          RealT pe;
-          RealT qgen;
-        };
-
-        const std::array<VoltageLimitCase, 2> voltage_limits{{
-            {0.3, 0.3, 0.3},
-            {1.6, 0.96, 0.8},
+        // A 0.5 active-current command keeps the order inside [Pmin, Pmax] at
+        // both voltages.
+        const std::array<std::pair<const char*, RealT>, 2> voltage_limits{{
+            {"terminal voltage below Vmin", 0.3},
+            {"terminal voltage above Vmax", 1.6},
         }};
-        for (const auto& test_case : voltage_limits)
+        for (const auto& [label, voltage] : voltage_limits)
         {
-          Fixture<ScalarT> adjusted_v(voltage_pi, test_case.voltage);
-          adjusted_v.attachAllInputs();
-          adjusted_v.input(Ext::pe)    = test_case.pe;
-          adjusted_v.input(Ext::qgen)  = test_case.qgen;
-          success                     *= adjusted_v.initialize(0.75, 0.75);
-          success                     *= (adjusted_v.evaluate() == 0);
-          success                     *= allResidualsWithinInitTolerance(adjusted_v.reecb);
+          success *= initializationRejectedAtomically(voltage_pi, 0.75, 0.5, label, 0.6, 0.6, voltage);
         }
 
         // Power-factor control needs a representable angle.
         auto power_factor                       = data;
         power_factor.parameters[Params::PfFlag] = true;
 
-        auto late_data                     = power_factor;
-        late_data.parameters[Params::Pmax] = 1.0;
-        Fixture<ScalarT> late(late_data);
-        late.attachAllInputs();
-        late.input(Ext::pe)  = 0.0;
-        success             *= late.prepare(0.75, 0.75);
-        if (late.reecb.initialize() == 0)
-        {
-          std::cout << "Expected REECB initialization rejection after Pmax adjustment\n";
-          success = false;
-        }
-        late.input(Ext::pref) = 0.75;
-        setState(late.reecb, {{Vars::PORD, 1.25}, {Vars::VT, 1.0}});
-        setDerivative(late.reecb, {{Vars::PORD, 0.0}});
-        success *= (late.evaluate() == 0);
-        success *= residualsMatch(late.reecb, {{Vars::PORD, 0.0}}, "rejected Pmax adjustment");
+        success *= initializationRejectedAtomically(
+            power_factor, 0.75, 0.75, "power-factor reference at zero active power", 0.0, 0.75);
         success *= initializationRejectedAtomically(
             power_factor, 0.75, 0.75, "unrepresentable power-factor reference", 1.0e-8, 0.75);
 
@@ -474,8 +458,8 @@ namespace GridKit
         success *= initializationRejectedAtomically(
             data, 0.75, 0.75, "nonfinite active-power feedback", std::numeric_limits<RealT>::infinity(), 0.75);
 
-        // Collapsed limits remain pinned at their initial output or expand to
-        // include it.
+        // Collapsed limits admit an operating point on them and reject any
+        // other.
         auto collapsed                     = reactive_pi;
         collapsed.parameters[Params::Kvi]  = 0.5;
         collapsed.parameters[Params::Qmin] = 1.2;
@@ -494,13 +478,9 @@ namespace GridKit
         collapsed_reactive.parameters[Params::Vmin] = 0.5;
         collapsed_reactive.parameters[Params::Vmax] = 1.5;
         collapsed_reactive.parameters[Params::Kvi]  = 0.0;
-        Fixture<ScalarT> expanded_reactive(collapsed_reactive);
-        expanded_reactive.attachAllInputs();
-        expanded_reactive.input(Ext::pe)    = 0.75;
-        expanded_reactive.input(Ext::qgen)  = 0.3;
-        success                            *= expanded_reactive.initialize(0.75, 0.75);
-        success                            *= (expanded_reactive.evaluate() == 0);
-        success                            *= allResidualsWithinInitTolerance(expanded_reactive.reecb);
+
+        success *= initializationRejectedAtomically(
+            collapsed_reactive, 0.75, 0.75, "reactive power off the collapsed Q limits", 0.75, 0.3);
 
         auto collapsed_voltage                     = collapsed;
         collapsed_voltage.parameters[Params::Qmin] = -2.0;
@@ -511,27 +491,19 @@ namespace GridKit
         for (const bool voltage_flag : {false, true})
         {
           collapsed_voltage.parameters[Params::VFlag] = voltage_flag;
-          Fixture<ScalarT> expanded_voltage(collapsed_voltage);
-          expanded_voltage.attachAllInputs();
-          expanded_voltage.input(Ext::pe)    = 0.75;
-          expanded_voltage.input(Ext::qgen)  = 0.75;
-          success                           *= expanded_voltage.initialize(0.75, 0.75);
-          success                           *= (expanded_voltage.evaluate() == 0);
-          success                           *= allResidualsWithinInitTolerance(expanded_voltage.reecb);
+
+          success *= initializationRejectedAtomically(
+              collapsed_voltage, 0.75, 0.75, "terminal voltage off the collapsed V limits", 0.75, 0.75);
         }
 
-        // Zero integral gains leave both controllers unconstrained, so any
-        // reactive feedback initializes.
+        // Zero integral gains do not admit reactive feedback outside
+        // [Qmin, Qmax].
         auto zero_gains                    = reactive_pi;
         zero_gains.parameters[Params::Kqi] = 0.0;
         zero_gains.parameters[Params::Kvi] = 0.0;
-        Fixture<ScalarT> unconstrained(zero_gains);
-        unconstrained.attachAllInputs();
-        unconstrained.input(Ext::pe)    = 0.75;
-        unconstrained.input(Ext::qgen)  = 4.0;
-        success                        *= unconstrained.initialize(0.75, 0.75);
-        success                        *= (unconstrained.evaluate() == 0);
-        success                        *= allResidualsWithinInitTolerance(unconstrained.reecb);
+
+        success *= initializationRejectedAtomically(
+            zero_gains, 0.75, 0.75, "reactive power above Qmax with zero integral gains", 0.75, 4.0);
 
         // An invalid configuration is rejected before any state is written.
         auto invalid_data                     = data;
@@ -554,16 +526,10 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The smooth-limiter inverse reproduces interior and boundary commands,
-      /// including points that expand the current circle.
+      /// The smooth-limiter inverse reproduces interior and boundary commands.
       TestOutcome initializationExactness()
       {
         TestStatus success = true;
-
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected limit-adjustment warnings from the boundary cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
 
         struct ExactnessCase
         {
@@ -641,10 +607,11 @@ namespace GridKit
                                    test_case.label);
         }
 
-        // The reactive command shares the inverse, at both signs.
+        // The reactive command shares the inverse, at both signs. The smooth
+        // circle leg is about 2e-6 below the ideal 1.0.
         const std::array<RealT, 2> reactive_commands{{
-            static_cast<RealT>(1.0 - 1.0e-6),
-            static_cast<RealT>(-1.0 + 1.0e-6),
+            static_cast<RealT>(1.0 - 1.0e-5),
+            static_cast<RealT>(-1.0 + 1.0e-5),
         }};
         for (const RealT iqcmd : reactive_commands)
         {
@@ -664,14 +631,10 @@ namespace GridKit
           const char* label;
         };
 
-        const std::array<BoundaryCase, 7> boundary_cases{{
+        const std::array<BoundaryCase, 3> boundary_cases{{
             {true, 0.75, 0.0, 2.5, "zero active-current command"},
             {true, 0.0, 1.25, 0.0, "zero reactive-current capacity"},
-            {true, 1.0, 0.75, 2.0, "upper reactive-current command"},
-            {true, -1.0, 0.75, 2.0, "lower reactive-current command"},
-            {false, 0.75, 1.0, 2.0, "upper active-current command"},
             {false, 1.25, 0.0, 0.0, "zero active-current capacity"},
-            {true, 0.75, 1.5, 1.5, "expanded current circle"},
         }};
         for (const auto& test_case : boundary_cases)
         {
@@ -689,44 +652,6 @@ namespace GridKit
           success *= allResidualsWithinInitTolerance(boundary.reecb);
         }
 
-        auto separated_data                     = exactness_data;
-        separated_data.parameters[Params::Imax] = 1.0;
-        Fixture<ScalarT> separated(separated_data);
-        success *= separated.initialize(5.0e-13, 0.5);
-        success *= (separated.evaluate() == 0);
-        success *= scalarPreserved(separated.iqcmd(), 5.0e-13, "scale-separated current command");
-        success *= allResidualsWithinInitTolerance(separated.reecb);
-
-        // A low configured Imax must still be expanded far enough to preserve
-        // a strict low-priority command.
-        auto capacity_data                       = exactness_data;
-        capacity_data.parameters[Params::mva]    = 100.0;
-        capacity_data.parameters[Params::Pqflag] = true;
-        capacity_data.parameters[Params::Imax]   = 0.1;
-
-        const std::array<std::pair<RealT, RealT>, 2> capacity_cases{{
-            {1.7, 0.3},
-            {1.5, 0.5},
-        }};
-        for (const auto& [iqcmd, ipcmd] : capacity_cases)
-        {
-          Fixture<ScalarT> capacity_fixture(capacity_data);
-          success           *= capacity_fixture.initialize(iqcmd, ipcmd);
-          success           *= (capacity_fixture.evaluate() == 0);
-          success           *= scalarPreserved(capacity_fixture.iqcmd(), iqcmd, "low-priority command");
-          success           *= scalarPreserved(capacity_fixture.ipcmd(), ipcmd, "high-priority command");
-          const RealT ilcap  = static_cast<RealT>(capacity_fixture.reecb.y().getData()[index(Vars::ILCAP)]);
-          if (ilcap < iqcmd)
-          {
-            std::cout << "REECB low-priority capacity does not include its initial command\n";
-            success = false;
-          }
-          success *= scalarMatches(ilcap,
-                                   iqcmd,
-                                   "minimal low-priority capacity");
-          success *= allResidualsWithinInitTolerance(capacity_fixture.reecb);
-        }
-
         auto nested_data                       = exactness_data;
         nested_data.parameters[Params::mva]    = 100.0;
         nested_data.parameters[Params::Pqflag] = true;
@@ -737,9 +662,9 @@ namespace GridKit
         nested.attachAllInputs();
         nested.input(Ext::pe)    = 0.6;
         nested.input(Ext::qgen)  = 0.8;
-        success                 *= nested.initialize(0.8, 0.6);
+        success                 *= nested.initialize(0.75, 0.6);
         success                 *= (nested.evaluate() == 0);
-        success                 *= scalarPreserved(nested.iqcmd(), 0.8, "nested-clamp reactive command");
+        success                 *= scalarPreserved(nested.iqcmd(), 0.75, "nested-clamp reactive command");
         success                 *= scalarPreserved(nested.ipcmd(), 0.6, "nested-clamp active command");
         success                 *= allResidualsWithinInitTolerance(nested.reecb);
 
@@ -762,7 +687,6 @@ namespace GridKit
                                 kCircleTol);
         success *= allResidualsWithinInitTolerance(exhausted.reecb);
 
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 

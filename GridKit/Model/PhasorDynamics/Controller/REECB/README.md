@@ -271,28 +271,20 @@ within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
 \end{aligned}
 ```
 
-Let $I_q^\mathrm{need}$ be the smooth-clamp input magnitude required to
-reproduce $I_q$, including the Volt/VAr recovery margin. Initialization raises
-$I^{\max}$, if needed, to a finite limit satisfying
+The current limits follow from the configured $I^{\max}$:
 
 ```math
 \begin{aligned}
   h &\leftarrow s_\mathrm{pq}I_p+s_\mathrm{pq}^\mathrm{off}|I_q| \\
-  \ell &\leftarrow s_\mathrm{pq}I_q^\mathrm{need}+s_\mathrm{pq}^\mathrm{off}I_p \\
-  I &\ge \max(I^{\max},h,\ell,I_q^\mathrm{need}) \\
-  \text{sqrtramp}\big((I-h)(I+h)\big) &\ge \ell
+  I_L^\mathrm{cap} &\leftarrow \text{sqrtramp}\big((I^{\max}-h)(I^{\max}+h)\big)
 \end{aligned}
 ```
 
-The solution initializes
-$I^{\max}\leftarrow I$ and
-$I_L^\mathrm{cap}\leftarrow\text{sqrtramp}\big((I-h)(I+h)\big)$. The
-operating point is rejected if no finite solution exists or the
-reactive-current injection is incompatible. Q, V, and P limits are expanded as
-needed; each adjustment logs a warning. This matches PowerWorld's default
-`Modify Limits and Run` treatment of initial limit violations.
-This preserves the supplied operating point for steady-state initialization;
-subsequent simulation uses the adjusted limits.
+The operating point is rejected if a current command exceeds its limit, if
+$P^\mathrm{ord}$ lies outside $[P^{\min},P^{\max}]$, if an active Q or V
+limiter cannot reproduce $k_\mathrm{base}Q^\mathrm{gen}$ or $V^\mathrm{meas}$,
+or if the reactive-current injection is incompatible. No limit is changed.
+PowerWorld's default `Modify Limits and Run` would widen them instead.
 
 ```math
 \begin{aligned}
@@ -340,7 +332,7 @@ give
 ```
 
 Invalid or non-equilibrium operating points are rejected before any state,
-limit, latch, or signal is changed.
+latch, or signal is changed.
 
 ### Output Initialization
 

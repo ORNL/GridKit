@@ -131,8 +131,6 @@ namespace GridKit
         RealT Vmax_{ONE<RealT>};
         RealT Vmin_{ZERO<RealT>};
         RealT Dturb_{ZERO<RealT>};
-        RealT Vmin_response_{ZERO<RealT>};
-        RealT Vmax_response_{ONE<RealT>};
         RealT s_valve_{ONE<RealT>};
 
         ScalarT pref_set_{0};
