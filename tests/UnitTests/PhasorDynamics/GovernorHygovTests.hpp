@@ -170,8 +170,8 @@ namespace GridKit
                                      {Params::Pgv5, 0.0}});
         success *= (!flat_curve.hygov.verify().passed());
 
-        // A curve that rises only outside the configured response limits is
-        // valid because initialization may expand those limits.
+        // verify() requires the rise across the full gate curve, so a curve
+        // that rises only outside the configured response limits passes.
         Fixture<ScalarT> flat_configured_range(
             makeData(),
             {{Params::Gmin, 0.0},
@@ -350,24 +350,25 @@ namespace GridKit
       }
 
       /// Mechanical-power, gate-limit, speed-deviation, and finite-input
-      /// initialization domains. Response limits and high-power dam head
-      /// are adjusted when needed; every rejected initialization is atomic.
+      /// initialization domains. Every rejected initialization is atomic.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
         const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and limit-adjustment warnings from the cases below.
+        // Suppress expected errors from the cases below.
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
+
+        const ExternalRows inputs{{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}};
 
         success *= initializationRejectedAtomically(
             makeResidualData(),
             -0.3,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
+            inputs,
             "mechanical power below the gate curve");
 
-        const auto no_finite_head = withParameters(
+        const auto negative_power_curve = withParameters(
             makeData(),
             {{Params::Pgv0, -1.0},
              {Params::Pgv1, -0.8},
@@ -376,133 +377,40 @@ namespace GridKit
              {Params::Pgv4, -0.2},
              {Params::Pgv5, 0.0}});
         success *= initializationRejectedAtomically(
-            no_finite_head,
+            negative_power_curve,
             0.0,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
-            "no finite effective Hdam");
+            inputs,
+            "mechanical power above the gate curve");
 
-        // 4.5 MW on the system base is 2.5 pu on a 1.8 MW turbine base.
-        Fixture<ScalarT> effective_fixture(
-            makeData(),
-            {{Params::Trate, 1.8},
-             {Params::At, 1.25},
-             {Params::Qnl, 0.07},
-             {Params::Gmax, 0.5}});
-        effective_fixture.attachAllInputs();
-        success *= effective_fixture.initialize(0.045);
-        success *= stateMatches(
-            effective_fixture.hygov,
-            {{Internal::C, 1.0},
-             {Internal::G, 1.0},
-             {Internal::Q, 1.2812656647316965},
-             {Internal::PGV, 0.9971118867476669},
-             {Internal::H, 1.6511654364800423}},
-            "effective dam head");
-        success *= scalarMatches(effective_fixture.pmech(), 0.045, "preserved pmech value");
-        success *= scalarMatches(effective_fixture.input(External::pref),
-                                 0.0009,
-                                 "published pref");
-        success *= (effective_fixture.evaluate() == 0);
-        success *= allResidualsZero(effective_fixture.hygov);
+        // 4.5 MW on the system base is 2.5 pu on a 1.8 MW turbine base, above
+        // the power at Gmax and the configured dam head.
+        success *= initializationRejectedAtomically(
+            withParameters(makeData(), {{Params::Trate, 1.8}, {Params::At, 1.25}, {Params::Qnl, 0.07}}),
+            0.045,
+            inputs,
+            "mechanical power above the gate limit at Hdam");
 
-        struct ResponseLimitCase
+        struct GateLimitCase
         {
           const char* label;
           Params      limit_parameter;
           RealT       limit;
-          RealT       rate;
         };
 
-        const std::array<ResponseLimitCase, 2> response_limit_cases{{
-            {"expanded upper response limit", Params::Gmax, 0.5, 0.1},
-            {"expanded lower response limit", Params::Gmin, 0.7, -0.1},
+        // A 0.4 seed needs a gate near 0.57, outside each interval below.
+        const std::array<GateLimitCase, 2> gate_limit_cases{{
+            {"gate above Gmax", Params::Gmax, 0.5},
+            {"gate below Gmin", Params::Gmin, 0.7},
         }};
 
-        for (const auto& test_case : response_limit_cases)
+        for (const auto& test_case : gate_limit_cases)
         {
-          Fixture<ScalarT> fixture(makeResidualData(),
-                                   {{test_case.limit_parameter, test_case.limit}});
-          success          *= fixture.initialize(0.4);
-          const RealT gate  = static_cast<RealT>(
-              fixture.hygov.y().getData()[static_cast<size_t>(Internal::C)]);
-          const bool gate_is_outside = test_case.rate > 0.0
-                                           ? gate > test_case.limit
-                                           : gate < test_case.limit;
-          if (!gate_is_outside)
-          {
-            std::cout << test_case.label << " did not initialize outside the configured limit\n";
-            success = false;
-          }
-          success *= stateMatches(fixture.hygov,
-                                  {{Internal::G, gate}, {Internal::H, 1.2}},
-                                  test_case.label);
-          success *= (fixture.evaluate() == 0);
-          success *= allResidualsZero(fixture.hygov);
-
-          // The effective response bound admits an outward rate between the
-          // configured limit and initialized gate.
-          setState(fixture.hygov,
-                   {{Internal::C, 0.5 * (test_case.limit + gate)},
-                    {Internal::RC, test_case.rate}});
-          setDerivative(fixture.hygov, {{Internal::C, 0.0}});
-          success                   *= (fixture.evaluate() == 0);
-          const RealT response_rate  = static_cast<RealT>(
-              fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]);
-          const bool rate_is_admitted = test_case.rate > 0.0
-                                            ? response_rate > 0.9 * test_case.rate
-                                            : response_rate < 0.9 * test_case.rate;
-          if (!rate_is_admitted)
-          {
-            std::cout << test_case.label << " did not admit the outward desired-gate rate\n";
-            success = false;
-          }
+          success *= initializationRejectedAtomically(
+              withParameters(makeResidualData(), {{test_case.limit_parameter, test_case.limit}}),
+              0.4,
+              inputs,
+              test_case.label);
         }
-
-        // A failed retry preserves the effective head and response bounds from
-        // the prior success.
-        const auto effective_y                    = copyVector(effective_fixture.hygov.y());
-        const auto effective_yp                   = copyVector(effective_fixture.hygov.yp());
-        effective_fixture.input(External::speed)  = 0.03;
-        success                                  *= (effective_fixture.hygov.initialize() != 0);
-        success                                  *= vectorUnchanged(effective_fixture.hygov.y(), effective_y, "state");
-        success                                  *= vectorUnchanged(effective_fixture.hygov.yp(), effective_yp, "derivative");
-        success                                  *= scalarMatches(effective_fixture.input(External::pref),
-                                 0.0009,
-                                 "preserved pref");
-        effective_fixture.input(External::speed)  = 0.0;
-        success                                  *= (effective_fixture.evaluate() == 0);
-        success                                  *= allResidualsZero(effective_fixture.hygov);
-
-        setState(effective_fixture.hygov,
-                 {{Internal::C, 0.75}, {Internal::RC, 0.2}});
-        setDerivative(effective_fixture.hygov, {{Internal::C, 0.0}});
-        success                    *= (effective_fixture.evaluate() == 0);
-        const RealT preserved_rate  = static_cast<RealT>(
-            effective_fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]);
-        if (!(preserved_rate > 0.19))
-        {
-          std::cout << "failed initialization did not preserve effective Gmax\n";
-          success = false;
-        }
-
-        // A later feasible initialization starts again from configured limits
-        // and Hdam.
-        effective_fixture.setPmech(0.009);
-        success *= (effective_fixture.hygov.initialize() == 0);
-        success *= stateMatches(effective_fixture.hygov,
-                                {{Internal::H, 1.0}},
-                                "configured dam head after reinitialization");
-        success *= (effective_fixture.evaluate() == 0);
-        success *= allResidualsZero(effective_fixture.hygov);
-
-        setState(effective_fixture.hygov,
-                 {{Internal::C, 0.75}, {Internal::RC, 0.2}});
-        setDerivative(effective_fixture.hygov, {{Internal::C, 0.0}});
-        success *= (effective_fixture.evaluate() == 0);
-        success *= scalarMatches(
-            static_cast<RealT>(effective_fixture.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)]),
-            0.0,
-            "configured Gmax after reinitialization");
 
         // Initialization supports only a zero speed deviation; a moving
         // machine would need a multi-root gate search.
@@ -556,26 +464,27 @@ namespace GridKit
         success *= (lower_edge.evaluate() == 0);
         success *= allResidualsZero(lower_edge.hygov);
 
-        Fixture<ScalarT> effective_edge(makeData());
-        success                         *= effective_edge.initialize(p_max + 0.5 * kTol);
-        success                         *= stateMatches(effective_edge.hygov,
-                                                        {{Internal::C, 1.0}, {Internal::G, 1.0}},
-                                "half the tolerance beyond the achievable maximum");
-        const RealT effective_edge_head  = static_cast<RealT>(
-            effective_edge.hygov.y().getData()[static_cast<size_t>(Internal::H)]);
-        if (!(effective_edge_head > 1.0))
-        {
-          std::cout << "effective head was not raised above configured Hdam\n";
-          success = false;
-        }
-        success *= (effective_edge.evaluate() == 0);
-        success *= allResidualsZero(effective_edge.hygov);
+        Fixture<ScalarT> upper_edge(makeData());
+        success *= upper_edge.initialize(p_max + 0.5 * kTol);
+        success *= stateMatches(upper_edge.hygov,
+                                {{Internal::C, 1.0}, {Internal::G, 1.0}, {Internal::H, 1.0}},
+                                "half the tolerance above the achievable maximum");
+        success *= scalarMatches(upper_edge.pmech(),
+                                 p_max + 0.5 * kTol,
+                                 "clipped pmech value");
+        success *= (upper_edge.evaluate() == 0);
+        success *= allResidualsZero(upper_edge.hygov);
 
         success *= initializationRejectedAtomically(
             makeData(),
             p_min - 2.0 * kTol,
-            {{External::speed, 0.0}, {External::pref, 77.0}, {External::paux, 0.02}},
+            inputs,
             "twice the tolerance below the achievable minimum");
+        success *= initializationRejectedAtomically(
+            makeData(),
+            p_max + 2.0 * kTol,
+            inputs,
+            "twice the tolerance above the achievable maximum");
 
         const RealT nan      = std::numeric_limits<RealT>::quiet_NaN();
         const RealT infinity = std::numeric_limits<RealT>::infinity();

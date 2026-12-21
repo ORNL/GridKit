@@ -38,13 +38,6 @@ namespace GridKit
             variables{};
         std::array<RealT, Utilities::enum_size<ReecbExternalVariables>()>
               signals{};
-        RealT qmin{};
-        RealT qmax{};
-        RealT vmin{};
-        RealT vmax{};
-        RealT pmin{};
-        RealT pmax{};
-        RealT imax{};
         RealT vref{};
       };
 
@@ -390,40 +383,22 @@ namespace GridKit
           return false;
         }
 
-        const RealT verr0   = Math::deadband2(vref0 - vmeas0, dbd1_, dbd2_);
-        const RealT iqv0    = Math::clamp(kqv_ * verr0, Iql1_, Iqh1_);
-        const RealT iqabs0  = std::abs(iqcmd0);
-        RealT       iqneed0 = iqabs0;
-        if (QFlag_ && iqabs0 > ZERO<RealT>)
-        {
-          iqneed0 += std::numbers::ln2_v<RealT> / Math::MU<RealT> + INITIALIZATION_TOLERANCE;
-        }
+        const RealT verr0 = Math::deadband2(vref0 - vmeas0, dbd1_, dbd2_);
+        const RealT iqv0  = Math::clamp(kqv_ * verr0, Iql1_, Iqh1_);
 
-        RealT high0 = iqabs0;
-        RealT low0  = ipcmd0;
+        RealT high0 = std::abs(iqcmd0);
         if (Pqflag_)
         {
           high0 = ipcmd0;
-          low0  = iqneed0;
         }
-        // Q priority uses Imax directly for reactive current, so include the
-        // smooth-clamp recovery margin carried by iqneed0.
-        const auto current_limit = solveInitialLimit(
-            std::max({Imax_, high0, low0, iqneed0}), high0, low0);
-        if (!current_limit)
-        {
-          Log::error() << "Reecb: adjusted Imax cannot include the initial current commands\n";
-          return false;
-        }
-        const RealT imax   = current_limit->total_limit;
-        const RealT ilcap0 = current_limit->off_axis_capacity;
+        const RealT ilcap0 = sqrtramp(circleSquare(Imax_, high0));
 
-        RealT iqmax0 = imax;
+        RealT iqmax0 = Imax_;
         RealT ipmax0 = ilcap0;
         if (Pqflag_)
         {
           iqmax0 = ilcap0;
-          ipmax0 = imax;
+          ipmax0 = Imax_;
         }
 
         RealT ipraw0 = ZERO<RealT>;
@@ -431,48 +406,17 @@ namespace GridKit
         if (!iclamp(ipcmd0, ZERO<RealT>, ipmax0, ipraw0)
             || !iclamp(iqcmd0, -iqmax0, iqmax0, iqraw0))
         {
-          Log::error() << "Reecb: initial current commands cannot be reproduced by their limiters\n";
+          Log::error() << "Reecb: initial current commands exceed the limits set by Imax\n";
           return false;
         }
 
         const RealT iqctl0 = iqraw0 - iqv0;
         const RealT pord0  = vmeas_safe0 * ipraw0;
-        RealT       qmin   = Qmin_;
-        RealT       qmax   = Qmax_;
-        RealT       vmin   = Vmin_;
-        RealT       vmax   = Vmax_;
-
-        const RealT infinity = std::numeric_limits<RealT>::infinity();
-        if (QFlag_ && VFlag_)
+        if (pord0 < Pmin_ - INITIALIZATION_TOLERANCE || pord0 > Pmax_ + INITIALIZATION_TOLERANCE)
         {
-          qmin = std::min(Qmin_, qgen0);
-          qmax = std::max(Qmax_, qgen0);
-
-          if (qmin == qgen0 && qmin < qmax)
-          {
-            qmin = std::nextafter(qmin, -infinity);
-          }
-          if (qmax == qgen0 && qmin < qmax)
-          {
-            qmax = std::nextafter(qmax, infinity);
-          }
+          Log::error() << "Reecb: initial active-power order is outside [Pmin, Pmax]\n";
+          return false;
         }
-        if (QFlag_)
-        {
-          vmin = std::min(Vmin_, vmeas0);
-          vmax = std::max(Vmax_, vmeas0);
-
-          if (vmin == vmeas0 && vmin < vmax)
-          {
-            vmin = std::nextafter(vmin, -infinity);
-          }
-          if (vmax == vmeas0 && vmin < vmax)
-          {
-            vmax = std::nextafter(vmax, infinity);
-          }
-        }
-        const RealT pmin         = std::min(Pmin_, pord0);
-        const RealT pmax         = std::max(Pmax_, pord0);
         const RealT pref0_system = this->toSystemBase(pord0);
 
         RealT qtarget0 = ZERO<RealT>;
@@ -480,9 +424,9 @@ namespace GridKit
         {
           qtarget0 = iqctl0 * vmeas_safe0;
         }
-        else if (VFlag_ && !iclamp(qgen0, qmin, qmax, qtarget0))
+        else if (VFlag_ && !iclamp(qgen0, Qmin_, Qmax_, qtarget0))
         {
-          Log::error() << "Reecb: reactive-power limiter has no finite steady input\n";
+          Log::error() << "Reecb: initial reactive power cannot be reproduced within [Qmin, Qmax]\n";
           return false;
         }
 
@@ -492,9 +436,9 @@ namespace GridKit
 
         if (QFlag_ && !VFlag_)
         {
-          if (!iclamp(vmeas0, vmin, vmax, qext0_port))
+          if (!iclamp(vmeas0, Vmin_, Vmax_, qext0_port))
           {
-            Log::error() << "Reecb: voltage limiter has no finite steady input\n";
+            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
             return false;
           }
         }
@@ -522,20 +466,20 @@ namespace GridKit
           qref0      = this->toComponentBase(qext0_port);
         }
 
-        const RealT eq0   = Math::clamp(qref0, qmin, qmax) - qgen0;
+        const RealT eq0   = Math::clamp(qref0, Qmin_, Qmax_) - qgen0;
         RealT       xpiq0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
           RealT vpiq_input0 = ZERO<RealT>;
-          if (!iclamp(vmeas0, vmin, vmax, vpiq_input0))
+          if (!iclamp(vmeas0, Vmin_, Vmax_, vpiq_input0))
           {
-            Log::error() << "Reecb: voltage limiter has no finite steady input\n";
+            Log::error() << "Reecb: initial terminal voltage cannot be reproduced within [Vmin, Vmax]\n";
             return false;
           }
           xpiq0 = vpiq_input0 - Kqp_ * eq0;
         }
 
-        const RealT vpiq0 = Math::clamp(Kqp_ * eq0 + xpiq0, vmin, vmax);
+        const RealT vpiq0 = Math::clamp(Kqp_ * eq0 + xpiq0, Vmin_, Vmax_);
         RealT       epiv0 = ZERO<RealT>;
         RealT       qv0   = ZERO<RealT>;
         RealT       xpiv0 = ZERO<RealT>;
@@ -548,7 +492,7 @@ namespace GridKit
           }
           else
           {
-            epiv0 = Math::clamp(qext0_port, vmin, vmax) - vmeas0;
+            epiv0 = Math::clamp(qext0_port, Vmin_, Vmax_) - vmeas0;
           }
 
           if (iqmax0 <= INITIALIZATION_TOLERANCE)
@@ -575,7 +519,7 @@ namespace GridKit
         RealT       qrate0 = ZERO<RealT>;
         if (QFlag_ && VFlag_)
         {
-          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, vmin, vmax);
+          qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, Vmin_, Vmax_);
         }
 
         const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
@@ -596,7 +540,7 @@ namespace GridKit
         const RealT iqcmd_check = Math::clamp(iqraw_check, -iqmax0, iqmax0);
         const RealT ipcmd_check = Math::clamp(pord0 / vmeas_safe0, ZERO<RealT>, ipmax0);
 
-        if (!std::isfinite(imax) || !std::isfinite(ilcap0)
+        if (!std::isfinite(ilcap0)
             || !std::isfinite(iqmax0) || !std::isfinite(ipmax0)
             || !std::isfinite(ipraw0) || !std::isfinite(iqraw0) || !std::isfinite(pord0)
             || !std::isfinite(pref0_system) || !std::isfinite(qtarget0) || !std::isfinite(qref0)
@@ -647,13 +591,6 @@ namespace GridKit
         point.signals[PFAREF]   = pfaref0;
         point.signals[PREF]     = pref0_system;
 
-        point.qmin = qmin;
-        point.qmax = qmax;
-        point.vmin = vmin;
-        point.vmax = vmax;
-        point.pmin = pmin;
-        point.pmax = pmax;
-        point.imax = imax;
         point.vref = vref0;
         return true;
       }
@@ -671,19 +608,6 @@ namespace GridKit
         const auto QEXT   = static_cast<size_t>(ReecbExternalVariables::QEXT);
         const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
-
-        const bool q_adjusted    = point.qmin != Qmin_ || point.qmax != Qmax_;
-        const bool v_adjusted    = point.vmin != Vmin_ || point.vmax != Vmax_;
-        const bool p_adjusted    = point.pmin != Pmin_ || point.pmax != Pmax_;
-        const bool imax_adjusted = point.imax != Imax_;
-
-        Qmin_ = point.qmin;
-        Qmax_ = point.qmax;
-        Vmin_ = point.vmin;
-        Vmax_ = point.vmax;
-        Pmin_ = point.pmin;
-        Pmax_ = point.pmax;
-        Imax_ = point.imax;
 
         auto* y = y_.getData();
         // Preserve the owned IQCMD and IPCMD inputs.
@@ -714,23 +638,6 @@ namespace GridKit
         if (ports_.in.template get<ReecbSignalInputs::pref>())
         {
           ports_.in.template get<ReecbSignalInputs::pref>().writeValue(pref_set_);
-        }
-
-        if (q_adjusted)
-        {
-          Log::warning() << "Reecb: Qmin/Qmax adjusted to include the initial reactive power\n";
-        }
-        if (v_adjusted)
-        {
-          Log::warning() << "Reecb: Vmin/Vmax adjusted to include the initial terminal voltage\n";
-        }
-        if (p_adjusted)
-        {
-          Log::warning() << "Reecb: Pmin/Pmax adjusted to include the initial active-power order\n";
-        }
-        if (imax_adjusted)
-        {
-          Log::warning() << "Reecb: Imax adjusted to include the initial current commands\n";
         }
 
         y_.setDataUpdated();
@@ -1099,32 +1006,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Compute an analytic seed for the sqrtramp() inverse
-       *
-       * @param[in] y Requested nonnegative value.
-       * @return Nonnegative inverse seed.
-       * @pre `y` is finite and nonnegative.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Reecb<scalar_type, index_type>::RealT
-      Reecb<scalar_type, index_type>::isqrtramp(RealT y)
-      {
-        if (y <= sqrtramp(ZERO<RealT>))
-        {
-          return ZERO<RealT>;
-        }
-
-        const RealT mu       = Math::MU<RealT>;
-        const RealT scaled_y = HALF<RealT> * mu * y;
-        const RealT hinged   = y / mu
-                             * (scaled_y + std::hypot(scaled_y, ONE<RealT>));
-        const RealT square = hinged
-                             - QUARTER<RealT> * CURRENT_CIRCLE_KNEE
-                                   * (CURRENT_CIRCLE_KNEE / hinged);
-        return std::max(ZERO<RealT>, square);
-      }
-
-      /**
        * @brief Compute a difference of squares without overflowing its sum
        *
        * @param[in] limit Total-current limit on the component base.
@@ -1139,67 +1020,6 @@ namespace GridKit
         return ((HALF<RealT> * limit - HALF<RealT> * high)
                 * (HALF<RealT> * limit + HALF<RealT> * high))
                * FOUR<RealT>;
-      }
-
-      /**
-       * @brief Solve a feasible initial total-current limit
-       *
-       * @param[in] lower Lower bound for the component-base total-current limit.
-       * @param[in] high Priority-axis current command on the component base.
-       * @param[in] low Required off-axis capacity on the component base.
-       * @return The mutually consistent total limit and off-axis capacity, or
-       *         `std::nullopt` when no finite feasible limit exists.
-       * @pre The arguments are finite and nonnegative, with `lower >= high` and
-       *      `lower >= low`.
-       * @warning This function contains conditional branching and may be used
-       *          during initialization, but not during residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      auto Reecb<scalar_type, index_type>::solveInitialLimit(
-          RealT lower, RealT high, RealT low) -> std::optional<InitialCurrentLimit>
-      {
-        RealT imax = lower;
-        RealT cap  = sqrtramp(circleSquare(imax, high));
-        if (!std::isfinite(cap))
-        {
-          return std::nullopt;
-        }
-        if (cap >= low)
-        {
-          return InitialCurrentLimit{imax, cap};
-        }
-
-        const RealT square = isqrtramp(low);
-        if (!std::isfinite(square))
-        {
-          return std::nullopt;
-        }
-
-        imax = std::max(lower, std::hypot(high, std::sqrt(square)));
-        cap  = sqrtramp(circleSquare(imax, high));
-
-        for (int step = 0;
-             step < std::numeric_limits<RealT>::digits && cap < low;
-             ++step)
-        {
-          const RealT next = std::nextafter(imax, std::numeric_limits<RealT>::max());
-          if (!std::isfinite(next) || next <= imax)
-          {
-            return std::nullopt;
-          }
-          imax = next;
-          cap  = sqrtramp(circleSquare(imax, high));
-          if (!std::isfinite(cap))
-          {
-            return std::nullopt;
-          }
-        }
-
-        if (!std::isfinite(imax) || !std::isfinite(cap) || cap < low)
-        {
-          return std::nullopt;
-        }
-        return InitialCurrentLimit{imax, cap};
       }
 
       /**

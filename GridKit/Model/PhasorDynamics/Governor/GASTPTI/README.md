@@ -120,8 +120,7 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`min`](
 
 #### Differential
 
-The initialized constants $V_{\mathrm{resp}}^{\min}$,
-$V_{\mathrm{resp}}^{\max}$, and $s^{\mathrm{valve}}$ are defined under
+The initialized constant $s^{\mathrm{valve}}$ is defined under
 [Internal Initialization](#internal-initialization).
 
 ```math
@@ -131,7 +130,7 @@ $V_{\mathrm{resp}}^{\max}$, and $s^{\mathrm{valve}}$ are defined under
     + \dfrac{s^{\mathrm{valve}}}{T_1}
       \text{antiwindup}\!(
         x_V,V-x_V;
-        V_{\mathrm{resp}}^{\min},V_{\mathrm{resp}}^{\max}
+        V^{\min},V^{\max}
       ) \\
   0 &=
     -\dot{x}_F
@@ -180,10 +179,7 @@ None.
   V_T
     &\leftarrow A_T+K_T(A_T-x_F) \\
   m_T
-    &\leftarrow V_T-x_F \\
-  (V_{\mathrm{resp}}^{\min},V_{\mathrm{resp}}^{\max})
-    &\leftarrow
-      (\min(V^{\min},x_F),\max(V^{\max},x_F))
+    &\leftarrow V_T-x_F
 \end{aligned}
 ```
 
@@ -191,8 +187,8 @@ None.
 s^{\mathrm{valve}}
   \leftarrow
   \begin{cases}
-    1 & V_{\mathrm{resp}}^{\min}\lt V_{\mathrm{resp}}^{\max} \\
-    0 & V_{\mathrm{resp}}^{\min}=V_{\mathrm{resp}}^{\max}
+    1 & V^{\min}\lt V^{\max} \\
+    0 & V^{\min}=V^{\max}
   \end{cases}
 ```
 
@@ -214,13 +210,11 @@ s^{\mathrm{valve}}
 ```
 
 When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. All candidates and response bounds are validated
-before state, derivatives, or signals are changed; failed initialization is
-atomic.
+$m_T$ so `iramp` is defined. All candidates are validated before state,
+derivatives, or signals are changed; failed initialization is atomic.
 
-A response limit that excludes the initialized fuel flow is widened to include
-it, and a warning is logged. This matches PowerWorld's default
-`Modify Limits and Run` treatment of initial limit violations.
+A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
+changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
 
 ### Output Initialization
 

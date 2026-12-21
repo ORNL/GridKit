@@ -39,6 +39,7 @@
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
+- Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 
 ## v0.2
 

@@ -216,8 +216,8 @@ namespace GridKit
        * @pre `qext` and, when frequency control is enabled, `pext` contain the
        *      initial plant commands.
        *
-       * @post On failure, states, derivatives, limits, latches, and signal
-       *       values are unchanged.
+       * @post On failure, states, derivatives, latches, and signal values
+       *       are unchanged.
        *
        * @return 0 on success; nonzero when allocation, configuration, initial-
        *         value, candidate, or steady-state checks fail.
@@ -326,13 +326,10 @@ namespace GridKit
         const ScalarT qpi0    = qext0;
         const ScalarT xqlag0  = qpi0;
 
-        const RealT qmin = std::min(Qmin_, static_cast<RealT>(qpi0));
-        const RealT qmax = std::max(Qmax_, static_cast<RealT>(qpi0));
-
         ScalarT qpi_input0{};
-        if (!invertClamp(qpi0, qmin, qmax, qpi_input0))
+        if (!invertClamp(qpi0, Qmin_, Qmax_, qpi_input0))
         {
-          Log::error() << "Repca: reactive-power PI limiter has no finite steady input\n";
+          Log::error() << "Repca: initial reactive PI output cannot be reproduced within [Qmin, Qmax]\n";
           return 1;
         }
         const ScalarT xqpi0 = qpi_input0 - Kp_ * erqlim0;
@@ -351,13 +348,10 @@ namespace GridKit
         const ScalarT pref0  = Freqflag_ ? pext0 : pmeas0;
         const ScalarT ppi0   = pref0;
 
-        const RealT pmin = std::min(Pmin_, static_cast<RealT>(ppi0));
-        const RealT pmax = std::max(Pmax_, static_cast<RealT>(ppi0));
-
         ScalarT ppi_input0{};
-        if (!invertClamp(ppi0, pmin, pmax, ppi_input0))
+        if (!invertClamp(ppi0, Pmin_, Pmax_, ppi_input0))
         {
-          Log::error() << "Repca: active-power PI limiter has no finite steady input\n";
+          Log::error() << "Repca: initial active PI output cannot be reproduced within [Pmin, Pmax]\n";
           return 1;
         }
         const ScalarT xppi0 = ppi_input0 - Kpg_ * eplim0;
@@ -442,13 +436,6 @@ namespace GridKit
         y[PPI]    = ppi0;
         y[PEXT]   = pext_output0;
 
-        const bool q_adjusted = qmin != Qmin_ || qmax != Qmax_;
-        const bool p_adjusted = pmin != Pmin_ || pmax != Pmax_;
-        Qmin_                 = qmin;
-        Qmax_                 = qmax;
-        Pmin_                 = pmin;
-        Pmax_                 = pmax;
-
         freqref_set_ = static_cast<RealT>(freqref0);
         vref_set_    = static_cast<RealT>(vref0);
         qref_set_    = static_cast<RealT>(qref0_system);
@@ -471,16 +458,6 @@ namespace GridKit
           freqref_port.writeValue(freqref_set_);
         }
 
-        if (q_adjusted)
-        {
-          Log::warning() << "Repca: initial reactive PI output is outside [Qmin, Qmax]; "
-                            "the limits are adjusted to include the initialized value\n";
-        }
-        if (p_adjusted)
-        {
-          Log::warning() << "Repca: initial active PI output is outside [Pmin, Pmax]; "
-                            "the limits are adjusted to include the initialized value\n";
-        }
         if (Freqflag_
             && (Ddn_ != ZERO<RealT> || Dup_ != ZERO<RealT>)
             && !ports_.in.template get<RepcaSignalInputs::freq>())

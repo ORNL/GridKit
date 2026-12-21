@@ -358,14 +358,14 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Initialization-domain boundaries, effective limits, and exact failure
+      /// Initialization-domain boundaries, valve limits, and exact failure
       /// atomicity.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
         const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors and response-limit warnings from the cases below.
+        // Suppress expected errors from the cases below.
         // Use EVERYTHING to inspect those diagnostics.
         Log::setVerbosity(Log::Verbosity::NONE);
 
@@ -452,61 +452,12 @@ namespace GridKit
             "non-finite reference candidate",
             std::numeric_limits<RealT>::max());
 
-        // Normal response expands its effective bounds to an over-rated initial
-        // flow and remains exactly at rest.
-        Fixture<ScalarT> over_rated(makeResidualData());
-        over_rated.attachAllInputs();
-        success *= over_rated.initialize(0.6); // fuel flow 1.2 above Vmax = 1.1
-        success *= stateMatches(over_rated.gastpti,
-                                {{Internal::XVALVE, 1.2},
-                                 {Internal::XFLOW, 1.2},
-                                 {Internal::VLV, 1.2}},
-                                "over-rated dispatch");
-        success *= scalarPreserved(over_rated.pmech(),
-                                   0.6,
-                                   "preserved over-rated pmech seed");
-        success *= (over_rated.evaluate() == 0);
-        success *= allResidualsZero(over_rated.gastpti);
-
-        // A failed reinitialization must preserve the last committed effective
-        // limits as well as state, derivatives, and pref.
-        constexpr RealT over_rated_pmech    = 0.6;
-        constexpr RealT valve_time_constant = 0.35;
-        constexpr RealT boundary_weight     = 0.5;
-        constexpr RealT boundary_command    = 0.25;
-
-        auto reinitialize_data                   = makeResidualData();
-        reinitialize_data.parameters[Params::T1] = valve_time_constant;
-        Fixture<ScalarT> reinitialize(reinitialize_data);
-        reinitialize.attachAllInputs();
-        success *= reinitialize.initialize(over_rated_pmech);
-        reinitialize.seedPmech(1.0);
-        const auto y_before    = copyVector(reinitialize.gastpti.y());
-        const auto yp_before   = copyVector(reinitialize.gastpti.yp());
-        const auto pref_before = reinitialize.input(index(External::pref));
-        if (reinitialize.gastpti.initialize() == 0)
-        {
-          std::cout << "Expected failed GASTPTI reinitialization\n";
-          success = false;
-        }
-        success *= vectorUnchanged(reinitialize.gastpti.y(), y_before, "reinitialized state");
-        success *= vectorUnchanged(reinitialize.gastpti.yp(), yp_before, "reinitialized derivative");
-        success *= scalarPreserved(reinitialize.input(index(External::pref)),
-                                   pref_before,
-                                   "reinitialized pref");
-
-        reinitialize.seedPmech(over_rated_pmech);
-        const RealT upper_boundary = y_before[index(Internal::XVALVE)];
-        setState(reinitialize.gastpti,
-                 {{Internal::XVALVE, upper_boundary},
-                  {Internal::VLV, upper_boundary + boundary_command}});
-        setDerivative(reinitialize.gastpti, {{Internal::XVALVE, 0.0}});
-        success *= (reinitialize.evaluate() == 0);
-        const RealT expected_boundary_response =
-            boundary_weight * boundary_command / valve_time_constant;
-        success *= residualsMatch(reinitialize.gastpti,
-                                  {{Internal::XVALVE, expected_boundary_response}},
-                                  "failed reinitialization preserves effective limits");
+        // makeResidualData() sets Vmin = 0.05 and Vmax = 1.1 on a halved
+        // power base.
+        success *= initializationRejectedAtomically(
+            makeResidualData(), 0.6, "fuel flow above Vmax");
+        success *= initializationRejectedAtomically(
+            makeResidualData(), 0.0, "fuel flow below Vmin");
 
         struct EqualLimitTemperatureCase
         {
@@ -551,8 +502,10 @@ namespace GridKit
         success *= (fallback_reinitialize.evaluate() == 0);
         success *= allResidualsZero(fallback_reinitialize.gastpti);
 
-        // A zero mechanical-power seed stays admissible.
-        Fixture<ScalarT> zero_seed(makeResidualData());
+        // A zero mechanical-power seed stays admissible when Vmin admits it.
+        auto zero_data                     = makeResidualData();
+        zero_data.parameters[Params::Vmin] = 0.0;
+        Fixture<ScalarT> zero_seed(zero_data);
         zero_seed.attachAllInputs();
         success *= zero_seed.initialize(0.0);
         success *= stateMatches(zero_seed.gastpti,
@@ -665,7 +618,7 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Valve anti-windup, speed/damping signs, and adjusted Normal limits.
+      /// Valve anti-windup and speed/damping signs.
       TestOutcome governorControl()
       {
         TestStatus success = true;
@@ -709,54 +662,6 @@ namespace GridKit
                                                                    {{Internal::VLOAD, -0.05},
                                                                     {Internal::PMECH, -0.006}},
                                   "speed deviation in the droop and damping rows");
-
-        // Normal response expands both sides of the configured interval to
-        // admit the initialized flow. The derived boundary must be used thereafter.
-        constexpr RealT valve_time_constant = 0.35;
-        constexpr RealT boundary_weight     = 0.5;
-        constexpr RealT command_magnitude   = 0.25;
-        constexpr RealT over_rated_pmech    = 0.6;
-
-        auto response_data                   = makeResidualData();
-        response_data.parameters[Params::T1] = valve_time_constant;
-
-        struct EffectiveBoundaryCase
-        {
-          const char* label;
-          RealT       pmech;
-          RealT       command;
-        };
-
-        const std::array<EffectiveBoundaryCase, 2> effective_boundary_cases{{
-            {"adjusted upper response boundary", over_rated_pmech, command_magnitude},
-            {"adjusted lower response boundary", ZERO<RealT>, -command_magnitude},
-        }};
-        const auto                                 previous_verbosity = Log::verbosity();
-        // Suppress expected response-limit adjustment warnings from these cases.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        for (const auto& test_case : effective_boundary_cases)
-        {
-          Fixture<ScalarT> response(response_data);
-          response.attachAllInputs();
-          success *= response.initialize(test_case.pmech);
-
-          const RealT boundary = static_cast<RealT>(
-              response.gastpti.y().getData()[index(Internal::XVALVE)]);
-          setState(response.gastpti,
-                   {{Internal::XVALVE, boundary},
-                    {Internal::VLV, boundary + test_case.command}});
-          setDerivative(response.gastpti,
-                        {{Internal::XVALVE, ZERO<RealT>}});
-          success *= (response.evaluate() == 0);
-
-          const RealT expected =
-              boundary_weight * test_case.command / valve_time_constant;
-          success *= residualsMatch(response.gastpti,
-                                    {{Internal::XVALVE, expected}},
-                                    test_case.label);
-        }
-        Log::setVerbosity(previous_verbosity);
 
         return success.report(__func__);
       }
@@ -842,10 +747,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        constexpr RealT initial_pmech    = 0.4;
-        constexpr RealT over_rated_pmech = 0.6;
-        constexpr RealT boundary_command = 0.25;
-        constexpr RealT collapsed_limit  = 0.8;
+        constexpr RealT initial_pmech   = 0.4;
+        constexpr RealT collapsed_limit = 0.8;
 
         const auto data = makeResidualData();
 
@@ -886,48 +789,14 @@ namespace GridKit
                 "restoring-response Enzyme versus dependency tracking",
                 {{Internal::XVALVE, 1.6}, {Internal::VLV, 1.35}});
 
-        const auto adjusted_verbosity = Log::verbosity();
-        // Suppress the expected response-limit adjustment warning for this case.
-        // Use EVERYTHING to inspect the diagnostic.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        Fixture<ScalarT> adjusted(data);
-        adjusted.attachAllInputs();
-        success *= adjusted.initialize(over_rated_pmech);
-
-        const RealT adjusted_boundary = static_cast<RealT>(
-            adjusted.gastpti.y().getData()[index(Internal::XVALVE)]);
-        compare(data,
-                over_rated_pmech,
-                "adjusted-boundary Enzyme versus dependency tracking",
-                {{Internal::XVALVE, adjusted_boundary},
-                 {Internal::VLV, adjusted_boundary + boundary_command}});
-        Log::setVerbosity(adjusted_verbosity);
-
         auto collapsed_data                     = data;
         collapsed_data.parameters[Params::Vmin] = collapsed_limit;
         collapsed_data.parameters[Params::Vmax] = collapsed_limit;
 
-        const auto collapsed_verbosity = Log::verbosity();
-        // Suppress the expected response-limit adjustment warning for this case.
-        // Use EVERYTHING to inspect the diagnostic.
-        Log::setVerbosity(Log::Verbosity::NONE);
-        Fixture<ScalarT> collapsed(collapsed_data);
-        collapsed.attachAllInputs();
-        success *= collapsed.initialize(initial_pmech);
         compare(collapsed_data,
                 initial_pmech,
                 "collapsed Enzyme versus dependency tracking",
                 {});
-
-        collapsed.input(index(External::speed)) = ZERO<RealT>;
-        collapsed.input(index(External::pref))  = ZERO<RealT>;
-        collapsed.seedPmech(over_rated_pmech);
-        success *= (collapsed.gastpti.initialize() == 0);
-        compare(collapsed_data,
-                over_rated_pmech,
-                "reinitialized Enzyme versus dependency tracking",
-                {});
-        Log::setVerbosity(collapsed_verbosity);
 
         return success.report(__func__);
       }

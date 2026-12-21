@@ -229,21 +229,20 @@ namespace GridKit
        * @brief Initialize GASTPTI from the seeded mechanical-power port
        *
        * Reads the required system-base `pmech` seed and optional speed input,
-       * resolves the response limits and valve mask, and seats every
+       * resolves the valve mask, and seats every
        * algebraic row. For an active response interval, it inverts the smooth
        * low-value selector so its output reproduces the initialized flow; this
        * requires a positive temperature margin. A collapsed response interval
        * holds the valve at its initial position, so its algebraic selector is
        * seated without that active-flow constraint.
-       * Every seed, candidate, response bound, and mask is checked before
-       * state, response limits, latches, derivatives, or attached signals are
-       * modified.
+       * Every seed, candidate, and mask is checked before state, latches,
+       * derivatives, or attached signals are modified.
        *
        * @pre allocate() has completed.
        * @pre The machine model has seeded the assigned `pmech` node.
        *
        * @return int 0 on success; nonzero when allocation, configuration,
-       *             seed, candidate, response-limit, or active temperature-
+       *             seed, candidate, valve-limit, or active temperature-
        *             gate checks fail.
        */
       template <typename scalar_type, typename index_type>
@@ -300,23 +299,13 @@ namespace GridKit
           return 1;
         }
 
-        const RealT Vmin_response = std::min(Vmin_, xflow0);
-        const RealT Vmax_response = std::max(Vmax_, xflow0);
-
-        if (!std::isfinite(Vmin_response) || !std::isfinite(Vmax_response)
-            || Vmin_response > Vmax_response)
+        if (xflow0 < Vmin_ || xflow0 > Vmax_)
         {
-          Log::error() << "GastPti: initial response limits must be finite and ordered\n";
+          Log::error() << "GastPti: initial fuel flow is outside [Vmin, Vmax]\n";
           return 1;
         }
 
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
-        {
-          Log::warning() << "GastPti: initial fuel flow is outside [Vmin, Vmax]; "
-                            "response limits are adjusted to include the initialized value\n";
-        }
-
-        const bool valve_active = Vmin_response < Vmax_response;
+        const bool valve_active = Vmin_ < Vmax_;
         RealT      vload0       = xflow0;
         RealT      vlv0         = ZERO<RealT>;
         if (valve_active)
@@ -352,9 +341,7 @@ namespace GridKit
           return 1;
         }
 
-        Vmin_response_ = Vmin_response;
-        Vmax_response_ = Vmax_response;
-        s_valve_       = ZERO<RealT>;
+        s_valve_ = ZERO<RealT>;
         if (valve_active)
         {
           s_valve_ = ONE<RealT>;
@@ -500,8 +487,7 @@ namespace GridKit
        * Evaluates the three turbine states and the four algebraic rows
        * documented in the model README. The body is kept free of branches
        * and loops so that sparse automatic differentiation resolves a fixed
-       * structure; effective valve limits and the valve mask are resolved
-       * before residual evaluation.
+       * structure; the valve mask is resolved before residual evaluation.
        *
        * @param[in] y Internal variables in `GastPtiInternalVariables` order;
        *              each variable uses the base documented by its enum.
@@ -550,7 +536,7 @@ namespace GridKit
         const ScalarT pref  = this->toComponentBase(ws[PREF]);
 
         const ScalarT valve_target =
-            Math::antiwindup(xvalve, vlv - xvalve, Vmin_response_, Vmax_response_);
+            Math::antiwindup(xvalve, vlv - xvalve, Vmin_, Vmax_);
 
         f[XVALVE] = -xvalve_dot + s_valve_ * valve_target / T1_;
         f[XFLOW]  = -xflow_dot + (-xflow + xvalve) / T2_;
@@ -661,9 +647,8 @@ namespace GridKit
        * @brief Resolve the parameter-derived constants
        *
        * Raises each turbine lag in place so every explicit differential row
-       * retains a nonzero denominator and resets the parameter-only response
-       * defaults. initialize() transactionally finalizes the
-       * operating-point-dependent response bounds and valve mask.
+       * retains a nonzero denominator and resets the valve mask, which
+       * initialize() resolves.
        */
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::setDerivedParameters()
@@ -682,9 +667,6 @@ namespace GridKit
             logTimeConstantWarning();
           }
         }
-
-        Vmin_response_ = Vmin_;
-        Vmax_response_ = Vmax_;
 
         s_valve_ = ONE<RealT>;
       }

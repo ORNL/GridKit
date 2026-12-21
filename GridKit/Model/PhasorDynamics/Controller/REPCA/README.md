@@ -284,7 +284,6 @@ values are inverted by bisection.
   e_\mathrm{RQ} &\leftarrow \text{ideadband2}(e_\mathrm{RQ}^\mathrm{db};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
   e_\mathrm{RQ}^\mathrm{lim} &\leftarrow 0 \\
   Q^\mathrm{PI} &\leftarrow k_\mathrm{base}Q^\mathrm{ext} \\
-  Q^{\min} &\leftarrow \min(Q^{\min},Q^\mathrm{PI}),\quad Q^{\max}\leftarrow \max(Q^{\max},Q^\mathrm{PI}) \\
   x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
   u_Q^\mathrm{PI} &\leftarrow \text{iclamp}(Q^\mathrm{PI};\,Q^{\min},Q^{\max}) \\
   x_Q^\mathrm{PI} &\leftarrow u_Q^\mathrm{PI} - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
@@ -297,7 +296,6 @@ values are inverted by bisection.
     P^\mathrm{meas} & s_\mathrm{freq}=0
   \end{cases} \\
   P^\mathrm{PI} &\leftarrow P^\mathrm{ref} \\
-  P^{\min} &\leftarrow \min(P^{\min},P^\mathrm{PI}),\quad P^{\max}\leftarrow \max(P^{\max},P^\mathrm{PI}) \\
   u_P^\mathrm{PI} &\leftarrow \text{iclamp}(P^\mathrm{PI};\,P^{\min},P^{\max}) \\
   x_P^\mathrm{PI} &\leftarrow u_P^\mathrm{PI} - K_\mathrm{pg}e_P^\mathrm{lim} \\
   P^\mathrm{ext} &\leftarrow \dfrac{s_\mathrm{freq}}{k_\mathrm{base}}P^\mathrm{ref} \\
@@ -305,9 +303,9 @@ values are inverted by bisection.
 \end{aligned}
 ```
 
-If an initial PI output falls outside its configured limits, REPCA expands the
-limits to include it and logs a warning. This matches PowerWorld's default
-`Modify Limits and Run` treatment of initial limit violations.
+An initial PI output outside its configured limits is rejected. The limits are
+not changed. PowerWorld's default `Modify Limits and Run` would widen them
+instead.
 
 Initialization rejects an operating point if a required input or derived value
 is not finite.
