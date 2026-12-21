@@ -20,6 +20,8 @@
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
 #include <GridKit/Model/EMT/Component/Controller/CurrentControl/CurrentControl.hpp>
+#include <GridKit/Model/EMT/Component/Controller/DcLinkControl.hpp>
+#include <GridKit/Model/EMT/Component/Controller/DcPowerControl.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst4b.hpp>
@@ -65,6 +67,8 @@ namespace GridKit
         visit(std::type_identity<Bridge<ScalarT, IdxT>>{}, BRIDGE_MANIFEST);
         visit(std::type_identity<CurrentControl<ScalarT, IdxT>>{}, CURRENTCONTROL_MANIFEST);
         visit(std::type_identity<DcDc<ScalarT, IdxT>>{}, DCDC_MANIFEST);
+        visit(std::type_identity<DcLinkControl<ScalarT, IdxT>>{}, DCLINKCONTROL_MANIFEST);
+        visit(std::type_identity<DcPowerControl<ScalarT, IdxT>>{}, DCPOWERCONTROL_MANIFEST);
         visit(std::type_identity<Esdc1a<ScalarT, IdxT>>{}, ESDC1A_MANIFEST);
         visit(std::type_identity<Esst1a<ScalarT, IdxT>>{}, ESST1A_MANIFEST);
         visit(std::type_identity<Esst4b<ScalarT, IdxT>>{}, ESST4B_MANIFEST);

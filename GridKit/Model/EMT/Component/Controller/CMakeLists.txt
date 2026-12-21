@@ -4,6 +4,8 @@ gridkit_add_library(
   emt_controllers
   SOURCES ControllerEnzyme.cpp
   HEADERS Controller.hpp
+          DcLinkControl.hpp
+          DcPowerControl.hpp
           Esdc1a.hpp
           Esst1a.hpp
           Esst4b.hpp

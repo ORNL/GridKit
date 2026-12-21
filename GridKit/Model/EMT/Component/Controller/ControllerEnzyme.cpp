@@ -22,6 +22,8 @@
 #include <GridKit/Model/EMT/ComponentEnzyme.hpp>
 
 #include "ControllerImpl.hpp"
+#include "DcLinkControl.hpp"
+#include "DcPowerControl.hpp"
 #include "Esdc1a.hpp"
 #include "Esst1a.hpp"
 #include "Esst4b.hpp"
@@ -65,6 +67,8 @@ namespace GridKit
     }
 
     // Available template instantiations
+    template class Controller<DcLinkControlData, double, size_t>;
+    template class Controller<DcPowerControlData, double, size_t>;
     template class Controller<Esdc1aData, double, size_t>;
     template class Controller<Esst1aData, double, size_t>;
     template class Controller<Esst4bData, double, size_t>;

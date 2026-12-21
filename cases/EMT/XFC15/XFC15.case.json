@@ -4,7 +4,7 @@
     "format_revision": 0,
     "case_name": "XFC15",
     "case_description": "Five 34.5 kV feeders supplying fifteen 480 V fast chargers",
-    "case_comments": "Debnath and Choi, Figs. 1-3. Fifteen 1 MW PWM rectifiers with bidirectional DC-DC converters and battery equivalents."
+    "case_comments": "Debnath and Choi, Figs. 1-3. Each charger regulates low-side DC power, DC-link voltage and grid reactive power."
   },
   "params": {"freq_base": 60.0, "va_base": 15000000.0},
   "buses": [
@@ -387,15 +387,38 @@
       "mon": ["i", "vo", "ig", "s"]
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc1A_link",
+      "inputs": {"vpos": 100, "vneg": 101, "q": "meter1A.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1},
+      "mon": ["ipcmd", "iqcmd"]
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc1A_ctrl",
-      "inputs": {"vpos": 100, "vneg": 101, "vdq": "xfc1A.vodq", "idq": "xfc1A.idq", "omega": "meter1A.omega"},
+      "inputs": {
+        "vpos": 100,
+        "vneg": 101,
+        "vdq": "xfc1A.vodq",
+        "idq": "xfc1A.idq",
+        "omega": "meter1A.omega",
+        "ip": "xfc1A_link.ipcmd",
+        "iq": "xfc1A_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc1A_power",
+      "inputs": {"vlow": 200, "vneg": 101, "i": "xfc1A_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0},
+      "mon": ["p", "duty"]
     },
     {
       "class": "DcDc",
       "id": "xfc1A_dc",
       "buses": {"vpos": 100, "vneg": 101, "vlow": 200},
+      "inputs": {"duty": "xfc1A_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -437,7 +460,7 @@
       "class": "Bridge",
       "id": "xfc1B",
       "buses": {"bus": 11, "vpos": 102, "vneg": 103},
-      "inputs": {"theta": "meter1A.theta", "mdq": "xfc1B_ctrl.mdq"},
+      "inputs": {"theta": "meter1B.theta", "mdq": "xfc1B_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -450,15 +473,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc1B_link",
+      "inputs": {"vpos": 102, "vneg": 103, "q": "meter1B.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc1B_ctrl",
-      "inputs": {"vpos": 102, "vneg": 103, "vdq": "xfc1B.vodq", "idq": "xfc1B.idq", "omega": "meter1A.omega"},
+      "inputs": {
+        "vpos": 102,
+        "vneg": 103,
+        "vdq": "xfc1B.vodq",
+        "idq": "xfc1B.idq",
+        "omega": "meter1B.omega",
+        "ip": "xfc1B_link.ipcmd",
+        "iq": "xfc1B_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc1B_power",
+      "inputs": {"vlow": 201, "vneg": 103, "i": "xfc1B_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc1B_dc",
       "buses": {"vpos": 102, "vneg": 103, "vlow": 201},
+      "inputs": {"duty": "xfc1B_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -499,7 +543,7 @@
       "class": "Bridge",
       "id": "xfc1C",
       "buses": {"bus": 11, "vpos": 104, "vneg": 105},
-      "inputs": {"theta": "meter1A.theta", "mdq": "xfc1C_ctrl.mdq"},
+      "inputs": {"theta": "meter1C.theta", "mdq": "xfc1C_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -512,15 +556,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc1C_link",
+      "inputs": {"vpos": 104, "vneg": 105, "q": "meter1C.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc1C_ctrl",
-      "inputs": {"vpos": 104, "vneg": 105, "vdq": "xfc1C.vodq", "idq": "xfc1C.idq", "omega": "meter1A.omega"},
+      "inputs": {
+        "vpos": 104,
+        "vneg": 105,
+        "vdq": "xfc1C.vodq",
+        "idq": "xfc1C.idq",
+        "omega": "meter1C.omega",
+        "ip": "xfc1C_link.ipcmd",
+        "iq": "xfc1C_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc1C_power",
+      "inputs": {"vlow": 202, "vneg": 105, "i": "xfc1C_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc1C_dc",
       "buses": {"vpos": 104, "vneg": 105, "vlow": 202},
+      "inputs": {"duty": "xfc1C_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -562,7 +627,20 @@
       "id": "meter1A",
       "inputs": {"v": 11, "i": "xfc1A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
-      "mon": ["vrms", "p"]
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "Pmu",
+      "id": "meter1B",
+      "inputs": {"v": 11, "i": "xfc1B.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
+      "class": "Pmu",
+      "id": "meter1C",
+      "inputs": {"v": 11, "i": "xfc1C.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["p"]
     },
     {
       "class": "Transformer",
@@ -603,15 +681,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc2A_link",
+      "inputs": {"vpos": 106, "vneg": 107, "q": "meter2A.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc2A_ctrl",
-      "inputs": {"vpos": 106, "vneg": 107, "vdq": "xfc2A.vodq", "idq": "xfc2A.idq", "omega": "meter2A.omega"},
+      "inputs": {
+        "vpos": 106,
+        "vneg": 107,
+        "vdq": "xfc2A.vodq",
+        "idq": "xfc2A.idq",
+        "omega": "meter2A.omega",
+        "ip": "xfc2A_link.ipcmd",
+        "iq": "xfc2A_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc2A_power",
+      "inputs": {"vlow": 203, "vneg": 107, "i": "xfc2A_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc2A_dc",
       "buses": {"vpos": 106, "vneg": 107, "vlow": 203},
+      "inputs": {"duty": "xfc2A_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -652,7 +751,7 @@
       "class": "Bridge",
       "id": "xfc2B",
       "buses": {"bus": 21, "vpos": 108, "vneg": 109},
-      "inputs": {"theta": "meter2A.theta", "mdq": "xfc2B_ctrl.mdq"},
+      "inputs": {"theta": "meter2B.theta", "mdq": "xfc2B_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -665,15 +764,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc2B_link",
+      "inputs": {"vpos": 108, "vneg": 109, "q": "meter2B.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc2B_ctrl",
-      "inputs": {"vpos": 108, "vneg": 109, "vdq": "xfc2B.vodq", "idq": "xfc2B.idq", "omega": "meter2A.omega"},
+      "inputs": {
+        "vpos": 108,
+        "vneg": 109,
+        "vdq": "xfc2B.vodq",
+        "idq": "xfc2B.idq",
+        "omega": "meter2B.omega",
+        "ip": "xfc2B_link.ipcmd",
+        "iq": "xfc2B_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc2B_power",
+      "inputs": {"vlow": 204, "vneg": 109, "i": "xfc2B_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc2B_dc",
       "buses": {"vpos": 108, "vneg": 109, "vlow": 204},
+      "inputs": {"duty": "xfc2B_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -714,7 +834,7 @@
       "class": "Bridge",
       "id": "xfc2C",
       "buses": {"bus": 21, "vpos": 110, "vneg": 111},
-      "inputs": {"theta": "meter2A.theta", "mdq": "xfc2C_ctrl.mdq"},
+      "inputs": {"theta": "meter2C.theta", "mdq": "xfc2C_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -727,15 +847,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc2C_link",
+      "inputs": {"vpos": 110, "vneg": 111, "q": "meter2C.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc2C_ctrl",
-      "inputs": {"vpos": 110, "vneg": 111, "vdq": "xfc2C.vodq", "idq": "xfc2C.idq", "omega": "meter2A.omega"},
+      "inputs": {
+        "vpos": 110,
+        "vneg": 111,
+        "vdq": "xfc2C.vodq",
+        "idq": "xfc2C.idq",
+        "omega": "meter2C.omega",
+        "ip": "xfc2C_link.ipcmd",
+        "iq": "xfc2C_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc2C_power",
+      "inputs": {"vlow": 205, "vneg": 111, "i": "xfc2C_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc2C_dc",
       "buses": {"vpos": 110, "vneg": 111, "vlow": 205},
+      "inputs": {"duty": "xfc2C_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -780,6 +921,18 @@
       "mon": ["p"]
     },
     {
+      "class": "Pmu",
+      "id": "meter2B",
+      "inputs": {"v": 21, "i": "xfc2B.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
+      "class": "Pmu",
+      "id": "meter2C",
+      "inputs": {"v": 21, "i": "xfc2C.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
       "class": "Transformer",
       "id": "T2",
       "buses": {"bus1": 20, "bus2": 21},
@@ -818,15 +971,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc3A_link",
+      "inputs": {"vpos": 112, "vneg": 113, "q": "meter3A.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc3A_ctrl",
-      "inputs": {"vpos": 112, "vneg": 113, "vdq": "xfc3A.vodq", "idq": "xfc3A.idq", "omega": "meter3A.omega"},
+      "inputs": {
+        "vpos": 112,
+        "vneg": 113,
+        "vdq": "xfc3A.vodq",
+        "idq": "xfc3A.idq",
+        "omega": "meter3A.omega",
+        "ip": "xfc3A_link.ipcmd",
+        "iq": "xfc3A_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc3A_power",
+      "inputs": {"vlow": 206, "vneg": 113, "i": "xfc3A_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc3A_dc",
       "buses": {"vpos": 112, "vneg": 113, "vlow": 206},
+      "inputs": {"duty": "xfc3A_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -867,7 +1041,7 @@
       "class": "Bridge",
       "id": "xfc3B",
       "buses": {"bus": 31, "vpos": 114, "vneg": 115},
-      "inputs": {"theta": "meter3A.theta", "mdq": "xfc3B_ctrl.mdq"},
+      "inputs": {"theta": "meter3B.theta", "mdq": "xfc3B_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -880,15 +1054,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc3B_link",
+      "inputs": {"vpos": 114, "vneg": 115, "q": "meter3B.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc3B_ctrl",
-      "inputs": {"vpos": 114, "vneg": 115, "vdq": "xfc3B.vodq", "idq": "xfc3B.idq", "omega": "meter3A.omega"},
+      "inputs": {
+        "vpos": 114,
+        "vneg": 115,
+        "vdq": "xfc3B.vodq",
+        "idq": "xfc3B.idq",
+        "omega": "meter3B.omega",
+        "ip": "xfc3B_link.ipcmd",
+        "iq": "xfc3B_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc3B_power",
+      "inputs": {"vlow": 207, "vneg": 115, "i": "xfc3B_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc3B_dc",
       "buses": {"vpos": 114, "vneg": 115, "vlow": 207},
+      "inputs": {"duty": "xfc3B_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -929,7 +1124,7 @@
       "class": "Bridge",
       "id": "xfc3C",
       "buses": {"bus": 31, "vpos": 116, "vneg": 117},
-      "inputs": {"theta": "meter3A.theta", "mdq": "xfc3C_ctrl.mdq"},
+      "inputs": {"theta": "meter3C.theta", "mdq": "xfc3C_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -942,15 +1137,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc3C_link",
+      "inputs": {"vpos": 116, "vneg": 117, "q": "meter3C.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc3C_ctrl",
-      "inputs": {"vpos": 116, "vneg": 117, "vdq": "xfc3C.vodq", "idq": "xfc3C.idq", "omega": "meter3A.omega"},
+      "inputs": {
+        "vpos": 116,
+        "vneg": 117,
+        "vdq": "xfc3C.vodq",
+        "idq": "xfc3C.idq",
+        "omega": "meter3C.omega",
+        "ip": "xfc3C_link.ipcmd",
+        "iq": "xfc3C_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc3C_power",
+      "inputs": {"vlow": 208, "vneg": 117, "i": "xfc3C_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc3C_dc",
       "buses": {"vpos": 116, "vneg": 117, "vlow": 208},
+      "inputs": {"duty": "xfc3C_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -995,6 +1211,18 @@
       "mon": ["p"]
     },
     {
+      "class": "Pmu",
+      "id": "meter3B",
+      "inputs": {"v": 31, "i": "xfc3B.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
+      "class": "Pmu",
+      "id": "meter3C",
+      "inputs": {"v": 31, "i": "xfc3C.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
       "class": "Transformer",
       "id": "T3",
       "buses": {"bus1": 30, "bus2": 31},
@@ -1033,15 +1261,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc4A_link",
+      "inputs": {"vpos": 118, "vneg": 119, "q": "meter4A.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc4A_ctrl",
-      "inputs": {"vpos": 118, "vneg": 119, "vdq": "xfc4A.vodq", "idq": "xfc4A.idq", "omega": "meter4A.omega"},
+      "inputs": {
+        "vpos": 118,
+        "vneg": 119,
+        "vdq": "xfc4A.vodq",
+        "idq": "xfc4A.idq",
+        "omega": "meter4A.omega",
+        "ip": "xfc4A_link.ipcmd",
+        "iq": "xfc4A_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc4A_power",
+      "inputs": {"vlow": 209, "vneg": 119, "i": "xfc4A_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc4A_dc",
       "buses": {"vpos": 118, "vneg": 119, "vlow": 209},
+      "inputs": {"duty": "xfc4A_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1082,7 +1331,7 @@
       "class": "Bridge",
       "id": "xfc4B",
       "buses": {"bus": 41, "vpos": 120, "vneg": 121},
-      "inputs": {"theta": "meter4A.theta", "mdq": "xfc4B_ctrl.mdq"},
+      "inputs": {"theta": "meter4B.theta", "mdq": "xfc4B_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -1095,15 +1344,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc4B_link",
+      "inputs": {"vpos": 120, "vneg": 121, "q": "meter4B.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc4B_ctrl",
-      "inputs": {"vpos": 120, "vneg": 121, "vdq": "xfc4B.vodq", "idq": "xfc4B.idq", "omega": "meter4A.omega"},
+      "inputs": {
+        "vpos": 120,
+        "vneg": 121,
+        "vdq": "xfc4B.vodq",
+        "idq": "xfc4B.idq",
+        "omega": "meter4B.omega",
+        "ip": "xfc4B_link.ipcmd",
+        "iq": "xfc4B_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc4B_power",
+      "inputs": {"vlow": 210, "vneg": 121, "i": "xfc4B_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc4B_dc",
       "buses": {"vpos": 120, "vneg": 121, "vlow": 210},
+      "inputs": {"duty": "xfc4B_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1144,7 +1414,7 @@
       "class": "Bridge",
       "id": "xfc4C",
       "buses": {"bus": 41, "vpos": 122, "vneg": 123},
-      "inputs": {"theta": "meter4A.theta", "mdq": "xfc4C_ctrl.mdq"},
+      "inputs": {"theta": "meter4C.theta", "mdq": "xfc4C_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -1157,15 +1427,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc4C_link",
+      "inputs": {"vpos": 122, "vneg": 123, "q": "meter4C.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc4C_ctrl",
-      "inputs": {"vpos": 122, "vneg": 123, "vdq": "xfc4C.vodq", "idq": "xfc4C.idq", "omega": "meter4A.omega"},
+      "inputs": {
+        "vpos": 122,
+        "vneg": 123,
+        "vdq": "xfc4C.vodq",
+        "idq": "xfc4C.idq",
+        "omega": "meter4C.omega",
+        "ip": "xfc4C_link.ipcmd",
+        "iq": "xfc4C_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc4C_power",
+      "inputs": {"vlow": 211, "vneg": 123, "i": "xfc4C_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc4C_dc",
       "buses": {"vpos": 122, "vneg": 123, "vlow": 211},
+      "inputs": {"duty": "xfc4C_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1210,6 +1501,18 @@
       "mon": ["p"]
     },
     {
+      "class": "Pmu",
+      "id": "meter4B",
+      "inputs": {"v": 41, "i": "xfc4B.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
+      "class": "Pmu",
+      "id": "meter4C",
+      "inputs": {"v": 41, "i": "xfc4C.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
       "class": "Transformer",
       "id": "T4",
       "buses": {"bus1": 40, "bus2": 41},
@@ -1248,15 +1551,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc5A_link",
+      "inputs": {"vpos": 124, "vneg": 125, "q": "meter5A.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc5A_ctrl",
-      "inputs": {"vpos": 124, "vneg": 125, "vdq": "xfc5A.vodq", "idq": "xfc5A.idq", "omega": "meter5A.omega"},
+      "inputs": {
+        "vpos": 124,
+        "vneg": 125,
+        "vdq": "xfc5A.vodq",
+        "idq": "xfc5A.idq",
+        "omega": "meter5A.omega",
+        "ip": "xfc5A_link.ipcmd",
+        "iq": "xfc5A_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc5A_power",
+      "inputs": {"vlow": 212, "vneg": 125, "i": "xfc5A_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc5A_dc",
       "buses": {"vpos": 124, "vneg": 125, "vlow": 212},
+      "inputs": {"duty": "xfc5A_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1297,7 +1621,7 @@
       "class": "Bridge",
       "id": "xfc5B",
       "buses": {"bus": 51, "vpos": 126, "vneg": 127},
-      "inputs": {"theta": "meter5A.theta", "mdq": "xfc5B_ctrl.mdq"},
+      "inputs": {"theta": "meter5B.theta", "mdq": "xfc5B_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -1310,15 +1634,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc5B_link",
+      "inputs": {"vpos": 126, "vneg": 127, "q": "meter5B.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc5B_ctrl",
-      "inputs": {"vpos": 126, "vneg": 127, "vdq": "xfc5B.vodq", "idq": "xfc5B.idq", "omega": "meter5A.omega"},
+      "inputs": {
+        "vpos": 126,
+        "vneg": 127,
+        "vdq": "xfc5B.vodq",
+        "idq": "xfc5B.idq",
+        "omega": "meter5B.omega",
+        "ip": "xfc5B_link.ipcmd",
+        "iq": "xfc5B_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc5B_power",
+      "inputs": {"vlow": 213, "vneg": 127, "i": "xfc5B_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc5B_dc",
       "buses": {"vpos": 126, "vneg": 127, "vlow": 213},
+      "inputs": {"duty": "xfc5B_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1359,7 +1704,7 @@
       "class": "Bridge",
       "id": "xfc5C",
       "buses": {"bus": 51, "vpos": 128, "vneg": 129},
-      "inputs": {"theta": "meter5A.theta", "mdq": "xfc5C_ctrl.mdq"},
+      "inputs": {"theta": "meter5C.theta", "mdq": "xfc5C_ctrl.mdq"},
       "params": {
         "N": 3,
         "Rs": 0.002,
@@ -1372,15 +1717,36 @@
       }
     },
     {
+      "class": "DcLinkControl",
+      "id": "xfc5C_link",
+      "inputs": {"vpos": 128, "vneg": 129, "q": "meter5C.q"},
+      "params": {"Kvp": 4.5e-05, "Kvi": 0.00012, "Kqp": 0.4, "Kqi": 75.0, "Imax": 0.1}
+    },
+    {
       "class": "CurrentControl",
       "id": "xfc5C_ctrl",
-      "inputs": {"vpos": 128, "vneg": 129, "vdq": "xfc5C.vodq", "idq": "xfc5C.idq", "omega": "meter5A.omega"},
+      "inputs": {
+        "vpos": 128,
+        "vneg": 129,
+        "vdq": "xfc5C.vodq",
+        "idq": "xfc5C.idq",
+        "omega": "meter5C.omega",
+        "ip": "xfc5C_link.ipcmd",
+        "iq": "xfc5C_link.iqcmd"
+      },
       "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcPowerControl",
+      "id": "xfc5C_power",
+      "inputs": {"vlow": 214, "vneg": 129, "i": "xfc5C_dc.i"},
+      "params": {"Tp": 0.00025, "Kp": 6.0, "Ki": 2400.0}
     },
     {
       "class": "DcDc",
       "id": "xfc5C_dc",
       "buses": {"vpos": 128, "vneg": 129, "vlow": 214},
+      "inputs": {"duty": "xfc5C_power.duty"},
       "params": {
         "R": 0.003,
         "L": 0.0003,
@@ -1423,6 +1789,18 @@
       "inputs": {"v": 51, "i": "xfc5A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["p"]
+    },
+    {
+      "class": "Pmu",
+      "id": "meter5B",
+      "inputs": {"v": 51, "i": "xfc5B.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
+    },
+    {
+      "class": "Pmu",
+      "id": "meter5C",
+      "inputs": {"v": 51, "i": "xfc5C.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}}
     },
     {
       "class": "Transformer",
