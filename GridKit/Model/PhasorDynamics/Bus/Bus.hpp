@@ -60,6 +60,11 @@ namespace GridKit
 
       void updateTime(RealT t, RealT a) override final;
 
+      bool hasFaults() const override final
+      {
+        return !faults_.empty();
+      }
+
       virtual BusTypeT BusType() const override final
       {
         return BusTypeT::DEFAULT;

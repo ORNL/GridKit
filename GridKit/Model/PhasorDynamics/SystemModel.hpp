@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -149,6 +150,8 @@ namespace GridKit
       SignalNodeSetT            signal_nodes_;
       std::vector<ComponentT*>  components_;
       std::vector<SystemModel*> subsystems_;
+
+      std::optional<std::vector<BusT*>> fault_buses_;
 
       /// Component labels (device class and case-file ID), by gridkit_component_id
       std::vector<std::string> component_labels_;

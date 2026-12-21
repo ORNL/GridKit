@@ -245,7 +245,13 @@ namespace GridKit
 
       virtual int setBusID(IdxT) = 0;
 
-      /// Schedule fault application or clearing at time [s].
+      /// Whether any fault events are scheduled on this bus.
+      virtual bool hasFaults() const
+      {
+        return false;
+      }
+
+      /// Schedule a fault at time [s] before the first system time update.
       virtual int setFault(bool /* status */, RealT /* R */, RealT /* X */, RealT /* time */, RealT /* transition_time */ = DEFAULT_FAULT_TRANSITION_TIME)
       {
         Log::error() << "Faults are not supported by this bus type\n";

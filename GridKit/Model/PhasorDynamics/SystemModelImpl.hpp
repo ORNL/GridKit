@@ -637,6 +637,7 @@ namespace GridKit
     {
       int status = 0;
 
+      fault_buses_.reset();
       for (const auto& bus : buses_)
       {
         status += bus->initialize();
@@ -851,7 +852,21 @@ namespace GridKit
     {
       time_  = t;
       alpha_ = a;
-      for (const auto& bus : buses_)
+
+      // Faults can be scheduled after initialization, before integration starts.
+      if (!fault_buses_)
+      {
+        auto& buses = fault_buses_.emplace();
+        for (auto* bus : buses_)
+        {
+          if (bus->hasFaults())
+          {
+            buses.push_back(bus);
+          }
+        }
+      }
+
+      for (auto* bus : *fault_buses_)
       {
         bus->updateTime(t, a);
       }

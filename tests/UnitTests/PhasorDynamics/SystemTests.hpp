@@ -246,12 +246,21 @@ namespace GridKit
 
         system.allocate();
         system.initialize();
+        system.updateTime(0.0, 0.0);
         system.evaluateResidual();
 
         success *= isEqual(bus1.Ir(), Ir1);
         success *= isEqual(bus1.Ii(), Ii1);
         success *= isEqual(bus2.Ir(), Ir2);
         success *= isEqual(bus2.Ii(), Ii2);
+
+        // Schedule a fault after reinitializing a previously unfaulted system.
+        success *= system.initialize() == 0;
+        success *= bus2.setFault(true, 1.0, 0.0, 1.0) == 0;
+        system.updateTime(1.0, 0.0);
+        success *= system.evaluateResidual() == 0;
+        success *= isEqual(Ir2 - bus2.Ir(), 0.5 * Vr2);
+        success *= isEqual(Ii2 - bus2.Ii(), 0.5 * Vi2);
 
         return success.report(__func__);
       }
