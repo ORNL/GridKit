@@ -61,6 +61,8 @@ Model | Required initial values
 `Machine` | `theta`, `omega`, `pm`, `efd`, `i`, `id`, `iq`, `i0`, `ifd`, `i1d`, `i1q`, `i2q`, `te`
 `Transformer` | `i1`, `i2`, `e1`, `e2`, `im1`, `im2`, `iw1`, `iw2`
 `Park` | `abc`, `theta`, `dq`, `axis`
+[Bridge](Component/Converter/Bridge/README.md) | `i`, `vo`, `ig`, `theta`, `mdq`
+[CurrentControl](Component/Controller/CurrentControl/README.md) | `vpos`, `vneg`, `vdq`, `idq`, `omega`, `axis`, `ip`, `iq`, `mdq`
 `Regca` | `vt`, `theta`, `ipcmd`, `iqcmd`, `i`
 [Controllers](Component/Controller/README.md) | All inputs and the variables listed under “Read by other models”
 

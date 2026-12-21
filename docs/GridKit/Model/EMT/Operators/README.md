@@ -5,6 +5,7 @@
 :titlesonly:
 :hidden:
 
+PWM <Modulation/PWM/README>
 Rational <Rational/README>
 Reference <Reference/README>
 Shift <Shift/README>

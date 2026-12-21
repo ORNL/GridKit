@@ -7,7 +7,7 @@
 | Example | Description |
 | --- | --- |
 | [ThreeBusBasic](Toy/ThreeBusBasic/README.md) | Line energization. |
-| [ReintegrateRLC](ReintegrateRLC/README.md) | Battery energization and numerical damping at three step sizes. |
+| [ReintegrateRLC](ReintegrateRLC/README.md) | Battery energization at three output intervals. |
 | [XFC15](XFC15/README.md) | Power and voltage steps in a five-station charging network. |
 | [MARSPittsburg](MARSPittsburg/README.md) | Three-phase and A–B faults on a reduced 220 kV grid. |
 | [SystemResponse](SystemResponse/README.md) | Phase waveforms, one-cycle RMS values and frequency response for each EMT case. |

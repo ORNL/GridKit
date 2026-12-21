@@ -4,7 +4,7 @@
     "format_revision": 0,
     "case_name": "XFC15",
     "case_description": "Five 34.5 kV feeders supplying fifteen 480 V fast chargers",
-    "case_comments": "Debnath and Choi, Figs. 2-3. Synthetic feeder and transformer impedances. Each charger draws 1 MW initially using a current-controlled AC equivalent."
+    "case_comments": "Debnath and Choi, Figs. 2-3. Fifteen 1 MW PWM rectifiers with assumed LCL filters, DC terminations, feeders and transformers."
   },
   "params": {"freq_base": 60.0, "va_base": 15000000.0},
   "buses": [
@@ -93,83 +93,298 @@
       "class": "Bus",
       "name": "Station 5",
       "params": {"N": 3, "kv": 0.48}
+    },
+    {
+      "number": 100,
+      "class": "Bus",
+      "name": "xfc1A DC pos",
+      "params": {"N": 1, "kv": 0.6},
+      "mon": ["v"]
+    },
+    {
+      "number": 101,
+      "class": "Bus",
+      "name": "xfc1A DC neg",
+      "params": {"N": 1, "kv": 0.6},
+      "mon": ["v"]
+    },
+    {
+      "number": 102,
+      "class": "Bus",
+      "name": "xfc1B DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 103,
+      "class": "Bus",
+      "name": "xfc1B DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 104,
+      "class": "Bus",
+      "name": "xfc1C DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 105,
+      "class": "Bus",
+      "name": "xfc1C DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 106,
+      "class": "Bus",
+      "name": "xfc2A DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 107,
+      "class": "Bus",
+      "name": "xfc2A DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 108,
+      "class": "Bus",
+      "name": "xfc2B DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 109,
+      "class": "Bus",
+      "name": "xfc2B DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 110,
+      "class": "Bus",
+      "name": "xfc2C DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 111,
+      "class": "Bus",
+      "name": "xfc2C DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 112,
+      "class": "Bus",
+      "name": "xfc3A DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 113,
+      "class": "Bus",
+      "name": "xfc3A DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 114,
+      "class": "Bus",
+      "name": "xfc3B DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 115,
+      "class": "Bus",
+      "name": "xfc3B DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 116,
+      "class": "Bus",
+      "name": "xfc3C DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 117,
+      "class": "Bus",
+      "name": "xfc3C DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 118,
+      "class": "Bus",
+      "name": "xfc4A DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 119,
+      "class": "Bus",
+      "name": "xfc4A DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 120,
+      "class": "Bus",
+      "name": "xfc4B DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 121,
+      "class": "Bus",
+      "name": "xfc4B DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 122,
+      "class": "Bus",
+      "name": "xfc4C DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 123,
+      "class": "Bus",
+      "name": "xfc4C DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 124,
+      "class": "Bus",
+      "name": "xfc5A DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 125,
+      "class": "Bus",
+      "name": "xfc5A DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 126,
+      "class": "Bus",
+      "name": "xfc5B DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 127,
+      "class": "Bus",
+      "name": "xfc5B DC neg",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 128,
+      "class": "Bus",
+      "name": "xfc5C DC pos",
+      "params": {"N": 1, "kv": 0.6}
+    },
+    {
+      "number": 129,
+      "class": "Bus",
+      "name": "xfc5C DC neg",
+      "params": {"N": 1, "kv": 0.6}
     }
   ],
   "devices": [
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "xfc1A",
-      "buses": {"bus": 11},
-      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "buses": {"bus": 11, "vpos": 100, "vneg": 101},
+      "inputs": {"theta": "meter1A.theta", "mdq": "xfc1A_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       },
-      "mon": ["ip", "i"]
+      "mon": ["i", "vo", "ig", "s"]
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc1A_ctrl",
+      "inputs": {"vpos": 100, "vneg": 101, "vdq": "xfc1A.vodq", "idq": "xfc1A.idq", "omega": "meter1A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1A_pos",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1A_neg",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc1B",
-      "buses": {"bus": 11},
-      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "buses": {"bus": 11, "vpos": 102, "vneg": 103},
+      "inputs": {"theta": "meter1A.theta", "mdq": "xfc1B_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc1B_ctrl",
+      "inputs": {"vpos": 102, "vneg": 103, "vdq": "xfc1B.vodq", "idq": "xfc1B.idq", "omega": "meter1A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1B_pos",
+      "buses": {"bus": 102},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1B_neg",
+      "buses": {"bus": 103},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc1C",
-      "buses": {"bus": 11},
-      "inputs": {"vt": "meter1A.vrms", "theta": "meter1A.theta"},
+      "buses": {"bus": 11, "vpos": 104, "vneg": 105},
+      "inputs": {"theta": "meter1A.theta", "mdq": "xfc1C_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
+    },
+    {
+      "class": "CurrentControl",
+      "id": "xfc1C_ctrl",
+      "inputs": {"vpos": 104, "vneg": 105, "vdq": "xfc1C.vodq", "idq": "xfc1C.idq", "omega": "meter1A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1C_pos",
+      "buses": {"bus": 104},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc1C_neg",
+      "buses": {"bus": 105},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
     },
     {
       "class": "Pmu",
       "id": "meter1A",
-      "inputs": {"v": 11, "i": "xfc1A.i"},
+      "inputs": {"v": 11, "i": "xfc1A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["vrms", "p"]
     },
@@ -196,78 +411,111 @@
       }
     },
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "xfc2A",
-      "buses": {"bus": 21},
-      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "buses": {"bus": 21, "vpos": 106, "vneg": 107},
+      "inputs": {"theta": "meter2A.theta", "mdq": "xfc2A_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc2A_ctrl",
+      "inputs": {"vpos": 106, "vneg": 107, "vdq": "xfc2A.vodq", "idq": "xfc2A.idq", "omega": "meter2A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2A_pos",
+      "buses": {"bus": 106},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2A_neg",
+      "buses": {"bus": 107},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc2B",
-      "buses": {"bus": 21},
-      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "buses": {"bus": 21, "vpos": 108, "vneg": 109},
+      "inputs": {"theta": "meter2A.theta", "mdq": "xfc2B_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc2B_ctrl",
+      "inputs": {"vpos": 108, "vneg": 109, "vdq": "xfc2B.vodq", "idq": "xfc2B.idq", "omega": "meter2A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2B_pos",
+      "buses": {"bus": 108},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2B_neg",
+      "buses": {"bus": 109},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc2C",
-      "buses": {"bus": 21},
-      "inputs": {"vt": "meter2A.vrms", "theta": "meter2A.theta"},
+      "buses": {"bus": 21, "vpos": 110, "vneg": 111},
+      "inputs": {"theta": "meter2A.theta", "mdq": "xfc2C_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
+    },
+    {
+      "class": "CurrentControl",
+      "id": "xfc2C_ctrl",
+      "inputs": {"vpos": 110, "vneg": 111, "vdq": "xfc2C.vodq", "idq": "xfc2C.idq", "omega": "meter2A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2C_pos",
+      "buses": {"bus": 110},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc2C_neg",
+      "buses": {"bus": 111},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
     },
     {
       "class": "Pmu",
       "id": "meter2A",
-      "inputs": {"v": 21, "i": "xfc2A.i"},
+      "inputs": {"v": 21, "i": "xfc2A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["p"]
     },
@@ -294,78 +542,111 @@
       }
     },
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "xfc3A",
-      "buses": {"bus": 31},
-      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "buses": {"bus": 31, "vpos": 112, "vneg": 113},
+      "inputs": {"theta": "meter3A.theta", "mdq": "xfc3A_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc3A_ctrl",
+      "inputs": {"vpos": 112, "vneg": 113, "vdq": "xfc3A.vodq", "idq": "xfc3A.idq", "omega": "meter3A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3A_pos",
+      "buses": {"bus": 112},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3A_neg",
+      "buses": {"bus": 113},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc3B",
-      "buses": {"bus": 31},
-      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "buses": {"bus": 31, "vpos": 114, "vneg": 115},
+      "inputs": {"theta": "meter3A.theta", "mdq": "xfc3B_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc3B_ctrl",
+      "inputs": {"vpos": 114, "vneg": 115, "vdq": "xfc3B.vodq", "idq": "xfc3B.idq", "omega": "meter3A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3B_pos",
+      "buses": {"bus": 114},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3B_neg",
+      "buses": {"bus": 115},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc3C",
-      "buses": {"bus": 31},
-      "inputs": {"vt": "meter3A.vrms", "theta": "meter3A.theta"},
+      "buses": {"bus": 31, "vpos": 116, "vneg": 117},
+      "inputs": {"theta": "meter3A.theta", "mdq": "xfc3C_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
+    },
+    {
+      "class": "CurrentControl",
+      "id": "xfc3C_ctrl",
+      "inputs": {"vpos": 116, "vneg": 117, "vdq": "xfc3C.vodq", "idq": "xfc3C.idq", "omega": "meter3A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3C_pos",
+      "buses": {"bus": 116},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc3C_neg",
+      "buses": {"bus": 117},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
     },
     {
       "class": "Pmu",
       "id": "meter3A",
-      "inputs": {"v": 31, "i": "xfc3A.i"},
+      "inputs": {"v": 31, "i": "xfc3A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["p"]
     },
@@ -392,78 +673,111 @@
       }
     },
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "xfc4A",
-      "buses": {"bus": 41},
-      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "buses": {"bus": 41, "vpos": 118, "vneg": 119},
+      "inputs": {"theta": "meter4A.theta", "mdq": "xfc4A_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc4A_ctrl",
+      "inputs": {"vpos": 118, "vneg": 119, "vdq": "xfc4A.vodq", "idq": "xfc4A.idq", "omega": "meter4A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4A_pos",
+      "buses": {"bus": 118},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4A_neg",
+      "buses": {"bus": 119},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc4B",
-      "buses": {"bus": 41},
-      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "buses": {"bus": 41, "vpos": 120, "vneg": 121},
+      "inputs": {"theta": "meter4A.theta", "mdq": "xfc4B_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc4B_ctrl",
+      "inputs": {"vpos": 120, "vneg": 121, "vdq": "xfc4B.vodq", "idq": "xfc4B.idq", "omega": "meter4A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4B_pos",
+      "buses": {"bus": 120},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4B_neg",
+      "buses": {"bus": 121},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc4C",
-      "buses": {"bus": 41},
-      "inputs": {"vt": "meter4A.vrms", "theta": "meter4A.theta"},
+      "buses": {"bus": 41, "vpos": 122, "vneg": 123},
+      "inputs": {"theta": "meter4A.theta", "mdq": "xfc4C_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
+    },
+    {
+      "class": "CurrentControl",
+      "id": "xfc4C_ctrl",
+      "inputs": {"vpos": 122, "vneg": 123, "vdq": "xfc4C.vodq", "idq": "xfc4C.idq", "omega": "meter4A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4C_pos",
+      "buses": {"bus": 122},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc4C_neg",
+      "buses": {"bus": 123},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
     },
     {
       "class": "Pmu",
       "id": "meter4A",
-      "inputs": {"v": 41, "i": "xfc4A.i"},
+      "inputs": {"v": 41, "i": "xfc4A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["p"]
     },
@@ -490,78 +804,111 @@
       }
     },
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "xfc5A",
-      "buses": {"bus": 51},
-      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "buses": {"bus": 51, "vpos": 124, "vneg": 125},
+      "inputs": {"theta": "meter5A.theta", "mdq": "xfc5A_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc5A_ctrl",
+      "inputs": {"vpos": 124, "vneg": 125, "vdq": "xfc5A.vodq", "idq": "xfc5A.idq", "omega": "meter5A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5A_pos",
+      "buses": {"bus": 124},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5A_neg",
+      "buses": {"bus": 125},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc5B",
-      "buses": {"bus": 51},
-      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "buses": {"bus": 51, "vpos": 126, "vneg": 127},
+      "inputs": {"theta": "meter5A.theta", "mdq": "xfc5B_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
     },
     {
-      "class": "Regca",
+      "class": "CurrentControl",
+      "id": "xfc5B_ctrl",
+      "inputs": {"vpos": 126, "vneg": 127, "vdq": "xfc5B.vodq", "idq": "xfc5B.idq", "omega": "meter5A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5B_pos",
+      "buses": {"bus": 126},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5B_neg",
+      "buses": {"bus": 127},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "Bridge",
       "id": "xfc5C",
-      "buses": {"bus": 51},
-      "inputs": {"vt": "meter5A.vrms", "theta": "meter5A.theta"},
+      "buses": {"bus": 51, "vpos": 128, "vneg": 129},
+      "inputs": {"theta": "meter5A.theta", "mdq": "xfc5C_ctrl.mdq"},
       "params": {
-        "V": 480.0,
-        "mva": 1.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
       }
+    },
+    {
+      "class": "CurrentControl",
+      "id": "xfc5C_ctrl",
+      "inputs": {"vpos": 128, "vneg": 129, "vdq": "xfc5C.vodq", "idq": "xfc5C.idq", "omega": "meter5A.omega"},
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5C_pos",
+      "buses": {"bus": 128},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [0.0], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "xfc5C_neg",
+      "buses": {"bus": 129},
+      "params": {"N": 1, "E": [419.95253763902], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[50.0]], "E": [[0.02]]}}
     },
     {
       "class": "Pmu",
       "id": "meter5A",
-      "inputs": {"v": 51, "i": "xfc5A.i"},
+      "inputs": {"v": 51, "i": "xfc5A.ig"},
       "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
       "mon": ["p"]
     },

@@ -1,6 +1,8 @@
 # Controller Models
 
-Controller models are the [controllers](../../../Controller/README.md) as EMT
+[CurrentControl](CurrentControl/README.md) regulates the converter current in dq coordinates.
+
+The following models are the [controllers](../../../Controller/README.md) as EMT
 components. A controller has no bus. Its internal variables are scalars, and
 so are its inputs other than the phase voltages `v` and currents `i` of
 `Esst4b`. An input of another model reads an internal variable by name.

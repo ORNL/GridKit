@@ -4,7 +4,7 @@
     "format_revision": 0,
     "case_name": "MARSPittsburg",
     "case_description": "Pittsburg 220 kV AC fault study with a 100 MW AC injection",
-    "case_comments": "ORNL/TM-2022/2572, Figs. 10, 16 and 17. Synthetic two-section grid and fault impedances. Fixed source frequency, no VSG, MMC or DC system."
+    "case_comments": "ORNL/TM-2022/2572, Figs. 10, 16 and 17. Two-level PWM equivalent with assumed LCL capacitance, DC supply, network and fault impedances. No MMC or VSG."
   },
   "params": {"freq_base": 60.0, "va_base": 400000000.0},
   "buses": [
@@ -38,42 +38,70 @@
       "class": "Bus",
       "name": "A-B fault",
       "params": {"N": 3, "kv": 220.0}
+    },
+    {
+      "number": 100,
+      "class": "Bus",
+      "name": "plant DC pos",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
+    },
+    {
+      "number": 101,
+      "class": "Bus",
+      "name": "plant DC neg",
+      "params": {"N": 1, "kv": 200.0},
+      "mon": ["v"]
     }
   ],
   "devices": [
     {
-      "class": "Regca",
+      "class": "Bridge",
       "id": "plant",
-      "buses": {"bus": 3},
-      "inputs": {
-        "vt": "pcc.vrms",
-        "theta": "pcc.theta",
-        "ipcmd": "control.ipcmd",
-        "iqcmd": "control.iqcmd"
-      },
+      "buses": {"bus": 3, "vpos": 100, "vneg": 101},
+      "inputs": {"theta": "pcc.theta", "mdq": "plant_ctrl.mdq"},
       "params": {
-        "V": 220000.0,
-        "mva": 400.0,
-        "Tg": 0.005,
-        "TM": 0.02,
-        "Rqmax": 0.0,
-        "Rqmin": 0.0,
-        "Rpmax": 10.0,
-        "IL1": 1.2,
-        "VL0": 0.5,
-        "VL1": 0.9,
-        "VA0": 0.4,
-        "VA1": 0.8,
-        "Vhvmax": 1.2,
-        "Khv": 0.0,
-        "Qmin": -1.0
+        "N": 3,
+        "Rs": 0.1,
+        "Ls": 0.03,
+        "C": 1e-06,
+        "Rd": 40.0,
+        "Rg": 0.83333,
+        "Lg": 0.04,
+        "pwm": {"N": 3, "fc": 4500, "mu": 112500.0, "injection": true}
       },
-      "mon": ["i"]
+      "mon": ["i", "vo", "ig", "s"]
+    },
+    {
+      "class": "CurrentControl",
+      "id": "plant_ctrl",
+      "inputs": {
+        "vpos": 100,
+        "vneg": 101,
+        "vdq": "plant.vodq",
+        "idq": "plant.idq",
+        "omega": "pcc.omega",
+        "ip": "control.ipcmd",
+        "iq": "control.iqcmd"
+      },
+      "params": {"V": 220000.0, "Kp": 24.0, "Ki": 1920.0, "L": 0.03, "C": 1e-06, "Mmax": 1.15}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "plant_pos",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "E": [141768.411358069], "phi": [0.0], "omega": 0.0, "Y": {"D": [[0.2]], "E": [[0.0001]]}}
+    },
+    {
+      "class": "VoltageSource",
+      "id": "plant_neg",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "E": [141768.411358069], "phi": [3.14159265358979], "omega": 0.0, "Y": {"D": [[0.2]], "E": [[0.0001]]}}
     },
     {
       "class": "Pmu",
       "id": "pcc",
-      "inputs": {"v": 3, "i": "plant.i"},
+      "inputs": {"v": 3, "i": "plant.ig"},
       "params": {"pll": {"Kp": 0.000549212946812372, "Ki": 0.0137303236703093}},
       "mon": ["vrms", "p", "q"]
     },

@@ -1,3 +1,5 @@
+add_subdirectory(CurrentControl)
+
 gridkit_add_library(
   emt_controllers
   SOURCES ControllerEnzyme.cpp

@@ -5,6 +5,7 @@
 :titlesonly:
 :hidden:
 
+Bridge <Bridge/README>
 Regca <Regca/README>
 ```
 

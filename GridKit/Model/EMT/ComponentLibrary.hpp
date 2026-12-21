@@ -19,6 +19,7 @@
 #include <GridKit/Model/EMT/Component/Switch/Switch.hpp>
 #include <GridKit/Model/EMT/Operators/Rational/VectorFit/VectorFit.hpp>
 #ifdef GRIDKIT_ENABLE_ENZYME
+#include <GridKit/Model/EMT/Component/Controller/CurrentControl/CurrentControl.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esdc1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst1a.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Esst4b.hpp>
@@ -34,6 +35,7 @@
 #include <GridKit/Model/EMT/Component/Controller/Repca.hpp>
 #include <GridKit/Model/EMT/Component/Controller/SexsPti.hpp>
 #include <GridKit/Model/EMT/Component/Controller/Tgov1.hpp>
+#include <GridKit/Model/EMT/Component/Converter/Bridge/Bridge.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
@@ -59,6 +61,8 @@ namespace GridKit
         visit(std::type_identity<LoadRLC<ScalarT, IdxT>>{}, LOADRLC_MANIFEST);
         visit(std::type_identity<LoadZ<ScalarT, IdxT>>{}, LOADZ_MANIFEST);
 #ifdef GRIDKIT_ENABLE_ENZYME
+        visit(std::type_identity<Bridge<ScalarT, IdxT>>{}, BRIDGE_MANIFEST);
+        visit(std::type_identity<CurrentControl<ScalarT, IdxT>>{}, CURRENTCONTROL_MANIFEST);
         visit(std::type_identity<Esdc1a<ScalarT, IdxT>>{}, ESDC1A_MANIFEST);
         visit(std::type_identity<Esst1a<ScalarT, IdxT>>{}, ESST1A_MANIFEST);
         visit(std::type_identity<Esst4b<ScalarT, IdxT>>{}, ESST4B_MANIFEST);

@@ -9,7 +9,8 @@ arrows in the figure. The unit-length `LineLumped` elements use total R and L.
 
 The [examples](../../../examples/EMT/ReintegrateRLC) close `S1` at 10 ms
 from an unenergized state. Subtract 10 ms from monitor time to compare the
-next 0.5 s with Figure 5. IDA uses order one with fixed steps of 100 µs,
-1 ms and 10 ms. The references sample an independent backward Euler solve
-for the two capacitor voltages and four inductor currents. Battery current
-is the sum of the three `L43` currents minus the `L21` current.
+next 0.5 s with Figure 5. Adaptive IDA samples the
+solution every 100 µs, 1 ms or 10 ms. The reference files use the matrix
+exponential of the linear circuit after closing for both capacitor voltages
+and all four inductor currents. Battery current is the sum of the three
+`L43` currents minus the `L21` current.
