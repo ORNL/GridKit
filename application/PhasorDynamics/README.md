@@ -37,4 +37,10 @@ Each event group describes a system event that occurs at a given time point
   `bus`              | Number of the faulted bus (omitted for `ContingencyAnalysis`, which faults every bus in turn using the same `R` and `X`)
   `R`                | Fault resistance in per unit (required for "fault_on")
   `X`                | Fault reactance in per unit (required for "fault_on")
+  `rise_time`        | Time in seconds for "fault_on" to rise from 10% to 90%
+  `fall_time`        | Time in seconds for "fault_off" to fall from 90% to 10%
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
+
+Each [sigmoid](../../GridKit/CommonMath.md#logistic-function) is centered at `time`.
+Both durations are optional and must be positive. They default to
+$2\ln(9)/(16\,\mathrm{MU})$ seconds (about 1.144 ms at `MU = 240`).

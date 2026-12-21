@@ -171,6 +171,7 @@ namespace GridKit
         {
           return server ? std::pair{bus->Ir(), bus->Ii()} : std::pair{bus->Vr(), bus->Vi()};
         };
+        scheduleFaults(sys, study.events);
         const auto [real_id, imag_id] = inputSignalIds(data, bus_id, server);
         auto* real_input              = sys.getSignalNode(real_id);
         auto* imag_input              = sys.getSignalNode(imag_id);
@@ -299,12 +300,20 @@ namespace GridKit
               t = end;
             }
           };
+          // A scheduled fault is part of the residual, a branch switch needs a restart.
+          auto apply = [&](const PhasorDynamics::SystemEvent& system_event)
+          {
+            if (!system_event.isFault())
+            {
+              switchBranch(sys, system_event);
+              ida.initializeSimulation(t);
+              sys.evaluateResidual();
+            }
+          };
           while (event != study.events.end() && event->time < target - epsilon)
           {
             advance(std::min(event->time, target));
-            applyEvent(sys, *event++);
-            ida.initializeSimulation(t);
-            sys.evaluateResidual();
+            apply(*event++);
           }
           advance(target);
           // The client sends its voltage before applying events at the
@@ -318,9 +327,7 @@ namespace GridKit
           }
           while (event != study.events.end() && event->time <= target + epsilon)
           {
-            applyEvent(sys, *event++);
-            ida.initializeSimulation(t);
-            sys.evaluateResidual();
+            apply(*event++);
           }
           if (server)
           {

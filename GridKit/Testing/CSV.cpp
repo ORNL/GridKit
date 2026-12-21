@@ -2,8 +2,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
+#include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <GridKit/Testing/CSV.hpp>
@@ -62,13 +65,40 @@ namespace GridKit
       auto var_labels = std::span{next(begin(labels_a)), end(labels_a)};
       auto err        = makeErrorSet(error_type, var_labels, abs_threshold);
 
-      while (ifs_test && ifs_ref)
+      // A repeated reference time has no unique value to compare against.
+      std::unordered_map<double, std::size_t> reference_counts;
+      const auto                              data_start = ifs_ref.tellg();
+      for (double time; ifs_ref >> time;)
       {
-        std::getline(ifs_test, line_test);
-        std::getline(ifs_ref, line_ref);
-        if (!(ifs_test && ifs_ref))
+        ++reference_counts[time];
+        ifs_ref.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+      }
+      ifs_ref.clear();
+      ifs_ref.seekg(data_start);
+
+      // The two files can have different numbers of samples at a discontinuity.
+      auto nextSample = [&](std::ifstream& file) -> std::optional<OutputAtTime>
+      {
+        std::string line;
+        while (std::getline(file, line))
         {
-          if (ifs_test || ifs_ref)
+          OutputAtTime sample(Tokenizer<double>(line, ',')());
+          const auto   count = reference_counts.find(sample.t);
+          if (count == reference_counts.end() || count->second == 1)
+          {
+            return sample;
+          }
+        }
+        return std::nullopt;
+      };
+
+      while (true)
+      {
+        const auto d_test = nextSample(ifs_test);
+        const auto d_ref  = nextSample(ifs_ref);
+        if (!d_test || !d_ref)
+        {
+          if (d_test || d_ref)
           {
             Log::error() << "Files \"" << f_test << "\" and \"" << f_ref
                          << "\" have different lengths." << std::endl;
@@ -76,10 +106,7 @@ namespace GridKit
           break;
         }
 
-        OutputAtTime d_test(Tokenizer<double>(line_test, ',')());
-        OutputAtTime d_ref(Tokenizer<double>(line_ref, ',')());
-
-        err->push(d_test, d_ref);
+        err->push(*d_test, *d_ref);
       }
 
       err->wrap();

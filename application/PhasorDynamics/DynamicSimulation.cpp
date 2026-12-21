@@ -30,19 +30,6 @@ int runApplication(int argc, const char* argv[])
   checkCommandLine(argc, "DynamicSimulation");
   auto study = parseStudyData(argv[1]);
 
-  using EventType = SystemEvent::Type;
-
-  for (const auto& event : study.events)
-  {
-    if ((event.type == EventType::FAULT_ON || event.type == EventType::FAULT_OFF)
-        && event.bus == GridKit::INVALID_INDEX<index_type>)
-    {
-      Log::error() << "Fault event at time " << event.time
-                   << " requires a bus number\n";
-      return 1;
-    }
-  }
-
   // Split the case into subsystems by the partition file, if any
   if (!study.partition_file.empty())
   {
@@ -53,6 +40,7 @@ int runApplication(int argc, const char* argv[])
 
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study.model_data);
+  scheduleFaults(sys, study.events);
   sys.allocate();
 
   // Set up simulation
@@ -67,23 +55,7 @@ int runApplication(int argc, const char* argv[])
   // Start timer
   real_type start = static_cast<real_type>(clock());
 
-  // Initialize simulation for first run
-  auto      dt_monitor = study.dt_monitor;
-  real_type final_time = study.tmax;
-  ida.initializeSimulation(0.0);
-  for (const auto& event : study.events)
-  {
-    // Run to event time
-    ida.runSimulation(event.time, dt_monitor);
-
-    applyEvent(sys, event);
-
-    // Re-initialize simulation at event time
-    ida.initializeSimulation(event.time);
-  }
-
-  // Run to final time
-  ida.runSimulation(final_time, dt_monitor);
+  simulate(ida, sys, study);
 
   real_type stop = static_cast<real_type>(clock());
 
@@ -97,7 +69,7 @@ int runApplication(int argc, const char* argv[])
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
 
   // Report the outcome of the integration
-  Log::summary() << "IDA reached t = " << final_time << '\n';
+  Log::summary() << "IDA reached t = " << study.tmax << '\n';
   if (study.output_file.empty() || study.reference_file.empty())
   {
     Log::summary() << "The solution was not compared to a reference\n";

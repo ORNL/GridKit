@@ -220,6 +220,8 @@ namespace GridKit
 
         // Get access to the faulted bus
         auto* bus = sys.getBus(fault_bus);
+        bus->setFault(true, R, X, 1.0, 1e-5);
+        bus->clearFault(1.1, 1e-5);
 
         // Set time step to 1/4 of a 60Hz cycle
         real_type dt = 1.0 / 4.0 / 60.0;
@@ -230,18 +232,9 @@ namespace GridKit
                          static_cast<RealT>(1.0e-9));
         ida.configureSimulation();
 
-        // Run for 1s
         ida.initializeSimulation(0.0, true);
-        ida.runSimulation(1.0, dt);
-
-        // Introduce fault and run for the next 0.1s
-        bus->setFault(true, R, X);
-        ida.initializeSimulation(1.0);
-        ida.runSimulation(1.1, dt);
-
-        // Clear the fault and run until t = 10s.
-        bus->clearFault();
-        ida.initializeSimulation(1.1);
+        ida.runToStop(1.0, dt);
+        ida.runToStop(1.1, dt);
         ida.runSimulation(10.0, dt);
 
         sys.stopMonitor();

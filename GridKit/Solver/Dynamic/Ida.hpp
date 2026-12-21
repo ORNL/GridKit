@@ -72,13 +72,14 @@ namespace AnalysisManager
 
       int getStepCount(RealT tf, RealT dt) const;
 
-      int runSimulation(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {});
-      int runSimulationStep(RealT                       tf,
-                            RealT                       dt_monitor,
-                            int                         step,
-                            int                         nsteps,
-                            std::optional<StepCallback> callback = {});
-      int deleteSimulation();
+      int  runSimulation(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {});
+      void runToStop(RealT tf, RealT dt_monitor = 0, std::optional<StepCallback> step_callback = {});
+      int  runSimulationStep(RealT                       tf,
+                             RealT                       dt_monitor,
+                             int                         step,
+                             int                         nsteps,
+                             std::optional<StepCallback> callback = {});
+      int  deleteSimulation();
 
       int configureQuadrature();
       int initializeQuadrature();

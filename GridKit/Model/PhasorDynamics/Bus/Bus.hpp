@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include <GridKit/Model/PhasorDynamics/BusBase.hpp>
 
 namespace GridKit
@@ -48,13 +50,15 @@ namespace GridKit
       virtual ~Bus();
 
       virtual int setBusID(IdxT) override final;
-      virtual int setFault(bool status, RealT R, RealT X) override final;
+      virtual int setFault(bool status, RealT R, RealT X, RealT time, RealT transition_time = DEFAULT_FAULT_TRANSITION_TIME) override final;
       virtual int allocate() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
       virtual int initialize() override final;
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
+
+      void updateTime(RealT t, RealT a) override final;
 
       virtual BusTypeT BusType() const override final
       {
@@ -166,6 +170,13 @@ namespace GridKit
       /* Fault admittance */
       RealT fault_g_{0.0};
       RealT fault_b_{0.0};
+
+      struct Fault
+      {
+        RealT time, g, b, scale;
+      };
+
+      std::vector<Fault> faults_;
     };
 
   } // namespace PhasorDynamics
