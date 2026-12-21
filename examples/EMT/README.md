@@ -7,6 +7,7 @@
 | Example | Description |
 | --- | --- |
 | [ThreeBusBasic](Toy/ThreeBusBasic/README.md) | Line energization. |
+| [ReintegratePV](ReintegratePV/README.md) | Five-point PV array, boost converter and grid-connected inverter. |
 | [ReintegrateRLC](ReintegrateRLC/README.md) | Battery energization at three output intervals. |
 | [XFC15](XFC15/README.md) | Power and voltage steps in a five-station charging network. |
 | [MARSPittsburg](MARSPittsburg/README.md) | Three-phase and A–B faults on a reduced 220 kV grid. |
@@ -16,15 +17,26 @@
 ## Reference comparisons
 
 [XFC15](XFC15/README.md#reference-comparisons),
-[MARSPittsburg](MARSPittsburg/README.md#reference-comparisons) and
+[MARSPittsburg](MARSPittsburg/README.md#reference-comparisons),
+[ReintegratePV](ReintegratePV/README.md#reference-comparisons) and
 [ReintegrateRLC](ReintegrateRLC/README.md#reference-comparisons) show
 one signal per figure. Orange overlays the blue GridKit trace. Green
 shows GridKit minus reference with the same units and vertical span.
 The circle marks the largest absolute difference. Relative RMSE uses
 the reference RMS, and relative peak error uses its largest magnitude.
 
-Published traces are digitized estimates. Gaps mark unreadable samples.
-The RLC example also has an analytical reference.
+Each `reference/*.paper.csv` contains digitized estimates in seconds and
+the units shown in the plots. Gaps mark unreadable samples. Errors use
+the reference sample times. MARS also has phasor checkpoints and the RLC
+example has an analytical circuit solution.
+
+Run [plot.py](plot.py) with the monitor CSVs to regenerate the comparisons.
+With an Enzyme build, run the PV example from the repository root with
+
+```bash
+(cd examples/EMT/ReintegratePV && ../../../build/application/EMT/TransientSimulation ../../../build/examples/EMT/ReintegratePV/ReintegratePV.solver.json)
+python3 examples/EMT/plot.py examples/EMT/ReintegratePV/ReintegratePV.csv
+```
 
 ## LineDistributed
 

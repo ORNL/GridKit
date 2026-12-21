@@ -1,9 +1,7 @@
 # Battery energization
 
 The [RLC case](../../../cases/EMT/ReintegrateRLC/README.md) connects the
-battery at 10 ms. The plots start at closing. The left column shows 500 ms
-of the oscillatory response and the right column shows the first 100 ms
-of charging in the second branch.
+battery at 10 ms. The plots start at closing.
 
 The plots compare adaptive IDA at `rel_tol = 1e-3` with the analytical
 circuit solution. The three intervals set the monitor cadence. The
@@ -31,11 +29,11 @@ gives the reference at each sample. Each voltage link gives the RMSE.
 
 | Signal | 100 µs | 1 ms | 10 ms |
 | --- | --- | --- | --- |
-| 12 mF capacitor voltage | [63.6 mV](figures/ReintegrateRLC.100us.v1.png) | [45.5 mV](figures/ReintegrateRLC.1ms.v1.png) | [47.2 mV](figures/ReintegrateRLC.10ms.v1.png) |
-| 10 mF capacitor voltage | [0.187 mV](figures/ReintegrateRLC.100us.v2.png) | [0.097 mV](figures/ReintegrateRLC.1ms.v2.png) | [0.0867 mV](figures/ReintegrateRLC.10ms.v2.png) |
+| 12 mF capacitor voltage | [63.6 mV](figures/ReintegrateRLC.100us.v1.png) | [45.5 mV](figures/ReintegrateRLC.1ms.v1.png) | [46.8 mV](figures/ReintegrateRLC.10ms.v1.png) |
+| 10 mF capacitor voltage | [0.187 mV](figures/ReintegrateRLC.100us.v2.png) | [0.0969 mV](figures/ReintegrateRLC.1ms.v2.png) | [0.0858 mV](figures/ReintegrateRLC.10ms.v2.png) |
 
 Currents at 100 µs monitor intervals · [Battery](figures/ReintegrateRLC.100us.battery.png) · [4.5 mH](figures/ReintegrateRLC.100us.i21.png) · [9.6 mH](figures/ReintegrateRLC.100us.i43a.png) · [3.6 mH](figures/ReintegrateRLC.100us.i43b.png) · [100 mH](figures/ReintegrateRLC.100us.i43c.png)
 
 ## Voltage overview
 
-![Capacitor voltages at 100 µs, 1 ms and 10 ms](figures/ReintegrateRLC.voltages.png)
+![Capacitor voltages and analytical solution at 100 µs](figures/ReintegrateRLC.voltages.png)

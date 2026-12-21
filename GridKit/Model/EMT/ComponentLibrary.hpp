@@ -41,6 +41,7 @@
 #include <GridKit/Model/EMT/Component/Converter/DcDc/DcDc.hpp>
 #include <GridKit/Model/EMT/Component/Converter/Regca/Regca.hpp>
 #include <GridKit/Model/EMT/Component/Source/Machine/Machine.hpp>
+#include <GridKit/Model/EMT/Component/Source/PvArray/PvArray.hpp>
 #include <GridKit/Model/EMT/Component/Transformer/Transformer.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Park/Park.hpp>
 #include <GridKit/Model/EMT/Operators/Reference/Pll/Pll.hpp>
@@ -83,6 +84,7 @@ namespace GridKit
         visit(std::type_identity<Park<ScalarT, IdxT>>{}, PARK_MANIFEST);
         visit(std::type_identity<Pll<ScalarT, IdxT>>{}, PLL_MANIFEST);
         visit(std::type_identity<Pmu<ScalarT, IdxT>>{}, PMU_MANIFEST);
+        visit(std::type_identity<PvArray<ScalarT, IdxT>>{}, PVARRAY_MANIFEST);
         visit(std::type_identity<Reeca<ScalarT, IdxT>>{}, REECA_MANIFEST);
         visit(std::type_identity<Reecb<ScalarT, IdxT>>{}, REECB_MANIFEST);
         visit(std::type_identity<Regca<ScalarT, IdxT>>{}, REGCA_MANIFEST);

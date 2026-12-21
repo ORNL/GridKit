@@ -7,8 +7,8 @@ power consumption as positive. Negative inductor current charges the battery.
 ## Reference comparisons
 
 The orange curves below approximate the baseline traces in [Debnath and Choi](https://doi.org/10.1109/TPWRS.2022.3212639).
-GridKit starts under load. The comparisons omit startup and use 1 ms means
-for charger 1A and 0.5 ms means for the feeder network. Figure 10c compares
+GridKit starts under load. Comparisons use 1 ms means from 50 ms for
+charger 1A and 0.5 ms means from 30 ms for the feeder network. Figure 10c compares
 inverter power with the terminal PMU. Figure 15b includes the 118-bus grid,
 which this case omits.
 
@@ -25,15 +25,14 @@ leaves it unchanged. Both hold the DC voltage reference at 1,200 V and
 the reactive power reference at zero. The control traces average one
 200 µs bridge carrier period. Current orders use the 15 MVA system base.
 
-![Charger 1A power, duty, DC link voltage, current orders and reactive power](figures/XFC15.Controls.png)
+![Charger 1A charging power, duty and active current order](figures/XFC15.Controls.png)
 
 ![Three-phase LCL capacitor voltages around the two steps](figures/XFC15.FilterVoltages.png)
 
 ## Event responses
 
-The left column shows each response with DC quantities averaged over
-the 100 µs DC–DC carrier period. The right column shows individual samples
-for charger 1A around the command.
+The left column shows feeder and charger measurements. The right column
+shows DC–DC switching in charger 1A around the command.
 
 ### Power step at ten chargers
 

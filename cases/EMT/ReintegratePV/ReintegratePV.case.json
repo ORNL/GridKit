@@ -1,0 +1,141 @@
+{
+  "header": {
+    "format_version": 0.2,
+    "format_revision": 0,
+    "case_name": "ReintegratePV",
+    "case_description": "Grid-connected photovoltaic inverter with a boost stage and LCL filter",
+    "case_comments": "Marthi et al., Fig. 2. Assumed array curve and equipment parameters, constant irradiance and boost duty."
+  },
+  "params": {"freq_base": 60.0, "va_base": 1000000.0},
+  "buses": [
+    {
+      "number": 1,
+      "class": "Bus",
+      "name": "Grid",
+      "params": {"N": 3, "kv": 0.48},
+      "mon": ["v"]
+    },
+    {
+      "number": 100,
+      "class": "Bus",
+      "name": "Positive rail",
+      "params": {"N": 1, "kv": 0.6},
+      "mon": ["v"]
+    },
+    {
+      "number": 101,
+      "class": "Bus",
+      "name": "Negative rail",
+      "params": {"N": 1, "kv": 0.6},
+      "mon": ["v"]
+    },
+    {
+      "number": 200,
+      "class": "Bus",
+      "name": "PV positive terminal",
+      "params": {"N": 1, "kv": 0.75},
+      "mon": ["v"]
+    }
+  ],
+  "devices": [
+    {
+      "class": "PvArray",
+      "id": "array",
+      "buses": {"vpos": 200, "vneg": 101},
+      "params": {"V": [0.0, 500.0, 735.0, 790.0, 920.0], "I": [1430.0, 1410.0, 1350.0, 1170.0, 0.0]},
+      "mon": ["i"]
+    },
+    {
+      "class": "LineLumped",
+      "id": "array_rc",
+      "buses": {"bus1": 200, "bus2": 101},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"poles": [[-0.1, 0.0]], "residues": [[[[100.0, 0.0]]]]}}
+    },
+    {
+      "class": "DcDc",
+      "id": "boost",
+      "buses": {"vpos": 100, "vneg": 101, "vlow": 200},
+      "params": {
+        "R": 0.003,
+        "L": 0.00022,
+        "pwm": {"N": 1, "fc": 10000.0, "mu": 250000.0, "alignment": 0.246907347559183, "injection": false}
+      },
+      "mon": ["i", "s"]
+    },
+    {
+      "class": "LineLumped",
+      "id": "bleeder",
+      "buses": {"bus1": 100, "bus2": 101},
+      "params": {"N": 1, "K": 1, "conductors": [1], "dx": 1.0, "Zp": {"D": [[1000.0]]}}
+    },
+    {
+      "class": "LoadRLC",
+      "id": "positive",
+      "buses": {"bus": 100},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "LoadRLC",
+      "id": "negative",
+      "buses": {"bus": 101},
+      "params": {"N": 1, "C": [0.02]}
+    },
+    {
+      "class": "Bridge",
+      "id": "inverter",
+      "buses": {"bus": 1, "vpos": 100, "vneg": 101},
+      "inputs": {"theta": "pcc.theta", "mdq": "current.mdq"},
+      "params": {
+        "N": 3,
+        "Rs": 0.002,
+        "Ls": 0.00015,
+        "C": 0.0006,
+        "Rd": 0.08,
+        "Rg": 0.003,
+        "Lg": 5e-05,
+        "pwm": {"N": 3, "fc": 5000.0, "mu": 125000.0, "injection": false}
+      },
+      "mon": ["i", "ig", "vo"]
+    },
+    {
+      "class": "CurrentControl",
+      "id": "current",
+      "inputs": {
+        "vpos": 100,
+        "vneg": 101,
+        "vdq": "inverter.vodq",
+        "idq": "inverter.idq",
+        "omega": "pcc.omega",
+        "ip": "link.ipcmd",
+        "iq": "link.iqcmd"
+      },
+      "params": {"V": 480.0, "Kp": 0.075, "Ki": 15.0, "L": 0.00015, "C": 0.0006, "Mmax": 1.0}
+    },
+    {
+      "class": "DcLinkControl",
+      "id": "link",
+      "inputs": {"vpos": 100, "vneg": 101, "q": "pcc.q"},
+      "params": {"Kvp": 0.001, "Kvi": 0.02, "Kqp": 0.1, "Kqi": 20.0, "Imax": 1.2},
+      "mon": ["ipcmd", "iqcmd"]
+    },
+    {
+      "class": "Pmu",
+      "id": "pcc",
+      "inputs": {"v": 1, "i": "inverter.ig"},
+      "params": {"pll": {"Kp": 0.255155181539914, "Ki": 6.37887953849786}},
+      "mon": ["vrms", "p", "q"]
+    },
+    {
+      "class": "VoltageSource",
+      "id": "grid",
+      "buses": {"bus": 1},
+      "params": {
+        "N": 3,
+        "E": [271.42685707887, 271.42685707887, 271.42685707887],
+        "phi": [-1.62663217837976, -3.72102728077296, 0.467762924013434],
+        "omega": 376.991118430775,
+        "Y": {"D": [[200.0, 0.0, 0.0], [0.0, 200.0, 0.0], [0.0, 0.0, 200.0]]}
+      }
+    }
+  ]
+}

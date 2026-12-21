@@ -6,6 +6,7 @@
 :hidden:
 
 Machine <Machine/README>
+PvArray <PvArray/README>
 VoltageSource <VoltageSource/README>
 ```
 

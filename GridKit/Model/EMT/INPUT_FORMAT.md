@@ -54,6 +54,7 @@ Model | Required initial values
 `Signal` | `s`, signal values
 `VectorFit` | `u` and `y`, input and output vectors, including unconnected ports
 `VoltageSource` | `i`, phase currents injected into the bus [A]
+[PvArray](Component/Source/PvArray/README.md) | `irradiance`, relative to reference irradiance [p.u.]
 `Pll` | `v`, `theta`, `omega`
 `Pmu` | `v`, `i`, `vrms`, `theta`, `omega`, `p`, `q`
 `Switch` | `i12`, `open` (0 closed, 1 open per phase)

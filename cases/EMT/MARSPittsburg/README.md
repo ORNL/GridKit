@@ -2,7 +2,9 @@
 
 This case uses the two π sections and midpoint fault of Figure 10 in
 *Multi-Port Autonomous Reconfigurable Solar Power Plant* (ORNL/TM-2022/2572).
-The plant starts at 223 kV and 100 MW. A 60 Hz source supplies the grid.
+The plant starts at 223 kV, 100 MW and 16.5 Mvar. The reactive power
+order estimates the pre-fault levels in Figures 16c and 17c. A 60 Hz
+source supplies the grid.
 `Reecb` supplies current orders to the two-level bridge. The model omits
 the MMC submodules, PV controls, WECC frequency dynamics and VSG support.
 
@@ -30,5 +32,4 @@ The [examples](../../../examples/EMT/MARSPittsburg) use adaptive IDA.
 The three-phase fault starts at 3.5 s and the A–B fault at 8 s. Each
 affected contact opens at its first current zero after the 250 ms fault
 command. The references check terminal RMS voltage against a three-phase
-phasor solution including the PMU's half-cycle filter. Late in the A–B
-fault the plant supplies about 99 MW versus about 93 MW in Figure 17.
+phasor solution including the PMU's half-cycle filter.
