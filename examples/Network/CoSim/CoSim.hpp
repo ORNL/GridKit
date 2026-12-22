@@ -252,16 +252,19 @@ namespace GridKit
         ida.setMaxSteps(study.max_steps);
         ida.setMaxOrder(study.max_order);
         ida.setConsistentICType(study.consistent_ic_type);
+        // The exchanged signals are piecewise constant, so the algebraic
+        // variables jump at every exchange. Excluding them from the local error
+        // test lets IDA continue through the jumps without a restart.
+        ida.setSuppressAlgebraicErrors(true);
         ida.configureSimulation();
         const auto steps = std::max(1, ida.getStepCount(tf, dt));
 
+        // The server has its input before it integrates. The client waits for the
+        // server's initial current injection below, and then initializes, so
+        // that its t = 0 state and monitor output are consistent with it.
         if (server)
         {
           ida.initializeSimulation(0.0);
-        }
-        else
-        {
-          ida.restartSimulation(0.0, false);
         }
         sys.evaluateResidual();
 #ifdef GRIDKIT_COSIM_ARCADE
@@ -285,7 +288,6 @@ namespace GridKit
           {
             receive(target);
           }
-          ida.restartSimulation(t);
           const auto epsilon = std::numeric_limits<double>::epsilon() * std::max(1.0, target);
           auto       advance = [&](double end)
           {

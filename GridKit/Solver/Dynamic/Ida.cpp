@@ -237,33 +237,6 @@ namespace AnalysisManager
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
     {
-      const int retval = restartSimulation(t0, findConsistent);
-      if (model_->monitoring())
-      {
-        updateModelState(t0);
-        model_->printMonitoredVariables();
-      }
-
-      return retval;
-    }
-
-    /**
-     * @brief Restart the simulation.
-     *
-     * @note Primarily used to avoid duplicate monitor outputs.
-     *
-     * @tparam ScalarT
-     * @tparam IdxT
-     *
-     * @param[in] t0 Initial time.
-     * @param[in] findConsistent Whether or not to find a consistent set of
-     *                           initial conditions.
-     *
-     * @return Return code.
-     */
-    template <class ScalarT, typename IdxT>
-    int Ida<ScalarT, IdxT>::restartSimulation(RealT t0, bool findConsistent)
-    {
       int retval = 0;
 
       t_init_ = t0;
@@ -284,6 +257,12 @@ namespace AnalysisManager
 
         copyVec(yy_, model_->y());
         copyVec(yp_, model_->yp());
+      }
+
+      if (model_->monitoring())
+      {
+        updateModelState(t0);
+        model_->printMonitoredVariables();
       }
 
       return retval;
