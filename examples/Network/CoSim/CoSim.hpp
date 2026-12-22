@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <ctime>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -95,8 +96,12 @@ namespace GridKit
       using ScalarT = double;
       using IdxT    = std::size_t;
       using Log     = Utilities::Logger;
+      // Print summaries, such as the run time, without lowering a higher verbosity
+      Log::raiseVerbosity(Log::SUMMARY);
+      const std::string role = server ? "Co-simulation server" : "Co-simulation client";
       try
       {
+        const auto start = std::clock();
         if (argc != 2)
         {
           throw std::invalid_argument(std::string("Usage: ") + argv[0] + " <study.solver.json>");
@@ -313,7 +318,26 @@ namespace GridKit
           }
         }
         sys.stopMonitor();
-        return PhasorDynamics::checkErrors(study).get();
+
+        // Compare the monitor output to the reference solution
+        const auto status = PhasorDynamics::checkErrors(study);
+
+        Log::summary() << role << " complete in "
+                       << static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC
+                       << " seconds\n";
+        Log::summary() << role << " reached t = " << tf << '\n';
+        if (study.output_file.empty() || study.reference_file.empty())
+        {
+          Log::summary() << role << ": the solution was not compared to a reference\n";
+        }
+        else
+        {
+          Log::summary() << role << ": the solution "
+                         << (status ? "meets" : "does NOT meet")
+                         << " the accuracy criterion (error_tolerance) against "
+                         << study.reference_file.string() << '\n';
+        }
+        return status.get();
       }
       catch (const std::exception& error)
       {
