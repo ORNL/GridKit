@@ -269,6 +269,7 @@ namespace GridKit
         if (!server)
         {
           receive(0.0);
+          ida.initializeSimulation(0.0);
         }
         auto event = study.events.begin();
         for (int step = 0; step < steps; ++step)

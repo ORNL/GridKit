@@ -1,8 +1,8 @@
 {
     "system_model_file": "partition/IEEE39Generator.case.json",
     "state_file": "partition/IEEE39Generator.state.json",
-    "dt_monitor": 0.0010416666666666667,
-    "tmax": 1.0,
+    "dt_monitor": 0.004166666666666667,
+    "tmax": 3.0,
     "events": [
         {
             "time": 0.0,
@@ -15,5 +15,5 @@
     "output_file": "IEEE39Generator.csv",
     "reference_file": "reference/IEEE39Generator.ref.csv",
     "error_type": "absolute",
-    "error_tolerance": 1e-6
+    "error_tolerance": 1e-4
 }

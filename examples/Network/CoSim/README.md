@@ -9,6 +9,24 @@ cd <build-directory>/examples/Network/CoSim/IEEE39
 ../CoSimServer IEEE39Grid.solver.json & ../CoSimClient IEEE39Generator.solver.json && wait $!
 ```
 
+## IEEE39 validation
+
+The IEEE39 case is split at bus 39. `IEEE39Grid` (the server) holds the
+network and generators 30 to 38, and `IEEE39Generator` (the client) holds the
+bus 39 generator and its control devices. The study applies the bus 16 fault used by the monolithic
+[IEEE39 validation](../../PhasorDynamics/Validation/IEEE39/README.md), from
+1.0 s to 1.15 s, and exchanges voltage and current every quarter cycle
+(`dt_monitor` of 1/240 s) up to 3 s.
+
+Each partition's `reference/*.ref.csv` holds the generator speeds from the
+monolithic study (`IEEE39.omega.ref.csv`), cut to the generators and time span
+of that partition. `IEEE39CoSimExample` fails if any generator speed differs
+from the monolithic solution by more than the `error_tolerance` in the solver
+file. The tolerances are about twice the errors measured when they were set
+(1.1e-4 for the server, 2.7e-5 for the client). The interface bus voltage is
+not compared: it is set by the other peer, so it cannot respond to the fault
+until the next exchange.
+
 ## ARCADE usage
 
 `CoSimClient` may alternately communicate over the

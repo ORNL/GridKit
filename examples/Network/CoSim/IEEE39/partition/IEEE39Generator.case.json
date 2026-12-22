@@ -18,9 +18,7 @@
       "params": {
         "kv": 1.0
       },
-      "mon": [
-        "Vm"
-      ],
+      "mon": [],
       "ports_in": {
         "ir": 32,
         "ii": 33
