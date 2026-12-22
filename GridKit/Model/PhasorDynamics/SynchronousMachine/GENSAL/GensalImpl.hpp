@@ -75,15 +75,14 @@ namespace GridKit
     void Gensal<scalar_type, index_type>::initializeMonitor()
     {
       using Variable = typename ModelDataT::MonitorableVariables;
-      // Convert monitored terminal values to system base.
       monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[12]); });
+                    { return y_.getData()[12]; });
       monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[13]); });
+                    { return y_.getData()[13]; });
       monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[12] + Vi() * y_.getData()[13]); });
+                    { return Vr() * y_.getData()[12] + Vi() * y_.getData()[13]; });
       monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[12] - Vr() * y_.getData()[13]); });
+                    { return Vi() * y_.getData()[12] - Vr() * y_.getData()[13]; });
       monitor_->set(Variable::delta, [this]
                     { return y_.getData()[0]; });
       monitor_->set(Variable::omega, [this]
@@ -228,8 +227,8 @@ namespace GridKit
       y[9]  = Te;
       y[10] = id;
       y[11] = iq;
-      y[12] = ir;
-      y[13] = ii;
+      y[12] = ir_;
+      y[13] = ii_;
 
       // Convert Te to system base for governor PM signal.
       ports_.in.template get<GensalSignalInputs::pmech>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(Te))});
@@ -311,8 +310,8 @@ namespace GridKit
       ScalarT telec  = y[9];
       ScalarT id     = y[10];
       ScalarT iq     = y[11];
-      ScalarT ir     = y[12];
-      ScalarT ii     = y[13];
+      ScalarT ir     = this->toComponentBase(y[12]);
+      ScalarT ii     = this->toComponentBase(y[13]);
 
       /* Read derivatives */
       ScalarT delta_dot  = yp[0];
@@ -363,12 +362,8 @@ namespace GridKit
         [[maybe_unused]] const ScalarT* wb,
         ScalarT*                        h)
     {
-      ScalarT ir = y[12];
-      ScalarT ii = y[13];
-
-      // Convert current injection to system base for the network.
-      h[0] = this->toSystemBase(ir);
-      h[1] = this->toSystemBase(ii);
+      h[0] = y[12];
+      h[1] = y[13];
 
       return 0;
     }

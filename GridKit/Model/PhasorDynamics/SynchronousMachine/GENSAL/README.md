@@ -49,13 +49,15 @@ None.
   X_{d1} &= X_d-X'_d                 & X_{q2} &= X_q-X''_d \\
   X_{d2} &= X'_d-X_\ell              & X_{d3} &= (X'_d-X''_d)/X_{d2}^2 \\
   X_{d4} &= (X'_d-X''_d)/X_{d2}      & X_{d5} &= (X''_d-X_\ell)/X_{d2} \\
-  f_\mathrm{base} &= f_\mathrm{sys}
+  f_\mathrm{base} &= f_\mathrm{sys} &
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}}
 \end{aligned}
 ```
 
 When $S_{12}=0$, $S_A=S_B=0$.
 
 System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the system at initialization.
+Multiplying by $k_\mathrm{base}$ converts system base to machine base.
 
 ## Model Ports
 
@@ -90,8 +92,8 @@ $V_q$              | [p.u.] | Machine internal voltage, q-axis                  
 $T_\mathrm{e}$              | [p.u.] | Electrical torque                                                |
 $I_d$              | [p.u.] | Terminal current, d-axis                                         |
 $I_q$              | [p.u.] | Terminal current, q-axis                                         |
-$I_r$              | [p.u.] | Terminal current, real component on network reference frame      | Machine base
-$I_i$              | [p.u.] | Terminal current, imaginary component on network reference frame | Machine base
+$I_r$              | [p.u.] | Terminal current, real component on network reference frame      | System base
+$I_i$              | [p.u.] | Terminal current, imaginary component on network reference frame | System base
 
 ### External Variables
 
@@ -117,7 +119,7 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   \dot\delta       &= \omega \cdot 2\pi f_\mathrm{base} \\
-  \dot\omega       &= \dfrac{1}{2H}\left(\dfrac{(S^\mathrm{sys}/S^\mathrm{base})P_\mathrm{m}-D\omega}{1+\omega}
+  \dot\omega       &= \dfrac{1}{2H}\left(\dfrac{k_\mathrm{base}P_\mathrm{m}-D\omega}{1+\omega}
                     - T_\mathrm{e}\right)\\
   \dot{E}'_q       &= \dfrac{1}{T'_{d0}}
     (
@@ -139,25 +141,23 @@ Smooth functions: [$q$](../../../../CommonMath.md#quadratic-ramp).
   0 &= -V_d -\psi''_q(1+\omega)\\
   0 &= -V_q +\psi''_d(1+\omega)\\
   0 &= -T_\mathrm{e} +(\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
-  0 &= -I_d + I_r \sin(\delta) - I_i \cos(\delta) \\
-  0 &= -I_q + I_r \cos(\delta) + I_i \sin(\delta) \\
-  0 &= -I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
-  0 &= -I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
+  0 &= -I_d + k_\mathrm{base}(I_r \sin(\delta) - I_i \cos(\delta)) \\
+  0 &= -I_q + k_\mathrm{base}(I_r \cos(\delta) + I_i \sin(\delta)) \\
+  0 &= -k_\mathrm{base}I_r + G (V_d \sin(\delta) + V_q \cos(\delta) - V_r) - B (-V_d \cos(\delta) + V_q \sin(\delta) - V_i) \\
+  0 &= -k_\mathrm{base}I_i + B (V_d \sin(\delta) + V_q \cos(\delta) - V_r) + G (-V_d \cos(\delta) + V_q \sin(\delta) - V_i)
 \end{aligned}
 ```
 
 ### External Equations
 
-The terminal currents are added to the bus residuals on system base:
+The terminal currents are added to the bus residuals:
 
 ```math
 \begin{aligned}
 I_r^{\mathrm{bus}}
-  &\leftarrow I_r^{\mathrm{bus}}
-  + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_r \\
+  &\leftarrow I_r^{\mathrm{bus}} + I_r \\
 I_i^{\mathrm{bus}}
-  &\leftarrow I_i^{\mathrm{bus}}
-  + \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} I_i
+  &\leftarrow I_i^{\mathrm{bus}} + I_i
 \end{aligned}
 ```
 
@@ -170,9 +170,9 @@ equations.
 ```math
 \begin{aligned}
   \omega &\leftarrow 0 \\
-  \delta &\leftarrow \text{arg}\left[V_r+jV_i+(R_\mathrm{a}+jX_q)(I_r+jI_i)\right]\\
-  I_d &\leftarrow I_r\sin(\delta)-I_i\cos(\delta)\\
-  I_q &\leftarrow I_r\cos(\delta)+I_i\sin(\delta)\\
+  \delta &\leftarrow \text{arg}\left[V_r+jV_i+k_\mathrm{base}(R_\mathrm{a}+jX_q)(I_r+jI_i)\right]\\
+  I_d &\leftarrow k_\mathrm{base}(I_r\sin(\delta)-I_i\cos(\delta))\\
+  I_q &\leftarrow k_\mathrm{base}(I_r\cos(\delta)+I_i\sin(\delta))\\
   \psi''_q &\leftarrow -X_{q2}I_q\\
   V_d &\leftarrow -\psi''_q\\
   V_q &\leftarrow V_r\cos(\delta)+V_i\sin(\delta)+X''_dI_d+R_\mathrm{a}I_q\\
@@ -181,7 +181,7 @@ equations.
   E'_q &\leftarrow \psi'_d+X_{d2}I_d\\
   k_{\mathrm{sat}} &\leftarrow S_B q(E'_q-S_A)\\
   T_\mathrm{e} &\leftarrow (\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
-  P_\mathrm{m} &\leftarrow \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} T_\mathrm{e}\\
+  P_\mathrm{m} &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}}\\
   E_{\mathrm{fd}} &\leftarrow E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}}
 \end{aligned}
 ```
@@ -190,10 +190,10 @@ equations.
 
 Monitor  | Units  | Description                                                                                                   | Note
 ---------|--------|---------------------------------------------------------------------------------------------------------------|------------------------------------------
-`ir`     | [p.u.] | Terminal current, real component $\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}I_r$ in the network frame      | Oriented leaving the machine; system base
-`ii`     | [p.u.] | Terminal current, imaginary component $\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}I_i$ in the network frame | Oriented leaving the machine; system base
-`p`      | [p.u.] | Active power $P=\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}(V_rI_r+V_iI_i)$                                 | Oriented leaving the machine; system base
-`q`      | [p.u.] | Reactive power $Q=\dfrac{S^\mathrm{base}}{S^\mathrm{sys}}(V_iI_r-V_rI_i)$                               | Oriented leaving the machine; system base
+`ir`     | [p.u.] | Terminal current, real component $I_r$ in the network frame                                                   | Oriented leaving the machine; system base
+`ii`     | [p.u.] | Terminal current, imaginary component $I_i$ in the network frame                                              | Oriented leaving the machine; system base
+`p`      | [p.u.] | Active power $P=V_rI_r+V_iI_i$                                                                                | Oriented leaving the machine; system base
+`q`      | [p.u.] | Reactive power $Q=V_iI_r-V_rI_i$                                                                              | Oriented leaving the machine; system base
 `delta`  | [rad]  | Machine internal rotor angle $\delta$                                                                         |
 `omega`  | [p.u.] | Machine speed deviation $\omega$                                                                              | $\omega=0$ at synchronous speed
 `speed`  | [p.u.] | Per-unit machine speed                                                                                        | $1+\omega$

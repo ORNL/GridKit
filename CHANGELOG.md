@@ -40,6 +40,8 @@
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
+- Added `OptimalPowerFlow::SteadyState`, a PhasorDynamics system at steady state, and the `Initialization` example.
+- Changed the internal terminal currents of GENROU, GENSAL, and GenClassical to the system base.
 
 ## v0.2
 

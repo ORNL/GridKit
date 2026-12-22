@@ -71,15 +71,14 @@ namespace GridKit
     void GenClassical<scalar_type, index_type>::initializeMonitor()
     {
       using Variable = typename ModelDataT::MonitorableVariables;
-      // Convert monitored terminal values to system base.
       monitor_->set(Variable::ir, [this]
-                    { return this->toSystemBase(y_.getData()[3]); });
+                    { return y_.getData()[3]; });
       monitor_->set(Variable::ii, [this]
-                    { return this->toSystemBase(y_.getData()[4]); });
+                    { return y_.getData()[4]; });
       monitor_->set(Variable::p, [this]
-                    { return this->toSystemBase(Vr() * y_.getData()[3] + Vi() * y_.getData()[4]); });
+                    { return Vr() * y_.getData()[3] + Vi() * y_.getData()[4]; });
       monitor_->set(Variable::q, [this]
-                    { return this->toSystemBase(Vi() * y_.getData()[3] - Vr() * y_.getData()[4]); });
+                    { return Vi() * y_.getData()[3] - Vr() * y_.getData()[4]; });
       monitor_->set(Variable::delta, [this]
                     { return y_.getData()[0]; });
       monitor_->set(Variable::omega, [this]
@@ -188,8 +187,8 @@ namespace GridKit
       y[0] = delta;
       y[1] = omega;
       y[2] = Te;
-      y[3] = ir;
-      y[4] = ii;
+      y[3] = ir_;
+      y[4] = ii_;
 
       // Convert Te to system base for governor PM signal.
       ports_.in.template get<GenClassicalSignalInputs::pmech>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(Te))});
@@ -261,8 +260,8 @@ namespace GridKit
       const ScalarT delta = y[0];
       const ScalarT omega = y[1];
       const ScalarT telec = y[2];
-      const ScalarT ir    = y[3];
-      const ScalarT ii    = y[4];
+      const ScalarT ir    = this->toComponentBase(y[3]);
+      const ScalarT ii    = this->toComponentBase(y[4]);
 
       // Set derivative aliases for better readability
       const ScalarT delta_dot = yp[0];
@@ -301,10 +300,8 @@ namespace GridKit
         [[maybe_unused]] const ScalarT* wb,
         ScalarT*                        h)
     {
-      const ScalarT ir = y[3];
-      const ScalarT ii = y[4];
-      h[0]             = this->toSystemBase(ir);
-      h[1]             = this->toSystemBase(ii);
+      h[0] = y[3];
+      h[1] = y[4];
 
       return 0;
     }

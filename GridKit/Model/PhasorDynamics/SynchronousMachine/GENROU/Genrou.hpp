@@ -38,8 +38,8 @@ namespace GridKit
       TE,     ///< \f$T_e\f$
       ID,     ///< \f$I_d\f$
       IQ,     ///< \f$I_q\f$
-      IR,     ///< \f$I_r\f$
-      II,     ///< \f$I_i\f$
+      IR,     ///< \f$I_r\f$ on system base
+      II,     ///< \f$I_i\f$ on system base
     };
 
     /// External variables of a `Genrou`

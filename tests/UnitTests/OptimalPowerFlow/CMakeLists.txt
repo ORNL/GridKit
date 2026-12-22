@@ -24,6 +24,12 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_test(NAME OptimalPowerFlowSystemTest COMMAND test_opf_system)
   install(TARGETS test_opf_system)
 
+  add_executable(test_opf_phasor_dynamics_system runPhasorDynamicsSystemTests.cpp)
+  target_link_libraries(test_opf_phasor_dynamics_system GridKit::optimal_power_flow_phasor_dynamics
+                        GridKit::testing)
+  add_test(NAME OptimalPowerFlowPhasorDynamicsSystemTest COMMAND test_opf_phasor_dynamics_system)
+  install(TARGETS test_opf_phasor_dynamics_system)
+
   if(GRIDKIT_ENABLE_IPOPT)
     add_executable(test_opf_ipopt runIpoptTests.cpp)
     target_link_libraries(

@@ -34,8 +34,8 @@ namespace GridKit
       TE,     ///< \f$T_e\f$ electrical torque
       ID,     ///< \f$I_d\f$ d-axis current
       IQ,     ///< \f$I_q\f$ q-axis current
-      IR,     ///< \f$I_r\f$ network real current
-      II,     ///< \f$I_i\f$ network imaginary current
+      IR,     ///< \f$I_r\f$ network real current on system base
+      II,     ///< \f$I_i\f$ network imaginary current on system base
     };
 
     /// External variables of a `Gensal`

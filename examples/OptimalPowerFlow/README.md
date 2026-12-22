@@ -3,6 +3,7 @@
 | Examples | Purpose |
 | --- | --- |
 | [EconomicDispatch](EconomicDispatch/README.md) | AC optimal power flow of the cases in `cases/OptimalPowerFlow/`. |
+| [Initialization](Initialization/README.md) | Complete initial state of a PhasorDynamics case. |
 
 ## Running a Study
 

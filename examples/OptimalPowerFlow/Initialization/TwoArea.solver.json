@@ -1,0 +1,11 @@
+{
+    "system_model_file": "TwoArea.case.json",
+    "state_file": "TwoArea.state.json",
+    "output_file": "TwoArea.csv",
+    "dt_monitor": 0.004166666666666667,
+    "tmax": 10.0,
+    "events": [
+        { "time": 1.0, "type": "fault_on", "bus": 7, "R": 0.0, "X": 0.1 },
+        { "time": 1.1, "type": "fault_off", "bus": 7 }
+    ]
+}
