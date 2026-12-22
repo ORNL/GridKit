@@ -3,7 +3,6 @@
 #include <sstream>
 #include <stdexcept>
 
-#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusData.hpp>
@@ -147,7 +146,7 @@ namespace GridKit
         for (auto& raw_monitored_variable : j.at("mon"))
         {
           auto var_name  = raw_monitored_variable.get<std::string>();
-          auto monitored = Utilities::enum_cast<MonitorableVariables>(var_name, magic_enum::case_insensitive);
+          auto monitored = Utilities::enum_cast<MonitorableVariables>(var_name);
           if (monitored.has_value())
           {
             bd.monitored_variables.insert(monitored.value());

@@ -136,6 +136,30 @@ namespace GridKit
       std::vector<SystemModelData> subsystems;
     };
 
+    /// Visit corresponding device vectors in the same order in each system.
+    template <typename Visit, typename... Systems>
+    void visitDeviceData(Visit&& visit, Systems&... systems)
+    {
+      visit(BRANCH_MANIFEST, systems.branch...);
+      visit(Converter::REGCA_MANIFEST, systems.regca...);
+      visit(Controller::REECB_MANIFEST, systems.reecb...);
+      visit(Controller::REPCA_MANIFEST, systems.repca...);
+      visit(GENROU_MANIFEST, systems.genrou...);
+      visit(GENSAL_MANIFEST, systems.gensal...);
+      visit(GENCLASSICAL_MANIFEST, systems.genclassical...);
+      visit(LOADZ_MANIFEST, systems.loadz...);
+      visit(LOADZIP_MANIFEST, systems.loadzip...);
+      visit(Governor::TGOV1_MANIFEST, systems.gov...);
+      visit(Exciter::ESDC1A_MANIFEST, systems.esdc1a...);
+      visit(Governor::GASTPTI_MANIFEST, systems.gastpti...);
+      visit(Governor::HYGOV_MANIFEST, systems.hygov...);
+      visit(Exciter::IEEET1_MANIFEST, systems.exciter...);
+      visit(Exciter::SEXSPTI_MANIFEST, systems.sexspti...);
+      visit(Stabilizer::IEEEST_MANIFEST, systems.stabilizer...);
+      visit(CONSTANT_SIGNAL_SOURCE_MANIFEST, systems.constant_source...);
+      visit(FUNCTION_SIGNAL_SOURCE_MANIFEST, systems.function_source...);
+    }
+
     /**
      * @brief Generate system model data from a JSON input file
      */
