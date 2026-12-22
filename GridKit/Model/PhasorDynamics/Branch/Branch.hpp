@@ -77,6 +77,12 @@ namespace GridKit
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
 
+      /// The bus residuals are linear and there are no internal residuals
+      int evaluateHessian(const RealT*) override final
+      {
+        return 0;
+      }
+
       virtual Model::ConfigurationChecks verify() const override final;
 
       int setInService(bool in_service);

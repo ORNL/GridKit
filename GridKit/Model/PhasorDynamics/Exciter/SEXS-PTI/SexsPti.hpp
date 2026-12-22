@@ -70,6 +70,8 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<SexsPti, SexsPtiData>;
 
       public:
+        using InternalVariablesT = SexsPtiInternalVariables;
+
         explicit SexsPti(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -91,6 +93,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -118,11 +121,6 @@ namespace GridKit
         // Runtime connection masks keep the summing junction Enzyme sparse-solvable
         RealT uel_on_{0};
         RealT oel_on_{0};
-
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
 
         SignalPortsT ports_;
 

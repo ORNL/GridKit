@@ -189,8 +189,9 @@ namespace GridKit
         }
 
         // Build the system COO Jacobian
-        const IdxT n = offset_ + size_;
-        CooMatrixT jac(n, n, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
+        const IdxT n     = offset_ + size_;
+        const IdxT ncols = n + static_cast<IdxT>(input_variables_.size());
+        CooMatrixT jac(n, ncols, nnz_dup, &rows_dup, &cols_dup, &vals_dup);
 
         // Populate CSR data with sort and deduplicate
         IdxT* row_ptrs = jac.getCsrRowData();
@@ -206,7 +207,7 @@ namespace GridKit
         std::copy(jac.getValues(), jac.getValues() + nnz_, vals);
 
         // Create the CSR Jacobian
-        csr_jac_ = new CsrMatrixT(n, n, nnz_, &row_ptrs, &cols, &vals);
+        csr_jac_ = new CsrMatrixT(n, ncols, nnz_, &row_ptrs, &cols, &vals);
 
         const IdxT* map_to_sorted = jac.getMapToSorted();
         const IdxT* map_to_dedup  = jac.getMapToDeduplicated();

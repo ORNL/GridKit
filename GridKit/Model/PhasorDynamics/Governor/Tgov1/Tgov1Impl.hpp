@@ -139,13 +139,8 @@ namespace GridKit
         ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
         // Set output signals
-        if (auto pmech_port = ports_.out.template get<Tgov1SignalOutputs::pmech>())
-        {
-          auto*      y  = y_.getData();
-          const auto PM = static_cast<IdxT>(Tgov1InternalVariables::PM);
-          pmech_port.link(
-              &y[static_cast<size_t>(PM)], &(this->getVariableIndex(PM)));
-        }
+        const auto PM = static_cast<IdxT>(Tgov1InternalVariables::PM);
+        ports_.out.template get<Tgov1SignalOutputs::pmech>().link(&y_.getData()[PM], &(this->getVariableIndex(PM)));
 
         allocated_ = true;
         return 0;
@@ -200,12 +195,7 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          omega0 = speed_port.readSignal();
-        }
-
+        const ScalarT omega0 = ports_.in.template get<Tgov1SignalInputs::speed>().readSignal();
         const ScalarT pmech0 = y[PM];
         const ScalarT pm0    = this->toComponentBase(pmech0);
         const ScalarT pv0    = pm0 + Dt_ * omega0;
@@ -223,11 +213,7 @@ namespace GridKit
         y[XTURB] = pv0;
         y[PV]    = pv0;
 
-        pref_set_ = static_cast<RealT>(pref);
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Tgov1SignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref)});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -311,7 +297,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -320,17 +306,8 @@ namespace GridKit
         const auto DELTAOMEGA = static_cast<size_t>(Tgov1ExternalVariables::DELTAOMEGA);
         const auto PREF       = static_cast<size_t>(Tgov1ExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          ws_indices_[DELTAOMEGA] = speed_port.signalVariableIndex();
-        }
-
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
+        ws_indices_[DELTAOMEGA] = ports_.in.template get<Tgov1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]       = ports_.in.template get<Tgov1SignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -347,18 +324,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[DELTAOMEGA] = ScalarT{ZERO<RealT>};
-        ws[PREF]       = pref_set_;
-
-        if (auto speed_port = ports_.in.template get<Tgov1SignalInputs::speed>())
-        {
-          ws[DELTAOMEGA] = speed_port.readSignal();
-        }
-
-        if (auto pref_port = ports_.in.template get<Tgov1SignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
+        ws[DELTAOMEGA] = ports_.in.template get<Tgov1SignalInputs::speed>().readSignal();
+        ws[PREF]       = ports_.in.template get<Tgov1SignalInputs::pref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();

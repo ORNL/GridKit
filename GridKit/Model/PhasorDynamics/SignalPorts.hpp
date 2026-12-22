@@ -34,7 +34,8 @@ namespace GridKit
 
       SignalPorts() = default;
 
-      /// Connect this component's ports using the signal IDs in its model data.
+      /// Connect this component's ports using the signal IDs in its model data,
+      /// and add the inputs without a signal to the unconnected inputs of the system.
       void connect(const ModelDataT& data, SignalNodeSetT& signal_nodes)
       {
         for (auto& [variable, id] : data.signal_inputs)
@@ -44,6 +45,14 @@ namespace GridKit
         for (auto& [variable, id] : data.signal_outputs)
         {
           out[variable].connect(signal_nodes[id]);
+        }
+
+        for (auto variable : Utilities::enum_values<SignalInEnumT>())
+        {
+          if (!in[variable].connected())
+          {
+            signal_nodes.addUnconnectedInput(&in[variable]);
+          }
         }
       }
     };

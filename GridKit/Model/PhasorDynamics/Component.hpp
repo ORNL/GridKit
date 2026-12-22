@@ -6,6 +6,7 @@
 #include <GridKit/CommonMath.hpp>
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/Evaluator.hpp>
+#include <GridKit/Model/PhasorDynamics/BusPorts.hpp>
 #include <GridKit/Utilities/Errors.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
@@ -28,6 +29,14 @@ namespace GridKit
       using CsrMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CsrMatrixT;
       using CooMatrixT = typename Model::Evaluator<ScalarT, IdxT>::CooMatrixT;
       using VectorT    = typename Model::Evaluator<ScalarT, IdxT>::VectorT;
+
+      /// Lower-triangle entries of a Hessian in global variable indices, which may repeat
+      struct HessianEntries
+      {
+        std::vector<IdxT>  rows;
+        std::vector<IdxT>  cols;
+        std::vector<RealT> values;
+      };
 
       Component() = default;
 
@@ -243,6 +252,24 @@ namespace GridKit
         return coo_jac_;
       }
 
+      /**
+       * @brief Evaluate the Hessian of \f$\lambda^T f(y, 0)\f$ into `hessianEntries()`
+       *
+       * @param[in] lambda - Multiplier of each system residual
+       *
+       * @pre evaluateResidual() has read the bus voltages and signal inputs.
+       */
+      virtual int evaluateHessian([[maybe_unused]] const RealT* lambda)
+      {
+        Log::error() << "This model has no Hessian\n";
+        return 1;
+      }
+
+      const HessianEntries& hessianEntries() const
+      {
+        return hessian_entries_;
+      }
+
       /// @todo Remove this method. It should be part of DynamicSolver class.
       bool hasJacobian() override
       {
@@ -307,6 +334,12 @@ namespace GridKit
         }
         return checks.passed();
       }
+
+      /// Enzyme Hessian of `model`, @see ComponentHessian.hpp
+      template <typename model_type, typename model_data_type>
+      int evaluateHessian(model_type&                                     model,
+                          const BusPorts<ScalarT, IdxT, model_data_type>& bus_ports,
+                          const RealT*                                    lambda);
 
       void setComponentBase(RealT va_component_base)
       {
@@ -583,6 +616,8 @@ namespace GridKit
       IdxT*       map_to_csr_{nullptr};
       CsrMatrixT* csr_jac_{nullptr};
       CooMatrixT* coo_jac_{nullptr};
+
+      HessianEntries hessian_entries_;
 
       //
       // Adjoint sensitivity members

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/Port.hpp>
 
 namespace GridKit
@@ -21,11 +22,24 @@ namespace GridKit
       using IdxT        = index_type;
       using SignalNodeT = SignalNode<ScalarT, IdxT>;
 
-      /// Link a signal variable, providing its index to the signal node.
+      /// Link a signal variable, providing its index to the signal node if connected.
       void link(ScalarT* signal_var, IdxT* global_index)
       {
-        assert(this->connected());
-        this->signal_node_->link(signal_var, global_index);
+        variable_index_ = global_index;
+        if (this->connected())
+        {
+          this->signal_node_->link(signal_var, global_index);
+        }
+      }
+
+      /// Retrieve the index of the linked variable, or `INVALID_INDEX` before `link`.
+      IdxT signalVariableIndex() const
+      {
+        if (variable_index_ == nullptr)
+        {
+          return INVALID_INDEX<IdxT>;
+        }
+        return *variable_index_;
       }
 
     protected:
@@ -33,6 +47,9 @@ namespace GridKit
       {
         node->setAssigned();
       }
+
+    private:
+      IdxT* variable_index_{nullptr};
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

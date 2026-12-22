@@ -359,6 +359,30 @@ namespace GridKit
       return x > 0.0 ? 1.0 : -1.0;
     }
 
+    /// Derivative of the maximum with respect to the first argument.
+    inline double fmax_derivative1(double x, double y)
+    {
+      return static_cast<double>(x >= y);
+    }
+
+    /// Derivative of the maximum with respect to the second argument.
+    inline double fmax_derivative2(double x, double y)
+    {
+      return static_cast<double>(x < y);
+    }
+
+    /// Derivative of the minimum with respect to the first argument.
+    inline double fmin_derivative1(double x, double y)
+    {
+      return static_cast<double>(x <= y);
+    }
+
+    /// Derivative of the minimum with respect to the second argument.
+    inline double fmin_derivative2(double x, double y)
+    {
+      return static_cast<double>(x > y);
+    }
+
   } // namespace DependencyTracking
 } // namespace GridKit
 
@@ -413,6 +437,8 @@ namespace std
   IMPL_FUN_1(abs, GridKit::DependencyTracking::abs_derivative)
 
   IMPL_FUN_2(atan2, GridKit::DependencyTracking::atan2_derivative1, GridKit::DependencyTracking::atan2_derivative2)
+  IMPL_FUN_2(fmax, GridKit::DependencyTracking::fmax_derivative1, GridKit::DependencyTracking::fmax_derivative2)
+  IMPL_FUN_2(fmin, GridKit::DependencyTracking::fmin_derivative1, GridKit::DependencyTracking::fmin_derivative2)
 
 #undef IMPL_FUN_1
 #undef IMPL_FUN_2

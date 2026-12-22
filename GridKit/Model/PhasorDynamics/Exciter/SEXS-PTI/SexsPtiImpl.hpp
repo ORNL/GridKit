@@ -75,10 +75,7 @@ namespace GridKit
         ws_.setToZero();
         ws_indices_.assign(signal_size, INVALID_INDEX<IdxT>);
 
-        if (auto efd_port = ports_.out.template get<SexsPtiSignalOutputs::efd>())
-        {
-          efd_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
-        }
+        ports_.out.template get<SexsPtiSignalOutputs::efd>().link(&y_.getData()[1], &(this->getVariableIndex(1)));
 
         allocated_ = true;
         return 0;
@@ -148,19 +145,9 @@ namespace GridKit
           efd0 = y[1];
         }
 
-        // Setpoint members provide the defaults for unattached signals.
-        auto read_signal = [&]<SexsPtiSignalInputs input>(const ScalarT& default_value) -> ScalarT
-        {
-          if (auto port = ports_.in.template get<input>())
-          {
-            return port.readSignal();
-          }
-          return default_value;
-        };
-
-        const ScalarT vs   = read_signal.template operator()<SexsPtiSignalInputs::vs>(vs_set_);
-        const ScalarT vuel = read_signal.template operator()<SexsPtiSignalInputs::vuel>(vuel_set_);
-        const ScalarT voel = read_signal.template operator()<SexsPtiSignalInputs::voel>(voel_set_);
+        const ScalarT vs   = ports_.in.template get<SexsPtiSignalInputs::vs>().readSignal();
+        const ScalarT vuel = ports_.in.template get<SexsPtiSignalInputs::vuel>().readSignal();
+        const ScalarT voel = ports_.in.template get<SexsPtiSignalInputs::voel>().readSignal();
 
         uel_on_ = ZERO<RealT>;
         if (ports_.in.template get<SexsPtiSignalInputs::vuel>())
@@ -190,15 +177,7 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        vref_set_ = static_cast<RealT>(vref);
-        vs_set_   = static_cast<RealT>(vs);
-        vuel_set_ = static_cast<RealT>(vuel);
-        voel_set_ = static_cast<RealT>(voel);
-
-        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
+        ports_.in.template get<SexsPtiSignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref)});
 
         y_.setDataUpdated();
         yp_.setDataUpdated();
@@ -277,7 +256,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -288,23 +267,10 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(SexsPtiExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(SexsPtiExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
-        {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
-        }
-        if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
-        }
-        if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = voel_port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<SexsPtiSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<SexsPtiSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<SexsPtiSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<SexsPtiSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -319,28 +285,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        // Attached signals are read live; unattached ones keep the latched value.
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto vref_port = ports_.in.template get<SexsPtiSignalInputs::vref>())
-        {
-          ws[VREF] = vref_port.readSignal();
-        }
-        if (auto vs_port = ports_.in.template get<SexsPtiSignalInputs::vs>())
-        {
-          ws[VS] = vs_port.readSignal();
-        }
-        if (auto vuel_port = ports_.in.template get<SexsPtiSignalInputs::vuel>())
-        {
-          ws[VUEL] = vuel_port.readSignal();
-        }
-        if (auto voel_port = ports_.in.template get<SexsPtiSignalInputs::voel>())
-        {
-          ws[VOEL] = voel_port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<SexsPtiSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<SexsPtiSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<SexsPtiSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<SexsPtiSignalInputs::voel>().readSignal();
 
         auto* wb  = wb_.getData();
         auto  bus = bus_ports_.template get<ModelDataT::Buses::bus>();

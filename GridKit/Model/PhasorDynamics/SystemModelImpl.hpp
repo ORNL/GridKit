@@ -388,7 +388,8 @@ namespace GridKit
       // monitor startup.
       // @todo Replace with a sparsity analysis that sets the NNZ and allocates
       // the Jacobian without needing the Jacobian values.
-      if (hasJacobian())
+      const bool has_jacobian = hasJacobian();
+      if (has_jacobian || has_input_variables_)
       {
         const int status = initialize();
         if (status != 0)
@@ -397,6 +398,21 @@ namespace GridKit
                        << status << '\n';
           throw std::runtime_error("SystemModel allocation failed");
         }
+
+        if (has_input_variables_)
+        {
+          input_variables_.clear();
+          addInputVariables(input_variables_);
+          for (size_t k = 0; k < input_variables_.size(); ++k)
+          {
+            input_variables_[k]->setVariableIndex(size_ + static_cast<IdxT>(k));
+          }
+          this->setSignalIndices();
+        }
+      }
+
+      if (has_jacobian)
+      {
         evaluateResidual();
         evaluateJacobian();
       }
@@ -406,6 +422,50 @@ namespace GridKit
 
       allocated_ = true;
       return 0;
+    }
+
+    /**
+     * @brief Make the unconnected inputs that initialization sets variables of the Jacobian
+     *
+     * They are constants of a simulation. As variables they follow the state, so
+     * the Jacobian has one more column for each.
+     *
+     * @pre allocate() has not been called. This system is not a subsystem.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::setInputVariables()
+    {
+      has_input_variables_ = true;
+    }
+
+    /**
+     * @brief Unconnected inputs that are variables, in Jacobian column order after the state
+     */
+    template <typename scalar_type, typename index_type>
+    const std::vector<typename SystemModel<scalar_type, index_type>::SignalInT*>&
+    SystemModel<scalar_type, index_type>::inputVariables() const
+    {
+      return input_variables_;
+    }
+
+    /**
+     * @brief Add the unconnected inputs that initialization set, including subsystems'
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::addInputVariables(std::vector<SignalInT*>& inputs) const
+    {
+      for (SignalInT* input : signal_nodes_.unconnectedInputs())
+      {
+        if (input->isInitialized())
+        {
+          inputs.push_back(input);
+        }
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->addInputVariables(inputs);
+      }
     }
 
     /**
@@ -840,6 +900,49 @@ namespace GridKit
       f_.setDataUpdated();
 
       return 0;
+    }
+
+    /**
+     * @brief Collect the Hessian entries of the components, including subsystems'
+     *
+     * The buses only sum currents, so they have no Hessian.
+     */
+    template <typename scalar_type, typename index_type>
+    int SystemModel<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
+    {
+      auto& [rows, cols, values] = this->hessian_entries_;
+      rows.clear();
+      cols.clear();
+      values.clear();
+
+      const auto append = [&](ComponentT& component)
+      {
+        const int status = component.evaluateHessian(lambda);
+
+        const auto& entries = component.hessianEntries();
+        rows.insert(rows.end(), entries.rows.begin(), entries.rows.end());
+        cols.insert(cols.end(), entries.cols.begin(), entries.cols.end());
+        values.insert(values.end(), entries.values.begin(), entries.values.end());
+        return status;
+      };
+
+      int status = 0;
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        const int component_status = append(*components_[i]);
+        if (component_status != 0)
+        {
+          Log::error() << component_labels_[i] << ": Hessian evaluation failed\n";
+        }
+        status += component_status;
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        status += append(*subsystem);
+      }
+
+      return status;
     }
 
     /**

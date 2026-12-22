@@ -72,6 +72,8 @@ namespace GridKit
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
 
       public:
+        using InternalVariablesT = Tgov1InternalVariables;
+
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
@@ -87,6 +89,7 @@ namespace GridKit
 
         // Still to be implemented
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         SignalPortsT& getPorts()
         {
@@ -107,9 +110,6 @@ namespace GridKit
         RealT T2_{static_cast<RealT>(2.5)};
         RealT T3_{static_cast<RealT>(7.5)};
         RealT Dt_{ZERO<RealT>};
-
-        // Input States (which can be parameters)
-        ScalarT pref_set_{0};
 
         // Component ports
         SignalPortsT ports_;

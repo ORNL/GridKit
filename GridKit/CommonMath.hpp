@@ -22,6 +22,17 @@ namespace GridKit
     inline constexpr RealT MU = 240.0;
 
     /**
+     * @brief Argument beyond which `tanh` is one in double precision
+     *
+     * Bounds the argument of `tanh`, whose second derivative overflows at large
+     * arguments.
+     *
+     * @tparam RealT - real data type
+     */
+    template <typename RealT>
+    inline constexpr RealT TANH_SATURATED = 22.0;
+
+    /**
      * @brief Scaled sigmoid activation function
      *
      * @note The sigmoid constant (mu) value is chosen to balance accuracy
@@ -37,7 +48,11 @@ namespace GridKit
     __attribute__((always_inline)) inline ScalarT sigmoid(const ScalarT x)
     {
       using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
-      return HALF<RealT> * (ONE<RealT> + std::tanh(HALF<RealT> * MU<RealT> * x));
+
+      const ScalarT lower{-TANH_SATURATED<RealT>};
+      const ScalarT upper{TANH_SATURATED<RealT>};
+      const ScalarT argument = std::fmin(std::fmax(HALF<RealT> * MU<RealT> * x, lower), upper);
+      return HALF<RealT> * (ONE<RealT> + std::tanh(argument));
     }
 
     /**
@@ -67,6 +82,9 @@ namespace GridKit
      * Smooth approximation to max(x, 0)^2 via a sigmoid-gated quadratic.
      * Used for IEEE-style quadratic saturation curves.
      *
+     * Written as a sum because Enzyme cannot always find the sparsity of the
+     * second derivative of the product.
+     *
      * @note Eventually a enzyme specialization for an exact implementation
      *       would be nice, since the piecewise definition is C^1 continuous
      *
@@ -78,7 +96,13 @@ namespace GridKit
     template <class ScalarT>
     __attribute__((always_inline)) inline ScalarT qramp(const ScalarT x)
     {
-      return x * x * sigmoid(x);
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+
+      const ScalarT lower{-TANH_SATURATED<RealT>};
+      const ScalarT upper{TANH_SATURATED<RealT>};
+      const ScalarT argument    = std::fmin(std::fmax(HALF<RealT> * MU<RealT> * x, lower), upper);
+      const ScalarT half_square = HALF<RealT> * x * x;
+      return half_square + half_square * std::tanh(argument);
     }
 
     /**

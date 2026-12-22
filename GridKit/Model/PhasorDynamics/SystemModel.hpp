@@ -76,6 +76,7 @@ namespace GridKit
       using BusT           = BusBase<ScalarT, IdxT>;
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
+      using SignalInT      = SignalNodeSetT::SignalInT;
       using ComponentT     = Component<ScalarT, IdxT>;
       using BranchT        = Branch<ScalarT, IdxT>;
       using MonitorT       = Model::VariableMonitorController<ScalarT>;
@@ -110,6 +111,7 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override;
       int evaluateResidual() override;
       int evaluateJacobian() override;
+      int evaluateHessian(const RealT* lambda) override;
 
       void updateTime(RealT t, RealT a) override;
 
@@ -135,6 +137,9 @@ namespace GridKit
 
       const std::vector<BusT*>& getExternalBuses() const;
 
+      void                           setInputVariables();
+      const std::vector<SignalInT*>& inputVariables() const;
+
     private:
       BusT*        findBus(IdxT bus_id);
       SignalNodeT* findSignalNode(IdxT signal_id);
@@ -144,6 +149,7 @@ namespace GridKit
       void         bindChildren(IdxT global_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
       void         evaluateCooJacobians();
+      void         addInputVariables(std::vector<SignalInT*>& inputs) const;
 
       std::vector<BusT*>        buses_;
       SignalNodeSetT            signal_nodes_;
@@ -164,6 +170,10 @@ namespace GridKit
       IdxT        offset_{0};           ///< Global index of this system's first variable
       bool        is_subsystem_{false}; ///< Allocated and bound by a parent system
       bool        owns_components_{false};
+
+      /// Unconnected inputs that are variables, in Jacobian column order after the state
+      std::vector<SignalInT*> input_variables_;
+      bool                    has_input_variables_{false};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;
