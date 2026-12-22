@@ -73,6 +73,8 @@ namespace GridKit
       using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
 
     public:
+      using InternalVariablesT = GenClassicalInternalVariables;
+
       explicit GenClassical(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -99,6 +101,7 @@ namespace GridKit
 
       // Still to be implemented
       int evaluateJacobian() override final;
+      int evaluateHessian(const RealT* lambda) override final;
 
       SignalPortsT& getPorts()
       {
@@ -160,10 +163,6 @@ namespace GridKit
       /* Derived parameters */
       RealT G_;
       RealT B_;
-
-      /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0};
-      ScalarT efd_set_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

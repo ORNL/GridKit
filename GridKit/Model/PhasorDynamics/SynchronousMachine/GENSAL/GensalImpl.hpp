@@ -153,10 +153,7 @@ namespace GridKit
       ws_indices_[1] = INVALID_INDEX<IdxT>;
 
       // Set output signals
-      if (auto speed_port = ports_.out.template get<GensalSignalOutputs::speed>())
-      {
-        speed_port.link(&y_.getData()[1], &(this->getVariableIndex(1)));
-      }
+      ports_.out.template get<GensalSignalOutputs::speed>().link(&y_.getData()[1], &(this->getVariableIndex(1)));
 
       allocated_ = true;
       return 0;
@@ -235,17 +232,10 @@ namespace GridKit
       y[13] = ii;
 
       // Convert Te to system base for governor PM signal.
-      pmech_set_ = static_cast<RealT>(this->toSystemBase(Te));
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        pmech_port.writeValue(pmech_set_);
-      }
+      ports_.in.template get<GensalSignalInputs::pmech>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(Te))});
 
-      efd_set_ = static_cast<RealT>(Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat);
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        efd_port.writeValue(efd_set_);
-      }
+      const ScalarT efd = Eqp + Xd1_ * (id + Xd3_ * (Eqp - psidp - Xd2_ * id)) + Eqp * ksat;
+      ports_.in.template get<GensalSignalInputs::efd>().writeValue(ScalarT{static_cast<RealT>(efd)});
 
       for (IdxT i = 0; i < size_; ++i)
       {
@@ -384,23 +374,14 @@ namespace GridKit
     }
 
     /**
-     * \brief Set the system variable indices of the connected signal inputs
+     * \brief Set the system variable indices of the signal inputs
      *
      */
     template <typename scalar_type, typename index_type>
     int Gensal<scalar_type, index_type>::setSignalIndices()
     {
-      ws_indices_[0] = INVALID_INDEX<IdxT>;
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        ws_indices_[0] = pmech_port.signalVariableIndex();
-      }
-
-      ws_indices_[1] = INVALID_INDEX<IdxT>;
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        ws_indices_[1] = efd_port.signalVariableIndex();
-      }
+      ws_indices_[0] = ports_.in.template get<GensalSignalInputs::pmech>().signalVariableIndex();
+      ws_indices_[1] = ports_.in.template get<GensalSignalInputs::efd>().signalVariableIndex();
 
       return 0;
     }
@@ -414,19 +395,8 @@ namespace GridKit
     {
       auto* ws = ws_.getData();
 
-      // Mechanical Power
-      ws[0] = pmech_set_;
-      if (auto pmech_port = ports_.in.template get<GensalSignalInputs::pmech>())
-      {
-        ws[0] = pmech_port.readSignal();
-      }
-
-      // Exciter Efield
-      ws[1] = efd_set_;
-      if (auto efd_port = ports_.in.template get<GensalSignalInputs::efd>())
-      {
-        ws[1] = efd_port.readSignal();
-      }
+      ws[0] = ports_.in.template get<GensalSignalInputs::pmech>().readSignal();
+      ws[1] = ports_.in.template get<GensalSignalInputs::efd>().readSignal();
 
       // Bus voltages
       auto* wb = wb_.getData();

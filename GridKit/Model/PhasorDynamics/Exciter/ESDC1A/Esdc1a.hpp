@@ -91,10 +91,11 @@ namespace GridKit
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Esdc1a, Esdc1aData>;
-        using InternalVariablesT = Esdc1aInternalVariables;
         using ExternalVariablesT = Esdc1aExternalVariables;
 
       public:
+        using InternalVariablesT = Esdc1aInternalVariables;
+
         explicit Esdc1a(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -116,6 +117,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -180,11 +182,6 @@ namespace GridKit
         RealT SA_{0};
         RealT SB_{0};
         RealT Ke_eff_{Ke_};
-
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

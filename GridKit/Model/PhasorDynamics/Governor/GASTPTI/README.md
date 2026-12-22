@@ -75,7 +75,7 @@ base. $S^{\mathrm{sys}}$ and $S^{\mathrm{base}}$ are stored in VA.
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `speed` | Input  | Known   | Optional machine speed deviation; defaults to zero
-`pref`  | Input  | Unknown | Optional active-power/load reference; latches its initialized value when unattached
+`pref`  | Input  | Unknown | Optional active-power/load reference; constant at its initialized value when unattached
 `pmech` | Output | Known   | Required mechanical power output
 
 ## Model Variables
@@ -225,9 +225,8 @@ P^\mathrm{ref}
   \left(V_D+\dfrac{\omega}{R}\right)
 ```
 
-Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
-attached `pref` signal receives the initialized reference; an unattached port
-latches that value for subsequent residual evaluations.
+Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. The
+initialized reference is written to `pref`, which is constant when unattached.
 
 ## Monitors
 

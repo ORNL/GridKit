@@ -66,6 +66,14 @@ namespace GridKit
         }
       }
 
+      /// Set the constant value of an unconnected input that does not depend on
+      /// the operating point.
+      void setConstant(ScalarT value)
+      {
+        assert(!this->connected());
+        value_ = value;
+      }
+
       /// Whether initialization has set the value of this unconnected input
       bool isInitialized() const
       {

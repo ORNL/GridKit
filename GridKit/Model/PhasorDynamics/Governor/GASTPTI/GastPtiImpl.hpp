@@ -101,11 +101,8 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto pmech_port = ports_.out.template get<GastPtiSignalOutputs::pmech>())
-        {
-          pmech_port.link(&y[PMECH],
-                          &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
-        }
+        ports_.out.template get<GastPtiSignalOutputs::pmech>().link(&y[PMECH],
+                                                                    &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
 
         allocated_ = true;
         return 0;
@@ -235,8 +232,8 @@ namespace GridKit
        * requires a positive temperature margin. A collapsed response interval
        * holds the valve at its initial position, so its algebraic selector is
        * seated without that active-flow constraint.
-       * Every seed, candidate, and mask is checked before state, latches,
-       * derivatives, or attached signals are modified.
+       * Every seed, candidate, and mask is checked before state, derivatives,
+       * or signals are modified.
        *
        * @pre allocate() has completed.
        * @pre The machine model has seeded the assigned `pmech` node.
@@ -276,11 +273,7 @@ namespace GridKit
           return 1;
         }
 
-        RealT omega0 = ZERO<RealT>;
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          omega0 = static_cast<RealT>(omega_port.readSignal());
-        }
+        const RealT omega0 = static_cast<RealT>(ports_.in.template get<GastPtiSignalInputs::speed>().readSignal());
 
         if (!std::isfinite(omega0))
         {
@@ -354,11 +347,7 @@ namespace GridKit
         y[VTEMP]  = static_cast<ScalarT>(vtemp0);
         y[VLV]    = static_cast<ScalarT>(vlv0);
 
-        pref_set_ = static_cast<RealT>(pref0);
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
+        ports_.in.template get<GastPtiSignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref0)});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -409,7 +398,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -418,15 +407,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(GastPtiExternalVariables::OMEGA);
         const auto PREF  = static_cast<size_t>(GastPtiExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<GastPtiSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<GastPtiSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -436,8 +418,7 @@ namespace GridKit
        *
        * Refreshes the signal interface buffers and evaluates the internal
        * residual. GASTPTI attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference port falls back to the value latched
-       * by initialize(); an unattached speed port reads zero deviation.
+       * refresh.
        *
        */
       template <typename scalar_type, typename index_type>
@@ -448,17 +429,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = ZERO<RealT>;
-        ws[PREF]  = pref_set_;
-
-        if (auto omega_port = ports_.in.template get<GastPtiSignalInputs::speed>())
-        {
-          ws[OMEGA] = omega_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<GastPtiSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<GastPtiSignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<GastPtiSignalInputs::pref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();

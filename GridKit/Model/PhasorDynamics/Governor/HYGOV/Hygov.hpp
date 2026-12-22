@@ -90,10 +90,11 @@ namespace GridKit
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Hygov, HygovData>;
-        using InternalVariablesT = HygovInternalVariables;
         using ExternalVariablesT = HygovExternalVariables;
 
       public:
+        using InternalVariablesT = HygovInternalVariables;
+
         Hygov(const ModelDataT& data);
         ~Hygov();
 
@@ -104,6 +105,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -171,9 +173,6 @@ namespace GridKit
         RealT                Hdam_{ONE<RealT>};
         std::array<RealT, 6> Gv_{};
         std::array<RealT, 6> Pgv_{};
-
-        ScalarT pref_set_{0};
-        ScalarT paux_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

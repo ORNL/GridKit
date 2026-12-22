@@ -122,10 +122,7 @@ namespace GridKit
         ws_indices_.resize(1);
         ws_indices_[0] = INVALID_INDEX<IdxT>;
 
-        if (auto output_port = ports_.out.template get<IeeestSignalOutputs::output>())
-        {
-          output_port.link(&y_.getData()[11], &(this->getVariableIndex(11)));
-        }
+        ports_.out.template get<IeeestSignalOutputs::output>().link(&y_.getData()[11], &(this->getVariableIndex(11)));
 
         allocated_ = true;
         return 0;
@@ -294,17 +291,13 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable index of the connected input signal
+       * @brief Set the system variable index of the input signal
        *
        */
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::setSignalIndices()
       {
-        ws_indices_[0] = INVALID_INDEX<IdxT>;
-        if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
-        {
-          ws_indices_[0] = input_port.signalVariableIndex();
-        }
+        ws_indices_[0] = ports_.in.template get<IeeestSignalInputs::input>().signalVariableIndex();
 
         return 0;
       }
@@ -314,10 +307,7 @@ namespace GridKit
       {
         auto* ws = ws_.getData();
 
-        if (auto input_port = ports_.in.template get<IeeestSignalInputs::input>())
-        {
-          ws[0] = input_port.readSignal();
-        }
+        ws[0] = ports_.in.template get<IeeestSignalInputs::input>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();

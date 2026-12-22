@@ -331,8 +331,8 @@ give
 \end{aligned}
 ```
 
-Invalid or non-equilibrium operating points are rejected before any state,
-latch, or signal is changed.
+Invalid or non-equilibrium operating points are rejected before any state or
+signal is changed.
 
 ### Output Initialization
 
@@ -353,8 +353,8 @@ latch, or signal is changed.
 \end{aligned}
 ```
 
-REECB writes the resolved references to attached signal inputs; unattached
-ports retain them as constant inputs.
+REECB writes the resolved references to its signal inputs, which are constant
+when unattached.
 
 ## Monitors
 

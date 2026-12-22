@@ -51,6 +51,12 @@ namespace GridKit
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
 
+      /// There are no residuals
+      int evaluateHessian(const RealT*) override final
+      {
+        return 0;
+      }
+
       Model::ConfigurationChecks verify() const override final;
 
       SignalPortsT& getPorts()

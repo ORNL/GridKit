@@ -10,6 +10,13 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Internal variables of a `LoadZIP`
+    enum class LoadZIPInternalVariables : size_t
+    {
+      IR, ///< \f$I_r\f$ Terminal current, real component
+      II, ///< \f$I_i\f$ Terminal current, imaginary component
+    };
+
     /*!
      * @brief Implementation of a ZIP load.
      *
@@ -45,6 +52,8 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZIP, LoadZIPData>;
 
     public:
+      using InternalVariablesT = LoadZIPInternalVariables;
+
       explicit LoadZIP(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -66,6 +75,7 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override final;
       int evaluateResidual() override final;
       int evaluateJacobian() override final;
+      int evaluateHessian(const RealT* lambda) override final;
 
       Model::ConfigurationChecks verify() const override final
       {

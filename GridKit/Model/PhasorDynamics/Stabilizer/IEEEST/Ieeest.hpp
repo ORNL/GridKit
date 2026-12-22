@@ -75,6 +75,8 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<Ieeest, IeeestData>;
 
       public:
+        using InternalVariablesT = IeeestInternalVariables;
+
         Ieeest(const ModelDataT& data);
         ~Ieeest();
 
@@ -85,6 +87,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;

@@ -10,6 +10,13 @@ namespace GridKit
 {
   namespace PhasorDynamics
   {
+    /// Internal variables of a `LoadZ`
+    enum class LoadZInternalVariables : size_t
+    {
+      IR, ///< \f$I_r\f$ Terminal current, real component
+      II, ///< \f$I_i\f$ Terminal current, imaginary component
+    };
+
     /*!
      * @brief Implementation of a constant load.
      *
@@ -45,6 +52,8 @@ namespace GridKit
       using MonitorT   = Model::VariableMonitor<LoadZ, LoadZData>;
 
     public:
+      using InternalVariablesT = LoadZInternalVariables;
+
       explicit LoadZ(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -66,6 +75,12 @@ namespace GridKit
       virtual int setAbsoluteTolerance(RealT) override final;
       virtual int evaluateResidual() override final;
       virtual int evaluateJacobian() override final;
+
+      /// The residuals are linear
+      int evaluateHessian(const RealT*) override final
+      {
+        return 0;
+      }
 
       Model::ConfigurationChecks verify() const override final
       {

@@ -96,10 +96,11 @@ namespace GridKit
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Regca, RegcaData>;
-        using InternalVariablesT = RegcaInternalVariables;
         using ExternalVariablesT = RegcaExternalVariables;
 
       public:
+        using InternalVariablesT = RegcaInternalVariables;
+
         explicit Regca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -121,6 +122,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -243,10 +245,6 @@ namespace GridKit
         // Recovery-rate limit selected at initialization
         RealT use_rqmax_{0};
         RealT use_rqmin_{0};
-
-        // Unattached command setpoints
-        ScalarT ipcmd_set_{0};
-        ScalarT iqcmd_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

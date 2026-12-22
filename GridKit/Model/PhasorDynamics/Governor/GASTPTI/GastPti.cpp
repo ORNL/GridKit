@@ -22,6 +22,13 @@ namespace GridKit
         return 0;
       }
 
+      /// Available with Enzyme only
+      template <typename scalar_type, typename index_type>
+      int GastPti<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
+      {
+        return Component<ScalarT, IdxT>::evaluateHessian(lambda);
+      }
+
       template class GastPti<double, long int>;
       template class GastPti<double, size_t>;
     } // namespace Governor

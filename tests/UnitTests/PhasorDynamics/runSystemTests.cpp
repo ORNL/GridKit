@@ -15,6 +15,9 @@ int main()
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
   result += test.isolatedBusJacobian();
+  result += test.hessian();
+  result += test.machineHessian();
+  result += test.converterHessian();
 #endif
 
   result += test.allocationError();

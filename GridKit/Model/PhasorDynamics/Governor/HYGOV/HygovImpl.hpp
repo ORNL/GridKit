@@ -97,11 +97,8 @@ namespace GridKit
           this->setResidualIndex(j, j);
         }
 
-        if (auto port = ports_.out.template get<HygovSignalOutputs::pmech>())
-        {
-          auto* y = y_.getData();
-          port.link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
-        }
+        auto* y = y_.getData();
+        ports_.out.template get<HygovSignalOutputs::pmech>().link(&y[PMECH], &(this->getVariableIndex(static_cast<IdxT>(PMECH))));
 
         allocated_ = true;
         return 0;
@@ -268,17 +265,8 @@ namespace GridKit
         // system-base value remains untouched throughout initialization.
         const ScalarT pmech0_system = y[PMECH];
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
-
-        ScalarT paux0_system{ZERO<RealT>};
-        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
-        {
-          paux0_system = paux_port.readSignal();
-        }
+        const ScalarT omega0       = ports_.in.template get<HygovSignalInputs::speed>().readSignal();
+        const ScalarT paux0_system = ports_.in.template get<HygovSignalInputs::paux>().readSignal();
 
         auto is_finite = [](ScalarT value)
         {
@@ -356,13 +344,7 @@ namespace GridKit
         y[PGV]     = pgv0;
         y[H]       = h0;
 
-        pref_set_ = static_cast<RealT>(pref0);
-        paux_set_ = static_cast<RealT>(paux0_system);
-
-        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
+        ports_.in.template get<HygovSignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref0)});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -421,7 +403,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -431,19 +413,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(HygovExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(HygovExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template get<HygovSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = paux_port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<HygovSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<HygovSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<HygovSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -453,9 +425,7 @@ namespace GridKit
        *
        * Refreshes the signal interface buffers and evaluates the internal
        * residual. HYGOV attaches to no bus, so there is no bus interface to
-       * refresh. An unattached reference or auxiliary port falls back to the
-       * value latched by initialize(); an unattached speed port reads zero
-       * deviation.
+       * refresh.
        *
        * @return int 0 on success.
        */
@@ -468,22 +438,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = ZERO<RealT>;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto omega_port = ports_.in.template get<HygovSignalInputs::speed>())
-        {
-          ws[OMEGA] = omega_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<HygovSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-        if (auto paux_port = ports_.in.template get<HygovSignalInputs::paux>())
-        {
-          ws[PAUX] = paux_port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<HygovSignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<HygovSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<HygovSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();

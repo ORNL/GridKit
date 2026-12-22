@@ -106,10 +106,7 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template get<Esdc1aSignalOutputs::efd>())
-        {
-          port.link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
-        }
+        ports_.out.template get<Esdc1aSignalOutputs::efd>().link(&y[EFD], &(this->getVariableIndex(static_cast<IdxT>(EFD))));
 
         allocated_ = true;
         return 0;
@@ -187,8 +184,8 @@ namespace GridKit
        * @brief Initialize ESDC1A from the field-voltage output
        *
        * Resolves the steady internal state and voltage reference while
-       * preserving the seeded `efd`, latches attached Known inputs, and
-       * publishes the reference to an attached `vref` signal.
+       * preserving the seeded `efd`, and writes the reference to the `vref`
+       * input.
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
        *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
@@ -230,25 +227,10 @@ namespace GridKit
         // seeded value remains untouched throughout initialization.
         const ScalarT efd0 = y[EFD];
 
-        ScalarT omega0{ZERO<RealT>};
-        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          omega0 = omega_port.readSignal();
-        }
-
-        ScalarT vs0{ZERO<RealT>};
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          vs0 = vs_port.readSignal();
-        }
-
-        ScalarT vuel0{ZERO<RealT>};
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          vuel0 = vuel_port.readSignal();
-        }
-
-        const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT omega0 = ports_.in.template get<Esdc1aSignalInputs::speed>().readSignal();
+        const ScalarT vs0    = ports_.in.template get<Esdc1aSignalInputs::vs>().readSignal();
+        const ScalarT vuel0  = ports_.in.template get<Esdc1aSignalInputs::vuel>().readSignal();
+        const ScalarT vc0    = std::sqrt(Vr() * Vr() + Vi() * Vi());
 
         ret = std::isfinite(static_cast<RealT>(efd0))
               && std::isfinite(static_cast<RealT>(vc0))
@@ -345,15 +327,7 @@ namespace GridKit
         y[VFE]  = vfe0;
         y[EFD]  = efd0;
 
-        omega_set_ = static_cast<RealT>(omega0);
-        vref_set_  = static_cast<RealT>(vref0);
-        vs_set_    = static_cast<RealT>(vs0);
-        vuel_set_  = static_cast<RealT>(vuel0);
-
-        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Esdc1aSignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref0)});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -411,7 +385,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -422,23 +396,10 @@ namespace GridKit
         const auto VS    = static_cast<size_t>(Esdc1aExternalVariables::VS);
         const auto VUEL  = static_cast<size_t>(Esdc1aExternalVariables::VUEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto speed_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = speed_port.signalVariableIndex();
-        }
-        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = vs_port.signalVariableIndex();
-        }
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = vuel_port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Esdc1aSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[VREF]  = ports_.in.template get<Esdc1aSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]    = ports_.in.template get<Esdc1aSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]  = ports_.in.template get<Esdc1aSignalInputs::vuel>().signalVariableIndex();
 
         return 0;
       }
@@ -448,8 +409,7 @@ namespace GridKit
        *
        * Refreshes the bus and signal interface buffers and evaluates the
        * internal residual. ESDC1A injects no current, so there is no bus
-       * residual. An unattached input port falls back to the value latched
-       * by initialize().
+       * residual.
        *
        * @return Zero on success.
        */
@@ -463,27 +423,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-
-        if (auto omega_port = ports_.in.template get<Esdc1aSignalInputs::speed>())
-        {
-          ws[OMEGA] = omega_port.readSignal();
-        }
-        if (auto vref_port = ports_.in.template get<Esdc1aSignalInputs::vref>())
-        {
-          ws[VREF] = vref_port.readSignal();
-        }
-        if (auto vs_port = ports_.in.template get<Esdc1aSignalInputs::vs>())
-        {
-          ws[VS] = vs_port.readSignal();
-        }
-        if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
-        {
-          ws[VUEL] = vuel_port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Esdc1aSignalInputs::speed>().readSignal();
+        ws[VREF]  = ports_.in.template get<Esdc1aSignalInputs::vref>().readSignal();
+        ws[VS]    = ports_.in.template get<Esdc1aSignalInputs::vs>().readSignal();
+        ws[VUEL]  = ports_.in.template get<Esdc1aSignalInputs::vuel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();

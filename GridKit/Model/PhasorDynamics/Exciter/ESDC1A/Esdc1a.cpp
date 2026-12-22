@@ -22,6 +22,13 @@ namespace GridKit
         return 0;
       }
 
+      /// Available with Enzyme only
+      template <typename scalar_type, typename index_type>
+      int Esdc1a<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
+      {
+        return Component<ScalarT, IdxT>::evaluateHessian(lambda);
+      }
+
       template class Esdc1a<double, long int>;
       template class Esdc1a<double, size_t>;
     } // namespace Exciter

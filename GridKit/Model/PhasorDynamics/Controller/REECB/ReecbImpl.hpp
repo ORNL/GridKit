@@ -115,15 +115,9 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template get<ReecbSignalOutputs::iqcmd>())
-        {
-          port.link(&y[IQCMD], &(this->getVariableIndex(static_cast<IdxT>(IQCMD))));
-        }
+        ports_.out.template get<ReecbSignalOutputs::iqcmd>().link(&y[IQCMD], &(this->getVariableIndex(static_cast<IdxT>(IQCMD))));
 
-        if (auto port = ports_.out.template get<ReecbSignalOutputs::ipcmd>())
-        {
-          port.link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
-        }
+        ports_.out.template get<ReecbSignalOutputs::ipcmd>().link(&y[IPCMD], &(this->getVariableIndex(static_cast<IdxT>(IPCMD))));
 
         allocated_ = true;
         return 0;
@@ -621,24 +615,18 @@ namespace GridKit
           Vref0_ = point.vref;
         }
 
-        pe_set_     = static_cast<RealT>(point.signals[PE]);
-        qgen_set_   = static_cast<RealT>(point.signals[QGEN]);
-        qext_set_   = static_cast<RealT>(point.signals[QEXT]);
-        pfaref_set_ = static_cast<RealT>(point.signals[PFAREF]);
-        pref_set_   = static_cast<RealT>(point.signals[PREF]);
-
-        if (ports_.in.template get<ReecbSignalInputs::qext>())
+        // Feedback without a signal follows the initial commands
+        if (!ports_.in.template get<ReecbSignalInputs::pe>().connected())
         {
-          ports_.in.template get<ReecbSignalInputs::qext>().writeValue(qext_set_);
+          ports_.in.template get<ReecbSignalInputs::pe>().writeValue(ScalarT{point.signals[PE]});
         }
-        if (ports_.in.template get<ReecbSignalInputs::pfaref>())
+        if (!ports_.in.template get<ReecbSignalInputs::qgen>().connected())
         {
-          ports_.in.template get<ReecbSignalInputs::pfaref>().writeValue(pfaref_set_);
+          ports_.in.template get<ReecbSignalInputs::qgen>().writeValue(ScalarT{point.signals[QGEN]});
         }
-        if (ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ports_.in.template get<ReecbSignalInputs::pref>().writeValue(pref_set_);
-        }
+        ports_.in.template get<ReecbSignalInputs::qext>().writeValue(ScalarT{point.signals[QEXT]});
+        ports_.in.template get<ReecbSignalInputs::pfaref>().writeValue(ScalarT{point.signals[PFAREF]});
+        ports_.in.template get<ReecbSignalInputs::pref>().writeValue(ScalarT{point.signals[PREF]});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -683,7 +671,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -695,27 +683,11 @@ namespace GridKit
         const auto PFAREF = static_cast<size_t>(ReecbExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(ReecbExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          ws_indices_[PE] = pe_port.signalVariableIndex();
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          ws_indices_[QGEN] = qgen_port.signalVariableIndex();
-        }
-        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
-        {
-          ws_indices_[QEXT] = qext_port.signalVariableIndex();
-        }
-        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = pfaref_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
+        ws_indices_[PE]     = ports_.in.template get<ReecbSignalInputs::pe>().signalVariableIndex();
+        ws_indices_[QGEN]   = ports_.in.template get<ReecbSignalInputs::qgen>().signalVariableIndex();
+        ws_indices_[QEXT]   = ports_.in.template get<ReecbSignalInputs::qext>().signalVariableIndex();
+        ws_indices_[PFAREF] = ports_.in.template get<ReecbSignalInputs::pfaref>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<ReecbSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -723,9 +695,8 @@ namespace GridKit
       /**
        * @brief Evaluate the model residuals
        *
-       * Starts from latched values, refreshes attached signals,
-       * refreshes terminal-bus voltage, and evaluates the internal residual.
-       * REECB contributes no bus residual.
+       * Refreshes the signals and terminal-bus voltage, and evaluates the
+       * internal residual. REECB contributes no bus residual.
        */
       template <typename scalar_type, typename index_type>
       int Reecb<scalar_type, index_type>::evaluateResidual()
@@ -738,32 +709,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PE]     = pe_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto pe_port = ports_.in.template get<ReecbSignalInputs::pe>())
-        {
-          ws[PE] = pe_port.readSignal();
-        }
-        if (auto qgen_port = ports_.in.template get<ReecbSignalInputs::qgen>())
-        {
-          ws[QGEN] = qgen_port.readSignal();
-        }
-        if (auto qext_port = ports_.in.template get<ReecbSignalInputs::qext>())
-        {
-          ws[QEXT] = qext_port.readSignal();
-        }
-        if (auto pfaref_port = ports_.in.template get<ReecbSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = pfaref_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<ReecbSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
+        ws[PE]     = ports_.in.template get<ReecbSignalInputs::pe>().readSignal();
+        ws[QGEN]   = ports_.in.template get<ReecbSignalInputs::qgen>().readSignal();
+        ws[QEXT]   = ports_.in.template get<ReecbSignalInputs::qext>().readSignal();
+        ws[PFAREF] = ports_.in.template get<ReecbSignalInputs::pfaref>().readSignal();
+        ws[PREF]   = ports_.in.template get<ReecbSignalInputs::pref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -971,10 +921,8 @@ namespace GridKit
        * @brief Smooth nonnegative root of a current-circle squared radius
        *
        * Softens both the hinge and root so the current-circle row remains
-       * differentiable as the circle opens and closes. The scaled norm replaces
-       * `std::hypot`, which is unavailable for dependency-tracking scalars, and
-       * avoids squaring a large argument. The conjugate avoids subtractive
-       * cancellation without branching on the differentiable value.
+       * differentiable as the circle opens and closes. `std::hypot` does not
+       * overflow for a large argument.
        *
        * @tparam ValueT Differentiable scalar or plain real.
        * @param[in] x Argument.
@@ -988,19 +936,7 @@ namespace GridKit
         const RealT root_width = ONE<RealT> / Math::MU<RealT>;
         const RealT knee       = CURRENT_CIRCLE_KNEE;
 
-        const ValueT absolute    = std::abs(x);
-        const ValueT normalizer  = absolute + knee;
-        const ValueT scaled_x    = absolute / normalizer;
-        const ValueT scaled_knee = knee / normalizer;
-        const ValueT magnitude   = normalizer
-                                 * std::sqrt(scaled_x * scaled_x
-                                             + scaled_knee * scaled_knee);
-        const ValueT half_sum = HALF<RealT> * magnitude
-                                + HALF<RealT> * absolute;
-        const ValueT conjugate = QUARTER<RealT> * knee * (knee / half_sum);
-        const ValueT hinged    = HALF<RealT> * x
-                              + HALF<RealT> * absolute
-                              + conjugate;
+        const ValueT hinged = HALF<RealT> * x + HALF<RealT> * std::hypot(x, ValueT{knee});
         // Divide through by MU to avoid overflow for large finite circles.
         return hinged / std::sqrt(hinged + root_width * root_width);
       }

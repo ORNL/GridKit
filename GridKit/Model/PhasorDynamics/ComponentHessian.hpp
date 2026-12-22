@@ -40,7 +40,14 @@ namespace GridKit
       [[gnu::always_inline]] inline void eval(const ScalarT* x, ScalarT* f) const
       {
         const std::array<ScalarT, NUM_INTERNAL> yp{};
-        model->evaluateInternalResidual(x, yp.data(), x + NUM_INTERNAL, x + NUM_INTERNAL + NUM_BUS, f);
+        if constexpr (NUM_SIGNALS > 0)
+        {
+          model->evaluateInternalResidual(x, yp.data(), x + NUM_INTERNAL, x + NUM_INTERNAL + NUM_BUS, f);
+        }
+        else
+        {
+          model->evaluateInternalResidual(x, yp.data(), x + NUM_INTERNAL, f);
+        }
       }
 
       model_type* model;

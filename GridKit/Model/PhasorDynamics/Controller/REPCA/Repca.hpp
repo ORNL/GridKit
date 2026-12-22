@@ -111,10 +111,11 @@ namespace GridKit
         using SignalNodeSetT     = SignalNodeSet<ScalarT, IdxT>;
         using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
         using MonitorT           = Model::VariableMonitor<Repca, RepcaData>;
-        using InternalVariablesT = RepcaInternalVariables;
         using ExternalVariablesT = RepcaExternalVariables;
 
       public:
+        using InternalVariablesT = RepcaInternalVariables;
+
         static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
 
         explicit Repca(const ModelDataT& data);
@@ -138,6 +139,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -222,11 +224,6 @@ namespace GridKit
         RealT q_integral_gain_{ZERO<RealT>};
         RealT p_feedback_gain_{ONE<RealT>};
         RealT p_integral_gain_{ZERO<RealT>};
-
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT vref_set_{ONE<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

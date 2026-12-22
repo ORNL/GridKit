@@ -273,29 +273,17 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template get<RegcaSignalOutputs::ir>())
-        {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::IR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::IR))));
-        }
+        ports_.out.template get<RegcaSignalOutputs::ir>().link(&y[static_cast<size_t>(RegcaInternalVariables::IR)],
+                                                               &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::IR))));
 
-        if (auto port = ports_.out.template get<RegcaSignalOutputs::ii>())
-        {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::II)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::II))));
-        }
+        ports_.out.template get<RegcaSignalOutputs::ii>().link(&y[static_cast<size_t>(RegcaInternalVariables::II)],
+                                                               &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::II))));
 
-        if (auto port = ports_.out.template get<RegcaSignalOutputs::pbranch>())
-        {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::PBR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::PBR))));
-        }
+        ports_.out.template get<RegcaSignalOutputs::pbranch>().link(&y[static_cast<size_t>(RegcaInternalVariables::PBR)],
+                                                                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::PBR))));
 
-        if (auto port = ports_.out.template get<RegcaSignalOutputs::qbranch>())
-        {
-          port.link(&y[static_cast<size_t>(RegcaInternalVariables::QBR)],
-                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::QBR))));
-        }
+        ports_.out.template get<RegcaSignalOutputs::qbranch>().link(&y[static_cast<size_t>(RegcaInternalVariables::QBR)],
+                                                                    &(this->getVariableIndex(static_cast<IdxT>(RegcaInternalVariables::QBR))));
 
         allocated_ = true;
         return 0;
@@ -431,9 +419,6 @@ namespace GridKit
         y[PBR]     = p;
         y[QBR]     = q;
 
-        ipcmd_set_ = static_cast<RealT>(this->toSystemBase(ipcmd));
-        iqcmd_set_ = static_cast<RealT>(this->toSystemBase(iqcmd));
-
         // The sign of the initial reactive power selects the recovery-rate limit.
         use_rqmax_ = ZERO<RealT>;
         use_rqmin_ = ZERO<RealT>;
@@ -447,16 +432,9 @@ namespace GridKit
         }
 
         // Publish the resolved system-base commands for downstream controller
-        // initialization. Unattached ports retain these values as constant
-        // commands.
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ipcmd_port.writeValue(ipcmd_set_);
-        }
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          iqcmd_port.writeValue(iqcmd_set_);
-        }
+        // initialization.
+        ports_.in.template get<RegcaSignalInputs::ipcmd>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(ipcmd))});
+        ports_.in.template get<RegcaSignalInputs::iqcmd>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(iqcmd))});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -563,14 +541,15 @@ namespace GridKit
         const ScalarT fp_limited = rrpwr(ip, fp, Rpmax_);
 
         // The LVPL ceiling moves with sensed voltage. Its rate is the exact
-        // chain rule (inside() is the linseg slope mask and ramp' = sigmoid);
-        // a pinned Ip tracks the moving ceiling.
-        const ScalarT vm_rate = (vt - vm) / TM_;
-        const ScalarT il_rate = (IL1_ / (VL1_ - VL0_) * Math::inside(vm, VL0_, VL1_)
-                                 + KL_ * Math::sigmoid(vm - VL1_))
-                                * vm_rate;
-        const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
-        const ScalarT qnet  = iq - iqextra;
+        // chain rule (ramp' = sigmoid); a pinned Ip tracks the moving ceiling.
+        // Enzyme cannot nest the bound of Math::sigmoid here, and a voltage
+        // does not reach it.
+        const ScalarT vm_rate   = (vt - vm) / TM_;
+        const ScalarT above_vl0 = HALF<RealT> * (ONE<RealT> + std::tanh(HALF<RealT> * Math::MU<RealT> * (vm - VL0_)));
+        const ScalarT above_vl1 = HALF<RealT> * (ONE<RealT> + std::tanh(HALF<RealT> * Math::MU<RealT> * (vm - VL1_)));
+        const ScalarT il_rate   = (IL1_ / (VL1_ - VL0_) * (above_vl0 - above_vl1) + KL_ * above_vl1) * vm_rate;
+        const ScalarT lvacm     = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
+        const ScalarT qnet      = iq - iqextra;
 
         f[VM] = -vm_dot + vm_rate;
         f[IQ] = -iq_dot + iq_rate;
@@ -614,7 +593,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -623,15 +602,8 @@ namespace GridKit
         const auto IPCMD = static_cast<size_t>(RegcaExternalVariables::IPCMD);
         const auto IQCMD = static_cast<size_t>(RegcaExternalVariables::IQCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = ipcmd_port.signalVariableIndex();
-        }
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = iqcmd_port.signalVariableIndex();
-        }
+        ws_indices_[IPCMD] = ports_.in.template get<RegcaSignalInputs::ipcmd>().signalVariableIndex();
+        ws_indices_[IQCMD] = ports_.in.template get<RegcaSignalInputs::iqcmd>().signalVariableIndex();
 
         return 0;
       }
@@ -641,7 +613,7 @@ namespace GridKit
        *
        * Refreshes the bus and signal interface buffers, evaluates the internal
        * and bus residuals, and accumulates the converter current into the terminal
-       * bus. Unattached command ports use the setpoints latched by initialize().
+       * bus.
        *
        * @pre The terminal-bus residual has been zeroed for this evaluation.
        */
@@ -653,18 +625,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
-
-        if (auto ipcmd_port = ports_.in.template get<RegcaSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = ipcmd_port.readSignal();
-        }
-
-        if (auto iqcmd_port = ports_.in.template get<RegcaSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = iqcmd_port.readSignal();
-        }
+        ws[IPCMD] = ports_.in.template get<RegcaSignalInputs::ipcmd>().readSignal();
+        ws[IQCMD] = ports_.in.template get<RegcaSignalInputs::iqcmd>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();

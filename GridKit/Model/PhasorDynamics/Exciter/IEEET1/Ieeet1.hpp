@@ -41,8 +41,6 @@ namespace GridKit
       enum class Ieeet1ExternalVariables : size_t
       {
         OMEGA, ///< Generator speed deviation
-        VREAL, ///< Real bus voltage
-        VIMAG, ///< Imaginary bus voltage
         VREF,  ///< Voltage reference
         VS,    ///< Stabilizer output signal
         VUEL,  ///< Under-excitation limiter signal
@@ -83,6 +81,8 @@ namespace GridKit
         using MonitorT       = Model::VariableMonitor<Ieeet1, Ieeet1Data>;
 
       public:
+        using InternalVariablesT = Ieeet1InternalVariables;
+
         explicit Ieeet1(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -104,6 +104,7 @@ namespace GridKit
         int setAbsoluteTolerance(RealT rel_tol) override final;
         int evaluateResidual() override final;
         int evaluateJacobian() override final;
+        int evaluateHessian(const RealT* lambda) override final;
 
         Model::ConfigurationChecks verify() const override final;
         int                        setSignalIndices() override final;
@@ -151,12 +152,6 @@ namespace GridKit
         // Runtime connection masks keep the summing junction Enzyme sparse-solvable
         RealT uel_on_{0};
         RealT oel_on_{0};
-
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
 
         /// Component ports
         SignalPortsT ports_;

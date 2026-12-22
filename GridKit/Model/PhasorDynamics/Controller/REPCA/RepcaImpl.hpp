@@ -102,15 +102,9 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.out.template get<RepcaSignalOutputs::qext>())
-        {
-          port.link(&y[QEXT], &(this->getVariableIndex(static_cast<IdxT>(QEXT))));
-        }
+        ports_.out.template get<RepcaSignalOutputs::qext>().link(&y[QEXT], &(this->getVariableIndex(static_cast<IdxT>(QEXT))));
 
-        if (auto port = ports_.out.template get<RepcaSignalOutputs::pext>())
-        {
-          port.link(&y[PEXT], &(this->getVariableIndex(static_cast<IdxT>(PEXT))));
-        }
+        ports_.out.template get<RepcaSignalOutputs::pext>().link(&y[PEXT], &(this->getVariableIndex(static_cast<IdxT>(PEXT))));
 
         allocated_ = true;
         return 0;
@@ -216,7 +210,7 @@ namespace GridKit
        * @pre `qext` and, when frequency control is enabled, `pext` contain the
        *      initial plant commands.
        *
-       * @post On failure, states, derivatives, latches, and signal values
+       * @post On failure, states, derivatives, and signal values
        *       are unchanged.
        *
        * @return 0 on success; nonzero when allocation, configuration, initial-
@@ -277,13 +271,15 @@ namespace GridKit
             ports_.in.template get<RepcaSignalInputs::p>().readSignal();
         const ScalarT q_system =
             ports_.in.template get<RepcaSignalInputs::q>().readSignal();
-        const ScalarT ir   = this->toComponentBase(ir_system);
-        const ScalarT ii   = this->toComponentBase(ii_system);
-        ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
+        const ScalarT ir = this->toComponentBase(ir_system);
+        const ScalarT ii = this->toComponentBase(ii_system);
+
+        // The frequency is nominal without a signal
+        if (!ports_.in.template get<RepcaSignalInputs::freq>().connected())
         {
-          freq = freq_port.readSignal();
+          ports_.in.template get<RepcaSignalInputs::freq>().setConstant(ScalarT{ONE<RealT>});
         }
+        const ScalarT freq = ports_.in.template get<RepcaSignalInputs::freq>().readSignal();
 
         auto is_finite = [](ScalarT value)
         {
@@ -436,26 +432,18 @@ namespace GridKit
         y[PPI]    = ppi0;
         y[PEXT]   = pext_output0;
 
-        freqref_set_ = static_cast<RealT>(freqref0);
-        vref_set_    = static_cast<RealT>(vref0);
-        qref_set_    = static_cast<RealT>(qref0_system);
-        pref_set_    = static_cast<RealT>(pref0_system);
+        ports_.in.template get<RepcaSignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref0)});
+        ports_.in.template get<RepcaSignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref0_system)});
+        ports_.in.template get<RepcaSignalInputs::qref>().writeValue(ScalarT{static_cast<RealT>(qref0_system)});
 
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
+        // The frequency reference does not depend on the operating point
+        if (ports_.in.template get<RepcaSignalInputs::freqref>().connected())
         {
-          vref_port.writeValue(vref_set_);
+          ports_.in.template get<RepcaSignalInputs::freqref>().writeValue(ScalarT{static_cast<RealT>(freqref0)});
         }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
+        else
         {
-          pref_port.writeValue(pref_set_);
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          qref_port.writeValue(qref_set_);
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          freqref_port.writeValue(freqref_set_);
+          ports_.in.template get<RepcaSignalInputs::freqref>().setConstant(ScalarT{static_cast<RealT>(freqref0)});
         }
 
         if (Freqflag_
@@ -524,7 +512,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -540,31 +528,15 @@ namespace GridKit
         const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
         const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        ws_indices_[IR] = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
-        ws_indices_[II] = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
-        ws_indices_[P]  = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
-        ws_indices_[Q]  = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = freq_port.signalVariableIndex();
-        }
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = qref_port.signalVariableIndex();
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = freqref_port.signalVariableIndex();
-        }
+        ws_indices_[IR]      = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]      = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[P]       = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
+        ws_indices_[Q]       = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
+        ws_indices_[FREQ]    = ports_.in.template get<RepcaSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<RepcaSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<RepcaSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<RepcaSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<RepcaSignalInputs::freqref>().signalVariableIndex();
 
         return 0;
       }
@@ -572,9 +544,8 @@ namespace GridKit
       /**
        * @brief Evaluate the REPCA-owned residual rows
        *
-       * Refreshes required bus and measurement inputs, starts optional
-       * references from the values latched by initialize(), then overwrites
-       * them from attached signals. REPCA contributes no bus residual.
+       * Refreshes the bus voltages and signals. REPCA contributes no bus
+       * residual.
        */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::evaluateResidual()
@@ -591,37 +562,16 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF]    = vref_set_;
-        ws[PREF]    = pref_set_;
-        ws[QREF]    = qref_set_;
-        ws[FREQ]    = static_cast<ScalarT>(ONE<RealT>);
-        ws[FREQREF] = freqref_set_;
+        ws[IR]   = ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
+        ws[P]    = ports_.in.template get<RepcaSignalInputs::p>().readSignal();
+        ws[Q]    = ports_.in.template get<RepcaSignalInputs::q>().readSignal();
+        ws[FREQ] = ports_.in.template get<RepcaSignalInputs::freq>().readSignal();
 
-        ws[IR] = ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
-        ws[II] = ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
-        ws[P]  = ports_.in.template get<RepcaSignalInputs::p>().readSignal();
-        ws[Q]  = ports_.in.template get<RepcaSignalInputs::q>().readSignal();
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          ws[FREQ] = freq_port.readSignal();
-        }
-
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          ws[VREF] = vref_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          ws[QREF] = qref_port.readSignal();
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          ws[FREQREF] = freqref_port.readSignal();
-        }
+        ws[VREF]    = ports_.in.template get<RepcaSignalInputs::vref>().readSignal();
+        ws[PREF]    = ports_.in.template get<RepcaSignalInputs::pref>().readSignal();
+        ws[QREF]    = ports_.in.template get<RepcaSignalInputs::qref>().readSignal();
+        ws[FREQREF] = ports_.in.template get<RepcaSignalInputs::freqref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
