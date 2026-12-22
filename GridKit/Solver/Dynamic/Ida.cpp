@@ -227,6 +227,12 @@ namespace AnalysisManager
      *
      * @tparam ScalarT
      * @tparam IdxT
+     *
+     * @param[in] t0 Initial time.
+     * @param[in] findConsistent Whether or not to find a consistent set of
+     *                           initial conditions.
+     *
+     * @return Return code.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::initializeSimulation(RealT t0, bool findConsistent)
@@ -260,6 +266,17 @@ namespace AnalysisManager
       }
 
       return retval;
+    }
+
+    /**
+     * @brief Set the stopping time for IDA.
+     *
+     * @param[in] time Stopping time to set.
+     */
+    template <class ScalarT, typename IdxT>
+    void Ida<ScalarT, IdxT>::setStopTime(RealT time)
+    {
+      checkOutput(IDASetStopTime(solver_, time), "IDASetStopTime");
     }
 
     /**

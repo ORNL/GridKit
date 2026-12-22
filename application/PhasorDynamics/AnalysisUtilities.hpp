@@ -256,12 +256,16 @@ namespace GridKit
     }
 
     /**
-     * @brief Wrapper function to parse `StudyData` from JSON and perform
-     * follow-up configuration
+     * @brief Wrapper function to configure @ref StudyData from JSON.
+     *
+     * @param[in] file_path Path of the file containing the provided JSON data.
+     * @param[in] input Parsed JSON data.
+     *
+     * @return Configured @ref StudyData object.
      */
-    StudyData parseStudyData(const fs::path& file_path)
+    StudyData parseStudyData(const fs::path& file_path, const json& input)
     {
-      auto data = StudyData(json::parse(openFile(file_path)));
+      auto data = StudyData(input);
 
       auto loc = file_path.parent_path();
       if (!data.system_model_file.is_absolute())
@@ -351,6 +355,57 @@ namespace GridKit
       }
 
       return data;
+    }
+
+    /**
+     * @brief Wrapper function to parse @ref StudyData from JSON and configure it.
+     *
+     * This is a convenience overload which parses the JSON from the file at
+     * the provided path.
+     *
+     * @param[in] file_path Path to the file to parse JSON from.
+     *
+     * @return Configured @ref StudyData object.
+     */
+    StudyData parseStudyData(const fs::path& file_path)
+    {
+      return parseStudyData(file_path, json::parse(openFile(file_path)));
+    }
+
+    /**
+     * @brief Apply an event to the system.
+     *
+     * @param[in,out] sys System to apply the event to.
+     * @param[in] event Event to apply to the system.
+     */
+    template <typename system>
+    void applyEvent(system& sys, const SystemEvent& event)
+    {
+      using EventType = SystemEvent::Type;
+      int ret         = 0;
+
+      switch (event.type)
+      {
+      case EventType::FAULT_ON:
+        ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
+        break;
+      case EventType::FAULT_OFF:
+        ret = sys.getBus(event.bus)->clearFault();
+        break;
+      case EventType::IN_SERVICE:
+        sys.getBranch(event.device)->setInService(true);
+        break;
+      case EventType::OUT_OF_SERVICE:
+        sys.getBranch(event.device)->setInService(false);
+        break;
+      }
+
+      if (ret != 0)
+      {
+        Log::error() << "Fault event failed for bus " << event.bus
+                     << " at time " << event.time << '\n';
+        throw std::runtime_error("Failed to apply system event");
+      }
     }
 
     void checkCommandLine(int argc, const std::string& appName)

@@ -1,0 +1,2 @@
+gridkit_example_add_file(TwoBusCoSimClient.ref.csv)
+gridkit_example_add_file(TwoBusCoSimServer.ref.csv)

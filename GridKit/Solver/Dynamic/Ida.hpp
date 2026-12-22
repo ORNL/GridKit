@@ -65,9 +65,10 @@ namespace AnalysisManager
 #ifdef GRIDKIT_ENABLE_SUNDIALS_SPARSE
       int configureLinearSolverSparse();
 #endif
-      int configureLinearSolverDense();
-      int getDefaultInitialCondition();
-      int initializeSimulation(RealT t0, bool findConsistent = true);
+      int  configureLinearSolverDense();
+      int  getDefaultInitialCondition();
+      int  initializeSimulation(RealT t0, bool findConsistent = true);
+      void setStopTime(RealT time);
 
       int getStepCount(RealT tf, RealT dt) const;
 

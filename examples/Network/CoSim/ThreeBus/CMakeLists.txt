@@ -1,0 +1,6 @@
+gridkit_example_add_file(ThreeBusCoSimClient.solver.json)
+gridkit_example_add_file(ThreeBusCoSimServer.solver.json)
+add_subdirectory(partition)
+add_subdirectory(reference)
+
+add_cosim_test(ThreeBusCoSimExample ThreeBusCoSimServer ThreeBusCoSimClient)
