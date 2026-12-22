@@ -305,9 +305,13 @@ namespace GridKit
             sys.evaluateResidual();
           }
           advance(target);
-          send(target);
+          // The client sends its voltage before applying events at the
+          // exchange time, while the server returns its current after applying
+          // them. This way a disturbance on either side takes effect at the
+          // exchange where it occurs, and not one exchange later.
           if (!server)
           {
+            send(target);
             receive(target);
           }
           while (event != study.events.end() && event->time <= target + epsilon)
@@ -315,6 +319,10 @@ namespace GridKit
             applyEvent(sys, *event++);
             ida.initializeSimulation(t);
             sys.evaluateResidual();
+          }
+          if (server)
+          {
+            send(target);
           }
         }
         sys.stopMonitor();
