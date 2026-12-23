@@ -2,6 +2,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -62,13 +64,42 @@ namespace GridKit
       auto var_labels = std::span{next(begin(labels_a)), end(labels_a)};
       auto err        = makeErrorSet(error_type, var_labels, abs_threshold);
 
-      while (ifs_test && ifs_ref)
+      // The reference lists the time of a jump twice, so it has no single value there.
+      std::set<double> times;
+      std::set<double> jump_times;
+      const auto       data_start = ifs_ref.tellg();
+      while (std::getline(ifs_ref, line_ref))
       {
-        std::getline(ifs_test, line_test);
-        std::getline(ifs_ref, line_ref);
-        if (!(ifs_test && ifs_ref))
+        const double time = std::stod(line_ref);
+        if (!times.insert(time).second)
         {
-          if (ifs_test || ifs_ref)
+          jump_times.insert(time);
+        }
+      }
+      ifs_ref.clear();
+      ifs_ref.seekg(data_start);
+
+      auto next_sample = [&](std::ifstream& file) -> std::optional<OutputAtTime>
+      {
+        std::string line;
+        while (std::getline(file, line))
+        {
+          OutputAtTime sample(Tokenizer<double>(line, ',')());
+          if (!jump_times.contains(sample.t))
+          {
+            return sample;
+          }
+        }
+        return std::nullopt;
+      };
+
+      while (true)
+      {
+        const auto d_test = next_sample(ifs_test);
+        const auto d_ref  = next_sample(ifs_ref);
+        if (!d_test || !d_ref)
+        {
+          if (d_test || d_ref)
           {
             Log::error() << "Files \"" << f_test << "\" and \"" << f_ref
                          << "\" have different lengths." << std::endl;
@@ -76,10 +107,7 @@ namespace GridKit
           break;
         }
 
-        OutputAtTime d_test(Tokenizer<double>(line_test, ',')());
-        OutputAtTime d_ref(Tokenizer<double>(line_ref, ',')());
-
-        err->push(d_test, d_ref);
+        err->push(*d_test, *d_ref);
       }
 
       err->wrap();

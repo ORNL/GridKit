@@ -228,6 +228,9 @@ int main()
     out << "\n";
   };
 
+  bus10.setFault(true, 0.0, 1e-5, 1.0, 1e-5);
+  bus10.clearFault(1.1, 1e-5);
+
   // Set up simulation
   Ida<scalar_type, index_type> ida(&sys);
   ida.configureSimulation();
@@ -239,17 +242,17 @@ int main()
   const auto*                  y = sys.y().getData();
   const std::vector<real_type> initial(y, y + sys.y().getSize());
 
-  // Run for 1s and check that the initial operating point is preserved.
-  ida.runSimulation(1.0, dt, output_cb);
+  // Check that the initial operating point is preserved before the fault.
+  ida.runSimulation(0.75, dt, output_cb);
   y = sys.y().getData();
   for (index_type i = 0; i < sys.y().getSize(); ++i)
   {
     success *= isEqual(y[i], initial[i], 1e-4);
   }
 
-  // Introduce fault to ground and run for 0.1s
-  bus10.setFault(true, 0.0, 1e-5);
-  ida.initializeSimulation(1.0);
+  ida.setStopTime(1.0);
+  ida.runSimulation(1.0, dt, output_cb);
+  ida.setStopTime(1.1);
   ida.runSimulation(1.1, dt, output_cb);
 
   // Pm = 0.5 pu, H = 3 s; neglect electrical output and damping during the fault.
@@ -259,9 +262,6 @@ int main()
   success                     *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
   success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
-  // Clear fault and run until t = 10s.
-  bus10.setFault(false, 0.0, 1e-5);
-  ida.initializeSimulation(1.1);
   ida.runSimulation(10.0, dt, output_cb);
   real_type stop = static_cast<real_type>(clock());
 

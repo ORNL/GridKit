@@ -227,7 +227,7 @@ namespace GridKit
 
       void updateTime(RealT /* t */, RealT /* a */) override
       {
-        // No time to update in bus models
+        // Only a bus with fault events depends on time
       }
 
       virtual ScalarT&       Vr()       = 0;
@@ -241,17 +241,17 @@ namespace GridKit
 
       virtual int setBusID(IdxT) = 0;
 
-      /// Apply (status true) or clear a fault to ground with impedance R + jX.
-      virtual int setFault(bool /* status */, RealT /* R */, RealT /* X */)
+      /// Schedule applying (status true) or clearing a fault to ground with impedance R + jX.
+      virtual int setFault(bool /* status */, RealT /* R */, RealT /* X */, RealT /* time */, RealT /* transition_time */)
       {
         Log::error() << "Faults are not supported by this bus type\n";
         return 1;
       }
 
-      /// Clear a fault to ground.
-      int clearFault()
+      /// Schedule clearing a fault to ground.
+      int clearFault(RealT time, RealT fall_time)
       {
-        return setFault(false, 0.0, 0.0);
+        return setFault(false, 0.0, 0.0, time, fall_time);
       }
 
       virtual const IdxT busID() const

@@ -26,6 +26,9 @@ namespace GridKit
 
     using Log = GridKit::Utilities::Logger;
 
+    /// 10-90% rise time and 90-10% fall time of a fault [s]
+    inline constexpr double DEFAULT_FAULT_TRANSITION_TIME = 1.0e-3;
+
     /**
      * @brief Describes an event that is used to modify the simulation at the
      * given time point
@@ -55,6 +58,14 @@ namespace GridKit
       double      X{0.0};
       /// Case-file `id` of the branch to put in or out of service
       std::string device;
+      /// Fault rise or fall time [s]
+      double      transition_time{DEFAULT_FAULT_TRANSITION_TIME};
+
+      /// Whether the event applies or clears a fault, which needs no restart
+      bool isFault() const
+      {
+        return type == Type::FAULT_ON || type == Type::FAULT_OFF;
+      }
     };
 
     /**
@@ -105,9 +116,10 @@ namespace GridKit
     using json = ::nlohmann::json;
     using Log  = ::GridKit::Utilities::Logger;
 
-    inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-7;
-    inline constexpr double DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
-    inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
+    inline constexpr double      DEFAULT_SOLVER_REL_TOL   = 1.0e-7;
+    inline constexpr double      DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
+    inline constexpr std::size_t DEFAULT_SOLVER_MAX_STEPS = 10000;
+    inline constexpr double      DEFAULT_VERIFICATION_TOL = 1.0e-4;
 
     /**
      * @brief JSON parser implementation for `StudyData`
@@ -130,7 +142,7 @@ namespace GridKit
       c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
       c.abs_tol            = j.value("abs_tol", DEFAULT_SOLVER_ABS_TOL);
       c.dt_fixed           = j.value("dt_fixed", 0.0);
-      c.max_steps          = j.value("max_steps", std::size_t{0});
+      c.max_steps          = j.value("max_steps", DEFAULT_SOLVER_MAX_STEPS);
       c.max_order          = j.value("max_order", 5);
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
       if (j.contains("consistent_ic_type"))
@@ -171,6 +183,11 @@ namespace GridKit
         {
           raw_event.at("R").get_to(event.R);
           raw_event.at("X").get_to(event.X);
+          event.transition_time = raw_event.value("rise_time", event.transition_time);
+        }
+        else if (event.type == EventType::FAULT_OFF)
+        {
+          event.transition_time = raw_event.value("fall_time", event.transition_time);
         }
       }
 
@@ -373,39 +390,72 @@ namespace GridKit
     }
 
     /**
-     * @brief Apply an event to the system.
+     * @brief Schedule every fault event at its bus.
+     *
+     * @param[in,out] sys System to schedule the faults in.
+     * @param[in] events Events in time order.
+     *
+     * @pre The simulation has not started, since a fault begins to rise before
+     * its event time.
+     */
+    template <typename system>
+    void scheduleFaults(system& sys, const std::vector<SystemEvent>& events)
+    {
+      for (const auto& event : events)
+      {
+        if (event.isFault())
+        {
+          if (event.bus == INVALID_INDEX<std::size_t>)
+          {
+            throw std::invalid_argument(std::format("Fault event at time {} requires a bus number", event.time));
+          }
+          const bool status = event.type == SystemEvent::Type::FAULT_ON;
+          if (sys.getBus(event.bus)->setFault(status, event.R, event.X, event.time, event.transition_time) != 0)
+          {
+            throw std::invalid_argument(std::format("Invalid fault on bus {} at time {}", event.bus, event.time));
+          }
+        }
+      }
+    }
+
+    /**
+     * @brief Put the branch of a switching event in or out of service.
      *
      * @param[in,out] sys System to apply the event to.
      * @param[in] event Event to apply to the system.
      */
     template <typename system>
-    void applyEvent(system& sys, const SystemEvent& event)
+    void switchBranch(system& sys, const SystemEvent& event)
     {
-      using EventType = SystemEvent::Type;
-      int ret         = 0;
+      sys.getBranch(event.device)->setInService(event.type == SystemEvent::Type::IN_SERVICE);
+    }
 
-      switch (event.type)
+    /**
+     * @brief Simulate a system through its events to the final time.
+     *
+     * The integrator stops at every event, so that a large step cannot pass
+     * over a fault, but restarts only after a branch is switched.
+     *
+     * @param[in,out] ida Configured integrator of the system.
+     * @param[in,out] sys System with its faults scheduled.
+     * @param[in] study Study to simulate.
+     */
+    template <typename integrator, typename system>
+    void simulate(integrator& ida, system& sys, const StudyData& study)
+    {
+      ida.initializeSimulation(0.0);
+      for (const auto& event : study.events)
       {
-      case EventType::FAULT_ON:
-        ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-        break;
-      case EventType::FAULT_OFF:
-        ret = sys.getBus(event.bus)->clearFault();
-        break;
-      case EventType::IN_SERVICE:
-        sys.getBranch(event.device)->setInService(true);
-        break;
-      case EventType::OUT_OF_SERVICE:
-        sys.getBranch(event.device)->setInService(false);
-        break;
+        ida.setStopTime(event.time);
+        ida.runSimulation(event.time, study.dt_monitor);
+        if (!event.isFault())
+        {
+          switchBranch(sys, event);
+          ida.initializeSimulation(event.time);
+        }
       }
-
-      if (ret != 0)
-      {
-        Log::error() << "Fault event failed for bus " << event.bus
-                     << " at time " << event.time << '\n';
-        throw std::runtime_error("Failed to apply system event");
-      }
+      ida.setStopTime(study.tmax);
+      ida.runSimulation(study.tmax, study.dt_monitor);
     }
 
     void checkCommandLine(int argc, const std::string& appName)

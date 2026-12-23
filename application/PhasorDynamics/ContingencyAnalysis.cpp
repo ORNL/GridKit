@@ -26,13 +26,13 @@ using namespace GridKit::PhasorDynamics;
 using namespace GridKit::Testing;
 
 using scalar_type = double;
-using real_type   = double;
 using index_type  = size_t;
 
 TestStatus runStudy(StudyData study_data)
 {
   // Instantiate system
   SystemModel<scalar_type, index_type> sys(study_data.model_data);
+  scheduleFaults(sys, study_data.events);
   sys.allocate();
 
   // Set up simulation
@@ -44,50 +44,7 @@ TestStatus runStudy(StudyData study_data)
   ida.setConsistentICType(study_data.consistent_ic_type);
   ida.configureSimulation();
 
-  using EventType = SystemEvent::Type;
-
-  // Initialize simulation for first run
-  real_type dt_monitor = study_data.dt_monitor;
-  real_type final_time = study_data.tmax;
-  ida.initializeSimulation(0.0, false);
-
-  for (const auto& event : study_data.events)
-  {
-    // Run to event time
-    ida.runSimulation(event.time, dt_monitor);
-
-    // Set up run for event (to start at event time)
-    int ret = 0;
-
-    switch (event.type)
-    {
-    case EventType::FAULT_ON:
-      ret = sys.getBus(event.bus)->setFault(true, event.R, event.X);
-      break;
-    case EventType::FAULT_OFF:
-      ret = sys.getBus(event.bus)->clearFault();
-      break;
-    case EventType::IN_SERVICE:
-      sys.getBranch(event.device)->setInService(true);
-      break;
-    case EventType::OUT_OF_SERVICE:
-      sys.getBranch(event.device)->setInService(false);
-      break;
-    }
-
-    if (ret != 0)
-    {
-      Log::error() << "Fault event failed for bus " << event.bus
-                   << " at time " << event.time << '\n';
-      return {false};
-    }
-
-    // Re-initialize simulation at event time
-    ida.initializeSimulation(event.time, true);
-  }
-
-  // Run to final time
-  ida.runSimulation(final_time, dt_monitor);
+  simulate(ida, sys, study_data);
 
   // Stop the variable monitor
   sys.stopMonitor();
@@ -100,7 +57,7 @@ TestStatus singleFaultStudy(std::size_t fault_id, StudyData study_data)
   // Retarget fault events while preserving branch-switching events
   for (auto& event : study_data.events)
   {
-    if (event.type == SystemEvent::Type::FAULT_ON || event.type == SystemEvent::Type::FAULT_OFF)
+    if (event.isFault())
     {
       event.bus = study_data.model_data.bus[fault_id].bus_id;
     }

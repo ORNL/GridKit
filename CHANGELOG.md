@@ -39,6 +39,8 @@
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
+- Smoothed bus faults with `rise_time` and `fall_time`, so a fault no longer restarts IDA.
+- Raised the default `max_steps` of the PhasorDynamics applications to 10000.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
 
 ## v0.2

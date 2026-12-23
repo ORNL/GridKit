@@ -19,6 +19,7 @@ namespace GridKit
      * @brief Generate ErrorSet for variables in two files
      *
      * @note This assumes a "time" variable is always in the first column.
+     *       All rows at times repeated in the reference are excluded from the error norms.
      */
     std::unique_ptr<ErrorSet> compareCSV(
         const std::string& test_file,
