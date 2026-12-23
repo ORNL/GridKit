@@ -1,0 +1,89 @@
+{
+    "header": {
+        "format_version": 0.2,
+        "format_revision": 0,
+        "description": "Initial operating point of the ThreeBusScrx case"
+    },
+    "buses": {
+        "1": {
+            "Vr": 1.025,
+            "Vi": 0.05
+        },
+        "2": {
+            "Vr": 1.025,
+            "Vi": 0.05
+        },
+        "3": {
+            "Vr": 1.0,
+            "Vi": 0.0
+        }
+    },
+    "devices": {
+        "BR_1_2": {
+            "ir1": 0.0,
+            "ii1": 0.0,
+            "ir2": 0.0,
+            "ii2": 0.0,
+            "in_service": true,
+            "tap": 1.0,
+            "phase": 0.0
+        },
+        "BR_1_3": {
+            "ir1": -0.5,
+            "ii1": 0.25,
+            "ir2": 0.5,
+            "ii2": -0.25,
+            "in_service": true,
+            "tap": 1.0,
+            "phase": 0.0
+        },
+        "BR_2_3": {
+            "ir1": -0.5,
+            "ii1": 0.25,
+            "ir2": 0.5,
+            "ii2": -0.25,
+            "in_service": true,
+            "tap": 1.0,
+            "phase": 0.0
+        },
+        "3_1_load": {
+            "ir": -1.0,
+            "ii": 0.5,
+            "in_service": true
+        },
+        "1_1_genrou": {
+            "ir": 0.5,
+            "ii": -0.25,
+            "in_service": true,
+            "pmech": 0.5,
+            "efd": 1.7542139638314613,
+            "speed": 0.0
+        },
+        "2_1_genrou": {
+            "ir": 0.5,
+            "ii": -0.25,
+            "in_service": true,
+            "pmech": 0.5,
+            "efd": 1.7542139638314613,
+            "speed": 0.0
+        },
+        "1_1_scrx": {
+            "efd": 1.7542139638314613,
+            "ec": 1.0262187875886895,
+            "et": 1.0262187875886895,
+            "vs": 0.0,
+            "vuel": 0.0,
+            "voel": 0.0,
+            "vref": 1.060406701219726
+        },
+        "2_1_scrx": {
+            "efd": 1.7542139638314613,
+            "ec": 1.0262187875886895,
+            "et": 1.0262187875886895,
+            "vs": 0.0,
+            "vuel": 0.0,
+            "voel": 0.0,
+            "vref": 1.0613030668653187
+        }
+    }
+}

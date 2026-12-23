@@ -182,6 +182,63 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// SCRX from model data, with its bus and field-voltage signal.
+      TestOutcome scrx()
+      {
+        using Data    = PhasorDynamics::Exciter::ScrxData<RealT, IdxT>;
+        using Buses   = typename Data::Buses;
+        using Outputs = typename Data::SignalOutputs;
+        using Vars    = PhasorDynamics::Exciter::ScrxInternalVariables;
+
+        constexpr IdxT bus_id = static_cast<IdxT>(0);
+        constexpr IdxT efd_id = static_cast<IdxT>(1);
+
+        TestStatus success = true;
+
+        PhasorDynamics::SystemModelData<RealT, IdxT> data;
+        data.bus.resize(1);
+        data.bus[0].bus_id   = bus_id;
+        data.bus[0].bus_type = PhasorDynamics::BusData<RealT, IdxT>::BusType::SLACK;
+
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vr] = static_cast<RealT>(1.0);
+        data.bus[0].initial_values[PhasorDynamics::BusInitialValues::Vi] = static_cast<RealT>(0.0);
+
+        data.signal.resize(1);
+        data.signal[0].signal_id = efd_id;
+        data.signal[0].name      = "Field Voltage";
+
+        Data scrx_data;
+        scrx_data.device_class                 = "Scrx";
+        scrx_data.disambiguation_string        = "scrx_system";
+        scrx_data.buses[Buses::bus]            = bus_id;
+        scrx_data.signal_outputs[Outputs::efd] = efd_id;
+        data.scrx.push_back(scrx_data);
+
+        PhasorDynamics::SystemModel<ScalarT, IdxT> system(data);
+
+        success *= system.allocate() == 0;
+        success *= system.initialize() == 0;
+        success *= system.tagDifferentiable() == 0;
+        success *= system.evaluateResidual() == 0;
+        success *= system.evaluateJacobian() == 0;
+        success *= system.size() == static_cast<IdxT>(Utilities::enum_size<Vars>());
+
+        auto* efd  = system.getSignalNode(efd_id);
+        success   *= efd->linked();
+        success   *= efd->getVariableIndex() == static_cast<IdxT>(Vars::EFD);
+
+        data.scrx[0].buses.clear();
+        PhasorDynamics::SystemModel<ScalarT, IdxT> missing_bus_system(data);
+        const auto                                 previous_verbosity = Log::verbosity();
+        // Suppress the expected missing-bus configuration error below.
+        // Use EVERYTHING to inspect the diagnostic.
+        Log::setVerbosity(Log::Verbosity::NONE);
+        success *= !missing_bus_system.verify().passed();
+        Log::setVerbosity(previous_verbosity);
+
+        return success.report(__func__);
+      }
+
       TestOutcome load()
       {
         TestStatus success = true;

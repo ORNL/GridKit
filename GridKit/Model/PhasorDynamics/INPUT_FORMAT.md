@@ -156,6 +156,7 @@ are specified:
   [Hygov](Governor/HYGOV/README.md) | the HYGOV hydro turbine-governor model
   [Ieeet1](Exciter/IEEET1/README.md) | the IEEET1 exciter model
   [Esdc1a](Exciter/ESDC1A/README.md) | the ESDC1A exciter model
+  [Scrx](Exciter/SCRX/README.md) | the SCRX static exciter model
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source

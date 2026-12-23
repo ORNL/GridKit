@@ -13,6 +13,7 @@
 #include <GridKit/Model/PhasorDynamics/Converter/REGCA/Regca.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/ESDC1A/Esdc1a.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/IEEET1/Ieeet1.hpp>
+#include <GridKit/Model/PhasorDynamics/Exciter/SCRX/Scrx.hpp>
 #include <GridKit/Model/PhasorDynamics/Exciter/SEXS-PTI/SexsPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/GASTPTI/GastPti.hpp>
 #include <GridKit/Model/PhasorDynamics/Governor/HYGOV/Hygov.hpp>
@@ -86,6 +87,9 @@ namespace GridKit
         visit(std::type_identity<Exciter::Esdc1a<ScalarT, IdxT>>{},
               std::type_identity<Exciter::Esdc1aData<RealT, IdxT>>{},
               Exciter::ESDC1A_MANIFEST);
+        visit(std::type_identity<Exciter::Scrx<ScalarT, IdxT>>{},
+              std::type_identity<Exciter::ScrxData<RealT, IdxT>>{},
+              Exciter::SCRX_MANIFEST);
         visit(std::type_identity<Exciter::SexsPti<ScalarT, IdxT>>{},
               std::type_identity<Exciter::SexsPtiData<RealT, IdxT>>{},
               Exciter::SEXSPTI_MANIFEST);
