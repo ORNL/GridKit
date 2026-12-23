@@ -139,11 +139,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static __attribute__((always_inline)) inline ScalarT awmin(
-            ScalarT x,
-            ScalarT f,
-            RealT   xmin);
-
         /// Recover the input that the smooth CommonMath ramp maps to a
         /// requested strictly positive output.
         RealT inverseRamp(RealT ramp_output) const;
@@ -161,6 +156,7 @@ namespace GridKit
         RealT Ta_{static_cast<RealT>(0.1)};
         RealT Tb_{ZERO<RealT>};
         RealT Tc_{ZERO<RealT>};
+        RealT Tc_over_Tb_{ONE<RealT>};
         RealT Vrmax_{ONE<RealT>};
         RealT Vrmin_{static_cast<RealT>(-1.0)};
         RealT Ke_{static_cast<RealT>(0.1)};
@@ -175,7 +171,8 @@ namespace GridKit
         IdxT  UEL_{0};
         bool  exclim_{true};
         RealT spd_on_{0};
-        RealT uel_on_{0};
+        RealT uel_gate_{0};
+        RealT uel_sum_{0};
         RealT lim_on_{1};
         RealT SA_{0};
         RealT SB_{0};

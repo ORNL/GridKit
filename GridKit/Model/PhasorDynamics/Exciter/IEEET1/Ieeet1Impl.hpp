@@ -311,15 +311,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeet1<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0] = true;  // y0 - vts  - Sensed term volt
-        tag_[1] = true;  // y1 - vr   - Voltage reg
-        tag_[2] = true;  // y2 - efdp - Efd pre mult
-        tag_[3] = true;  // y3 - vfx  - Exciter feedback
-        tag_[4] = false; // y4 - vtr  - Term Volt Err
-        tag_[5] = false; // y5 - vf   - Feedback volt
-        tag_[6] = false; // y6 - ve   - Excit. Cntrl Volt
-        tag_[7] = false; // y7 - efd  - Efd
-        tag_[8] = false; // y8 - ksat - Saturation
+        tag_[0] = (Tr_ > ZERO<RealT>); // y0 - vts  - Sensed term volt
+        tag_[1] = true;                // y1 - vr   - Voltage reg
+        tag_[2] = true;                // y2 - efdp - Efd pre mult
+        tag_[3] = true;                // y3 - vfx  - Exciter feedback
+        tag_[4] = false;               // y4 - vtr  - Term Volt Err
+        tag_[5] = false;               // y5 - vf   - Feedback volt
+        tag_[6] = false;               // y6 - ve   - Excit. Cntrl Volt
+        tag_[7] = false;               // y7 - efd  - Efd
+        tag_[8] = false;               // y8 - ksat - Saturation
 
         return 0;
       }
@@ -394,7 +394,7 @@ namespace GridKit
         ScalarT func = (-vr + Ka_ * vtr) / Ta_;
 
         // Internal Differential Equations
-        f[0] = -vts_dot + (Ec - vts) / Tr_;
+        f[0] = -Tr_ * vts_dot + (Ec - vts);
         f[1] = -vr_dot + Math::antiwindup(vr, func, Vrmin_, Vrmax_);
         f[2] = -efdp_dot + (vr - ve - Ke_eff_ * efdp) / Te_;
         f[3] = -vfx_dot + vf / Tf_;
@@ -544,7 +544,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet1<scalar_type, index_type>::logTimeConstantWarning()
       {
-        Log::warning() << "Ieeet1: Tr, Ta, Te, and Tf below "
+        Log::warning() << "Ieeet1: Ta, Te, and Tf below "
                        << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor\n";
       }
@@ -555,8 +555,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet1<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM
-            || Te_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM)
+        if (Ta_ < TIME_CONSTANT_MINIMUM || Te_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM)
         {
           static std::atomic<bool> time_constant_warning_flag_{false};
           if (!time_constant_warning_flag_.exchange(true))
@@ -565,7 +564,6 @@ namespace GridKit
           }
         }
 
-        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
         Ta_ = std::max(Ta_, TIME_CONSTANT_MINIMUM);
         Te_ = std::max(Te_, TIME_CONSTANT_MINIMUM);
         Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);

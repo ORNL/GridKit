@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <format>
+#include <limits>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -243,9 +244,13 @@ namespace GridKit
         }
 
         ScalarT vuel0{ZERO<RealT>};
+        uel_gate_ = ZERO<RealT>;
+        uel_sum_  = ZERO<RealT>;
         if (auto vuel_port = ports_.in.template get<Esdc1aSignalInputs::vuel>())
         {
-          vuel0 = vuel_port.readSignal();
+          vuel0     = vuel_port.readSignal();
+          uel_gate_ = static_cast<RealT>(UEL_ < static_cast<IdxT>(2));
+          uel_sum_  = ONE<RealT> - uel_gate_;
         }
 
         const ScalarT vc0 = std::sqrt(Vr() * Vr() + Vi() * Vi());
@@ -311,12 +316,9 @@ namespace GridKit
           return 1;
         }
 
-        // An inactive high-value gate is seeded with the gate input, so the
-        // residual reproduces VHV through the same smooth maximum. UEL modes
-        // below 2 route VUEL through the gate; setDerivedParameters() derives
-        // the uel_on_ blend mask from the same threshold.
+        // Only a connected UEL routed through the high-value gate needs inversion.
         ScalarT vll0 = vhv0;
-        if (UEL_ < static_cast<IdxT>(2))
+        if (uel_gate_ != ZERO<RealT>)
         {
           const RealT gate_margin0 = static_cast<RealT>(vhv0 - vuel0);
 
@@ -331,7 +333,7 @@ namespace GridKit
 
         const ScalarT ev0   = vll0;
         const ScalarT xll0  = ev0;
-        const ScalarT vref0 = ev0 + vc0 - vs0 - uel_on_ * vuel0;
+        const ScalarT vref0 = ev0 + vc0 - vs0 - uel_sum_ * vuel0;
 
         y[EFDP] = efdp0;
         y[VC]   = vc0;
@@ -370,9 +372,7 @@ namespace GridKit
       /**
        * @brief Identify the differential variables
        *
-       * The field-voltage state, the voltage transducer, the regulator, the
-       * stabilizing feedback, and the lead-lag state carry derivatives;
-       * every other internal variable is algebraic.
+       * Bypassed transducer and lead-lag states are algebraic.
        *
        * @return Zero on success.
        */
@@ -387,10 +387,10 @@ namespace GridKit
 
         std::fill(tag_.begin(), tag_.end(), false);
         tag_[EFDP] = true;
-        tag_[VC]   = true;
+        tag_[VC]   = (Tr_ > ZERO<RealT>);
         tag_[VR]   = true;
         tag_[VF]   = true;
-        tag_[XLL]  = true;
+        tag_[XLL]  = (Tb_ > ZERO<RealT>);
         return 0;
       }
 
@@ -513,11 +513,7 @@ namespace GridKit
       /**
        * @brief Evaluate the ESDC1A internal residual.
        *
-       * Evaluates the five exciter states and the six algebraic equations
-       * documented in the model README. The body is kept free of branches
-       * and loops so sparse automatic differentiation resolves a fixed
-       * structure; the three selector decisions enter as multiplicative
-       * masks set by setDerivedParameters().
+       * Selector masks keep the residual branch-free for sparse differentiation.
        *
        * @param[in] y Internal variables in Esdc1aInternalVariables order.
        * @param[in] yp Internal derivatives in the same enum order.
@@ -577,24 +573,23 @@ namespace GridKit
         const ScalarT vuel  = ws[VUEL];
 
         const ScalarT ec                = std::sqrt(wb[0] * wb[0] + wb[1] * wb[1]);
-        const ScalarT ev_target         = vref + vs + uel_on_ * vuel - vc - vf;
+        const ScalarT ev_target         = vref + vs + uel_sum_ * vuel - vc - vf;
         const ScalarT vfe_target        = Ke_eff_ * efdp + se;
         const ScalarT efdp_rate         = (vr - vfe) / Te_;
         const ScalarT limited_efdp_rate = (ONE<RealT> - lim_on_) * efdp_rate
-                                          + lim_on_ * awmin(efdp, efdp_rate, ZERO<RealT>);
+                                          + lim_on_ * Math::antiwindup(efdp, efdp_rate, ZERO<RealT>, std::numeric_limits<RealT>::max());
 
         f[EFDP] = -efdp_dot + limited_efdp_rate;
-        f[VC]   = -vc_dot + (ec - vc) / Tr_;
+        f[VC]   = -Tr_ * vc_dot + (ec - vc);
         f[VR]   = -vr_dot + Math::antiwindup(vr, (-vr + Ka_ * vhv) / Ta_, Vrmin_, Vrmax_);
         f[VF]   = -vf_dot + (-vf + Kf_ * limited_efdp_rate) / Tf1_;
-        f[XLL]  = -xll_dot + (ev - xll) / Tb_;
+        f[XLL]  = -Tb_ * xll_dot + (ev - xll);
         f[EV]   = -ev + ev_target;
-        f[VLL]  = -vll + Math::leadlag(ev, xll, Tc_, Tb_);
-        f[VHV]  = -vhv + uel_on_ * vll
-                 + (ONE<RealT> - uel_on_) * Math::max(vll, vuel);
-        f[SE]  = -se + SB_ * Math::qramp(efdp - SA_);
-        f[VFE] = -vfe + vfe_target;
-        f[EFD] = -efd + (ONE<RealT> + spd_on_ * omega) * efdp;
+        f[VLL]  = -vll + xll + Tc_over_Tb_ * (ev - xll);
+        f[VHV]  = -vhv + vll + uel_gate_ * Math::ramp(vuel - vll);
+        f[SE]   = -se + SB_ * Math::qramp(efdp - SA_);
+        f[VFE]  = -vfe + vfe_target;
+        f[EFD]  = -efd + (ONE<RealT> + spd_on_ * omega) * efdp;
 
         return 0;
       }
@@ -602,29 +597,6 @@ namespace GridKit
       //
       //  Private methods
       //
-
-      /**
-       * @brief Smooth anti-windup derivative above a fixed lower bound
-       *
-       * Passes the unconstrained rate above the bound, admits restoring
-       * motion from below it, and smoothly blocks outward motion.
-       *
-       * @param[in] x State limited from below.
-       * @param[in] f Unconstrained derivative of @p x.
-       * @param[in] xmin Fixed lower bound on @p x.
-       * @return Anti-windup-limited derivative.
-       */
-      template <typename scalar_type, typename index_type>
-      __attribute__((always_inline)) inline scalar_type
-      Esdc1a<scalar_type, index_type>::awmin(
-          const ScalarT x,
-          const ScalarT f,
-          const RealT   xmin)
-      {
-        const ScalarT above = Math::above(x, xmin);
-
-        return (above + (ONE<RealT> - above) * Math::sigmoid(f)) * f;
-      }
 
       /**
        * @brief Read the parameters out of the model data
@@ -699,7 +671,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::logTimeConstantWarning()
       {
-        Log::warning() << "Esdc1a: Tr, Ta, Tb, Te, and Tf1 below "
+        Log::warning() << "Esdc1a: Ta, active Tb, Te, and Tf1 below "
                        << TIME_CONSTANT_MINIMUM
                        << " s are raised to that floor to keep the exciter lags well posed\n";
       }
@@ -707,19 +679,14 @@ namespace GridKit
       /**
        * @brief Resolve the parameter-derived constants and selector masks
        *
-       * Raises the transducer, regulator, lead-lag, exciter, and feedback
-       * lags to the well-posedness floor, fits the scaled-quadratic saturation
-       * curve, and turns the three selectors into multiplicative masks. The
-       * masks let the residual select signal routing without
-       * parameter-dependent control flow, which keeps its structure fixed for
-       * sparse automatic differentiation.
+       * Apply the minimum time constant to active lags and fit the saturation curve.
        */
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::setDerivedParameters()
       {
-        if (Tr_ < TIME_CONSTANT_MINIMUM || Ta_ < TIME_CONSTANT_MINIMUM
-            || Tb_ < TIME_CONSTANT_MINIMUM || Te_ < TIME_CONSTANT_MINIMUM
-            || Tf1_ < TIME_CONSTANT_MINIMUM)
+        const bool bypass = Tb_ == ZERO<RealT> && Tc_ == ZERO<RealT>;
+        if (Ta_ < TIME_CONSTANT_MINIMUM || (!bypass && Tb_ < TIME_CONSTANT_MINIMUM)
+            || Te_ < TIME_CONSTANT_MINIMUM || Tf1_ < TIME_CONSTANT_MINIMUM)
         {
           static std::atomic<bool> time_constant_warning_flag_{false};
           if (!time_constant_warning_flag_.exchange(true))
@@ -728,9 +695,12 @@ namespace GridKit
           }
         }
 
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
+        if (!bypass)
+        {
+          Tb_         = std::max(Tb_, TIME_CONSTANT_MINIMUM);
+          Tc_over_Tb_ = Tc_ / Tb_;
+        }
         Ta_  = std::max(Ta_, TIME_CONSTANT_MINIMUM);
-        Tb_  = std::max(Tb_, TIME_CONSTANT_MINIMUM);
         Te_  = std::max(Te_, TIME_CONSTANT_MINIMUM);
         Tf1_ = std::max(Tf1_, TIME_CONSTANT_MINIMUM);
 
@@ -738,12 +708,6 @@ namespace GridKit
         if (Spdmlt_)
         {
           spd_on_ = ONE<RealT>;
-        }
-
-        uel_on_ = ZERO<RealT>;
-        if (UEL_ >= static_cast<IdxT>(2))
-        {
-          uel_on_ = ONE<RealT>;
         }
 
         lim_on_ = ZERO<RealT>;

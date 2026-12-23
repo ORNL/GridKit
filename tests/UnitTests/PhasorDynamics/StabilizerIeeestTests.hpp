@@ -187,6 +187,36 @@ namespace GridKit
         success       *= isEqual(f[8], -0.1, tol_);
         success       *= isEqual(f[9], -0.1, tol_);
 
+        // Each reduction in notch order fixes the unused states at zero.
+        for (const size_t order : {3u, 2u, 0u})
+        {
+          data.parameters[IeeestParameters::A4] = 0.0;
+          if (order < 3)
+          {
+            data.parameters[IeeestParameters::A3] = 0.0;
+          }
+          if (order == 0)
+          {
+            data.parameters[IeeestParameters::A2] = 0.0;
+            data.parameters[IeeestParameters::A1] = 0.0;
+          }
+          Ieeest<ScalarT, IdxT> reduced(data);
+          reduced.getPorts().in.template get<IeeestSignalInputs::input>().connect(&u_node);
+          reduced.allocate();
+          success *= (reduced.initialize() == 0);
+          reduced.tagDifferentiable();
+          setStatePoint(reduced);
+          success *= (reduced.evaluateResidual() == 0);
+          for (size_t i = 0; i < 4; ++i)
+          {
+            success *= (reduced.tag()[i] == (i < order));
+            if (i >= order)
+            {
+              success *= isEqual(reduced.getResidual().getData()[i], -reduced.y().getData()[i], tol_);
+            }
+          }
+        }
+
         return success.report(__func__);
       }
 

@@ -204,10 +204,10 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int Ieeest<scalar_type, index_type>::tagDifferentiable()
       {
-        tag_[0]  = true;
-        tag_[1]  = true;
-        tag_[2]  = true;
-        tag_[3]  = true;
+        tag_[0]  = (use_notch_ != 0.0);
+        tag_[1]  = (use_notch_ != 0.0);
+        tag_[2]  = (use_3rd_order_ + use_4th_order_ != 0.0);
+        tag_[3]  = (use_4th_order_ != 0.0);
         tag_[4]  = (T2_ != 0.0);
         tag_[5]  = (T4_ != 0.0);
         tag_[6]  = (T6_ != 0.0);
@@ -270,17 +270,19 @@ namespace GridKit
 
         ScalarT u = ws[0];
 
-        const ScalarT x2_rhs = (use_4th_order_ + use_3rd_order_) * x3
-                               + use_2nd_order_ * (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
+        const RealT   use_x3 = use_3rd_order_ + use_4th_order_;
+        const ScalarT x2_rhs = use_x3 * x3 + (-a0_ * x1 - a1_ * x2 + u) * safe_inv_a2_;
+        const ScalarT x3_rhs = use_4th_order_ * x4 + (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
+        const ScalarT x4_rhs = (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
 
         const RealT t2 = T2_ + bypass_T2_block_;
         const RealT t4 = T4_ + bypass_T4_block_;
 
-        f[0] = -x1_dot + use_notch_ * x2;
-        f[1] = -x2_dot + x2_rhs;
-        f[2] = -x3_dot + use_4th_order_ * x4
-               + use_3rd_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 + u) * safe_inv_a3_;
-        f[3]  = -x4_dot + use_4th_order_ * (-a0_ * x1 - a1_ * x2 - a2_ * x3 - a3_ * x4 + u) * safe_inv_a4_;
+        // Unused notch states are algebraically zero.
+        f[0]  = use_notch_ * (-x1_dot + x2) - bypass_notch_ * x1;
+        f[1]  = -use_notch_ * x2_dot + x2_rhs - bypass_notch_ * x2;
+        f[2]  = -use_x3 * x3_dot + x3_rhs - (ONE<RealT> - use_x3) * x3;
+        f[3]  = -use_4th_order_ * x4_dot + x4_rhs - (ONE<RealT> - use_4th_order_) * x4;
         f[4]  = -use_T2_block_ * x5_dot + (v4 - x5) / t2;
         f[5]  = -use_T4_block_ * x6_dot + (v5 - x6) / t4;
         f[6]  = -T6_ * x7_dot - x7 + v6;

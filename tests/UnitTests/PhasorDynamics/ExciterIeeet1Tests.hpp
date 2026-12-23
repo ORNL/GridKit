@@ -117,7 +117,7 @@ namespace GridKit
         success *= (exciter.initialize() == 0);
         exciter.tagDifferentiable();
 
-        success *= (exciter.tag()[0]);
+        success *= !exciter.tag()[0];
         success *= (exciter.tag()[1]);
         success *= (exciter.tag()[2]);
         success *= (exciter.tag()[3]);
@@ -153,14 +153,14 @@ namespace GridKit
         exciter.y().setDataUpdated();
         exciter.yp().setDataUpdated();
         exciter.evaluateResidual();
-        success *= isEqual(f[0], static_cast<ScalarT>(-123.0));
+        success *= isEqual(f[0], static_cast<ScalarT>(0.0));
         yp[0]    = 0.0;
 
         y[0] = 4.0;
         exciter.y().setDataUpdated();
         exciter.yp().setDataUpdated();
         exciter.evaluateResidual();
-        success *= isEqual(f[0], static_cast<ScalarT>(1.0e3));
+        success *= isEqual(f[0], static_cast<ScalarT>(1.0));
 
         y[0] = 5.0;
         y[4] = 0.02;

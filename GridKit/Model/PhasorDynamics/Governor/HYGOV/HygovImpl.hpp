@@ -327,16 +327,12 @@ namespace GridKit
         const ScalarT pgv0     = gatePower(static_cast<ScalarT>(gate0));
         const ScalarT q0       = std::sqrt(Hdam_) * pgv0;
         const ScalarT omegadb0 = Math::deadband1(omega0, -db1_, db1_);
-        const ScalarT xn0      = omegadb0;
-        const ScalarT yomega0  = Math::leadlag(omegadb0, xn0, Tn_, Tnp_);
-        const ScalarT pref0    = this->toSystemBase(yomega0 + Rperm_ * gate0 - paux0);
+        const ScalarT pref0    = this->toSystemBase(omegadb0 + Rperm_ * gate0 - paux0);
 
         ret = is_finite(h0)
               && is_finite(pgv0)
               && is_finite(q0)
               && is_finite(omegadb0)
-              && is_finite(xn0)
-              && is_finite(yomega0)
               && is_finite(pref0);
         if (!ret)
         {
@@ -344,7 +340,7 @@ namespace GridKit
           return 1;
         }
 
-        y[XN]      = xn0;
+        y[XN]      = omegadb0;
         y[XF]      = ZERO<RealT>;
         y[C]       = gate0;
         y[G]       = gate0;
@@ -379,9 +375,7 @@ namespace GridKit
       /**
        * @brief Identify the differential variables
        *
-       * The speed lead-lag state, the governor error filter, the desired
-       * gate, the gate servo, and the turbine flow carry derivatives; every
-       * other internal variable is algebraic.
+       * The speed lead-lag state is algebraic when the block is bypassed.
        *
        * @return int 0 on success.
        */
@@ -395,7 +389,7 @@ namespace GridKit
         const auto Q  = static_cast<size_t>(HygovInternalVariables::Q);
 
         std::fill(tag_.begin(), tag_.end(), false);
-        tag_[XN] = true;
+        tag_[XN] = (Tnp_ > ZERO<RealT>);
         tag_[XF] = true;
         tag_[C]  = true;
         tag_[G]  = true;
@@ -571,9 +565,9 @@ namespace GridKit
         const ScalarT pref  = ws[PREF];
         const ScalarT paux  = ws[PAUX];
 
-        const ScalarT yomega = Math::leadlag(omegadb, xn, Tn_, Tnp_);
+        const ScalarT yomega = xn + Tn_over_Tnp_ * (omegadb - xn);
 
-        f[XN]      = -xn_dot + (omegadb - xn) / Tnp_;
+        f[XN]      = -Tnp_ * xn_dot + (omegadb - xn);
         f[XF]      = -xf_dot + (ef - xf) / Tf_;
         f[C]       = -c_dot + Math::antiwindup(c, rc, Gmin_, Gmax_);
         f[G]       = -g_dot + (c - g) / Tg_;
@@ -688,7 +682,7 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Hygov<scalar_type, index_type>::logTimeConstantWarning()
       {
-        Log::warning() << "Hygov: Tr, Tf, Tg, Tw, and Tnp below "
+        Log::warning() << "Hygov: active lags below "
                        << TIME_CONSTANT_MINIMUM
                        << " s are raised to preserve Hessenberg form\n";
       }
@@ -719,9 +713,10 @@ namespace GridKit
           Pgv_ = Gv_;
         }
 
+        const bool bypass = Tn_ == ZERO<RealT> && Tnp_ == ZERO<RealT>;
         if (Tr_ < TIME_CONSTANT_MINIMUM || Tf_ < TIME_CONSTANT_MINIMUM
             || Tg_ < TIME_CONSTANT_MINIMUM || Tw_ < TIME_CONSTANT_MINIMUM
-            || Tnp_ < TIME_CONSTANT_MINIMUM)
+            || (!bypass && Tnp_ < TIME_CONSTANT_MINIMUM))
         {
           static std::atomic<bool> time_constant_warning_flag_{false};
           if (!time_constant_warning_flag_.exchange(true))
@@ -730,14 +725,15 @@ namespace GridKit
           }
         }
 
-        // HYGOV residuals solve explicitly for the state derivatives to preserve
-        // Hessenberg form. A zero time constant would instead require an implicit
-        // residual formulation, so enforce a strictly positive lower bound.
-        Tr_  = std::max(Tr_, TIME_CONSTANT_MINIMUM);
-        Tf_  = std::max(Tf_, TIME_CONSTANT_MINIMUM);
-        Tg_  = std::max(Tg_, TIME_CONSTANT_MINIMUM);
-        Tw_  = std::max(Tw_, TIME_CONSTANT_MINIMUM);
-        Tnp_ = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
+        Tr_ = std::max(Tr_, TIME_CONSTANT_MINIMUM);
+        Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);
+        Tg_ = std::max(Tg_, TIME_CONSTANT_MINIMUM);
+        Tw_ = std::max(Tw_, TIME_CONSTANT_MINIMUM);
+        if (!bypass)
+        {
+          Tnp_         = std::max(Tnp_, TIME_CONSTANT_MINIMUM);
+          Tn_over_Tnp_ = Tn_ / Tnp_;
+        }
       }
 
       /**

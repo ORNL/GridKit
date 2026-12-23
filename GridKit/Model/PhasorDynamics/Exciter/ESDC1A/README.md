@@ -9,8 +9,8 @@ saturation, under-excitation limiter routing, and an optional speed multiplier.
 - Internal voltage signals are on component base.
 - The source diagram labels the optional multiplier input as `Speed`; GridKit
   uses machine speed deviation, so the enabled multiplier is $1+\omega$.
-- The UEL selector routes $V_{\mathrm{uel}}$ either through the high-value gate
-  or through the voltage-error summing junction.
+- The UEL selector routes a connected $V_{\mathrm{uel}}$ through the high-value
+  gate or the voltage-error summing junction. An absent UEL bypasses both.
 
 ## Block Diagram
 
@@ -82,19 +82,22 @@ or define a valid two-point scaled-quadratic fit:
 
 ### Model Derived Parameters
 
-Let $\epsilon_T = 10^{-3}\ \mathrm{s}$. A time constant below $\epsilon_T$ is
-raised to that floor in place, so every equation below uses the raised value:
+The transducer is algebraic for $T_R=0$. When $T_B=T_C=0$, the input
+lead–lag passes $e_V$ directly and $x_{\mathrm{LL}}$ is algebraic.
+The minimum $\epsilon_T=10^{-3}\ \mathrm{s}$ applies to $T_B$ only
+when the block is active.
 
 ```math
 \begin{aligned}
   T_x
     &\leftarrow \max\!(T_x,\epsilon_T),
-       \quad x\in\{R,A,B,E,F1\} \\
-  s_{\mathrm{uel}}
+       \quad x\in\{A,B,E,F1\} \\
+  (s_{\mathrm{gate}},s_{\mathrm{sum}})
     &=
       \begin{cases}
-        1 & I_{\mathrm{uel}} \ge 2 \\
-        0 & I_{\mathrm{uel}} < 2
+        (0,0) & \text{UEL absent} \\
+        (1,0) & \text{UEL connected and } I_{\mathrm{uel}} < 2 \\
+        (0,1) & \text{UEL connected and } I_{\mathrm{uel}} \ge 2
       \end{cases}
 \end{aligned}
 ```
@@ -223,7 +226,7 @@ Define the pre-limit exciter field-voltage rate and its limited value:
 ```math
 \begin{aligned}
   f_E &= \dfrac{V_R-V_{\mathrm{FE}}}{T_E} \\
-  f_E^{\lim} &= (1-s_{\mathrm{lim}})f_E + s_{\mathrm{lim}}\,\text{awmin}(E_{\mathrm{fd}}',f_E;0)
+  f_E^{\lim} &= (1-s_{\mathrm{lim}})f_E + s_{\mathrm{lim}}\,\text{antiwindup}(E_{\mathrm{fd}}',f_E;0,+\infty)
 \end{aligned}
 ```
 
@@ -237,12 +240,7 @@ Define the pre-limit exciter field-voltage rate and its limited value:
     -\dot{E}_{\mathrm{fd}}'
     + f_E^{\lim} \\
   0 &=
-    -\dot{V}_C
-    + \dfrac{1}{T_R}
-      \left(
-        \sqrt{V_r^2+V_i^2}
-        - V_C
-      \right) \\
+    -T_R\dot{V}_C + \sqrt{V_r^2+V_i^2} - V_C \\
   0 &=
     -\dot{V}_R
     + \text{antiwindup}\left(
@@ -255,14 +253,9 @@ Define the pre-limit exciter field-voltage rate and its limited value:
     + \dfrac{1}{T_{F1}}
       (-V_F + K_F f_E^{\lim}) \\
   0 &=
-    -\dot{x}_{\mathrm{LL}}
-    + \dfrac{1}{T_B}
-      (e_V - x_{\mathrm{LL}})
+    -T_B\dot{x}_{\mathrm{LL}} + e_V - x_{\mathrm{LL}}
 \end{aligned}
 ```
-
-The field-voltage-state limiter uses the fixed-lower-bound anti-windup rule
-of [Appendix A](#appendix-a-awmin).
 
 #### Algebraic
 
@@ -272,19 +265,22 @@ of [Appendix A](#appendix-a-awmin).
     -e_V
     + V_{\mathrm{ref}}
     + V_S
-    + s_{\mathrm{uel}}V_{\mathrm{uel}}
+    + s_{\mathrm{sum}}V_{\mathrm{uel}}
     - V_C
     - V_F \\
   0 &=
     -V_{\mathrm{LL}}
-    + \text{leadlag}(e_V,x_{\mathrm{LL}};T_C,T_B) \\
+    + \begin{cases}
+        e_V & T_B=0 \\
+        \text{leadlag}(e_V,x_{\mathrm{LL}};T_C,T_B) & T_B>0
+      \end{cases} \\
   0 &=
     -V_{\mathrm{HV}}
     + \begin{cases}
         \text{max}(V_{\mathrm{LL}}, V_{\mathrm{uel}})
-          & s_{\mathrm{uel}} = 0 \\
+          & s_{\mathrm{gate}} = 1 \\
         V_{\mathrm{LL}}
-          & s_{\mathrm{uel}} = 1
+          & s_{\mathrm{gate}} = 0
       \end{cases} \\
   0 &=
     -s_e
@@ -350,9 +346,9 @@ inverse smooth [ramp](../../../../CommonMath.md#ramp) $\rho^{-1}$:
         V_{\mathrm{uel}}
           + \rho^{-1}
             (V_{\mathrm{HV}}-V_{\mathrm{uel}})
-          & s_{\mathrm{uel}} = 0 \\
+          & s_{\mathrm{gate}} = 1 \\
         V_{\mathrm{HV}}
-          & s_{\mathrm{uel}} = 1
+          & s_{\mathrm{gate}} = 0
       \end{cases} \\
   V_F
     &\leftarrow 0 \\
@@ -367,8 +363,7 @@ Initialization rejects a non-finite or zero bus-voltage magnitude, a
 non-finite field-voltage seed, non-finite Known signal inputs, a nonpositive
 speed multiplier $1 + s_{\mathrm{spd}}\omega$, $E_{\mathrm{fd}}'<0$ while
 $s_{\mathrm{lim}}=1$, initial $V_R$ outside $[V_R^{\min},V_R^{\max}]$,
-and high-value-gate active
-starts with $s_{\mathrm{uel}} = 0$ and
+and starts with $s_{\mathrm{gate}} = 1$ and
 $V_{\mathrm{HV}}\le V_{\mathrm{uel}}$.
 
 A rejected initialization leaves states and signals unchanged.
@@ -383,7 +378,7 @@ A rejected initialization leaves states and signals unchanged.
       + V_C
       + V_F
       - V_S
-      - s_{\mathrm{uel}}V_{\mathrm{uel}}
+      - s_{\mathrm{sum}}V_{\mathrm{uel}}
 \end{aligned}
 ```
 
@@ -401,30 +396,3 @@ Monitor         | Units  | Description                         | Note
 `vf`            | [p.u.] | Stabilizing feedback state          | $V_F$
 `se`            | [p.u.] | Scaled-quadratic saturation contribution | $s_e$
 `vfe`           | [p.u.] | Exciter feedback drive              | $V_{\mathrm{FE}}$
-
-## Appendix A: `awmin`
-
-The exact anti-windup rule at a fixed lower bound $\ell$ is
-
-```math
-\text{awmin}(x,f;\ell) =
-  \begin{cases}
-    f & x > \ell \\
-    \text{max}(f,0) & x \le \ell
-  \end{cases}
-```
-
-The model evaluates this rule with the following smooth approximation:
-
-```math
-\text{awmin}(x,f;\ell)
-  \approx
-  \left[
-    \sigma(f)
-    + (1-\sigma(f))\text{above}(x;\ell)
-  \right]f
-```
-
-CommonMath defines the [`above`](../../../../CommonMath.md#above)
-and [`sigmoid`](../../../../CommonMath.md#logistic-function) targets and smooth
-approximations.

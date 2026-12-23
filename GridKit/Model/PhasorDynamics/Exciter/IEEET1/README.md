@@ -41,8 +41,9 @@ A valid IEEET1 parameter set must satisfy the following conditions:
 ```math
 \begin{aligned}
   \epsilon_T &= 10^{-3} \\
+  T_R &\ge 0 \\
   T &\leftarrow \max\!(T, \epsilon_T)
-    \quad T \in \{T_R, T_A, T_E, T_F\} \\
+    \quad T \in \{T_A, T_E, T_F\} \\
   K_A
     &> 0 \\
   V_R^{\min}
@@ -59,8 +60,8 @@ A valid IEEET1 parameter set must satisfy the following conditions:
 \end{aligned}
 ```
 
-Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a warning;
-every other condition is a configuration error.
+The minimum time constant applies only to $T_A$, $T_E$ and $T_F$.
+Voltage sensing is algebraic when $T_R=0$.
 
 ### Model Derived Parameters
 
@@ -213,7 +214,7 @@ The IEEET1 differential equations, as derived from the model diagram, are:
 
 ```math
 \begin{aligned}
-   0 &= -\dot V_\mathrm{ts} + \dfrac{1}{T_R}(E_C - V_\mathrm{ts}) \\
+   0 &= -T_R\dot V_\mathrm{ts} + E_C - V_\mathrm{ts} \\
    0 &= -\dot V_R
       + \text{antiwindup}
         (V_R, f_R; V_R^{\min}, V_R^{\max}) \\

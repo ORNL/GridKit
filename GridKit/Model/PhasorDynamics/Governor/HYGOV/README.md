@@ -92,8 +92,10 @@ under [Internal Initialization](#internal-initialization).
 
 ### Model Derived Parameters
 
-Let $\epsilon_T=10^{-3}\ \mathrm{s}$. A time constant below $\epsilon_T$ is
-raised to that floor in place, so every equation below uses the raised value:
+When $T_\mathrm{n}=T_{\mathrm{np}}=0$, the speed lead–lag passes
+$\omega_{\mathrm{db}}$ directly and $x_\mathrm{n}$ is algebraic.
+The minimum $\epsilon_T=10^{-3}\ \mathrm{s}$ applies to $T_{\mathrm{np}}$
+only when the block is active.
 
 ```math
 \begin{aligned}
@@ -183,9 +185,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   0 &=
-    -\dot{x}_n
-    + \dfrac{1}{T_{\mathrm{np}}}
-      (\omega_{\mathrm{db}} - x_\mathrm{n}) \\
+    -T_{\mathrm{np}}\dot{x}_n + \omega_{\mathrm{db}} - x_\mathrm{n} \\
   0 &=
     -\dot{x}_f
     + \dfrac{1}{T_\mathrm{f}}
@@ -216,7 +216,10 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
   0 &=
     -e_f
     + k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux})
-    - \text{leadlag}(\omega_{\mathrm{db}},x_\mathrm{n};T_\mathrm{n},T_{\mathrm{np}})
+    - \begin{cases}
+        \omega_{\mathrm{db}} & T_{\mathrm{np}}=0 \\
+        \text{leadlag}(\omega_{\mathrm{db}},x_\mathrm{n};T_\mathrm{n},T_{\mathrm{np}}) & T_{\mathrm{np}}>0
+      \end{cases}
     - R_{\mathrm{perm}}c \\
   0 &=
     -R_{\mathrm{temp}}f_c

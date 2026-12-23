@@ -234,8 +234,7 @@ namespace GridKit
         success *= unlinkedSignalRejected<External::pref>();
         success *= unlinkedSignalRejected<External::paux>();
 
-        // All five zero time constants use the documented numerical floor and
-        // still admit a consistent steady-state initialization.
+        // Zero Tn and Tnp bypass the speed filter. The other lags retain their floor.
         Fixture<ScalarT> floors(makeData(),
                                 {{Params::Tr, 0.0},
                                  {Params::Tf, 0.0},
@@ -245,6 +244,12 @@ namespace GridKit
         success *= floors.initialize(0.4);
         success *= (floors.evaluate() == 0);
         success *= allResidualsZero(floors.hygov);
+        floors.hygov.tagDifferentiable();
+        success *= !floors.hygov.tag()[static_cast<size_t>(Internal::XN)];
+        setState(floors.hygov, {{Internal::XN, 0.01}, {Internal::OMEGADB, 0.03}});
+        setDerivative(floors.hygov, {{Internal::XN, 1.0}});
+        success *= (floors.evaluate() == 0);
+        success *= residualsMatch(floors.hygov, {{Internal::XN, 0.02}, {Internal::EF, -0.03}}, "speed filter bypass");
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
@@ -585,7 +590,7 @@ namespace GridKit
         success *= (fixture.evaluate() == 0);
 
         const std::array<InternalRow, Utilities::enum_size<Internal>()> expected{{
-            {Internal::XN, -0.07785714285714286},
+            {Internal::XN, -0.109},
             {Internal::XF, -0.7300000000000001},
             {Internal::C, 0.06},
             {Internal::G, 0.1233333333333334},

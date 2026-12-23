@@ -177,9 +177,7 @@ namespace GridKit
         success *= unlinkedSignalRejected<External::vs>();
         success *= unlinkedSignalRejected<External::vuel>();
 
-        // All five floored time constants at zero use the documented
-        // numerical floor and still admit a consistent steady-state
-        // initialization.
+        // Bypass the voltage sensor and lead-lag. The other lags retain their floor.
         auto zero_time                    = makeData();
         zero_time.parameters[Params::Tr]  = 0.0;
         zero_time.parameters[Params::Ta]  = 0.0;
@@ -191,6 +189,13 @@ namespace GridKit
         success *= floored.initialize(1.2);
         success *= (floored.evaluate() == 0);
         success *= allResidualsZero(floored.esdc1a);
+        floored.esdc1a.tagDifferentiable();
+        success *= !floored.esdc1a.tag()[static_cast<size_t>(Internal::VC)];
+        success *= !floored.esdc1a.tag()[static_cast<size_t>(Internal::XLL)];
+        setState(floored.esdc1a, {{Internal::VC, 0.9}, {Internal::XLL, 0.1}, {Internal::EV, 0.3}, {Internal::VLL, 0.0}});
+        setDerivative(floored.esdc1a, {{Internal::VC, 1.0}, {Internal::XLL, 1.0}});
+        success *= (floored.evaluate() == 0);
+        success *= residualsMatch(floored.esdc1a, {{Internal::VC, 0.1}, {Internal::XLL, 0.2}, {Internal::VLL, 0.3}}, "bypassed lags");
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
@@ -515,10 +520,10 @@ namespace GridKit
 
         const std::array<InternalRow, Utilities::enum_size<Internal>()> expected{{
             {Internal::EFDP, 0.04},
-            {Internal::VC, 0.27},
+            {Internal::VC, 0.054},
             {Internal::VR, 0.97},
             {Internal::VF, -0.02},
-            {Internal::XLL, 0.025},
+            {Internal::XLL, 0.02},
             {Internal::EV, -0.26},
             {Internal::VLL, -0.0075},
             {Internal::VHV, 0.3},
@@ -548,7 +553,7 @@ namespace GridKit
         setState(fixture.esdc1a, {{Internal::VC, 1.1}});
         setDerivative(fixture.esdc1a, {{Internal::VC, 0.2}});
         success *= (fixture.evaluate() == 0);
-        success *= residualsMatch(fixture.esdc1a, {{Internal::VC, -5.2}}, "voltage transducer");
+        success *= residualsMatch(fixture.esdc1a, {{Internal::VC, -0.104}}, "voltage transducer");
 
         // The field-voltage state and the stabilizing feedback share the
         // (VR - VFE) drive.
@@ -561,7 +566,7 @@ namespace GridKit
 
         // Feedback decays when the field voltage is held at its lower limit.
         setState(fixture.esdc1a,
-                 {{Internal::EFDP, -0.2}, {Internal::VR, -0.1}, {Internal::VFE, 0.0}, {Internal::VF, -0.14}});
+                 {{Internal::EFDP, 0.0}, {Internal::VR, -0.1}, {Internal::VFE, 0.0}, {Internal::VF, -0.14}});
         setDerivative(fixture.esdc1a, {{Internal::EFDP, 0.0}, {Internal::VF, 0.2}});
         success *= (fixture.evaluate() == 0);
         success *= residualsMatch(fixture.esdc1a,
@@ -610,7 +615,7 @@ namespace GridKit
         setDerivative(lead_lag.esdc1a, {{Internal::XLL, 0.0}});
         success *= (lead_lag.evaluate() == 0);
         success *= residualsMatch(lead_lag.esdc1a,
-                                  {{Internal::XLL, 0.6}, {Internal::VLL, 0.02}},
+                                  {{Internal::XLL, 0.3}, {Internal::VLL, 0.02}},
                                   "lead-lag");
 
         // Beyond either limit, the regulator admits restoring rates.
@@ -649,6 +654,15 @@ namespace GridKit
       {
         TestStatus success = true;
 
+        // A missing UEL passes negative VLL. A connected zero still limits it.
+        Fixture<ScalarT> absent(makeData());
+        success *= absent.initialize(0.0);
+        success *= (absent.evaluate() == 0);
+        success *= allResidualsZero(absent.esdc1a);
+        setState(absent.esdc1a, {{Internal::VLL, -0.2}, {Internal::VHV, 0.0}});
+        success *= (absent.evaluate() == 0);
+        success *= residualsMatch(absent.esdc1a, {{Internal::VHV, -0.2}}, "unconnected UEL");
+
         // The gate passes the larger of VLL and VUEL when UEL < 2.
         struct GateCase
         {
@@ -665,6 +679,9 @@ namespace GridKit
         Fixture<ScalarT> gate(makeData());
         gate.attachAllInputs();
         success *= gate.initialize(1.2);
+        setState(gate.esdc1a, {{Internal::VLL, -0.2}, {Internal::VHV, 0.0}});
+        success *= (gate.evaluate() == 0);
+        success *= residualsMatch(gate.esdc1a, {{Internal::VHV, 0.0}}, "connected zero UEL");
         for (const auto& test_case : gate_cases)
         {
           gate.input(External::vuel) = test_case.vuel;
@@ -736,8 +753,7 @@ namespace GridKit
         success *= (disabled.evaluate() == 0);
         success *= residualsMatch(disabled.esdc1a, {{Internal::SE, -0.05}}, "saturation disabled");
 
-        // The field-voltage-state lower limit blocks outward motion, admits
-        // restoring motion, and preserves the CommonMath transition at zero.
+        // The lower limit stops outward motion and restores negative field voltage.
         struct FieldLimitCase
         {
           const char* label;
@@ -748,8 +764,8 @@ namespace GridKit
         };
 
         const std::array<FieldLimitCase, 5> field_limit_cases{{
-            {"below zero blocks an outward field-voltage rate", true, -0.2, -0.1, 0.0},
-            {"zero retains the smooth lower-limit transition", true, 0.0, -0.1, -0.1},
+            {"below zero returns toward the limit", true, -0.2, -0.1, 0.2},
+            {"zero blocks outward motion", true, 0.0, -0.1, 0.0},
             {"above zero admits a downward field-voltage rate", true, 0.2, -0.1, -0.2},
             {"below zero admits a restoring field-voltage rate", true, -0.2, 0.1, 0.2},
             {"disabled lower limit admits an outward rate", false, -0.2, -0.1, -0.2},
@@ -813,10 +829,10 @@ namespace GridKit
           const auto& dependencies =
               transition.esdc1a.getResidual().getData()[static_cast<size_t>(Internal::EFDP)].getDependencies();
           const DepVar::DependencyMap expected{{
-              {2 * static_cast<size_t>(Internal::EFDP), -12.0},    // @todo Remove these
-              {2 * static_cast<size_t>(Internal::EFDP) + 1, -1.0}, // @todo Remove these
-              {2 * static_cast<size_t>(Internal::VR), 1.0},        // @todo Remove these
-              {2 * static_cast<size_t>(Internal::VFE), -1.0},      // @todo Remove these
+              {2 * static_cast<size_t>(Internal::EFDP), -1.0},
+              {2 * static_cast<size_t>(Internal::EFDP) + 1, -1.0},
+              {2 * static_cast<size_t>(Internal::VR), 0.0},
+              {2 * static_cast<size_t>(Internal::VFE), 0.0},
           }};
           success *= isEqual(dependencies, expected, kTol);
         }

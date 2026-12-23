@@ -166,6 +166,7 @@ namespace GridKit
         RealT                Qnl_{static_cast<RealT>(0.05)};
         RealT                Tn_{ZERO<RealT>};
         RealT                Tnp_{ZERO<RealT>};
+        RealT                Tn_over_Tnp_{ONE<RealT>};
         RealT                db1_{ZERO<RealT>};
         RealT                db2_{ZERO<RealT>};
         RealT                Hdam_{ONE<RealT>};
