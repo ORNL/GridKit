@@ -123,8 +123,9 @@ namespace GridKit
 
         for (auto variable : Utilities::enum_values<Internal>())
         {
-          const bool differential  = variable == Internal::XLL || variable == Internal::EFDP;
-          success                 *= (bus_fed.scrx.tag()[static_cast<size_t>(variable)] == differential);
+          const bool differential = variable == Internal::XLL || variable == Internal::EFDP;
+
+          success *= (bus_fed.scrx.tag()[static_cast<size_t>(variable)] == differential);
         }
 
         // Connected inputs replace the bus voltage and vref absorbs the rest.
@@ -132,18 +133,19 @@ namespace GridKit
         data.parameters[Params::Cswitch] = 1.0;
         Fixture<ScalarT> solid_fed(data);
         solid_fed.connectInputs();
-        solid_fed.input(External::ec)    = 1.5;
-        solid_fed.input(External::et)    = 0.5;
-        solid_fed.input(External::vuel)  = 0.25;
-        solid_fed.input(External::vs)    = 0.125;
-        solid_fed.input(External::voel)  = -0.5;
-        success                         *= (solid_fed.initialize(2.0) == 0);
-        success                         *= (solid_fed.scrx.evaluateResidual() == 0);
-        success                         *= rowsMatch(solid_fed.scrx.y(),
-                                                     {{Internal::EFDP, 2.0}, {Internal::MSRC, 1.0}},
+        solid_fed.input(External::ec)   = 1.5;
+        solid_fed.input(External::et)   = 0.5;
+        solid_fed.input(External::vuel) = 0.25;
+        solid_fed.input(External::vs)   = 0.125;
+        solid_fed.input(External::voel) = -0.5;
+
+        success *= (solid_fed.initialize(2.0) == 0);
+        success *= (solid_fed.scrx.evaluateResidual() == 0);
+        success *= rowsMatch(solid_fed.scrx.y(),
+                             {{Internal::EFDP, 2.0}, {Internal::MSRC, 1.0}},
                              "solid-fed state");
-        success                         *= isEqual(solid_fed.input(External::vref), 1.875, kTol);
-        success                         *= atRest(solid_fed.scrx, "solid-fed");
+        success *= isEqual(solid_fed.input(External::vref), 1.875, kTol);
+        success *= atRest(solid_fed.scrx, "solid-fed");
 
         return success.report(__func__);
       }
@@ -179,8 +181,9 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(makeData());
         fixture.connectInputs();
-        fixture.input(External::et)  = 1.0;
-        success                     *= (fixture.initialize(2.0) == 0);
+        fixture.input(External::et) = 1.0;
+
+        success *= (fixture.initialize(2.0) == 0);
         setOffEquilibrium(fixture);
         success *= (fixture.scrx.evaluateResidual() == 0);
         success *= rowsMatch(fixture.scrx.getResidual(),

@@ -23,6 +23,7 @@ Unimplemented models:
 - [EXPIC1](../../../GridKit/Model/PhasorDynamics/Exciter/EXPIC1/README.md)
 - [GGOV1](../../../GridKit/Model/PhasorDynamics/Governor/GGOV1/README.md)
 - [IEEEG1](../../../GridKit/Model/PhasorDynamics/Governor/IEEEG1/README.md)
+- [SCRX](../../../GridKit/Model/PhasorDynamics/Exciter/SCRX/README.md)
 
 This case was validated against PowerWorld. The comparison results are provided [here](../../../examples/PhasorDynamics/Validation/ACTIVSg10k/README.md).
 
