@@ -64,20 +64,17 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT = scalar_type;
-      using IdxT    = index_type;
-      using RealT   = typename Component<ScalarT, IdxT>::RealT;
-      using BusT    = BusBase<ScalarT, IdxT>;
+      using ScalarT  = scalar_type;
+      using IdxT     = index_type;
+      using RealT    = typename Component<ScalarT, IdxT>::RealT;
+      using BusT     = BusBase<ScalarT, IdxT>;
+      using MonitorT = Model::VariableMonitor<GenClassical, GenClassicalData>;
 
     public:
       using ModelDataT         = GenClassicalData<RealT, IdxT>;
       using InternalVariablesT = GenClassicalInternalVariables;
+      using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
 
-    private:
-      using SignalPortsT = SignalPorts<ScalarT, ModelDataT>;
-      using MonitorT     = Model::VariableMonitor<GenClassical, GenClassicalData>;
-
-    public:
       explicit GenClassical(const ModelDataT& data);
 
       BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -113,6 +110,11 @@ namespace GridKit
 
       const Model::VariableMonitorBase* getMonitor() const override;
 
+      __attribute__((always_inline)) inline int evaluateInternalResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*) const;
+      __attribute__((always_inline)) inline int evaluateBusResidual(
+          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+
     private:
       void initializeParameters(const ModelDataT& data);
       /// Associate variable getter functions with enum values
@@ -139,13 +141,6 @@ namespace GridKit
         return bus_ports_.template get<ModelDataT::Buses::bus>()->Ii();
       }
 
-    public:
-      __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*) const;
-      __attribute__((always_inline)) inline int evaluateBusResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
-
-    private:
       /* Identification */
       BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 

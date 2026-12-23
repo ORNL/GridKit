@@ -63,20 +63,17 @@ namespace GridKit
         using Component<scalar_type, index_type>::allocated_;
 
       private:
-        using ScalarT = scalar_type;
-        using IdxT    = index_type;
-        using RealT   = typename Component<ScalarT, IdxT>::RealT;
+        using ScalarT        = scalar_type;
+        using IdxT           = index_type;
+        using RealT          = typename Component<ScalarT, IdxT>::RealT;
+        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
+        using SignalNodeT    = SignalNodeSetT::SignalNodeT;
 
       public:
         using ModelDataT         = Tgov1Data<RealT, IdxT>;
         using InternalVariablesT = Tgov1InternalVariables;
+        using SignalPortsT       = SignalPorts<ScalarT, ModelDataT>;
 
-      private:
-        using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
-        using SignalNodeT    = SignalNodeSetT::SignalNodeT;
-        using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
-
-      public:
         Tgov1(const ModelDataT& data);
         ~Tgov1() = default;
 
@@ -100,7 +97,6 @@ namespace GridKit
           return ports_;
         }
 
-      public:
         __attribute__((always_inline)) inline int evaluateInternalResidual(
             const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*) const;
 

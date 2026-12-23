@@ -74,7 +74,28 @@ namespace GridKit
         EFD
       };
 
-      static constexpr std::array<double, 16> POINT{
+      enum Row : size_t
+      {
+        BUS1_P,
+        BUS1_Q,
+        BUS1_VM2,
+        BUS2_P,
+        BUS2_Q,
+        BUS2_VM2,
+        LINE_S1,
+        LINE_S2,
+        MACHINE_DELTA,
+        MACHINE_OMEGA,
+        MACHINE_TE,
+        MACHINE_IR,
+        MACHINE_II,
+        GOVERNOR_XTURB,
+        GOVERNOR_PV,
+        GOVERNOR_PM,
+        NUM_CONSTRAINTS
+      };
+
+      static constexpr std::array POINT{
           1.02, 0.01, 0.99, -0.04, 0.35, 0.12, 0.08, 0.002, 0.33, 0.65, -0.1, 0.41, 0.42, 0.64, 0.034, 1.04};
 
       static DataT::GenClassicalDataT machineData()
@@ -195,7 +216,7 @@ namespace GridKit
       {
         auto       model    = system();
         TestStatus success  = model.allocate() == 0 && model.initialize() == 0;
-        success            *= model.size() == 16 && model.sizeConstraints() == 16;
+        success            *= model.size() == POINT.size() && model.sizeConstraints() == NUM_CONSTRAINTS;
         if (!success)
         {
           return success.report(__func__);
@@ -210,14 +231,14 @@ namespace GridKit
         x[II]           = 1.0;
         setVariables(model, x);
         success *= model.evaluateConstraints() == 0;
-        success *= isEqual(model.g().getData()[3], 2.0 - LOAD_P);
-        success *= isEqual(model.g().getData()[4], 1.0 - LOAD_Q);
+        success *= isEqual(model.g().getData()[BUS2_P], 2.0 - LOAD_P);
+        success *= isEqual(model.g().getData()[BUS2_Q], 1.0 - LOAD_Q);
         success *= model.xLower().getData()[PV] == 0.1 && model.xUpper().getData()[PV] == 0.9;
 
-        auto* lambda = model.lambda().getData();
-        lambda[3]    = 2.0;
-        lambda[4]    = -3.0;
-        model.lambda().setDataUpdated();
+        std::array<double, NUM_CONSTRAINTS> lambda{};
+        lambda[BUS2_P] = 2.0;
+        lambda[BUS2_Q] = -3.0;
+        setMultipliers(model, lambda);
         success      *= model.evaluateHessian(0.0) == 0;
         const auto h  = MapFromCsr(model.getCsrHessian());
         success      *= h[IR].at(VR2) == 2.0 && h[IR].at(VI2) == -3.0;
@@ -235,7 +256,7 @@ namespace GridKit
           return success.report(__func__);
         }
         setVariables(model, POINT);
-        std::array<double, 16> lambda;
+        std::array<double, NUM_CONSTRAINTS> lambda;
         for (size_t i = 0; i < lambda.size(); ++i)
         {
           lambda[i] = std::cos(static_cast<double>(i));
@@ -245,20 +266,19 @@ namespace GridKit
         auto jacobian  = MapFromCsr(model.getCsrJacobian());
         auto hessian   = MapFromCsr(model.getCsrHessian());
 
-        // Rows 0..7 are the network, rows 8..15 the machine and governor.
-        success *= isEqual(jacobian[8].at(OMEGA), -2.0 * std::numbers::pi * FREQ_BASE);
-        success *= isEqual(jacobian[11].at(IR), VA_BASE / 200.0e6);
-        success *= isEqual(jacobian[12].at(II), VA_BASE / 200.0e6);
-        success *= isEqual(jacobian[15].at(PM), -VA_BASE / 150.0e6);
+        success *= isEqual(jacobian[MACHINE_DELTA].at(OMEGA), -2.0 * std::numbers::pi * FREQ_BASE);
+        success *= isEqual(jacobian[MACHINE_IR].at(IR), VA_BASE / 200.0e6);
+        success *= isEqual(jacobian[MACHINE_II].at(II), VA_BASE / 200.0e6);
+        success *= isEqual(jacobian[GOVERNOR_PM].at(PM), -VA_BASE / 150.0e6);
         for (size_t col : {DELTA, OMEGA, TE, XTURB, PV, PM, PREF, EFD})
         {
-          for (size_t row = 0; row < 8; ++row)
+          for (size_t row = 0; row < MACHINE_DELTA; ++row)
           {
             success *= !jacobian[row].contains(col);
           }
           success *= !hessian[col].contains(P) && !hessian[col].contains(Q);
         }
-        for (size_t row = 8; row < jacobian.size(); ++row)
+        for (size_t row = MACHINE_DELTA; row < jacobian.size(); ++row)
         {
           success *= !jacobian[row].contains(P) && !jacobian[row].contains(Q);
         }
@@ -267,7 +287,8 @@ namespace GridKit
         {
           setVariables(model, point);
           success *= model.evaluateConstraints() == 0 && model.evaluateGradient() == 0 && model.evaluateJacobian() == 0;
-          std::array<double, 16> g, gradient;
+          std::array<double, NUM_CONSTRAINTS> g;
+          std::array<double, POINT.size()>    gradient;
           std::copy_n(model.g().getData(), g.size(), g.begin());
           for (size_t col = 0; col < gradient.size(); ++col)
           {
