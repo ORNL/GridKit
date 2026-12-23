@@ -111,6 +111,11 @@ namespace GridKit
         RealT T3_{static_cast<RealT>(7.5)};
         RealT Dt_{ZERO<RealT>};
 
+        // Initial values, with power on system base
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+
         // Component ports
         SignalPortsT ports_;
 

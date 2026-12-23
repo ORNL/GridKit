@@ -131,26 +131,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * This initialization-only helper is not called by the differentiated
-       * residual path.
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals `value`.
-       *
-       * @pre `value` is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      auto Regca<scalar_type, index_type>::iramp(RealT value) -> RealT
-      {
-        assert(std::isfinite(value) && value > ZERO<RealT>);
-
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
        * @brief Read parameters and initial values from the model data.
        *
        * Every parameter keeps its default when omitted. Invalid values throw
@@ -170,6 +150,8 @@ namespace GridKit
 
         ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
         ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ipcmd_    = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        iqcmd_    = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
         mva_base_ = parameters.readReal(Params::mva).value_or(mva_base_);
         Tg_       = parameters.readNonNegative(Params::Tg).value_or(Tg_);
         TM_       = parameters.readNonNegative(Params::TM).value_or(TM_);
@@ -294,7 +276,6 @@ namespace GridKit
        *
        * Applies the parameter conditions documented in the README, requires a
        * terminal bus, and checks that attached command ports have linked sources.
-       * Operating-point admissibility is checked by initialize().
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -332,19 +313,11 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize REGCA from the state.
-       *
-       * Resolves the internal states and current-command setpoints from the
-       * initialized terminal-bus voltage and the state terminal current, then
-       * publishes the resolved commands to attached ports.
+       * @brief Initialize REGCA from its initial values and the terminal voltage.
        *
        * @pre allocate() has completed, verify() reports no errors, and the
        *      terminal bus has been initialized.
-       * @pre \f$V_{A1} \le V_T < V_\mathrm{hv}^{\max}\f$, and with LVPL enabled
-       *      \f$I_p \le I_L\f$.
-       * @post All internal derivatives are zero. Unattached command ports retain
-       *       the resolved setpoints as constant commands.
-       * @return Zero on success; nonzero when the operating point is rejected.
+       * @return Zero.
        */
       template <typename scalar_type, typename index_type>
       int Regca<scalar_type, index_type>::initialize()
@@ -365,57 +338,18 @@ namespace GridKit
         const ScalarT vi = Vi();
         const ScalarT vt = std::sqrt(vr * vr + vi * vi);
 
-        if (vt <= ZERO<RealT>)
-        {
-          Log::error() << "Regca: terminal voltage magnitude must be positive at initialization\n";
-          return 1;
-        }
-        if (vt < VA1_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be at least VA1 at initialization\n";
-          return 1;
-        }
-        if (vt >= Vhvmax_)
-        {
-          Log::error()
-              << "Regca: terminal voltage magnitude must be below Vhvmax at initialization\n";
-          return 1;
-        }
-
-        const ScalarT ir = static_cast<ScalarT>(ir_);
-        const ScalarT ii = static_cast<ScalarT>(ii_);
-        const ScalarT p  = vr * ir + vi * ii;
-        const ScalarT q  = vi * ir - vr * ii;
-
-        // Resolve the component-base active current through the LVACM
-        // network-interface gain.
-        const ScalarT lvacm = Math::linseg(vt, VA0_, VA1_, ONE<RealT>);
-        const ScalarT ip    = this->toComponentBase(p / vt) / lvacm;
-        const ScalarT il    = Math::linseg(vt, VL0_, VL1_, IL1_)
-                           + KL_ * Math::ramp(vt - VL1_);
-
-        if (sL_ && ip > il)
-        {
-          Log::error() << "Regca: initial active current exceeds the LVPL ceiling\n";
-          return 1;
-        }
-        const ScalarT ipcmd = ip;
-
-        // Invert the HVRCM ceiling and preserve Q.
-        const RealT   margin  = Vhvmax_ - static_cast<RealT>(vt);
-        const ScalarT iqextra = static_cast<ScalarT>(margin - iramp(margin));
-        const ScalarT qnet    = this->toComponentBase(q / vt);
-        const ScalarT iqcmd   = qnet + iqextra;
+        const ScalarT p  = vr * ir_ + vi * ii_;
+        const ScalarT q  = vi * ir_ - vr * ii_;
+        const RealT   iq = this->toComponentBase(iqcmd_);
 
         y[VM]      = vt;
         y[VT]      = vt;
-        y[IP]      = ip;
-        y[IQ]      = iqcmd;
-        y[IQEXTRA] = iqextra;
-        y[IL]      = il;
-        y[IR]      = ir;
-        y[II]      = ii;
+        y[IP]      = this->toComponentBase(ipcmd_);
+        y[IQ]      = iq;
+        y[IQEXTRA] = iq - this->toComponentBase(q / vt);
+        y[IL]      = Math::linseg(vt, VL0_, VL1_, IL1_) + KL_ * Math::ramp(vt - VL1_);
+        y[IR]      = ir_;
+        y[II]      = ii_;
         y[PBR]     = p;
         y[QBR]     = q;
 
@@ -431,10 +365,8 @@ namespace GridKit
           use_rqmin_ = ONE<RealT>;
         }
 
-        // Publish the resolved system-base commands for downstream controller
-        // initialization.
-        ports_.in.template get<RegcaSignalInputs::ipcmd>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(ipcmd))});
-        ports_.in.template get<RegcaSignalInputs::iqcmd>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(iqcmd))});
+        ports_.in.template get<RegcaSignalInputs::ipcmd>().writeValue(ScalarT{ipcmd_});
+        ports_.in.template get<RegcaSignalInputs::iqcmd>().writeValue(ScalarT{iqcmd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));

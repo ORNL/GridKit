@@ -69,9 +69,8 @@ namespace GridKit
        *
        * Sizes the state, residual, bus-interface, and signal-interface
        * buffers, seeds the identity index maps, and points an assigned `efd`
-       * node at the internal field-voltage state. That node aliases ESDC1A
-       * storage from here on, which is how initialize() reads the seed a
-       * machine model wrote. Repeated calls reuse the allocated vectors.
+       * node at the internal field-voltage state. Repeated calls reuse the
+       * allocated vectors.
        *
        * @return Zero on success.
        */
@@ -116,9 +115,7 @@ namespace GridKit
        * @brief Validate the ESDC1A configuration
        *
        * Checks static parameter relationships, terminal-bus association, the
-       * required field-voltage output, and attached external signals. Seed
-       * feasibility is operating-point dependent and is checked by
-       * initialize().
+       * required field-voltage output, and attached external signals.
        *
        * @return The configuration checks; passed() when valid.
        */
@@ -181,11 +178,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize ESDC1A from the field-voltage output
+       * @brief Initialize ESDC1A from its initial values and the terminal voltage
        *
-       * Resolves the steady internal state and voltage reference while
-       * preserving the seeded `efd`, and writes the reference to the `vref`
-       * input.
+       * A regulator output outside [Vrmin, Vrmax] starts at the nearest limit.
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
        *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
@@ -197,7 +192,7 @@ namespace GridKit
        *          10 is unitless and represents 10% of the maximum regulator
        *          output.
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esdc1a<scalar_type, index_type>::initialize()
@@ -214,8 +209,7 @@ namespace GridKit
         const auto VFE  = static_cast<size_t>(Esdc1aInternalVariables::VFE);
         const auto EFD  = static_cast<size_t>(Esdc1aInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esdc1a: cannot initialize with invalid configuration\n";
           return 1;
@@ -223,111 +217,35 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        // The assigned efd node aliases this entry after allocate(). Its
-        // seeded value remains untouched throughout initialization.
-        const ScalarT efd0 = y[EFD];
+        const ScalarT vc = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efdp{efd_ / (ONE<RealT> + spd_on_ * speed_)};
+        const ScalarT se = SB_ * Math::qramp(efdp - SA_);
 
-        const ScalarT omega0 = ports_.in.template get<Esdc1aSignalInputs::speed>().readSignal();
-        const ScalarT vs0    = ports_.in.template get<Esdc1aSignalInputs::vs>().readSignal();
-        const ScalarT vuel0  = ports_.in.template get<Esdc1aSignalInputs::vuel>().readSignal();
-        const ScalarT vc0    = std::sqrt(Vr() * Vr() + Vi() * Vi());
-
-        ret = std::isfinite(static_cast<RealT>(efd0))
-              && std::isfinite(static_cast<RealT>(vc0))
-              && vc0 > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial bus-voltage magnitude must be finite and positive, "
-                          "and the field-voltage seed must be finite\n";
-          return 1;
-        }
-
-        ret = std::isfinite(static_cast<RealT>(omega0))
-              && std::isfinite(static_cast<RealT>(vs0))
-              && std::isfinite(static_cast<RealT>(vuel0));
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial speed, stabilizer, and UEL inputs must be finite\n";
-          return 1;
-        }
-
-        const ScalarT speed_multiplier = ONE<RealT> + spd_on_ * omega0;
-
-        ret = std::isfinite(static_cast<RealT>(speed_multiplier))
-              && speed_multiplier > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: speed multiplier must be finite and positive at initialization\n";
-          return 1;
-        }
-
-        const ScalarT efdp0 = efd0 / speed_multiplier;
-
-        ret = !exclim_ || efdp0 >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initial Efd' is below its enabled zero limit\n";
-          return 1;
-        }
-
-        const ScalarT se0 = SB_ * Math::qramp(efdp0 - SA_);
-
+        Ke_eff_ = Ke_;
         if (Ke_ == ZERO<RealT>)
         {
-          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se0))
-                    / static_cast<RealT>(efdp0);
-        }
-        else
-        {
-          Ke_eff_ = Ke_;
+          Ke_eff_ = (Vrmax_ / 10.0 - static_cast<RealT>(se)) / static_cast<RealT>(efdp);
         }
 
-        const ScalarT vfe0 = Ke_eff_ * efdp0 + se0;
-        const ScalarT vr0  = vfe0;
-        const ScalarT vhv0 = vr0 / Ka_;
+        const ScalarT vfe = Ke_eff_ * efdp + se;
+        const ScalarT ev  = vref_ + vs_ + uel_on_ * vuel_ - vc;
 
-        ret = vr0 >= Vrmin_ && vr0 <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esdc1a: initialized VR is outside limits\n";
-          return 1;
-        }
-
-        // An inactive high-value gate is seeded with the gate input, so the
-        // residual reproduces VHV through the same smooth maximum. UEL modes
-        // below 2 route VUEL through the gate; setDerivedParameters() derives
-        // the uel_on_ blend mask from the same threshold.
-        ScalarT vll0 = vhv0;
-        if (UEL_ < static_cast<IdxT>(2))
-        {
-          const RealT gate_margin0 = static_cast<RealT>(vhv0 - vuel0);
-
-          ret = gate_margin0 > ZERO<RealT>;
-          if (!ret)
-          {
-            Log::error() << "Esdc1a: smooth high-value gate is active at initialization\n";
-            return 1;
-          }
-          vll0 = vuel0 + inverseRamp(gate_margin0);
-        }
-
-        const ScalarT ev0   = vll0;
-        const ScalarT xll0  = ev0;
-        const ScalarT vref0 = ev0 + vc0 - vs0 - uel_on_ * vuel0;
-
-        y[EFDP] = efdp0;
-        y[VC]   = vc0;
-        y[VR]   = vr0;
+        y[EFDP] = efdp;
+        y[VC]   = vc;
+        y[VR]   = std::clamp(static_cast<RealT>(vfe), Vrmin_, Vrmax_);
         y[VF]   = ZERO<RealT>;
-        y[XLL]  = xll0;
-        y[EV]   = ev0;
-        y[VLL]  = vll0;
-        y[VHV]  = vhv0;
-        y[SE]   = se0;
-        y[VFE]  = vfe0;
-        y[EFD]  = efd0;
+        y[XLL]  = ev;
+        y[EV]   = ev;
+        y[VLL]  = ev;
+        y[VHV]  = uel_on_ * ev + (ONE<RealT> - uel_on_) * Math::max(ev, vuel_);
+        y[SE]   = se;
+        y[VFE]  = vfe;
+        y[EFD]  = efd_;
 
-        ports_.in.template get<Esdc1aSignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref0)});
+        ports_.in.template get<Esdc1aSignalInputs::speed>().setConstant(ScalarT{speed_});
+        ports_.in.template get<Esdc1aSignalInputs::vs>().setConstant(ScalarT{vs_});
+        ports_.in.template get<Esdc1aSignalInputs::vuel>().setConstant(ScalarT{vuel_});
+        ports_.in.template get<Esdc1aSignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -577,7 +495,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read parameters and initial values from the model data
        *
        * No parameter is required; every parameter keeps the default
        * documented in the model README when omitted. A non-numeric or
@@ -590,10 +508,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esdc1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esdc1a");
+        const Model::ParameterReader    reader(data, "Esdc1a");
+        const Model::InitialValueReader initial_values(data, "Esdc1a");
 
+        efd_    = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vs_     = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_   = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vref_   = initial_values.readReal(InitialValue::vref).value_or(vref_);
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);
         Ta_     = reader.readNonNegative(Params::Ta).value_or(Ta_);
@@ -738,26 +663,6 @@ namespace GridKit
         const RealT C = std::sqrt(Se2_ * E2_ / (Se1_ * E1_));
         SA_           = (C * E1_ - E2_) / (C - ONE<RealT>);
         SB_           = Se1_ * E1_ / ((E1_ - SA_) * (E1_ - SA_));
-      }
-
-      /**
-       * @brief Invert the smooth CommonMath ramp
-       *
-       * Initialization seeds the inactive high-value gate with the gate
-       * *input*, so the residual reproduces the requested output through the
-       * same smooth ramp it evaluates.
-       *
-       * @param[in] ramp_output Strictly positive requested ramp output.
-       * @return The input the smooth ramp maps to the requested output.
-       *
-       * @pre @p ramp_output is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc1a<scalar_type, index_type>::RealT
-      Esdc1a<scalar_type, index_type>::inverseRamp(RealT ramp_output) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return ramp_output + std::log(-std::expm1(-mu * ramp_output)) / mu;
       }
 
       /**

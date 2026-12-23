@@ -52,10 +52,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Parameter = typename ModelDataT::Parameters;
+        using Parameter    = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Tgov1");
+        const Model::ParameterReader    reader(data, "Tgov1");
+        const Model::InitialValueReader initial_values(data, "Tgov1");
 
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
         Trate_ = reader.readReal(Parameter::Trate).value_or(Trate_);
         R_     = reader.readReal(Parameter::R).value_or(R_);
         Pvmin_ = reader.readReal(Parameter::Pvmin).value_or(Pvmin_);
@@ -177,8 +182,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialization of the Governor
+       * @brief Initialize TGOV1 from its initial values
        *
+       * A valve position outside [Pvmin, Pvmax] starts at the nearest limit.
        */
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
@@ -195,25 +201,14 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const ScalarT omega0 = ports_.in.template get<Tgov1SignalInputs::speed>().readSignal();
-        const ScalarT pmech0 = y[PM];
-        const ScalarT pm0    = this->toComponentBase(pmech0);
-        const ScalarT pv0    = pm0 + Dt_ * omega0;
-        const ScalarT pref   = this->toSystemBase(omega0 + R_ * pv0);
+        const RealT pv = std::clamp(this->toComponentBase(pmech_) + Dt_ * speed_, Pvmin_, Pvmax_);
 
-        const RealT pv0_value       = static_cast<RealT>(pv0);
-        const RealT limit_tolerance = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-        if (pv0_value < Pvmin_ - limit_tolerance || pv0_value > Pvmax_ + limit_tolerance)
-        {
-          Log::error() << "Tgov1: initial valve position is outside [Pvmin, Pvmax]. "
-                          "Check initial dispatch and valve limits\n";
-          return 1;
-        }
+        y[XTURB] = pv;
+        y[PV]    = pv;
+        y[PM]    = pmech_;
 
-        y[XTURB] = pv0;
-        y[PV]    = pv0;
-
-        ports_.in.template get<Tgov1SignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref)});
+        ports_.in.template get<Tgov1SignalInputs::speed>().setConstant(ScalarT{speed_});
+        ports_.in.template get<Tgov1SignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));

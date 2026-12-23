@@ -111,15 +111,14 @@ Name     | Port   | Init    | Description
 `bus`    | Bus    | Known   | Terminal-bus voltage
 `pe`     | Input  | Known   | Active-power feedback
 `qgen`   | Input  | Known   | Reactive-power feedback
-`qext`   | Input  | Unknown | Volt/VAr reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`pref`   | Input  | Unknown | Active-power reference
+`qext`   | Input  | Known   | Volt/VAr reference
+`pfaref` | Input  | Known   | Power-factor angle reference
+`pref`   | Input  | Known   | Active-power reference
 `iqcmd`  | Output | Known   | Reactive-current command
 `ipcmd`  | Output | Known   | Active-current command
 
 `bus` is required; signal ports are optional and must be linked when attached.
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached.
+An unattached reference keeps its initial value.
 
 ## Model Variables
 
@@ -238,23 +237,17 @@ REECB reconstructs a steady operating point. Arbitrary-state restart is unsuppor
 ```math
 \begin{aligned}
   V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  I_q^\mathrm{cmd},I_p^\mathrm{cmd} &\leftarrow \text{owned current-command variables} \\
-  P_\mathrm{e} &\leftarrow \text{attached active-power feedback},\quad \text{if attached} \\
-  Q^\mathrm{gen} &\leftarrow \text{attached reactive-power feedback},\quad \text{if attached}
+  I_q^\mathrm{cmd},I_p^\mathrm{cmd} &\leftarrow \text{state current commands on system base} \\
+  P_\mathrm{e},Q^\mathrm{gen} &\leftarrow \text{state power feedback on system base} \\
+  Q^\mathrm{ext},\phi^\mathrm{ref},P^\mathrm{ref} &\leftarrow \text{state references}
 \end{aligned}
 ```
 
 ### Internal Initialization
 
-Initialization resolves the steady-state quantities in dependency order; all
-internal derivatives start at zero. Initialize the component-base commands:
+All internal derivatives initialize to zero. The component-base commands are
 $I_p\leftarrow k_\mathrm{base}I_p^\mathrm{cmd}$ and
 $I_q\leftarrow k_\mathrm{base}I_q^\mathrm{cmd}$.
-REECB's `iclamp` helper inverts the smooth CommonMath
-[clamp](../../../../CommonMath.md#clamp) during initialization.
-At a bound, REECB uses an outward offset
-$\delta=-\ln(\text{expm1}(\mu\epsilon_\mathrm{init}/2))/\mu$ to keep the clamp error
-within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
 
 ```math
 \begin{aligned}
@@ -263,8 +256,6 @@ within $\epsilon_\mathrm{init}$; collapsed bounds return the bound.
   V^\mathrm{meas} &\leftarrow V_T \\
   V_\mathrm{safe}^\mathrm{meas} &\leftarrow \text{max}(V^\mathrm{meas},0.01) \\
   s_\mathrm{dip} &\leftarrow \text{inside}(V_T;\,V_\mathrm{dip},V_\mathrm{up}) \\
-  P_\mathrm{e} &\leftarrow V_\mathrm{safe}^\mathrm{meas}I_p^\mathrm{cmd},\quad \text{if unattached} \\
-  Q^\mathrm{gen} &\leftarrow V_\mathrm{safe}^\mathrm{meas}I_q^\mathrm{cmd},\quad \text{if unattached} \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   e_V^\mathrm{db} &\leftarrow \text{deadband2}(V^\mathrm{ref}-V^\mathrm{meas};\,D_1^\mathrm{db},D_2^\mathrm{db}) \\
   I_q^\mathrm{inj} &\leftarrow \text{clamp}(K_\mathrm{qv}e_V^\mathrm{db};\,I_{q,\mathrm{inj}}^{\min},I_{q,\mathrm{inj}}^{\max})
@@ -275,86 +266,30 @@ The current limits follow from the configured $I^{\max}$:
 
 ```math
 \begin{aligned}
-  h &\leftarrow s_\mathrm{pq}I_p+s_\mathrm{pq}^\mathrm{off}|I_q| \\
+  h &\leftarrow s_\mathrm{pq}I_p+s_\mathrm{pq}^\mathrm{off}I_q \\
   I_L^\mathrm{cap} &\leftarrow \text{sqrtramp}\big((I^{\max}-h)(I^{\max}+h)\big)
 \end{aligned}
 ```
 
-The operating point is rejected if a current command exceeds its limit, if
-$P^\mathrm{ord}$ lies outside $[P^{\min},P^{\max}]$, if an active Q or V
-limiter cannot reproduce $k_\mathrm{base}Q^\mathrm{gen}$ or $V^\mathrm{meas}$,
-or if the reactive-current injection is incompatible. No limit is changed.
-PowerWorld's default `Modify Limits and Run` would widen them instead.
+The references and the two PI states give the remaining states:
 
 ```math
 \begin{aligned}
-  I_q^\mathrm{raw} &\leftarrow \text{iclamp}(I_q;\,-I_q^{\max},I_q^{\max}) \\
-  I_q^\mathrm{ctrl} &\leftarrow I_q^\mathrm{raw}-I_q^\mathrm{inj} \\
-  P^\mathrm{ord} &\leftarrow V_\mathrm{safe}^\mathrm{meas}\text{iclamp}(I_p;\,0,I_p^{\max}) \\
-  Q^\mathrm{target} &\leftarrow
-      \begin{cases}
-        V_\mathrm{safe}^\mathrm{meas}I_q^\mathrm{ctrl} & s_Q=0 \\
-        \text{iclamp}(k_\mathrm{base}Q^\mathrm{gen};\,Q^{\min},Q^{\max}) & s_Qs_V=1 \\
-        0 & \text{otherwise}
-      \end{cases}
-\end{aligned}
-```
-
-The references resolved under [Output Initialization](#output-initialization)
-give
-
-```math
-\begin{aligned}
+  P^\mathrm{ord} &\leftarrow \min\big(\max\big(k_\mathrm{base}P^\mathrm{ref},\,P^{\min}\big),\,P^{\max}\big) \\
+  r_P^\mathrm{ord} &\leftarrow \text{aslew}\big((k_\mathrm{base}P^\mathrm{ref}-P^\mathrm{ord})/T_\mathrm{pord};\,R_P^{\min},R_P^{\max}\big) \\
   Q^\mathrm{ref} &\leftarrow s_Q^\mathrm{ref}(s_\mathrm{pf}P^\mathrm{meas}\tan(\phi^\mathrm{ref})+s_\mathrm{pf}^\mathrm{off}k_\mathrm{base}Q^\mathrm{ext}) \\
   e_Q &\leftarrow \text{clamp}(Q^\mathrm{ref};\,Q^{\min},Q^{\max})-k_\mathrm{base}Q^\mathrm{gen} \\
-  x_Q^\mathrm{PI} &\leftarrow
-      \begin{cases}
-        \text{iclamp}(V^\mathrm{meas};\,V^{\min},V^{\max})-K_\mathrm{qp}e_Q & s_Qs_V=1 \\
-        0 & s_Qs_V=0
-      \end{cases} \\
+  Q_V &\leftarrow s_Q^\mathrm{off}Q^\mathrm{ref}/V_\mathrm{safe}^\mathrm{meas} \\
+  x_Q^\mathrm{PI} &\leftarrow s_Q^\mathrm{PI}(V^\mathrm{meas}-K_\mathrm{qp}e_Q) \\
   V_Q^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{qp}e_Q+x_Q^\mathrm{PI};\,V^{\min},V^{\max}) \\
   e_V^\mathrm{PI} &\leftarrow s_Q^\mathrm{PI}V_Q^\mathrm{PI}+s_V^\mathrm{ref}\text{clamp}(Q^\mathrm{ext};\,V^{\min},V^{\max})-s_QV^\mathrm{meas} \\
-  x_V^\mathrm{PI} &\leftarrow
-      \begin{cases}
-        -K_\mathrm{vp}e_V^\mathrm{PI} & s_Q=1\ \land\ I_q^{\max}\le\epsilon_\mathrm{init} \\
-        \text{iclamp}(I_q^\mathrm{ctrl};\,-I_q^{\max},I_q^{\max})-K_\mathrm{vp}e_V^\mathrm{PI} & s_Q=1\ \land\ I_q^{\max}>\epsilon_\mathrm{init} \\
-        0 & s_Q=0
-      \end{cases} \\
-  Q_V &\leftarrow
-      \begin{cases}
-        0 & s_Q=1 \\
-        Q^\mathrm{ref}/V_\mathrm{safe}^\mathrm{meas} & s_Q=0
-      \end{cases} \\
+  x_V^\mathrm{PI} &\leftarrow s_Q(I_q-I_q^\mathrm{inj}-K_\mathrm{vp}e_V^\mathrm{PI}) \\
   I_q^\mathrm{base} &\leftarrow \text{clamp}(K_\mathrm{vp}e_V^\mathrm{PI}+x_V^\mathrm{PI};\,-I_q^{\max},I_q^{\max}) \\
-  I_q^\mathrm{raw} &\leftarrow s_QI_q^\mathrm{base}+s_Q^\mathrm{off}Q_V+I_q^\mathrm{inj} \\
-  r_P^\mathrm{ord} &\leftarrow 0
+  I_q^\mathrm{raw} &\leftarrow s_QI_q^\mathrm{base}+Q_V+I_q^\mathrm{inj}
 \end{aligned}
 ```
 
-Invalid or non-equilibrium operating points are rejected before any state or
-signal is changed.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \phi^\mathrm{ref} &\leftarrow
-      \begin{cases}
-        \arctan(Q^\mathrm{target}/P^\mathrm{meas}) & s_\mathrm{pf}=1\ \land\ P^\mathrm{meas}\ne0 \\
-        0 & \text{otherwise}
-      \end{cases} \\
-  Q^\mathrm{ext} &\leftarrow
-      \begin{cases}
-        \text{iclamp}(V^\mathrm{meas};\,V^{\min},V^{\max}) & s_V^\mathrm{ref}=1 \\
-        0 & s_V^\mathrm{ref}=0\ \land\ s_\mathrm{pf}=1 \\
-        Q^\mathrm{target}/k_\mathrm{base} & s_V^\mathrm{ref}=0\ \land\ s_\mathrm{pf}=0
-      \end{cases} \\
-  P^\mathrm{ref} &\leftarrow \dfrac{P^\mathrm{ord}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-REECB writes the resolved references to its signal inputs, which are constant
-when unattached.
+An active-power order outside its limits starts at the nearest limit.
 
 ## Monitors
 

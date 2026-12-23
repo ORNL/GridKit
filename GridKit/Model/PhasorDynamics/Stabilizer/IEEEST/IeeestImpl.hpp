@@ -41,10 +41,13 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeest<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Parameter = typename ModelDataT::Parameters;
+        using Parameter    = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieeest");
+        const Model::ParameterReader    reader(data, "Ieeest");
+        const Model::InitialValueReader initial_values(data, "Ieeest");
 
+        input_  = initial_values.readReal(InitialValue::input).value_or(input_);
         A1_     = reader.readReal(Parameter::A1).value_or(A1_);
         A2_     = reader.readReal(Parameter::A2).value_or(A2_);
         A3_     = reader.readReal(Parameter::A3).value_or(A3_);
@@ -160,9 +163,6 @@ namespace GridKit
           return 1;
         }
 
-        auto          input_port = ports_.in.template get<IeeestSignalInputs::input>();
-        const ScalarT u          = input_port.readSignal();
-
         auto* y  = y_.getData();
         auto* yp = yp_.getData();
 
@@ -172,19 +172,21 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        ws_.getData()[0] = u;
+        ws_.getData()[0] = input_;
 
-        y[0] = use_notch_ * u;
-        y[4] = u;
-        y[5] = u;
-        y[6] = u;
-        y[7] = u;
-        y[8] = u;
-        y[9] = u;
+        y[0] = use_notch_ * input_;
+        y[4] = input_;
+        y[5] = input_;
+        y[6] = input_;
+        y[7] = input_;
+        y[8] = input_;
+        y[9] = input_;
 
         // Preserve the current T6 = 0 bypass behavior.
-        y[10] = bypass_T6_block_ * Ks_ * u;
+        y[10] = bypass_T6_block_ * Ks_ * input_;
         y[11] = Math::clamp(y[10], Lsmin_, Lsmax_);
+
+        ports_.in.template get<IeeestSignalInputs::input>().setConstant(ScalarT{input_});
 
         // For DependencyTracking::Variable, set variable numbers
         if constexpr (std::is_same_v<scalar_type, DependencyTracking::Variable>)

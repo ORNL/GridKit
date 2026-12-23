@@ -126,11 +126,13 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
   V_\mathrm{r}, V_\mathrm{i}
     &\leftarrow \text{terminal-bus voltage} \\
   I_\mathrm{r}, I_\mathrm{i}
-    &\leftarrow \text{state terminal current on system base}
+    &\leftarrow \text{state terminal current on system base} \\
+  P_\mathrm{m}
+    &\leftarrow \text{state mechanical power on system base} \\
+  E_\mathrm{fd}
+    &\leftarrow \text{state field voltage}
 \end{aligned}
 ```
-
-The state `ir` and `ii` default to zero.
 
 ### Internal Initialization
 
@@ -144,17 +146,6 @@ All internal derivatives are initialized to zero:
     &\leftarrow 0 \\
   T_\mathrm{e}
     &\leftarrow k_\mathrm{base}(V_\mathrm{r}I_\mathrm{r}+V_\mathrm{i}I_\mathrm{i})+k_\mathrm{base}^2R_\mathrm{a}(I_\mathrm{r}^2+I_\mathrm{i}^2)
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m}
-    &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
-  E_\mathrm{fd}
-    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+k_\mathrm{base}(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
 \end{aligned}
 ```
 

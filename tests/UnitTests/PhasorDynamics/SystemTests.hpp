@@ -745,6 +745,10 @@ namespace GridKit
         data.genclassical[0].initial_values[PhasorDynamics::GenClassicalInitialValues::ii] = -0.1;
         data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ir]             = 0.5;
         data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ii]             = -0.1;
+
+        data.hygov[0].initial_values[PhasorDynamics::Governor::HygovInitialValues::pref]     = 0.0308875;
+        data.gastpti[0].initial_values[PhasorDynamics::Governor::GastPtiInitialValues::pref] = 0.5026;
+        data.esdc1a[0].initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::vref]    = 1.038712079394089;
         return data;
       }
 
@@ -774,7 +778,18 @@ namespace GridKit
         {
           converter.initial_values[PhasorDynamics::Converter::RegcaInitialValues::ir] = 0.5;
           converter.initial_values[PhasorDynamics::Converter::RegcaInitialValues::ii] = -0.1;
+
+          converter.initial_values[PhasorDynamics::Converter::RegcaInitialValues::ipcmd] = 0.5;
+          converter.initial_values[PhasorDynamics::Converter::RegcaInitialValues::iqcmd] = 0.1;
         }
+        for (auto& controller : data.reecb)
+        {
+          controller.initial_values[PhasorDynamics::Controller::ReecbInitialValues::qext]   = 0.1;
+          controller.initial_values[PhasorDynamics::Controller::ReecbInitialValues::pfaref] = std::atan(0.2);
+          controller.initial_values[PhasorDynamics::Controller::ReecbInitialValues::pref]   = 0.5;
+        }
+        data.repca[0].initial_values[PhasorDynamics::Controller::RepcaInitialValues::vref] = 0.9862180286326143;
+        data.repca[0].initial_values[PhasorDynamics::Controller::RepcaInitialValues::pref] = 0.5;
         return data;
       }
 

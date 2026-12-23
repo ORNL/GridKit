@@ -39,9 +39,11 @@
 - Added partitioned microgrid examples and updated GridKit's minimum CMake requirement to version 3.19
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
-- Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
+- Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization.
+- Changed each PhasorDynamics component to initialize only from its own values in the state file and its bus voltages.
 - Added `Model::SteadyState`, a dynamic system at rest as an `OptimalPowerFlow` component, the `Target` and `Limit` components, and the `Initialization` example.
 - Changed the internal terminal currents of GENROU, GENSAL, and GenClassical to the system base.
+- Removed the terminal currents of `Branch` from the state files.
 
 ## v0.2
 

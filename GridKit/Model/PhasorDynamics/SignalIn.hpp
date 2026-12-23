@@ -15,7 +15,7 @@ namespace GridKit
   {
     /// Port for receiving a signal from a @ref SignalNode.
     ///
-    /// An unconnected input has a constant value, zero unless initialization sets it.
+    /// An unconnected input has the value that initialization sets.
     template <typename scalar_type, typename index_type>
     class SignalIn : public Port<scalar_type, index_type>
     {
@@ -50,31 +50,20 @@ namespace GridKit
         variable_index_ = variable_index;
       }
 
-      /// Write the value of the signal node, or of this input if unconnected.
-      ///
-      /// @warning Use only during initialization as this violates assumptions.
+      /// Set the value of this input. A connected input reads its signal node instead.
       void writeValue(ScalarT value)
       {
-        if (this->connected())
-        {
-          this->signal_node_->init(value);
-        }
-        else
-        {
-          value_          = value;
-          is_initialized_ = true;
-        }
+        value_          = value;
+        is_initialized_ = true;
       }
 
-      /// Set the constant value of an unconnected input that does not depend on
-      /// the operating point.
+      /// Set a value that does not depend on the operating point.
       void setConstant(ScalarT value)
       {
-        assert(!this->connected());
         value_ = value;
       }
 
-      /// Whether initialization has set the value of this unconnected input
+      /// Whether initialization has set an operating-point value
       bool isInitialized() const
       {
         return is_initialized_;

@@ -33,7 +33,7 @@ namespace GridKit
         PMECH,  ///< \f$P_{\text{m}}\f$ Algebraic mechanical-power output on system base [p.u.]
       };
 
-      /// External signal variables read or initialized by a `GastPti`.
+      /// External signal variables read by a `GastPti`.
       enum class GastPtiExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Machine speed deviation [p.u.]
@@ -119,8 +119,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        static RealT iramp(RealT value);
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
@@ -134,6 +132,11 @@ namespace GridKit
         RealT Vmin_{ZERO<RealT>};
         RealT Dturb_{ZERO<RealT>};
         RealT s_valve_{ONE<RealT>};
+
+        // Initial values, with power on system base
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

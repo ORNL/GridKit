@@ -5,6 +5,7 @@
  * @brief Tests for classical generator model.
  *
  */
+#include <cmath>
 #include <iostream>
 #include <numbers>
 #include <sstream>
@@ -52,6 +53,10 @@ namespace GridKit
 
         data.initial_values[InitialValue::ir] = RealT{1.0};
         data.initial_values[InitialValue::ii] = RealT{0.0};
+
+        // Internal voltage 1 + j0.5 behind Xdp
+        data.initial_values[InitialValue::pmech] = RealT{1.0};
+        data.initial_values[InitialValue::efd]   = std::sqrt(RealT{1.25});
 
         return data;
       }
@@ -191,8 +196,11 @@ namespace GridKit
         data.parameters[Parameter::Ra]  = RealT{0.6};
         data.parameters[Parameter::Xdp] = RealT{0.2};
 
-        data.initial_values[InitialValue::ir] = RealT{1.0};
-        data.initial_values[InitialValue::ii] = RealT{2.0};
+        // Internal voltage 1.5 + j2 and losses of 1.875 p.u. in Ra
+        data.initial_values[InitialValue::ir]    = RealT{1.25};
+        data.initial_values[InitialValue::ii]    = RealT{1.25};
+        data.initial_values[InitialValue::pmech] = RealT{4.375};
+        data.initial_values[InitialValue::efd]   = RealT{2.5};
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 1.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
@@ -304,7 +312,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Checks the speed output and the seeded pmech and efd inputs.
+       * @brief Checks the speed output and that connected inputs keep their signals.
        */
       TestOutcome signals()
       {
@@ -324,8 +332,9 @@ namespace GridKit
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
-        ScalarT pmech_value{0.0};
-        ScalarT efd_value{0.0};
+        // Internal voltage 1 + j1 at a current of 2 p.u. on the machine base
+        ScalarT pmech_value{1.0};
+        ScalarT efd_value{std::sqrt(RealT{2.0})};
         IdxT    index{0};
         pmech.link(&pmech_value, &index);
         efd.link(&efd_value, &index);
@@ -346,7 +355,6 @@ namespace GridKit
         gen.initialize();
         gen.evaluateResidual();
 
-        // With Ra = 0 the seeded system-base mechanical power equals the terminal power.
         success *= isEqual(speed.read(), 0.0, tol_);
         success *= isEqual(pmech.read(), 1.0, tol_);
         success *= isEqual(efd.read(), std::sqrt(RealT{2.0}), tol_);

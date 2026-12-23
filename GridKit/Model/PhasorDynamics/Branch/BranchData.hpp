@@ -58,10 +58,6 @@ namespace GridKit
     /// Initial values supported for a branch
     enum class BranchInitialValues : size_t
     {
-      ir1,        ///< \f$I_{r1}\f$ Initial real current into bus 1 on system base
-      ii1,        ///< \f$I_{i1}\f$ Initial imaginary current into bus 1 on system base
-      ir2,        ///< \f$I_{r2}\f$ Initial real current into bus 2 on system base
-      ii2,        ///< \f$I_{i2}\f$ Initial imaginary current into bus 2 on system base
       in_service, ///< Initial service status; defaults to true
       tap,        ///< Initial off-nominal tap magnitude on the bus-1 side [p.u.]; defaults to one
       phase,      ///< Initial phase-shift angle [rad]; defaults to zero
@@ -125,10 +121,6 @@ namespace GridKit
             {BranchMonitorableVariables::q2, "p.u.", "Reactive power entering bus 2"},
         }},
         .initial_values = {{
-            {BranchInitialValues::ir1, "p.u.", "Initial real current into bus 1 on system base"},
-            {BranchInitialValues::ii1, "p.u.", "Initial imaginary current into bus 1 on system base"},
-            {BranchInitialValues::ir2, "p.u.", "Initial real current into bus 2 on system base"},
-            {BranchInitialValues::ii2, "p.u.", "Initial imaginary current into bus 2 on system base"},
             {BranchInitialValues::in_service, "binary", "Initial service status, defaults to true"},
             {BranchInitialValues::tap, "p.u.", "Initial off-nominal tap magnitude on the bus-1 side, defaults to one"},
             {BranchInitialValues::phase, "rad", "Initial phase-shift angle, defaults to zero"},

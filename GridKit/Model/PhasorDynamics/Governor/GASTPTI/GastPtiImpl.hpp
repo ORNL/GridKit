@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cassert>
 #include <format>
 
 #include <GridKit/Model/DataReader.hpp>
@@ -67,9 +66,8 @@ namespace GridKit
        *
        * Sizes the state, residual, and signal-interface buffers, seeds the
        * identity index maps, and points the assigned `pmech` node at the
-       * internal state it publishes. That node aliases GASTPTI storage from
-       * here on, which is how initialize() reads the seed the machine wrote.
-       * Repeated allocation by this model reuses its existing link.
+       * internal state it publishes. Repeated allocation by this model reuses
+       * its existing link.
        * GASTPTI attaches to no bus, so the bus-interface buffer stays empty.
        *
        */
@@ -223,24 +221,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize GASTPTI from the seeded mechanical-power port
+       * @brief Initialize GASTPTI from its initial values
        *
-       * Reads the required system-base `pmech` seed and optional speed input,
-       * resolves the valve mask, and seats every
-       * algebraic row. For an active response interval, it inverts the smooth
-       * low-value selector so its output reproduces the initialized flow; this
-       * requires a positive temperature margin. A collapsed response interval
-       * holds the valve at its initial position, so its algebraic selector is
-       * seated without that active-flow constraint.
-       * Every seed, candidate, and mask is checked before state, derivatives,
-       * or signals are modified.
+       * A fuel flow outside [Vmin, Vmax] starts at the nearest limit.
        *
        * @pre allocate() has completed.
-       * @pre The machine model has seeded the assigned `pmech` node.
        *
-       * @return int 0 on success; nonzero when allocation, configuration,
-       *             seed, candidate, valve-limit, or active temperature-
-       *             gate checks fail.
+       * @return int 0 on success; nonzero when the allocation or configuration
+       *             check fails.
        */
       template <typename scalar_type, typename index_type>
       int GastPti<scalar_type, index_type>::initialize()
@@ -265,89 +253,22 @@ namespace GridKit
           return 1;
         }
 
-        auto*         y             = y_.getData();
-        const ScalarT pmech_system0 = y[PMECH];
-        if (!std::isfinite(static_cast<RealT>(pmech_system0)))
-        {
-          Log::error() << "GastPti: initial pmech seed must be finite\n";
-          return 1;
-        }
+        auto* y = y_.getData();
 
-        const RealT omega0 = static_cast<RealT>(ports_.in.template get<GastPtiSignalInputs::speed>().readSignal());
+        const ScalarT xflow{std::clamp(this->toComponentBase(pmech_) + Dturb_ * speed_, Vmin_, Vmax_)};
+        const ScalarT vload{this->toComponentBase(pref_) - speed_ / R_};
+        const ScalarT vtemp = At_ + Kt_ * (At_ - xflow);
 
-        if (!std::isfinite(omega0))
-        {
-          Log::error() << "GastPti: initial speed input must be finite\n";
-          return 1;
-        }
+        y[XVALVE] = xflow;
+        y[XFLOW]  = xflow;
+        y[XTEMP]  = xflow;
+        y[VLOAD]  = vload;
+        y[VTEMP]  = vtemp;
+        y[VLV]    = Math::min(vload, vtemp);
+        y[PMECH]  = pmech_;
 
-        const ScalarT pmech0       = this->toComponentBase(pmech_system0);
-        const RealT   pmech0_value = static_cast<RealT>(pmech0);
-        const RealT   xflow0       = pmech0_value + Dturb_ * omega0;
-        const RealT   vtemp0       = At_ + Kt_ * (At_ - xflow0);
-        if (!std::isfinite(pmech0_value) || !std::isfinite(xflow0)
-            || !std::isfinite(vtemp0))
-        {
-          Log::error() << "GastPti: initial power, fuel-flow, and temperature candidates must be finite\n";
-          return 1;
-        }
-
-        if (xflow0 < Vmin_ || xflow0 > Vmax_)
-        {
-          Log::error() << "GastPti: initial fuel flow is outside [Vmin, Vmax]\n";
-          return 1;
-        }
-
-        const bool valve_active = Vmin_ < Vmax_;
-        RealT      vload0       = xflow0;
-        RealT      vlv0         = ZERO<RealT>;
-        if (valve_active)
-        {
-          const RealT margin = vtemp0 - xflow0;
-          if (!std::isfinite(margin) || margin <= ZERO<RealT>)
-          {
-            Log::error()
-                << "GastPti: active initial temperature-gate margin must be finite and positive\n";
-            return 1;
-          }
-
-          // Invert the smooth LV gate so its output reproduces the active
-          // initial fuel flow. This stable form avoids subtracting two large,
-          // nearly equal values when the temperature margin is large.
-          vload0 = xflow0 + (margin - iramp(margin));
-          vlv0   = xflow0;
-        }
-        else
-        {
-          // A fixed valve does not require the selector output to equal xflow.
-          // Seat the selector and reference equations at the operating point.
-          vlv0 = static_cast<RealT>(Math::min(vload0, vtemp0));
-        }
-
-        const RealT pref_component0 = vload0 + omega0 / R_;
-        const RealT pref0           = this->toSystemBase(pref_component0);
-        if (!std::isfinite(vload0) || !std::isfinite(vlv0)
-            || !std::isfinite(pref_component0) || !std::isfinite(pref0))
-        {
-          Log::error()
-              << "GastPti: initial selector, load-demand, and reference candidates must be finite\n";
-          return 1;
-        }
-
-        s_valve_ = ZERO<RealT>;
-        if (valve_active)
-        {
-          s_valve_ = ONE<RealT>;
-        }
-
-        y[XVALVE] = static_cast<ScalarT>(xflow0);
-        y[XFLOW]  = static_cast<ScalarT>(xflow0);
-        y[XTEMP]  = static_cast<ScalarT>(xflow0);
-        y[VLOAD]  = static_cast<ScalarT>(vload0);
-        y[VTEMP]  = static_cast<ScalarT>(vtemp0);
-        y[VLV]    = static_cast<ScalarT>(vlv0);
-
-        ports_.in.template get<GastPtiSignalInputs::pref>().writeValue(ScalarT{static_cast<RealT>(pref0)});
+        ports_.in.template get<GastPtiSignalInputs::speed>().setConstant(ScalarT{speed_});
+        ports_.in.template get<GastPtiSignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -550,7 +471,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read parameters and initial values from the model data
        *
        * Omitted optional parameters retain their documented defaults. Invalid
        * values throw std::invalid_argument.
@@ -560,10 +481,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "GastPti");
+        const Model::ParameterReader    reader(data, "GastPti");
+        const Model::InitialValueReader initial_values(data, "GastPti");
 
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
         R_     = reader.readReal(Params::R).value_or(R_);
         T1_    = reader.readNonNegative(Params::T1).value_or(T1_);
         T2_    = reader.readNonNegative(Params::T2).value_or(T2_);
@@ -626,8 +552,7 @@ namespace GridKit
        * @brief Resolve the parameter-derived constants
        *
        * Raises each turbine lag in place so every explicit differential row
-       * retains a nonzero denominator and resets the valve mask, which
-       * initialize() resolves.
+       * retains a nonzero denominator. Equal valve limits block the valve.
        */
       template <typename scalar_type, typename index_type>
       void GastPti<scalar_type, index_type>::setDerivedParameters()
@@ -647,27 +572,11 @@ namespace GridKit
           }
         }
 
-        s_valve_ = ONE<RealT>;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * This initialization-only helper is not called by the differentiated
-       * residual path.
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals `value`.
-       *
-       * @pre `value` is finite and strictly positive.
-       */
-      template <typename scalar_type, typename index_type>
-      auto GastPti<scalar_type, index_type>::iramp(RealT value) -> RealT
-      {
-        assert(std::isfinite(value) && value > ZERO<RealT>);
-
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
+        s_valve_ = ZERO<RealT>;
+        if (Vmin_ < Vmax_)
+        {
+          s_valve_ = ONE<RealT>;
+        }
       }
 
     } // namespace Governor

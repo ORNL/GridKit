@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -154,8 +156,45 @@ namespace GridKit
         return success.report(__func__);
       }
 
+      /// A tracked state satisfies the equations where it starts, without an objective or a solution
+      TestOutcome feasibility(const std::filesystem::path& state_file)
+      {
+        TestStatus success = true;
+
+        // `name.state.json` belongs to `name.case.json`
+        const std::string name = state_file.stem().stem().string();
+
+        auto data = PD::parseSystemModelData(state_file.parent_path() / (name + ".case.json"));
+        PD::applyState(state_file, data);
+        data.monitor_sink.clear();
+
+        SystemT system(data);
+        system.setInputVariables();
+        success *= system.allocate() == 0;
+
+        std::vector<std::unique_ptr<ComponentT>> list;
+        list.push_back(std::make_unique<SteadyStateT>(&system));
+
+        ModelT model(std::move(list));
+        success *= model.allocate() == 0 && model.initialize() == 0;
+        success *= model.evaluateObjective() == 0 && model.evaluateConstraints() == 0;
+        success *= model.f() == 0.0;
+
+        RealT        largest{0.0};
+        const RealT* g = model.g().getData();
+        for (IdxT row = 0; row < model.sizeConstraints(); ++row)
+        {
+          largest = std::max(largest, std::abs(g[row]));
+        }
+        std::cout << name << ": largest residual " << largest << '\n';
+        success *= largest < FEASIBILITY;
+
+        return success.report(name.c_str());
+      }
+
     private:
       static constexpr RealT TOLERANCE{1.0e-15};
+      static constexpr RealT FEASIBILITY{1.0e-6};
 
       /// First variable of the machine bus voltage
       static IdxT voltageIndex(SystemT& system)

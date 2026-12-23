@@ -136,18 +136,8 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       int SexsPti<scalar_type, index_type>::initialize()
       {
-        ScalarT efd0{0.0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
-
-        if (ports_.out.template get<SexsPtiSignalOutputs::efd>())
-        {
-          efd0 = y[1];
-        }
-
-        const ScalarT vs   = ports_.in.template get<SexsPtiSignalInputs::vs>().readSignal();
-        const ScalarT vuel = ports_.in.template get<SexsPtiSignalInputs::vuel>().readSignal();
-        const ScalarT voel = ports_.in.template get<SexsPtiSignalInputs::voel>().readSignal();
+        auto* y  = y_.getData();
+        auto* yp = yp_.getData();
 
         uel_on_ = ZERO<RealT>;
         if (ports_.in.template get<SexsPtiSignalInputs::vuel>())
@@ -165,11 +155,10 @@ namespace GridKit
         ScalarT vreal = bus->Vr();
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
-        ScalarT vtr   = efd0 / K_;
-        ScalarT vref  = Ec + vtr - vs - uel_on_ * vuel - oel_on_ * voel;
+        ScalarT vtr   = vref_ + vs_ + uel_on_ * vuel_ + oel_on_ * voel_ - Ec;
 
         y[0] = vtr;
-        y[1] = efd0;
+        y[1] = efd_;
         y[2] = vtr;
 
         for (IdxT i = 0; i < size_; ++i)
@@ -177,7 +166,10 @@ namespace GridKit
           yp[static_cast<size_t>(i)] = 0.0;
         }
 
-        ports_.in.template get<SexsPtiSignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref)});
+        ports_.in.template get<SexsPtiSignalInputs::vs>().setConstant(ScalarT{vs_});
+        ports_.in.template get<SexsPtiSignalInputs::vuel>().setConstant(ScalarT{vuel_});
+        ports_.in.template get<SexsPtiSignalInputs::voel>().setConstant(ScalarT{voel_});
+        ports_.in.template get<SexsPtiSignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setDataUpdated();
@@ -316,10 +308,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void SexsPti<scalar_type, index_type>::initModelParams(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "SexsPti");
+        const Model::ParameterReader    reader(data, "SexsPti");
+        const Model::InitialValueReader initial_values(data, "SexsPti");
 
+        efd_    = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vs_     = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_   = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_   = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vref_   = initial_values.readReal(InitialValue::vref).value_or(vref_);
         Ta_     = reader.readReal(Params::Ta).value_or(Ta_);
         Tb_     = reader.readReal(Params::Tb).value_or(Tb_);
         Te_     = reader.readReal(Params::Te).value_or(Te_);

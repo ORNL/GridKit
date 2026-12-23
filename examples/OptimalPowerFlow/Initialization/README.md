@@ -50,16 +50,16 @@ depends on this start. The output replaces each given value with its value at th
 
 The impedance of a `LoadZ` is a parameter, so its powers follow from the voltage. A
 `LoadZIP` takes its admittance from its initial current and voltage, so the file gives
-its `ir` and `ii` and the voltage of its bus. An input without a signal that stays zero,
-such as `vs`, is not a variable. Neither are the devices of a subsystem.
+its `ir` and `ii` and the voltage of its bus. An input without a signal that keeps its
+value, such as `vs`, is not a variable. Neither are the devices of a subsystem.
 
 ## TwoArea
 
 [TwoArea](../../../cases/PhasorDynamics/TwoArea/README.md) has four machines with
 governors and exciters, and two impedance loads. `TwoArea.init.state.json` gives
-`Vr` and `Vi` of each bus, and `ir` and `ii` of each machine. An `Ieeet1` with zero
-`Ke` sets it from the initial field voltage, which needs the machine current. The
-other devices need no values.
+`Vr` and `Vi` of each bus, `ir` and `ii` of each machine, and `efd` of each exciter.
+An `Ieeet1` with zero `Ke` sets it from the initial field voltage. The other devices
+need no values.
 
 Build GridKit with Enzyme, Ipopt, and SUNDIALS. For an installation under
 `/path/to/install`:

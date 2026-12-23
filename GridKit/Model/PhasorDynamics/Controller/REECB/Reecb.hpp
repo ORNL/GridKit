@@ -53,7 +53,7 @@ namespace GridKit
         IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
-      /// External signal variables read or initialized by a `Reecb`.
+      /// External signal variables read by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
         PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
@@ -108,10 +108,6 @@ namespace GridKit
       public:
         using InternalVariablesT = ReecbInternalVariables;
 
-        /// Initialization reconstruction tolerance.
-        static constexpr RealT INITIALIZATION_TOLERANCE =
-            static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
-
         explicit Reecb(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -153,12 +149,10 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        /// Hinge width chosen so closed-circle leakage stays below the
-        /// initialization tolerance [p.u. current squared].
+        /// Hinge width chosen so closed-circle leakage stays near round-off
+        /// [p.u. current squared].
         static constexpr RealT CURRENT_CIRCLE_KNEE =
-            INITIALIZATION_TOLERANCE / Math::MU<RealT>;
-
-        struct InitialPoint;
+            static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon() / Math::MU<RealT>;
 
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
@@ -174,16 +168,10 @@ namespace GridKit
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
 
-        bool buildInitialPoint(InitialPoint& point);
-        void commitInitialPoint(const InitialPoint& point);
-
         bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
-
-        static RealT logOneMinusExp(RealT x);
-        bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
 
         ScalarT& Vr();
         ScalarT& Vi();
@@ -227,6 +215,15 @@ namespace GridKit
         RealT Imax_{1.3};
 
         bool Vref0_given_{false};
+
+        // Initial values, with power and current on system base
+        RealT iqcmd_{0};
+        RealT ipcmd_{0};
+        RealT pe_{0};
+        RealT qgen_{0};
+        RealT qext_{0};
+        RealT pfaref_{0};
+        RealT pref_{0};
 
         // Derived parameters
         RealT pf_on_{0};

@@ -155,18 +155,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialization of the Exciter
-       *
-       * Solves for a steady-state initial condition that satisfies
-       * F(y, yp=0, t=0) = 0 exactly for every residual equation.
-       *
-       * Inputs:
-       *   - EFD assigned by the generator.
-       *   - Bus voltage, used to form the sensed terminal voltage magnitude.
-       *   - Attached external signals (omega, V_S, V_UEL, V_OEL)
-       *
-       * Enabled saturation is included via ksat computed from efdp and SA, SB.
-       * The resolved V_ref is written to the vref input.
+       * @brief Initialize IEEET1 from its initial values and the terminal voltage
        *
        * @warning IEEE Std 421.5-2016 states: “In some programs, if
        *          \f$K_{E}\f$ is entered as zero, \f$K_{E}\f$ is automatically
@@ -187,26 +176,8 @@ namespace GridKit
           return 1;
         }
 
-        // External Variables
-        ScalarT efd0{0};
-        auto*   y  = y_.getData();
-        auto*   yp = yp_.getData();
-
-        // Initial Efd set by generator
-        // The exciter object has no way of knowing if the generator
-        // has set the initial value for Efd.
-        // TODO: Build protections in system initialization call to
-        // ensure Efd is initialized externally before the exciter initializes
-        // other variables.
-        if (ports_.out.template get<Ieeet1SignalOutputs::efd>())
-        {
-          efd0 = y[7]; ///<- generator needs to be initialized first
-        }
-
-        const ScalarT omega = ports_.in.template get<Ieeet1SignalInputs::speed>().readSignal();
-        const ScalarT vs    = ports_.in.template get<Ieeet1SignalInputs::vs>().readSignal();
-        const ScalarT vuel  = ports_.in.template get<Ieeet1SignalInputs::vuel>().readSignal();
-        const ScalarT voel  = ports_.in.template get<Ieeet1SignalInputs::voel>().readSignal();
+        auto* y  = y_.getData();
+        auto* yp = yp_.getData();
 
         uel_on_ = ZERO<RealT>;
         if (ports_.in.template get<Ieeet1SignalInputs::vuel>())
@@ -226,7 +197,7 @@ namespace GridKit
         ScalarT vimag = bus->Vi();
         ScalarT Ec    = std::sqrt(vreal * vreal + vimag * vimag);
 
-        ScalarT efdp = efd0 / (ONE<RealT> + omega * Ispdlim_);
+        ScalarT efdp{efd_ / (ONE<RealT> + speed_ * Ispdlim_)};
         ScalarT ksat = SB_ * Math::qramp(efdp - SA_);
         if (Ke_ == ZERO<RealT>)
         {
@@ -244,13 +215,11 @@ namespace GridKit
           Ke_eff_ = Ke_;
         }
 
-        ScalarT ve  = ksat;
-        ScalarT vr  = Ke_eff_ * efdp + ve;
-        ScalarT vtr = vr / Ka_;
+        ScalarT ve = ksat;
+        ScalarT vr = Ke_eff_ * efdp + ve;
         ScalarT vf{0};
         ScalarT vfx = (Kf_ / Tf_) * efdp;
-
-        const ScalarT vref = Ec + vtr + vf - vs - uel_on_ * vuel - oel_on_ * voel;
+        ScalarT vtr = vref_ + vs_ + uel_on_ * vuel_ + oel_on_ * voel_ - Ec - vf;
 
         y[0] = Ec;   // y0 - vts  - Sensed term volt
         y[1] = vr;   // y1 - vr   - Voltage reg
@@ -259,7 +228,7 @@ namespace GridKit
         y[4] = vtr;  // y4 - vtr  - Term Volt Err
         y[5] = vf;   // y5 - vf   - Feedback volt
         y[6] = ve;   // y6 - ve   - Excit. Cntrl Volt
-        y[7] = efd0; // y7 - efd  - Efd
+        y[7] = efd_; // y7 - efd  - Efd
         y[8] = ksat; // y8 - ksat - Saturation
 
         for (IdxT i = 0; i < yp_.getSize(); ++i)
@@ -267,7 +236,11 @@ namespace GridKit
           yp[i] = 0.0;
         }
 
-        ports_.in.template get<Ieeet1SignalInputs::vref>().writeValue(ScalarT{static_cast<RealT>(vref)});
+        ports_.in.template get<Ieeet1SignalInputs::speed>().setConstant(ScalarT{speed_});
+        ports_.in.template get<Ieeet1SignalInputs::vs>().setConstant(ScalarT{vs_});
+        ports_.in.template get<Ieeet1SignalInputs::vuel>().setConstant(ScalarT{vuel_});
+        ports_.in.template get<Ieeet1SignalInputs::voel>().setConstant(ScalarT{voel_});
+        ports_.in.template get<Ieeet1SignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setDataUpdated();
@@ -460,10 +433,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet1<scalar_type, index_type>::initModelParams(const ModelDataT& data)
       {
-        using Parameter = typename ModelDataT::Parameters;
+        using Parameter    = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieeet1");
+        const Model::ParameterReader    reader(data, "Ieeet1");
+        const Model::InitialValueReader initial_values(data, "Ieeet1");
 
+        efd_     = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_    = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_    = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
         Tr_      = reader.readNonNegative(Parameter::Tr).value_or(Tr_);
         Ka_      = reader.readReal(Parameter::Ka).value_or(Ka_);
         Ta_      = reader.readNonNegative(Parameter::Ta).value_or(Ta_);

@@ -118,6 +118,13 @@ namespace GridKit
         RealT Efdmax_{0};
         RealT Efdmin_{0};
 
+        // Initial values
+        RealT efd_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT voel_{0};
+        RealT vref_{0};
+
         // Runtime connection masks keep the summing junction Enzyme sparse-solvable
         RealT uel_on_{0};
         RealT oel_on_{0};

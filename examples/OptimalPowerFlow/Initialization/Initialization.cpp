@@ -54,7 +54,7 @@ void forEachValue(System& system, SystemData& data, visitor_type&& visit)
 {
   const auto add_variable = [&](const json::json_pointer& path, auto name, size_t index)
   {
-    // An input that stays zero is not a variable
+    // An input that keeps its value is not a variable
     if (index != GridKit::INVALID_INDEX<size_t>)
     {
       visit(OPF::VariableValue{}, path / std::string(enum_name(name)), index);
@@ -214,18 +214,6 @@ int runApplication(int argc, const char* argv[])
     }
   };
   forEachValue(system, data, write_value);
-
-  // The branch currents follow from the voltages
-  for (const auto& branch : data.branch)
-  {
-    auto& bus1 = *system.getBus(branch.buses.at(PD::BranchBuses::bus1));
-    auto& bus2 = *system.getBus(branch.buses.at(PD::BranchBuses::bus2));
-    bus1.evaluateResidual();
-    bus2.evaluateResidual();
-    system.getBranch(branch.disambiguation_string)->evaluateResidual();
-    state["devices"][branch.disambiguation_string].update(
-        {{"ir1", bus1.Ir()}, {"ii1", bus1.Ii()}, {"ir2", bus2.Ir()}, {"ii2", bus2.Ii()}});
-  }
 
   constexpr int indent{4};
   std::ofstream(args["output-state-file"]()) << state.dump(indent) << '\n';

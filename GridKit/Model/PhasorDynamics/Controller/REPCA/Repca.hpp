@@ -116,8 +116,6 @@ namespace GridKit
       public:
         using InternalVariablesT = RepcaInternalVariables;
 
-        static constexpr RealT INITIALIZATION_TOLERANCE = static_cast<RealT>(1.0e-12);
-
         explicit Repca(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -166,19 +164,11 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        bool invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
-        bool invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const;
-
-        static RealT logOneMinusExp(RealT x);
-
         ScalarT& Vr();
         ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
-
-        static constexpr RealT INITIALIZATION_LIMIT_OFFSET = static_cast<RealT>(0.1);
 
         BusPorts<ScalarT, IdxT, ModelDataT> bus_ports_;
 
@@ -224,6 +214,19 @@ namespace GridKit
         RealT q_integral_gain_{ZERO<RealT>};
         RealT p_feedback_gain_{ONE<RealT>};
         RealT p_integral_gain_{ZERO<RealT>};
+
+        // Initial values, with power and current on system base
+        RealT qext_{ZERO<RealT>};
+        RealT pext_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT p_{ZERO<RealT>};
+        RealT q_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT freqref_{ONE<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -60,14 +60,15 @@ EMT bus entries give instantaneous phase voltages. Device entries give currents.
 PhasorDynamics device entries accept signal inputs and outputs by port name.
 For example, `pmech` is an output of `Tgov1` and an input of `Genrou`.
 
-For the time being, controller entries are optional in `*.state.json`. PhasorDynamics derives
-controller initial values from the operating point and connected signals. Until GridKit's native `OptimalPowerFlow` has controller-inclusive solution capabilities, these are not required for `PhasorDynamics` to be initiaized.
+A dynamic simulation starts from a complete state file, including the controller
+references. Connected ports have the same value in each device entry. The [Initialization](../../../examples/OptimalPowerFlow/Initialization/README.md)
+example solves a partial file for the missing values.
 
 `in_service` is an optional Boolean operating setting for branches and
 injection devices. It defaults to `true`. An out-of-service device
 contributes no terminal current to its connected buses.
 
-Use `ir`/`ii` for one terminal and `ir1`/`ii1`, `ir2`/`ii2` for multiple terminals. Numbers follow the model's terminal numbering. Currents are positive into each connected bus. Phasor currents use the system base. EMT uses the model's phase output names and units.
+Use `ir`/`ii` for the terminal current of an injection device, positive into its bus. The currents of a branch follow from its voltages. Phasor currents use the system base. EMT uses the model's phase output names and units.
 
 > At nonzero voltage, convert terminal power to initial current with `I = conj((P + jQ) / V)`.
 
@@ -83,4 +84,4 @@ Use `ir`/`ii` for one terminal and `ir1`/`ii1`, `ir2`/`ii2` for multiple termina
 }
 ```
 
-Each model's `<Model>InitialValues` enum lists the state entries it accepts. A model initializes from these values and its terminal voltage, derives anything missing, and checks its initialization equations.
+Each model's `<Model>InitialValues` enum lists the state entries it accepts. A model initializes only from these values and its bus voltages, and takes nothing from other devices. A signal or current that is not given is zero, and a frequency is one.

@@ -27,13 +27,15 @@ using real_type   = double;
 using index_type  = size_t;
 
 /// Machine data shared by the example generators
-GridKit::PhasorDynamics::GenrouData<real_type, index_type> genData(real_type ir, real_type ii)
+GridKit::PhasorDynamics::GenrouData<real_type, index_type> genData(real_type ir, real_type ii, real_type efd)
 {
   using InitialValue = GridKit::PhasorDynamics::GenrouInitialValues;
 
   GridKit::PhasorDynamics::GenrouData<real_type, index_type> data;
-  data.initial_values[InitialValue::ir] = ir;
-  data.initial_values[InitialValue::ii] = ii;
+  data.initial_values[InitialValue::ir]    = ir;
+  data.initial_values[InitialValue::ii]    = ii;
+  data.initial_values[InitialValue::pmech] = 0.5;
+  data.initial_values[InitialValue::efd]   = efd;
 
   return data;
 }
@@ -122,33 +124,33 @@ int main()
   branch910.getBusPorts().template get<BranchBuses::bus1>().connect(&bus9);
   branch910.getBusPorts().template get<BranchBuses::bus2>().connect(&bus10);
 
-  // Terminal currents on system base for 0.5 p.u. active power at each machine
+  // Terminal currents on system base for 0.5 p.u. active power at each machine, and the field voltages
 
-  Genrou<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209));
+  Genrou<scalar_type, index_type> gen2(genData(0.49976484171804864, 0.01595770384341209, 1.216203507571392));
   gen2.getBusPorts().template get<GenrouBuses::bus>().connect(&bus2);
 
-  Genrou<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533));
+  Genrou<scalar_type, index_type> gen3(genData(0.49842809144947964, 0.04690261553435533, 1.1760050972402927));
   gen3.getBusPorts().template get<GenrouBuses::bus>().connect(&bus3);
 
-  Genrou<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456));
+  Genrou<scalar_type, index_type> gen4(genData(0.49637293341526384, 0.07414234980340456, 1.1405398668823339));
   gen4.getBusPorts().template get<GenrouBuses::bus>().connect(&bus4);
 
-  Genrou<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363));
+  Genrou<scalar_type, index_type> gen5(genData(0.48050217973938014, 0.27136614463973363, 0.7763497636281835));
   gen5.getBusPorts().template get<GenrouBuses::bus>().connect(&bus5);
 
-  Genrou<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554));
+  Genrou<scalar_type, index_type> gen6(genData(0.6989409828571332, -0.5001830610407554, 2.6180198284033356));
   gen6.getBusPorts().template get<GenrouBuses::bus>().connect(&bus6);
 
-  Genrou<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295));
+  Genrou<scalar_type, index_type> gen7(genData(0.44384521361879553, 0.24478701922449295, 1.063619021249607));
   gen7.getBusPorts().template get<GenrouBuses::bus>().connect(&bus7);
 
-  Genrou<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447));
+  Genrou<scalar_type, index_type> gen8(genData(0.43918699713024795, 0.25581010462320447, 1.0480890965108254));
   gen8.getBusPorts().template get<GenrouBuses::bus>().connect(&bus8);
 
-  Genrou<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484));
+  Genrou<scalar_type, index_type> gen9(genData(0.43599373572516564, 0.2631455781532484, 1.0377087164194383));
   gen9.getBusPorts().template get<GenrouBuses::bus>().connect(&bus9);
 
-  Genrou<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834));
+  Genrou<scalar_type, index_type> gen10(genData(0.43437070180553167, 0.2668091643678834, 1.0325104459043728));
   gen10.getBusPorts().template get<GenrouBuses::bus>().connect(&bus10);
 
   /* Connect everything together */

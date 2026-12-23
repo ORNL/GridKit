@@ -310,6 +310,8 @@ if(GRIDKIT_ENABLE_ENZYME)
     GridKit::optimal_power_flow_systemmodel
     GridKit::phasor_dynamics_systemmodel
     GridKit::testing)
-  add_test(NAME PhasorDynamicsSteadyStateTest COMMAND test_phasor_steady_state)
+  add_test(
+    NAME PhasorDynamicsSteadyStateTest
+    COMMAND test_phasor_steady_state ${CMAKE_SOURCE_DIR}/cases/PhasorDynamics)
   install(TARGETS test_phasor_steady_state)
 endif()

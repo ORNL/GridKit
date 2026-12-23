@@ -178,8 +178,8 @@ I_i^{\mathrm{bus}}
 
 ## Initialization
 
-The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
-zero. At synchronous speed, the total subtransient-flux magnitude is available
+The state gives $V_r$, $V_i$, $I_r$, $I_i$, $P_\mathrm{m}$, and $E_{\mathrm{fd}}$.
+At synchronous speed, the total subtransient-flux magnitude is available
 directly in the network frame and is independent of rotor angle:
 
 ```math
@@ -203,9 +203,8 @@ directly in the network frame and is independent of rotor angle:
 \end{aligned}
 ```
 
-With $\delta$ known, the rotor-frame currents, voltages, flux states, field
-voltage, and mechanical power follow directly from the steady-state model
-equations above.
+With $\delta$ known, the rotor-frame currents, voltages, and flux states follow
+directly from the steady-state model equations above.
 
 ## Monitors
 

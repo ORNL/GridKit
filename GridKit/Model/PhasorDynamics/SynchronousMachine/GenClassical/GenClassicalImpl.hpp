@@ -54,6 +54,8 @@ namespace GridKit
 
       ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      pmech_    = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_      = initial_values.readReal(InitialValue::efd).value_or(efd_);
       H_        = parameters.readReal(Parameter::H).value_or(H_);
       D_        = parameters.readReal(Parameter::D).value_or(D_);
       Ra_       = parameters.readReal(Parameter::Ra).value_or(Ra_);
@@ -190,10 +192,8 @@ namespace GridKit
       y[3] = ir_;
       y[4] = ii_;
 
-      // Convert Te to system base for governor PM signal.
-      ports_.in.template get<GenClassicalSignalInputs::pmech>().writeValue(ScalarT{static_cast<RealT>(this->toSystemBase(Te))});
-
-      ports_.in.template get<GenClassicalSignalInputs::efd>().writeValue(ScalarT{static_cast<RealT>(efd)});
+      ports_.in.template get<GenClassicalSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+      ports_.in.template get<GenClassicalSignalInputs::efd>().writeValue(ScalarT{efd_});
 
       for (IdxT i = 0; i < size_; ++i)
       {

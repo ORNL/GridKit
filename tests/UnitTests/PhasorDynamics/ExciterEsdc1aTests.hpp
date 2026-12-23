@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <GridKit/AutomaticDifferentiation/DependencyTracking/Variable.hpp>
@@ -43,6 +46,11 @@ namespace GridKit
       static constexpr RealT kTol =
           static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
+      // The reference and the terminal voltage cancel to the small regulator
+      // input, so the VR row at rest amplifies their rounding by Ka/Ta = 400.
+      static constexpr RealT kRestTol =
+          static_cast<RealT>(400.0) * std::numeric_limits<RealT>::epsilon();
+
       /// Construction and every verify() error class, including parameter
       /// types, parameter relationships, bus ownership, and signal linkage.
       TestOutcome validation()
@@ -64,12 +72,12 @@ namespace GridKit
         Fixture<ScalarT> configured(makeData());
         success *= (configured.esdc1a.size() == static_cast<IdxT>(Utilities::enum_size<Internal>()));
         success *= (configured.esdc1a.getMonitor() != nullptr);
-        success *= configured.prepare(1.2);
+        success *= configured.initialize();
 
         // ESDC1A has no required parameters: an empty parameter set is the
         // documented-default model.
         Fixture<ScalarT> minimal(makeMinimalData());
-        success *= minimal.prepare(1.2);
+        success *= minimal.initialize();
         success *= defaultsMatchDocumentedValues();
 
         // A model without the required efd output assignment is rejected.
@@ -186,32 +194,34 @@ namespace GridKit
         zero_time.parameters[Params::Tb]  = 0.0;
         zero_time.parameters[Params::Te]  = 0.0;
         zero_time.parameters[Params::Tf1] = 0.0;
+        zero_time.parameters[Params::UEL] = static_cast<IdxT>(2);
 
         Fixture<ScalarT> floored(zero_time);
-        success *= floored.initialize(1.2);
+        success *= floored.initialize();
         success *= (floored.evaluate() == 0);
-        success *= allResidualsZero(floored.esdc1a);
+        // The floored Ta raises the gain a hundredfold.
+        success *= allResidualsZero(floored.esdc1a, 100.0 * kRestTol);
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 
-      /// Initialization with every port attached: the seeded field voltage
-      /// is preserved, the resolved voltage reference is published, the
-      /// known inputs are read but never overwritten, and every selector
-      /// combination reaches a zero-derivative, zero-residual state.
+      /// Initialization with every port attached: ESDC1A writes to no input,
+      /// and every selector combination reaches a zero-derivative,
+      /// zero-residual state.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
 
-        Fixture<ScalarT> fixture(makeData());
-        fixture.attachAllInputs(99.0);
-        fixture.input(External::speed)  = 0.02;
-        fixture.input(External::vs)     = 0.03;
-        fixture.input(External::vuel)   = -0.4;
-        success                        *= fixture.initialize(1.2);
-        success                        *= (fixture.esdc1a.tagDifferentiable() == 0);
-        success                        *= (fixture.evaluate() == 0);
+        Fixture<ScalarT> fixture(withInitialValues(makeData(),
+                                                   {{Initial::speed, 0.02},
+                                                    {Initial::vs, 0.03},
+                                                    {Initial::vuel, -0.4},
+                                                    {Initial::vref, 0.973}}));
+        fixture.attachAllInputs();
+        success *= fixture.initialize();
+        success *= (fixture.esdc1a.tagDifferentiable() == 0);
+        success *= (fixture.evaluate() == 0);
 
         const auto* y  = fixture.esdc1a.y().getData();
         success       *= scalarMatches(y[static_cast<size_t>(Internal::EFDP)], 1.2, "EFDP");
@@ -222,9 +232,9 @@ namespace GridKit
         success       *= scalarMatches(y[static_cast<size_t>(Internal::VHV)], 0.003, "VHV");
         success       *= scalarMatches(y[static_cast<size_t>(Internal::SE)], 0.0, "SE");
         success       *= scalarMatches(y[static_cast<size_t>(Internal::VFE)], 0.12, "VFE");
-        success       *= scalarMatches(fixture.efd(), 1.2, "seeded efd");
+        success       *= scalarMatches(fixture.efd(), 1.2, "given efd");
 
-        success *= scalarMatches(fixture.input(External::vref), 0.973, "published vref");
+        success *= scalarMatches(fixture.input(External::vref), 0.973, "preserved vref input");
         success *= scalarMatches(fixture.input(External::speed), 0.02, "preserved speed input");
         success *= scalarMatches(fixture.input(External::vs), 0.03, "preserved vs input");
         success *= scalarMatches(fixture.input(External::vuel), -0.4, "preserved vuel input");
@@ -273,15 +283,15 @@ namespace GridKit
         }
         success *= allResidualsZero(fixture.esdc1a);
 
-        // With no attached inputs the latched values act as constant
-        // references.
-        Fixture<ScalarT> unattached(makeData());
-        success *= unattached.initialize(1.2);
+        // With no attached inputs the initial values act as constant
+        // references. The reference includes the smooth gate at a zero UEL input.
+        Fixture<ScalarT> unattached(withInitialValues(makeData(), {{Initial::vref, 1.000220847422777}}));
+        success *= unattached.initialize();
         success *= (unattached.evaluate() == 0);
         success *= allResidualsZero(unattached.esdc1a);
 
-        // Every selector combination must preserve the seeded field voltage
-        // and produce a zero-derivative, zero-residual state.
+        // Every selector combination must produce a zero-derivative,
+        // zero-residual state.
         for (IdxT uel = 0; uel < 4; ++uel)
         {
           for (const bool speed_flag : {false, true})
@@ -293,12 +303,24 @@ namespace GridKit
               scenario_data.parameters[Params::Spdmlt] = speed_flag;
               scenario_data.parameters[Params::exclim] = limit_flag;
 
-              Fixture<ScalarT> scenario(scenario_data);
+              // The regulator input of 0.003 falls to 0.0024 at the speed of 1.25.
+              RealT vref = 0.973;
+              if (speed_flag)
+              {
+                vref = 0.9724;
+              }
+              if (uel >= 2)
+              {
+                vref += 0.4;
+              }
+
+              Fixture<ScalarT> scenario(withInitialValues(scenario_data,
+                                                          {{Initial::speed, 0.25},
+                                                           {Initial::vs, 0.03},
+                                                           {Initial::vuel, -0.4},
+                                                           {Initial::vref, vref}}));
               scenario.attachAllInputs();
-              scenario.input(External::speed) = 0.02;
-              scenario.input(External::vs)    = 0.03;
-              scenario.input(External::vuel)  = -0.4;
-              if (!scenario.initialize(1.2))
+              if (!scenario.initialize())
               {
                 std::cout << "ESDC1A initialization scenario failed: UEL=" << uel
                           << ", Spdmlt=" << speed_flag
@@ -309,7 +331,7 @@ namespace GridKit
 
               success *= (scenario.evaluate() == 0);
               success *= allResidualsZero(scenario.esdc1a);
-              success *= scalarMatches(scenario.efd(), 1.2, "scenario efd preservation");
+              success *= scalarMatches(scenario.efd(), 1.2, "scenario efd");
             }
           }
         }
@@ -317,118 +339,26 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// The inadmissible initialization points: every rejection is atomic,
-      /// and the admissible operating points next to them still initialize
-      /// to zero residuals.
+      /// A regulator output beyond its limits, an invalid configuration, and
+      /// operating points that rest near the limits.
       TestOutcome initializationDomain()
       {
         TestStatus success = true;
 
         const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the inadmissible initialization cases below.
-        // Use EVERYTHING to inspect those diagnostics.
+        // Suppress the expected configuration error below.
+        // Use EVERYTHING to inspect that diagnostic.
         Log::setVerbosity(Log::Verbosity::NONE);
 
-        // An enabled speed multiplier must remain finite and strictly
-        // positive. Other initialization limits are relaxed so these cases
-        // isolate that domain.
-        auto speed_data                        = makeData();
-        speed_data.parameters[Params::Spdmlt]  = true;
-        speed_data.parameters[Params::exclim]  = false;
-        speed_data.parameters[Params::Vrmin]   = -100.0;
-        speed_data.parameters[Params::Vrmax]   = 100.0;
-        success                               *= initializationRejectedAtomically(speed_data,
-                                                    1.2,
-                                                                                  {{External::speed, -1.0},
-                                                                                   {External::vref, 77.0},
-                                                                                   {External::vs, 77.0},
-                                                                                   {External::vuel, -77.0}},
-                                                    "zero speed multiplier");
-        success                               *= initializationRejectedAtomically(speed_data,
-                                                    1.2,
-                                                                                  {{External::speed, -1.1},
-                                                                                   {External::vref, 77.0},
-                                                                                   {External::vs, 77.0},
-                                                                                   {External::vuel, -77.0}},
-                                                    "negative speed multiplier");
-
-        // The enabled exciter lower limit rejects a negative field-voltage
-        // state before initialization writes any storage.
-        success *= initializationRejectedAtomically(makeData(),
-                                                    -0.2,
-                                                    {{External::speed, 0.0},
-                                                     {External::vref, 77.0},
-                                                     {External::vs, 77.0},
-                                                     {External::vuel, -0.5}},
-                                                    "field-voltage state below zero limit");
-
-        // The seeded field voltage maps to a regulator output above Vrmax.
-        auto limit_data                       = makeData();
-        limit_data.parameters[Params::Vrmax]  = 0.05;
-        limit_data.parameters[Params::Vrmin]  = -0.05;
-        success                              *= initializationRejectedAtomically(limit_data,
-                                                    1.2,
-                                                                                 {{External::speed, 0.0},
-                                                                                  {External::vref, 77.0},
-                                                                                  {External::vs, 77.0},
-                                                                                  {External::vuel, -77.0}},
-                                                    "regulator output outside limits");
-
-        // A UEL input above the gate operating point holds the high-value
-        // gate active, which the smooth gate cannot represent at rest.
-        success *= initializationRejectedAtomically(makeData(),
-                                                    1.2,
-                                                    {{External::speed, 0.0},
-                                                     {External::vref, 77.0},
-                                                     {External::vs, 77.0},
-                                                     {External::vuel, 0.5}},
-                                                    "active high-value gate");
-
-        // A non-finite field-voltage seed is rejected before any signal is
-        // published.
-        Fixture<ScalarT> nonfinite(makeData());
-        nonfinite.attachAllInputs(77.0);
-        success *= nonfinite.prepare(std::numeric_limits<RealT>::quiet_NaN());
-        success *= (nonfinite.esdc1a.initialize() != 0);
-        success *= scalarMatches(nonfinite.input(External::vref), 77.0, "rejected vref preservation");
-
-        success *= initializationRejectedAtomically(
-            speed_data,
-            1.2,
-            {{External::speed, std::numeric_limits<RealT>::infinity()},
-             {External::vref, 77.0},
-             {External::vs, 0.0},
-             {External::vuel, -77.0}},
-            "non-finite speed input");
-
-        success *= initializationRejectedAtomically(
-            makeData(),
-            1.2,
-            {{External::speed, 0.0},
-             {External::vref, 77.0},
-             {External::vs, std::numeric_limits<RealT>::infinity()},
-             {External::vuel, -0.5}},
-            "non-finite stabilizer input");
-
-        success *= initializationRejectedAtomically(
-            makeData(),
-            1.2,
-            {{External::speed, 0.0},
-             {External::vref, 77.0},
-             {External::vs, 0.0},
-             {External::vuel, -std::numeric_limits<RealT>::infinity()}},
-            "non-finite UEL input");
-
-        success *= initializationRejectedAtomically(
-            makeData(),
-            1.2,
-            {{External::speed, 0.0},
-             {External::vref, 77.0},
-             {External::vs, 0.0},
-             {External::vuel, -0.5}},
-            "zero terminal voltage",
-            0.0,
-            0.0);
+        // The regulator output of 0.12 lies above Vrmax and starts there.
+        auto limit_data                      = makeData();
+        limit_data.parameters[Params::Vrmax] = 0.05;
+        limit_data.parameters[Params::Vrmin] = -0.05;
+        Fixture<ScalarT> limited(limit_data);
+        limited.attachAllInputs();
+        success *= limited.initialize();
+        success *= scalarMatches(limited.esdc1a.y().getData()[static_cast<size_t>(Internal::VR)], 0.05, "VR at Vrmax");
+        success *= scalarMatches(limited.efd(), 1.2, "limited efd");
 
         // An invalid configuration is rejected before any state is written.
         auto invalid_data                   = makeData();
@@ -436,7 +366,7 @@ namespace GridKit
         Fixture<ScalarT> invalid_fixture(invalid_data);
         invalid_fixture.attachAllInputs();
         success *= (invalid_fixture.esdc1a.allocate() == 0);
-        poisonState(invalid_fixture, 1.2);
+        poisonState(invalid_fixture);
         const auto invalid_y  = copyVector(invalid_fixture.esdc1a.y());
         const auto invalid_yp = copyVector(invalid_fixture.esdc1a.yp());
         if (invalid_fixture.esdc1a.initialize() == 0)
@@ -447,55 +377,47 @@ namespace GridKit
         success *= vectorUnchanged(invalid_fixture.esdc1a.y(), invalid_y, "state");
         success *= vectorUnchanged(invalid_fixture.esdc1a.yp(), invalid_yp, "derivative");
 
-        // The zero boundary is admissible, and disabling the limiter admits
-        // the same negative seed rejected above.
-        Fixture<ScalarT> zero_boundary(makeData());
+        // The zero boundary is at rest, and disabling the limiter admits a
+        // negative field voltage.
+        Fixture<ScalarT> zero_boundary(
+            withInitialValues(makeData(), {{Initial::efd, 0.0}, {Initial::vuel, -0.5}, {Initial::vref, 1.0}}));
         zero_boundary.attachAllInputs();
-        zero_boundary.input(External::vuel)  = -0.5;
-        success                             *= zero_boundary.initialize(0.0);
-        success                             *= (zero_boundary.evaluate() == 0);
-        success                             *= allResidualsZero(zero_boundary.esdc1a);
+        success *= zero_boundary.initialize();
+        success *= (zero_boundary.evaluate() == 0);
+        success *= allResidualsZero(zero_boundary.esdc1a);
 
         auto unlimited_data                       = makeData();
         unlimited_data.parameters[Params::exclim] = false;
-        Fixture<ScalarT> unlimited(unlimited_data);
+        Fixture<ScalarT> unlimited(
+            withInitialValues(unlimited_data, {{Initial::efd, -0.2}, {Initial::vuel, -0.5}, {Initial::vref, 0.9995}}));
         unlimited.attachAllInputs();
-        unlimited.input(External::vuel)  = -0.5;
-        success                         *= unlimited.initialize(-0.2);
-        success                         *= (unlimited.evaluate() == 0);
-        success                         *= allResidualsZero(unlimited.esdc1a);
+        success *= unlimited.initialize();
+        success *= (unlimited.evaluate() == 0);
+        success *= allResidualsZero(unlimited.esdc1a);
 
-        // A depressed speed input rescales the seed without rejection.
+        // A depressed speed input rescales the field voltage.
         auto admissible_speed                       = makeData();
         admissible_speed.parameters[Params::Spdmlt] = true;
-        Fixture<ScalarT> speed_fixture(admissible_speed);
+        Fixture<ScalarT> speed_fixture(
+            withInitialValues(admissible_speed,
+                              {{Initial::speed, -0.5}, {Initial::vuel, -0.5}, {Initial::vref, 1.0069266931223626}}));
         speed_fixture.attachAllInputs();
-        speed_fixture.input(External::speed)  = -0.5;
-        success                              *= speed_fixture.initialize(1.2);
-        success                              *= (speed_fixture.evaluate() == 0);
-        success                              *= allResidualsZero(speed_fixture.esdc1a);
-        success                              *= scalarMatches(
+        success *= speed_fixture.initialize();
+        success *= (speed_fixture.evaluate() == 0);
+        success *= allResidualsZero(speed_fixture.esdc1a);
+        success *= scalarMatches(
             speed_fixture.esdc1a.y().getData()[static_cast<size_t>(Internal::EFDP)],
             2.4,
             "rescaled EFDP");
 
-        // The gate stays representable arbitrarily close to its operating
-        // point: the ramp inverse seeds a 0.003 margin exactly.
-        Fixture<ScalarT> near_gate(makeData());
-        near_gate.attachAllInputs();
-        success *= near_gate.initialize(1.2);
-        success *= (near_gate.evaluate() == 0);
-        success *= allResidualsZero(near_gate.esdc1a);
-
-        // Summing-junction routing removes the gate constraint entirely.
+        // Summing-junction routing adds the UEL input to the error.
         auto junction_data                    = makeData();
         junction_data.parameters[Params::UEL] = static_cast<IdxT>(2);
-        Fixture<ScalarT> junction(junction_data);
+        Fixture<ScalarT> junction(withInitialValues(junction_data, {{Initial::vuel, 0.7}, {Initial::vref, 0.303}}));
         junction.attachAllInputs();
-        junction.input(External::vuel)  = 0.7;
-        success                        *= junction.initialize(1.2);
-        success                        *= (junction.evaluate() == 0);
-        success                        *= allResidualsZero(junction.esdc1a);
+        success *= junction.initialize();
+        success *= (junction.evaluate() == 0);
+        success *= allResidualsZero(junction.esdc1a);
 
         Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
@@ -508,7 +430,7 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(makeResidualData(), kStateVr, kStateVi);
         fixture.attachAllInputs();
-        success *= fixture.initialize(1.2);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         setAnswerKeyState(fixture.esdc1a);
         success *= (fixture.evaluate() == 0);
@@ -542,7 +464,7 @@ namespace GridKit
 
         Fixture<ScalarT> fixture(makeData());
         fixture.attachAllInputs();
-        success *= fixture.initialize(1.2);
+        success *= fixture.initialize();
 
         // Transducer: the sensed voltage relaxes toward the bus magnitude.
         setState(fixture.esdc1a, {{Internal::VC, 1.1}});
@@ -571,7 +493,7 @@ namespace GridKit
         // Summing junction: UEL < 2 excludes the UEL input from the error.
         Fixture<ScalarT> summing(makeData());
         summing.attachAllInputs();
-        success                       *= summing.initialize(1.2);
+        success                       *= summing.initialize();
         summing.input(External::vref)  = 1.1;
         summing.input(External::vs)    = 0.05;
         summing.input(External::vuel)  = 0.2;
@@ -585,7 +507,7 @@ namespace GridKit
         junction_data.parameters[Params::UEL] = static_cast<IdxT>(2);
         Fixture<ScalarT> junction(junction_data);
         junction.attachAllInputs();
-        success                        *= junction.initialize(1.2);
+        success                        *= junction.initialize();
         junction.input(External::vref)  = 1.1;
         junction.input(External::vs)    = 0.05;
         junction.input(External::vuel)  = 0.2;
@@ -605,7 +527,7 @@ namespace GridKit
         lead_lag_data.parameters[Params::Tc] = 0.2;
         Fixture<ScalarT> lead_lag(lead_lag_data);
         lead_lag.attachAllInputs();
-        success *= lead_lag.initialize(1.2);
+        success *= lead_lag.initialize();
         setState(lead_lag.esdc1a, {{Internal::XLL, 0.4}, {Internal::EV, 0.7}, {Internal::VLL, 0.5}});
         setDerivative(lead_lag.esdc1a, {{Internal::XLL, 0.0}});
         success *= (lead_lag.evaluate() == 0);
@@ -665,7 +587,7 @@ namespace GridKit
 
         Fixture<ScalarT> gate(makeData());
         gate.attachAllInputs();
-        success *= gate.initialize(1.2);
+        success *= gate.initialize();
         for (const auto& test_case : gate_cases)
         {
           gate.input(External::vuel) = test_case.vuel;
@@ -706,7 +628,7 @@ namespace GridKit
           data.parameters[Params::Se2] = test_case.se2;
           Fixture<ScalarT> saturation(data);
           saturation.attachAllInputs();
-          success *= saturation.initialize(1.2);
+          success *= saturation.initialize();
 
           const std::array<SaturationEvaluation, 4> evaluations{{
               {test_case.e1, 0.0, test_case.e1 * test_case.se1},
@@ -732,7 +654,7 @@ namespace GridKit
         disabled_data.parameters[Params::Se2] = 0.0;
         Fixture<ScalarT> disabled(disabled_data);
         disabled.attachAllInputs();
-        success *= disabled.initialize(1.2);
+        success *= disabled.initialize();
         setState(disabled.esdc1a, {{Internal::EFDP, 2.0}, {Internal::SE, 0.05}});
         success *= (disabled.evaluate() == 0);
         success *= residualsMatch(disabled.esdc1a, {{Internal::SE, -0.05}}, "saturation disabled");
@@ -762,7 +684,7 @@ namespace GridKit
           data.parameters[Params::exclim] = test_case.enabled;
           Fixture<ScalarT> limit(data);
           limit.attachAllInputs();
-          success *= limit.initialize(1.2);
+          success *= limit.initialize();
           setState(limit.esdc1a,
                    {{Internal::EFDP, test_case.efdp},
                     {Internal::VR, test_case.vr},
@@ -787,7 +709,7 @@ namespace GridKit
           Fixture<ScalarT> feedback(data);
           feedback.attachAllInputs();
           feedback.input(External::vuel)  = -0.5;
-          success                        *= feedback.initialize(1.2);
+          success                        *= feedback.initialize();
           setState(feedback.esdc1a,
                    {{Internal::EFDP, 1.0}, {Internal::SE, 0.0}, {Internal::VFE, 0.0}});
           success *= (feedback.evaluate() == 0);
@@ -804,7 +726,7 @@ namespace GridKit
 
           Fixture<DepVar> transition(makeData());
           transition.attachAllInputs();
-          success *= transition.initialize(1.2);
+          success *= transition.initialize();
           setState(transition.esdc1a,
                    {{Internal::EFDP, 0.0}, {Internal::VR, -0.1}, {Internal::VFE, 0.0}});
           setDerivative(transition.esdc1a, {{Internal::EFDP, 0.0}});
@@ -833,7 +755,7 @@ namespace GridKit
           data.parameters[Params::Spdmlt] = enabled;
           Fixture<ScalarT> speed(data);
           speed.attachAllInputs();
-          success                      *= speed.initialize(1.2);
+          success                      *= speed.initialize();
           speed.input(External::speed)  = 0.05;
           setState(speed.esdc1a, {{Internal::EFDP, 1.2}, {Internal::EFD, 1.2}});
           success *= (speed.evaluate() == 0);
@@ -882,6 +804,7 @@ namespace GridKit
       using Mon      = typename Data::MonitorableVariables;
       using Internal = PhasorDynamics::Exciter::Esdc1aInternalVariables;
       using External = typename Data::SignalInputs;
+      using Initial  = typename Data::InitialValues;
 
       using InternalRow  = std::pair<Internal, RealT>;
       using InternalRows = std::vector<InternalRow>;
@@ -903,10 +826,12 @@ namespace GridKit
             input_nodes_{};
 
         PhasorDynamics::SignalNode<T, IdxT> efd_node_;
+        Data                                data_;
 
       public:
         explicit Fixture(const Data& data, RealT vr = 0.8, RealT vi = 0.6)
-          : bus(static_cast<T>(vr), static_cast<T>(vi)),
+          : data_(data),
+            bus(static_cast<T>(vr), static_cast<T>(vi)),
             esdc1a(data)
         {
           esdc1a.getBusPorts().template get<Data::Buses::bus>().connect(&bus);
@@ -916,15 +841,15 @@ namespace GridKit
         Fixture(const Fixture&)            = delete;
         Fixture& operator=(const Fixture&) = delete;
 
-        /// Attach fixture-owned storage to every external input.
-        void attachAllInputs(RealT initial_value = 0.0)
+        /// Attach fixture-owned storage to every external input, at its initial value.
+        void attachAllInputs()
         {
           const IdxT external_index_base = esdc1a.size() + bus.size();
 
           for (auto variant : Utilities::enum_values<External>())
           {
             const auto port      = static_cast<size_t>(variant);
-            input_values_[port]  = static_cast<T>(initial_value);
+            input_values_[port]  = static_cast<T>(initialValue(data_, Utilities::enum_name(variant)));
             input_indices_[port] = external_index_base + static_cast<IdxT>(port);
             input_nodes_[port].link(&input_values_[port], &input_indices_[port]);
           }
@@ -939,42 +864,16 @@ namespace GridKit
               &input_nodes_[static_cast<size_t>(External::vuel)]);
         }
 
-        /// Seed the assigned field-voltage node.
-        void seedEfd(RealT efd)
-        {
-          efd_node_.init(static_cast<T>(efd));
-        }
-
-        /// Everything ESDC1A initialization requires: allocation,
-        /// verification, an initialized terminal bus, and a seeded
-        /// field-voltage node.
-        bool prepare(RealT efd)
+        bool initialize()
         {
           const bool success = (bus.allocate() == 0) && (esdc1a.allocate() == 0)
-                               && (esdc1a.verify().passed()) && (bus.initialize() == 0);
+                               && (esdc1a.verify().passed()) && (bus.initialize() == 0)
+                               && (esdc1a.initialize() == 0);
           if (!success)
           {
-            std::cout << "ESDC1A fixture preparation failed\n";
-            return false;
-          }
-
-          seedEfd(efd);
-          return true;
-        }
-
-        /// prepare() plus successful ESDC1A initialization.
-        bool initialize(RealT efd)
-        {
-          if (!prepare(efd))
-          {
-            return false;
-          }
-          if (esdc1a.initialize() != 0)
-          {
             std::cout << "ESDC1A initialization failed\n";
-            return false;
           }
-          return true;
+          return success;
         }
 
         int evaluate()
@@ -1005,6 +904,28 @@ namespace GridKit
       static constexpr RealT kStateVi      = 0.6;
       // Keeps both smooth-maximum inputs active in the Jacobian comparison.
       static constexpr RealT kJacobianVuel = 0.334;
+
+      /// Initial value with the name of the signal, zero if the data gives none
+      static RealT initialValue(const Data& data, std::string_view signal)
+      {
+        for (const auto& [name, value] : data.initial_values)
+        {
+          if (Utilities::enum_name(name) == signal)
+          {
+            return std::get<RealT>(value);
+          }
+        }
+        return ZERO<RealT>;
+      }
+
+      static Data withInitialValues(Data data, std::initializer_list<std::pair<Initial, RealT>> values)
+      {
+        for (const auto& [name, value] : values)
+        {
+          data.initial_values[name] = value;
+        }
+        return data;
+      }
 
       Data makeMinimalData() const
       {
@@ -1048,7 +969,9 @@ namespace GridKit
 
       Data makeData() const
       {
-        auto data = makeMinimalData();
+        // The regulator input of a 1.2 field voltage is 0.003 above the
+        // terminal voltage when the UEL gate is open.
+        auto data = withInitialValues(makeMinimalData(), {{Initial::efd, 1.2}, {Initial::vref, 1.003}});
 
         // The documented typical values with the floored time constants
         // raised above the floor, so routine fixtures log no warnings.
@@ -1143,8 +1066,8 @@ namespace GridKit
         implicit_defaults.attachAllInputs();
         explicit_defaults.attachAllInputs();
 
-        bool success = implicit_defaults.initialize(1.2)
-                       && explicit_defaults.initialize(1.2);
+        bool success = implicit_defaults.initialize()
+                       && explicit_defaults.initialize();
         if (!success)
         {
           std::cout << "ESDC1A documented-default comparison failed to initialize\n";
@@ -1247,30 +1170,9 @@ namespace GridKit
         return success;
       }
 
-      /// An initialization input retains exactly the value supplied by its
-      /// owner, including signed infinities and NaN.
-      bool scalarPreserved(RealT       actual,
-                           RealT       expected,
-                           const char* what,
-                           size_t      row) const
-      {
-        bool ret = actual == expected;
-        if (std::isnan(expected))
-        {
-          ret = std::isnan(actual);
-        }
-        if (!ret)
-        {
-          std::cout << "ESDC1A " << what << " row " << row
-                    << " changed mismatch: " << actual << " != " << expected << "\n";
-        }
-        return ret;
-      }
-
-      /// Fill the state and derivative with a recognizable ramp, then re-seed
-      /// the aliased efd entry, so any write by a rejected initialization
-      /// is visible.
-      void poisonState(Fixture<ScalarT>& fixture, RealT efd) const
+      /// Fill the state and derivative with a recognizable ramp, so any write
+      /// by a rejected initialization is visible.
+      void poisonState(Fixture<ScalarT>& fixture) const
       {
         auto* y  = fixture.esdc1a.y().getData();
         auto* yp = fixture.esdc1a.yp().getData();
@@ -1279,63 +1181,8 @@ namespace GridKit
           y[i]  = 0.125 + 0.01 * static_cast<RealT>(i);
           yp[i] = -0.25 - 0.01 * static_cast<RealT>(i);
         }
-        fixture.seedEfd(efd);
         fixture.esdc1a.y().setDataUpdated();
         fixture.esdc1a.yp().setDataUpdated();
-      }
-
-      bool initializationRejectedAtomically(const Data&         data,
-                                            RealT               efd_seed,
-                                            const ExternalRows& inputs,
-                                            const char*         label,
-                                            RealT               vr = 0.8,
-                                            RealT               vi = 0.6) const
-      {
-        Fixture<ScalarT> fixture(data, vr, vi);
-        fixture.attachAllInputs();
-        for (const auto& [port, value] : inputs)
-        {
-          fixture.input(port) = value;
-        }
-        if (!fixture.prepare(efd_seed))
-        {
-          return false;
-        }
-
-        poisonState(fixture, efd_seed);
-        const auto y_before  = copyVector(fixture.esdc1a.y());
-        const auto yp_before = copyVector(fixture.esdc1a.yp());
-
-        bool success = true;
-        if (fixture.esdc1a.initialize() == 0)
-        {
-          std::cout << "Expected initialization rejection: " << label << "\n";
-          success = false;
-        }
-
-        if (!scalarMatches(fixture.efd(), efd_seed, "rejected efd preservation"))
-        {
-          success = false;
-        }
-        for (const auto& [port, value] : inputs)
-        {
-          if (!scalarPreserved(static_cast<RealT>(fixture.input(port)),
-                               value,
-                               "external input",
-                               static_cast<size_t>(port)))
-          {
-            success = false;
-          }
-        }
-        if (!vectorUnchanged(fixture.esdc1a.y(), y_before, "state"))
-        {
-          success = false;
-        }
-        if (!vectorUnchanged(fixture.esdc1a.yp(), yp_before, "derivative"))
-        {
-          success = false;
-        }
-        return success;
       }
 
       /// Write state rows and publish the update, folding in the
@@ -1372,9 +1219,10 @@ namespace GridKit
                              RealT       expected,
                              const char* what,
                              size_t      row,
-                             const char* context)
+                             const char* context,
+                             RealT       tolerance = kTol)
       {
-        if (isEqual(actual, expected, kTol))
+        if (isEqual(actual, expected, tolerance))
         {
           return true;
         }
@@ -1421,14 +1269,14 @@ namespace GridKit
 
       /// The model sits at a steady state: every residual and every
       /// derivative is zero.
-      bool allResidualsZero(const Esdc1aT& esdc1a) const
+      bool allResidualsZero(const Esdc1aT& esdc1a, RealT tolerance = kRestTol) const
       {
         bool        success = true;
         const auto* f       = esdc1a.getResidual().getData();
         const auto* yp      = esdc1a.yp().getData();
         for (size_t row = 0; row < static_cast<size_t>(esdc1a.getResidual().getSize()); ++row)
         {
-          if (!rowMatches(static_cast<RealT>(f[row]), 0.0, "residual", row, "at rest"))
+          if (!rowMatches(static_cast<RealT>(f[row]), 0.0, "residual", row, "at rest", tolerance))
           {
             success = false;
           }
@@ -1490,7 +1338,7 @@ namespace GridKit
 
         Fixture<DepVar> fixture(data, kStateVr, kStateVi);
         fixture.attachAllInputs();
-        success *= fixture.initialize(1.2);
+        success *= fixture.initialize();
         setAnswerKeyInputs(fixture);
         fixture.input(External::vuel) = kJacobianVuel;
         setAnswerKeyState(fixture.esdc1a);
@@ -1508,7 +1356,7 @@ namespace GridKit
       {
         Fixture<ScalarT> fixture(data, kStateVr, kStateVi);
         fixture.attachAllInputs();
-        success *= fixture.initialize(1.2);
+        success *= fixture.initialize();
 
         for (IdxT i = 0; i < fixture.bus.size(); ++i)
         {

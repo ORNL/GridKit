@@ -111,25 +111,24 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Power-flow initialization with every port exercised, then the
-      /// fallback contract: unattached commands latch the initialization
-      /// values as constant setpoints.
+      /// Initialization from given currents and commands with every port
+      /// exercised, then with unattached commands as constant setpoints.
       TestOutcome initializationAndSignals()
       {
         TestStatus success = true;
 
         // A 50 MVA converter on the 100 MVA system base at a (0.8, 0.6)
-        // terminal. The command values are sentinels; initialize() must
-        // publish the resolved steady-state commands over them.
+        // terminal. The attached commands have the given values.
         auto data                    = makeData();
         data.parameters[Params::mva] = 50.0;
 
         data.initial_values[Data::InitialValues::ir] = 0.26;
         data.initial_values[Data::InitialValues::ii] = 0.32;
+        setCommandsAtRest(data, 0.4, -0.1);
 
         Fixture<ScalarT> fixture(data, 0.8, 0.6);
-        fixture.attachIpcmd(-1.0);
-        fixture.attachIqcmd(1.0);
+        fixture.attachIpcmd(std::get<RealT>(data.initial_values.at(Data::InitialValues::ipcmd)));
+        fixture.attachIqcmd(std::get<RealT>(data.initial_values.at(Data::InitialValues::iqcmd)));
 
         // Outputs alias y directly, so one published port pins the wiring.
         PhasorDynamics::SignalNode<ScalarT, IdxT> pbranch_node;
@@ -149,8 +148,8 @@ namespace GridKit
         success       *= scalarMatches(y[index(Vars::PBR)], 0.4, "PBR");
         success       *= scalarMatches(y[index(Vars::QBR)], -0.1, "QBR");
 
-        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "published ipcmd base conversion");
-        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "published iqcmd base conversion");
+        success *= scalarMatches(fixture.ipcmd, 0.5 * y[index(Vars::IP)], "ipcmd base conversion");
+        success *= scalarMatches(fixture.iqcmd, 0.5 * y[index(Vars::IQ)], "iqcmd base conversion");
         success *= scalarMatches(pbranch_node.read(), 0.4, "pbranch signal");
 
         // The accumulated bus injection is the system-base branch current.
@@ -159,12 +158,13 @@ namespace GridKit
 
         success *= allResidualsZero(fixture.regca);
 
-        // Without attached ports the commands latch the initial P and Q.
-        // Displace the current states by different amounts; the latched
+        // Without attached ports the commands keep their initial values.
+        // Displace the current states by different amounts; the constant
         // commands pull both back at the interior first-order rates.
         auto latch_data = makeDynamicData();
 
         latch_data.initial_values[Data::InitialValues::ii] = -0.2;
+        setCommandsAtRest(latch_data, 0.6, 0.2);
 
         Fixture<ScalarT> latched(latch_data);
         success *= latched.initialize();
@@ -189,85 +189,62 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// Rejected and representative admissible initialization points.
+      /// Operating points around the LVACM and LVPL breakpoints.
       TestOutcome initializationDomain()
       {
         TestStatus  success = true;
         const RealT vm      = 0.65;
 
-        const auto previous_verbosity = Log::verbosity();
-        // Suppress expected errors from the inadmissible initialization cases below.
-        // Use EVERYTHING to inspect those diagnostics.
-        Log::setVerbosity(Log::Verbosity::NONE);
-
-        struct RejectionCase
-        {
-          const char* label;
-          RealT       vr;
-        };
-
-        const std::array<RejectionCase, 3> rejected{{
-            {"terminal voltage below VA1", HALF<RealT> * kVa1},
-            {"terminal voltage at Vhvmax", kHvrcmVoltageLimit},
-            {"zero terminal voltage", 0.0},
-        }};
-
-        for (const auto& test_case : rejected)
-        {
-          Fixture<ScalarT> fixture(makeData(), test_case.vr);
-          success *= fixture.prepare();
-          if (fixture.regca.initialize() == 0)
-          {
-            std::cout << "Expected rejection: " << test_case.label << "\n";
-            success = false;
-          }
-        }
-
-        // A finite ceiling binds only inside the LVPL ramp: with VL1 raised
-        // above the terminal voltage, an active current beyond the ramp value
-        // is rejected.
+        // An active current above the LVPL ceiling keeps its given value.
         {
           auto data                    = makeData();
           data.parameters[Params::IL1] = 0.2;
           data.parameters[Params::VL1] = 1.05;
 
           data.initial_values[Data::InitialValues::ir] = 0.6;
+          setCommandsAtRest(data, 0.6, 0.0);
 
           Fixture<ScalarT> fixture(data);
-          success *= fixture.prepare();
-          if (fixture.regca.initialize() == 0)
+          success *= fixture.initialize();
+          success *= (fixture.evaluate() == 0);
+          success *= allResidualsZero(fixture.regca);
+
+          const auto* y = fixture.regca.y().getData();
+          if (!(y[index(Vars::IP)] > y[index(Vars::IL)]))
           {
-            std::cout << "Expected rejection: LVPL ceiling below the active current\n";
+            std::cout << "IP is not above the LVPL ceiling\n";
             success = false;
           }
         }
 
-        // VA1 itself is an admissible LVACM boundary and the operating
-        // point reproduces the P/Q injection.
+        // Below and at VA1 the operating point reproduces the P/Q injection.
+        for (const RealT voltage : {0.8 * kVa1, kVa1})
         {
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ir] = 0.2 / kVa1;
-          data.initial_values[Data::InitialValues::ii] = -0.1 / kVa1;
+          data.initial_values[Data::InitialValues::ir] = 0.2 / voltage;
+          data.initial_values[Data::InitialValues::ii] = -0.1 / voltage;
+          setCommandsAtRest(data, 0.2, 0.1, voltage);
 
-          Fixture<ScalarT> fixture(data, kVa1);
+          Fixture<ScalarT> fixture(data, voltage);
           success *= fixture.initialize();
           success *= (fixture.evaluate() == 0);
           success *= allResidualsZero(fixture.regca);
 
           const auto* y  = fixture.regca.y().getData();
-          success       *= scalarMatches(y[index(Vars::PBR)], 0.2, "PBR at the LVACM upper breakpoint");
-          success       *= scalarMatches(y[index(Vars::QBR)], 0.1, "QBR at the LVACM upper breakpoint");
+          success       *= scalarMatches(y[index(Vars::PBR)], 0.2, "PBR around the LVACM upper breakpoint");
+          success       *= scalarMatches(y[index(Vars::QBR)], 0.1, "QBR around the LVACM upper breakpoint");
         }
 
-        // Inside the LVPL segment, initialization accepts an active current
-        // strictly below the moving limit.
+        // Inside the LVPL segment, an active current strictly below the moving
+        // limit is at rest.
         {
           auto data                    = makeData();
           data.parameters[Params::IL1] = 1.0;
           data.parameters[Params::VA1] = 0.5;
 
           data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
+          setCommandsAtRest(data, 0.25, 0.0, vm);
 
           Fixture<ScalarT> fixture(data, vm);
           success *= fixture.initialize();
@@ -291,6 +268,7 @@ namespace GridKit
           data.parameters[Params::IL1] = il1;
 
           data.initial_values[Data::InitialValues::ir] = 1.3;
+          setCommandsAtRest(data, 1.3, 0.0);
 
           Fixture<ScalarT> fixture(data);
           success *= fixture.initialize();
@@ -306,8 +284,8 @@ namespace GridKit
           success *= scalarMatches(y[index(Vars::PBR)], 1.3, "PBR beyond IL1");
         }
 
-        // Bypassing LVPL admits the same midpoint operating point even when
-        // its active current exceeds the moving limit.
+        // With LVPL bypassed, the same operating point is at rest above the
+        // moving limit.
         {
           auto data                    = makeData();
           data.parameters[Params::sL]  = false;
@@ -315,6 +293,7 @@ namespace GridKit
           data.parameters[Params::VA1] = 0.5;
 
           data.initial_values[Data::InitialValues::ir] = 0.25 / vm;
+          setCommandsAtRest(data, 0.25, 0.0, vm);
 
           Fixture<ScalarT> fixture(data, vm);
           success *= fixture.initialize();
@@ -330,7 +309,6 @@ namespace GridKit
           success *= scalarMatches(y[index(Vars::PBR)], 0.25, "PBR with LVPL bypassed");
         }
 
-        Log::setVerbosity(previous_verbosity);
         return success.report(__func__);
       }
 
@@ -344,8 +322,8 @@ namespace GridKit
         fixture.attachIqcmd(kStateIqcmd);
         success *= fixture.initialize();
 
-        // initialize() published steady-state commands over the attached
-        // values; restore the commands used by the residual state.
+        // initialize() replaced the attached values with the given commands;
+        // restore the commands used by the residual state.
         fixture.ipcmd = kStateIp;
         fixture.iqcmd = kStateIqcmd;
 
@@ -462,8 +440,8 @@ namespace GridKit
           fixture.attachIpcmd(test_case.command);
           success *= fixture.initialize();
 
-          // initialize() publishes the steady-state command; restore the
-          // driven value before evaluating the limiter behavior.
+          // initialize() writes the given command; restore the driven value
+          // before evaluating the limiter behavior.
           fixture.ipcmd = test_case.command;
 
           auto* y            = fixture.regca.y().getData();
@@ -557,7 +535,8 @@ namespace GridKit
           auto data = makeDynamicData();
 
           // The bus is at 1 + j0, where the terminal current is P - jQ.
-          data.initial_values[Data::InitialValues::ii] = -test_case.q;
+          data.initial_values[Data::InitialValues::ii]    = -test_case.q;
+          data.initial_values[Data::InitialValues::iqcmd] = test_case.q;
 
           Fixture<ScalarT> fixture(data);
           fixture.attachIqcmd(test_case.q);
@@ -585,7 +564,8 @@ namespace GridKit
 
           auto data = makeData();
 
-          data.initial_values[Data::InitialValues::ii] = -0.1 / terminal_voltage;
+          data.initial_values[Data::InitialValues::ii]    = -0.1 / terminal_voltage;
+          data.initial_values[Data::InitialValues::iqcmd] = 0.1 / terminal_voltage + hvrcmTransition();
 
           Fixture<ScalarT> fixture(data, terminal_voltage);
           success *= fixture.initialize();
@@ -607,6 +587,8 @@ namespace GridKit
           {
             auto data                    = makeData();
             data.parameters[Params::Khv] = gain;
+
+            data.initial_values[Data::InitialValues::iqcmd] = hvrcmTransition();
 
             Fixture<ScalarT> fixture(data, kHvrcmVoltageLimit - hvrcmTransition());
             success *= fixture.initialize();
@@ -867,6 +849,17 @@ namespace GridKit
         data.parameters[Params::Vhvmax] = kHvrcmVoltageLimit;
 
         return data;
+      }
+
+      /// The commands of a steady active and reactive power at a terminal voltage magnitude.
+      static void setCommandsAtRest(Data& data, RealT p, RealT q, RealT vt = 1.0)
+      {
+        const RealT va0   = std::get<RealT>(data.parameters[Params::VA0]);
+        const RealT va1   = std::get<RealT>(data.parameters[Params::VA1]);
+        const RealT lvacm = Math::linseg(vt, va0, va1, ONE<RealT>);
+
+        data.initial_values[Data::InitialValues::ipcmd] = p / vt / lvacm;
+        data.initial_values[Data::InitialValues::iqcmd] = q / vt;
       }
 
       /// Dynamic-response parameters: slower lags and tight rate limits so
