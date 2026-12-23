@@ -107,6 +107,51 @@ namespace GridKit
         regca->getPorts().connect(regcadata, signal_nodes_);
       }
 
+      // Add CSTATT converters
+      for (const auto& cstattdata : data.cstatt)
+      {
+        auto* cstatt = new Cstatt<ScalarT, IdxT>(cstattdata);
+        addComponent(cstatt, cstattdata.label());
+        cstatt->getBusPorts().connect(cstattdata, lookup_bus);
+        cstatt->getPorts().connect(cstattdata, signal_nodes_);
+      }
+
+      // Add REGCC converters
+      for (const auto& regccdata : data.regcc)
+      {
+        auto* regcc = new Regcc<ScalarT, IdxT>(regccdata);
+        addComponent(regcc, regccdata.label());
+        regcc->getBusPorts().connect(regccdata, lookup_bus);
+        regcc->getPorts().connect(regccdata, signal_nodes_);
+      }
+
+      // Add REGFMA1 converters
+      for (const auto& regfma1data : data.regfma1)
+      {
+        auto* regfma1 = new Regfma1<ScalarT, IdxT>(regfma1data);
+        addComponent(regfma1, regfma1data.label());
+        regfma1->getBusPorts().connect(regfma1data, lookup_bus);
+        regfma1->getPorts().connect(regfma1data, signal_nodes_);
+      }
+
+      // Add SVCWSC converters
+      for (const auto& svcwscdata : data.svcwsc)
+      {
+        auto* svcwsc = new Svcwsc<ScalarT, IdxT>(svcwscdata);
+        addComponent(svcwsc, svcwscdata.label());
+        svcwsc->getBusPorts().connect(svcwscdata, lookup_bus);
+        svcwsc->getPorts().connect(svcwscdata, signal_nodes_);
+      }
+
+      // Add WT4G1 converters
+      for (const auto& wt4g1data : data.wt4g1)
+      {
+        auto* wt4g1 = new Wt4g1<ScalarT, IdxT>(wt4g1data);
+        addComponent(wt4g1, wt4g1data.label());
+        wt4g1->getBusPorts().connect(wt4g1data, lookup_bus);
+        wt4g1->getPorts().connect(wt4g1data, signal_nodes_);
+      }
+
       // Add branches
       for (const auto& branchdata : data.branch)
       {
@@ -131,6 +176,31 @@ namespace GridKit
         auto* loadzip = new LoadZIP<ScalarT, IdxT>(loadzipdata);
         addComponent(loadzip, loadzipdata.label());
         loadzip->getBusPorts().connect(loadzipdata, lookup_bus);
+      }
+
+      // Add CIM5 loads
+      for (const auto& cim5data : data.cim5)
+      {
+        auto* cim5 = new Cim5<ScalarT, IdxT>(cim5data);
+        addComponent(cim5, cim5data.label());
+        cim5->getBusPorts().connect(cim5data, lookup_bus);
+      }
+
+      // Add EXTL loads
+      for (const auto& extldata : data.extl)
+      {
+        auto* extl = new Extl<ScalarT, IdxT>(extldata);
+        addComponent(extl, extldata.label());
+        extl->getBusPorts().connect(extldata, lookup_bus);
+      }
+
+      // Add IEEL loads
+      for (const auto& ieeldata : data.ieel)
+      {
+        auto* ieel = new Ieel<ScalarT, IdxT>(ieeldata);
+        addComponent(ieel, ieeldata.label());
+        ieel->getBusPorts().connect(ieeldata, lookup_bus);
+        ieel->getPorts().connect(ieeldata, signal_nodes_);
       }
 
       // Add GENROU generators
@@ -160,6 +230,51 @@ namespace GridKit
         gen->getPorts().connect(gendata, signal_nodes_);
       }
 
+      // Add GENPWTwoAxis machines
+      for (const auto& genpwtwoaxisdata : data.genpwtwoaxis)
+      {
+        auto* genpwtwoaxis = new GenPwTwoAxis<ScalarT, IdxT>(genpwtwoaxisdata);
+        addComponent(genpwtwoaxis, genpwtwoaxisdata.label());
+        genpwtwoaxis->getBusPorts().connect(genpwtwoaxisdata, lookup_bus);
+        genpwtwoaxis->getPorts().connect(genpwtwoaxisdata, signal_nodes_);
+      }
+
+      // Add GENROE machines
+      for (const auto& genroedata : data.genroe)
+      {
+        auto* genroe = new Genroe<ScalarT, IdxT>(genroedata);
+        addComponent(genroe, genroedata.label());
+        genroe->getBusPorts().connect(genroedata, lookup_bus);
+        genroe->getPorts().connect(genroedata, signal_nodes_);
+      }
+
+      // Add GENSAE machines
+      for (const auto& gensaedata : data.gensae)
+      {
+        auto* gensae = new Gensae<ScalarT, IdxT>(gensaedata);
+        addComponent(gensae, gensaedata.label());
+        gensae->getBusPorts().connect(gensaedata, lookup_bus);
+        gensae->getPorts().connect(gensaedata, signal_nodes_);
+      }
+
+      // Add GENTPF machines
+      for (const auto& gentpfdata : data.gentpf)
+      {
+        auto* gentpf = new Gentpf<ScalarT, IdxT>(gentpfdata);
+        addComponent(gentpf, gentpfdata.label());
+        gentpf->getBusPorts().connect(gentpfdata, lookup_bus);
+        gentpf->getPorts().connect(gentpfdata, signal_nodes_);
+      }
+
+      // Add GENTPJ machines
+      for (const auto& gentpjdata : data.gentpj)
+      {
+        auto* gentpj = new Gentpj<ScalarT, IdxT>(gentpjdata);
+        addComponent(gentpj, gentpjdata.label());
+        gentpj->getBusPorts().connect(gentpjdata, lookup_bus);
+        gentpj->getPorts().connect(gentpjdata, signal_nodes_);
+      }
+
       // Add REECB after its current-command and feedback producers because
       // components initialize in insertion order.
       for (const auto& reecbdata : data.reecb)
@@ -169,6 +284,38 @@ namespace GridKit
         reecb->getBusPorts().connect(reecbdata, lookup_bus);
 
         reecb->getPorts().connect(reecbdata, signal_nodes_);
+      }
+
+      // Add WTGTA governors
+      for (const auto& wtgtadata : data.wtgta)
+      {
+        auto* wtgta = new Wtgta<ScalarT, IdxT>(wtgtadata);
+        addComponent(wtgta, wtgtadata.label());
+        wtgta->getPorts().connect(wtgtadata, signal_nodes_);
+      }
+
+      // Add WTGARA controllers
+      for (const auto& wtgaradata : data.wtgara)
+      {
+        auto* wtgara = new Wtgara<ScalarT, IdxT>(wtgaradata);
+        addComponent(wtgara, wtgaradata.label());
+        wtgara->getPorts().connect(wtgaradata, signal_nodes_);
+      }
+
+      // Add WTGTRQA controllers
+      for (const auto& wtgtrqadata : data.wtgtrqa)
+      {
+        auto* wtgtrqa = new Wtgtrqa<ScalarT, IdxT>(wtgtrqadata);
+        addComponent(wtgtrqa, wtgtrqadata.label());
+        wtgtrqa->getPorts().connect(wtgtrqadata, signal_nodes_);
+      }
+
+      // Add WTGPTA controllers
+      for (const auto& wtgptadata : data.wtgpta)
+      {
+        auto* wtgpta = new Wtgpta<ScalarT, IdxT>(wtgptadata);
+        addComponent(wtgpta, wtgptadata.label());
+        wtgpta->getPorts().connect(wtgptadata, signal_nodes_);
       }
 
       // Add Tgov1 governors
@@ -198,6 +345,94 @@ namespace GridKit
         hygov->getPorts().connect(hygovdata, signal_nodes_);
       }
 
+      // Add HYG3 governors
+      for (const auto& hyg3data : data.hyg3)
+      {
+        auto* hyg3 = new Hyg3<ScalarT, IdxT>(hyg3data);
+        addComponent(hyg3, hyg3data.label());
+        hyg3->getPorts().connect(hyg3data, signal_nodes_);
+      }
+
+      // Add HYGOVR governors
+      for (const auto& hygovrdata : data.hygovr)
+      {
+        auto* hygovr = new Hygovr<ScalarT, IdxT>(hygovrdata);
+        addComponent(hygovr, hygovrdata.label());
+        hygovr->getPorts().connect(hygovrdata, signal_nodes_);
+      }
+
+      // Add IEEEG3 governors
+      for (const auto& ieeeg3data : data.ieeeg3)
+      {
+        auto* ieeeg3 = new Ieeeg3<ScalarT, IdxT>(ieeeg3data);
+        addComponent(ieeeg3, ieeeg3data.label());
+        ieeeg3->getPorts().connect(ieeeg3data, signal_nodes_);
+      }
+
+      // Add IEESGO governors
+      for (const auto& ieesgodata : data.ieesgo)
+      {
+        auto* ieesgo = new Ieesgo<ScalarT, IdxT>(ieesgodata);
+        addComponent(ieesgo, ieesgodata.label());
+        ieesgo->getPorts().connect(ieesgodata, signal_nodes_);
+      }
+
+      // Add ISOGOV1 governors
+      for (const auto& isogov1data : data.isogov1)
+      {
+        auto* isogov1 = new Isogov1<ScalarT, IdxT>(isogov1data);
+        addComponent(isogov1, isogov1data.label());
+        isogov1->getPorts().connect(isogov1data, signal_nodes_);
+      }
+
+      // Add PIDGOV governors
+      for (const auto& pidgovdata : data.pidgov)
+      {
+        auto* pidgov = new Pidgov<ScalarT, IdxT>(pidgovdata);
+        addComponent(pidgov, pidgovdata.label());
+        pidgov->getPorts().connect(pidgovdata, signal_nodes_);
+      }
+
+      // Add TURCZT governors
+      for (const auto& turcztdata : data.turczt)
+      {
+        auto* turczt = new Turczt<ScalarT, IdxT>(turcztdata);
+        addComponent(turczt, turcztdata.label());
+        turczt->getPorts().connect(turcztdata, signal_nodes_);
+      }
+
+      // Add URGS3T governors
+      for (const auto& urgs3tdata : data.urgs3t)
+      {
+        auto* urgs3t = new Urgs3t<ScalarT, IdxT>(urgs3tdata);
+        addComponent(urgs3t, urgs3tdata.label());
+        urgs3t->getPorts().connect(urgs3tdata, signal_nodes_);
+      }
+
+      // Add W2301 governors
+      for (const auto& w2301data : data.w2301)
+      {
+        auto* w2301 = new W2301<ScalarT, IdxT>(w2301data);
+        addComponent(w2301, w2301data.label());
+        w2301->getPorts().connect(w2301data, signal_nodes_);
+      }
+
+      // Add WPIDHY governors
+      for (const auto& wpidhydata : data.wpidhy)
+      {
+        auto* wpidhy = new Wpidhy<ScalarT, IdxT>(wpidhydata);
+        addComponent(wpidhy, wpidhydata.label());
+        wpidhy->getPorts().connect(wpidhydata, signal_nodes_);
+      }
+
+      // Add WSIEG1 governors
+      for (const auto& wsieg1data : data.wsieg1)
+      {
+        auto* wsieg1 = new Wsieg1<ScalarT, IdxT>(wsieg1data);
+        addComponent(wsieg1, wsieg1data.label());
+        wsieg1->getPorts().connect(wsieg1data, signal_nodes_);
+      }
+
       // Add IEEEST stabilizers before exciters that consume their output during
       // initialization.
       for (const auto& stabdata : data.stabilizer)
@@ -205,6 +440,64 @@ namespace GridKit
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
         addComponent(stabilizer, stabdata.label());
         stabilizer->getPorts().connect(stabdata, signal_nodes_);
+      }
+
+      // Add MAXEX2 limiters
+      for (const auto& maxex2data : data.maxex2)
+      {
+        auto* maxex2 = new Maxex2<ScalarT, IdxT>(maxex2data);
+        addComponent(maxex2, maxex2data.label());
+        maxex2->getPorts().connect(maxex2data, signal_nodes_);
+      }
+
+      // Add PSS2A stabilizers
+      for (const auto& pss2adata : data.pss2a)
+      {
+        auto* pss2a = new Pss2a<ScalarT, IdxT>(pss2adata);
+        addComponent(pss2a, pss2adata.label());
+        pss2a->getPorts().connect(pss2adata, signal_nodes_);
+      }
+
+      // Add PSS4B stabilizers
+      for (const auto& pss4bdata : data.pss4b)
+      {
+        auto* pss4b = new Pss4b<ScalarT, IdxT>(pss4bdata);
+        addComponent(pss4b, pss4bdata.label());
+        pss4b->getPorts().connect(pss4bdata, signal_nodes_);
+      }
+
+      // Add ST2CUT stabilizers
+      for (const auto& st2cutdata : data.st2cut)
+      {
+        auto* st2cut = new St2cut<ScalarT, IdxT>(st2cutdata);
+        addComponent(st2cut, st2cutdata.label());
+        st2cut->getBusPorts().connect(st2cutdata, lookup_bus);
+        st2cut->getPorts().connect(st2cutdata, signal_nodes_);
+      }
+
+      // Add STAB2A stabilizers
+      for (const auto& stab2adata : data.stab2a)
+      {
+        auto* stab2a = new Stab2a<ScalarT, IdxT>(stab2adata);
+        addComponent(stab2a, stab2adata.label());
+        stab2a->getPorts().connect(stab2adata, signal_nodes_);
+      }
+
+      // Add STAB4 stabilizers
+      for (const auto& stab4data : data.stab4)
+      {
+        auto* stab4 = new Stab4<ScalarT, IdxT>(stab4data);
+        addComponent(stab4, stab4data.label());
+        stab4->getPorts().connect(stab4data, signal_nodes_);
+      }
+
+      // Add UEL1 limiters
+      for (const auto& uel1data : data.uel1)
+      {
+        auto* uel1 = new Uel1<ScalarT, IdxT>(uel1data);
+        addComponent(uel1, uel1data.label());
+        uel1->getBusPorts().connect(uel1data, lookup_bus);
+        uel1->getPorts().connect(uel1data, signal_nodes_);
       }
 
       for (const auto& excitedata : data.exciter)
@@ -232,6 +525,141 @@ namespace GridKit
         exciter->getBusPorts().connect(excitedata, lookup_bus);
 
         exciter->getPorts().connect(excitedata, signal_nodes_);
+      }
+
+      // Add ESAC1A exciters
+      for (const auto& esac1adata : data.esac1a)
+      {
+        auto* esac1a = new Esac1a<ScalarT, IdxT>(esac1adata);
+        addComponent(esac1a, esac1adata.label());
+        esac1a->getBusPorts().connect(esac1adata, lookup_bus);
+        esac1a->getPorts().connect(esac1adata, signal_nodes_);
+      }
+
+      // Add ESAC3A exciters
+      for (const auto& esac3adata : data.esac3a)
+      {
+        auto* esac3a = new Esac3a<ScalarT, IdxT>(esac3adata);
+        addComponent(esac3a, esac3adata.label());
+        esac3a->getBusPorts().connect(esac3adata, lookup_bus);
+        esac3a->getPorts().connect(esac3adata, signal_nodes_);
+      }
+
+      // Add ESAC4A exciters
+      for (const auto& esac4adata : data.esac4a)
+      {
+        auto* esac4a = new Esac4a<ScalarT, IdxT>(esac4adata);
+        addComponent(esac4a, esac4adata.label());
+        esac4a->getBusPorts().connect(esac4adata, lookup_bus);
+        esac4a->getPorts().connect(esac4adata, signal_nodes_);
+      }
+
+      // Add ESAC5A exciters
+      for (const auto& esac5adata : data.esac5a)
+      {
+        auto* esac5a = new Esac5a<ScalarT, IdxT>(esac5adata);
+        addComponent(esac5a, esac5adata.label());
+        esac5a->getBusPorts().connect(esac5adata, lookup_bus);
+        esac5a->getPorts().connect(esac5adata, signal_nodes_);
+      }
+
+      // Add ESAC7B exciters
+      for (const auto& esac7bdata : data.esac7b)
+      {
+        auto* esac7b = new Esac7b<ScalarT, IdxT>(esac7bdata);
+        addComponent(esac7b, esac7bdata.label());
+        esac7b->getBusPorts().connect(esac7bdata, lookup_bus);
+        esac7b->getPorts().connect(esac7bdata, signal_nodes_);
+      }
+
+      // Add ESAC8B exciters
+      for (const auto& esac8bdata : data.esac8b)
+      {
+        auto* esac8b = new Esac8b<ScalarT, IdxT>(esac8bdata);
+        addComponent(esac8b, esac8bdata.label());
+        esac8b->getBusPorts().connect(esac8bdata, lookup_bus);
+        esac8b->getPorts().connect(esac8bdata, signal_nodes_);
+      }
+
+      // Add ESDC4B exciters
+      for (const auto& esdc4bdata : data.esdc4b)
+      {
+        auto* esdc4b = new Esdc4b<ScalarT, IdxT>(esdc4bdata);
+        addComponent(esdc4b, esdc4bdata.label());
+        esdc4b->getBusPorts().connect(esdc4bdata, lookup_bus);
+        esdc4b->getPorts().connect(esdc4bdata, signal_nodes_);
+      }
+
+      // Add ESST1A exciters
+      for (const auto& esst1adata : data.esst1a)
+      {
+        auto* esst1a = new Esst1a<ScalarT, IdxT>(esst1adata);
+        addComponent(esst1a, esst1adata.label());
+        esst1a->getBusPorts().connect(esst1adata, lookup_bus);
+        esst1a->getPorts().connect(esst1adata, signal_nodes_);
+      }
+
+      // Add ESST2A exciters
+      for (const auto& esst2adata : data.esst2a)
+      {
+        auto* esst2a = new Esst2a<ScalarT, IdxT>(esst2adata);
+        addComponent(esst2a, esst2adata.label());
+        esst2a->getBusPorts().connect(esst2adata, lookup_bus);
+        esst2a->getPorts().connect(esst2adata, signal_nodes_);
+      }
+
+      // Add ESST3A exciters
+      for (const auto& esst3adata : data.esst3a)
+      {
+        auto* esst3a = new Esst3a<ScalarT, IdxT>(esst3adata);
+        addComponent(esst3a, esst3adata.label());
+        esst3a->getBusPorts().connect(esst3adata, lookup_bus);
+        esst3a->getPorts().connect(esst3adata, signal_nodes_);
+      }
+
+      // Add ESST5B exciters
+      for (const auto& esst5bdata : data.esst5b)
+      {
+        auto* esst5b = new Esst5b<ScalarT, IdxT>(esst5bdata);
+        addComponent(esst5b, esst5bdata.label());
+        esst5b->getBusPorts().connect(esst5bdata, lookup_bus);
+        esst5b->getPorts().connect(esst5bdata, signal_nodes_);
+      }
+
+      // Add ESST6B exciters
+      for (const auto& esst6bdata : data.esst6b)
+      {
+        auto* esst6b = new Esst6b<ScalarT, IdxT>(esst6bdata);
+        addComponent(esst6b, esst6bdata.label());
+        esst6b->getBusPorts().connect(esst6bdata, lookup_bus);
+        esst6b->getPorts().connect(esst6bdata, signal_nodes_);
+      }
+
+      // Add EXELI exciters
+      for (const auto& exelidata : data.exeli)
+      {
+        auto* exeli = new Exeli<ScalarT, IdxT>(exelidata);
+        addComponent(exeli, exelidata.label());
+        exeli->getBusPorts().connect(exelidata, lookup_bus);
+        exeli->getPorts().connect(exelidata, signal_nodes_);
+      }
+
+      // Add REXS exciters
+      for (const auto& rexsdata : data.rexs)
+      {
+        auto* rexs = new Rexs<ScalarT, IdxT>(rexsdata);
+        addComponent(rexs, rexsdata.label());
+        rexs->getBusPorts().connect(rexsdata, lookup_bus);
+        rexs->getPorts().connect(rexsdata, signal_nodes_);
+      }
+
+      // Add TEXS exciters
+      for (const auto& texsdata : data.texs)
+      {
+        auto* texs = new Texs<ScalarT, IdxT>(texsdata);
+        addComponent(texs, texsdata.label());
+        texs->getBusPorts().connect(texsdata, lookup_bus);
+        texs->getPorts().connect(texsdata, signal_nodes_);
       }
 
       // Add REPCA plant controllers after the signal producers they read at

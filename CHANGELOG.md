@@ -40,6 +40,13 @@
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
+- Added the ESAC1A, ESAC3A, ESAC4A, ESAC5A, ESAC7B, ESAC8B, ESDC4B, ESST1A, ESST2A, ESST3A, ESST5B, ESST6B, EXELI, REXS, and TEXS PhasorDynamics exciters.
+- Added the HYG3, HYGOVR, IEEEG3, IEESGO, ISOGOV1, PIDGOV, TURCZT, URGS3T, W2301, WPIDHY, WSIEG1, and WTGTA PhasorDynamics governors.
+- Added the PSS2A, PSS4B, ST2CUT, STAB2A, and STAB4 PhasorDynamics stabilizers.
+- Added the MAXEX2, UEL1, WTGARA, WTGPTA, and WTGTRQA PhasorDynamics controllers.
+- Added the CSTATT, REGCC, REGFMA1, SVCWSC, and WT4G1 PhasorDynamics converters.
+- Added the CIM5, EXTL, and IEEL PhasorDynamics loads.
+- Added the GENPWTwoAxis, GENROE, GENSAE, GENTPF, and GENTPJ PhasorDynamics machines.
 
 ## v0.2
 

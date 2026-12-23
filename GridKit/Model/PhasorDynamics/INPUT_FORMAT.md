@@ -145,19 +145,69 @@ are specified:
   [Branch](Branch/README.md) | algebraic pi model for a line or off-nominal transformer branch
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model
+  [Cim5](Load/CIM5/README.md) | the CIM5 induction motor load model
+  [Extl](Load/EXTL/README.md) | the EXTL load restoration model
+  [Ieel](Load/IEEL/README.md) | the IEEL exponential load model
   [Genrou](SynchronousMachine/GENROU/README.md) | 6th order machine model
   [Gensal](SynchronousMachine/GENSAL/README.md) | 5th order salient-pole machine model
   [GenClassical](SynchronousMachine/GenClassical/README.md) | the classical machine model
+  [GenPwTwoAxis](SynchronousMachine/GENPWTwoAxis/README.md) | the GENPWTwoAxis two-axis machine model
+  [Genroe](SynchronousMachine/GENROE/README.md) | the GENROE round-rotor machine model with exponential saturation
+  [Gensae](SynchronousMachine/GENSAE/README.md) | the GENSAE salient-pole machine model with exponential saturation
+  [Gentpf](SynchronousMachine/GENTPF/README.md) | the GENTPF machine model with saturated inductances
+  [Gentpj](SynchronousMachine/GENTPJ/README.md) | the GENTPJ machine model with saturated inductances and current-dependent saturation
   [Regca](Converter/REGCA/README.md) | WECC REGCA renewable generator/converter model
+  [Cstatt](Converter/CSTATT/README.md) | the CSTATT static condenser model
+  [Regcc](Converter/REGCC/README.md) | the REGC_C generator/converter model
+  [Regfma1](Converter/REGFMA1/README.md) | the REGFM_A1 droop-controlled grid-forming inverter model
+  [Svcwsc](Converter/SVCWSC/README.md) | the SVCWSC static var compensator model
+  [Wt4g1](Converter/WT4G1/README.md) | the WT4G1 wind turbine converter model
   [Reecb](Controller/REECB/README.md) | WECC REECB renewable electrical-control model
+  [Wtgta](Governor/WTGTA/README.md) | the WTGTA wind-turbine drive-train model
+  [Wtgara](Controller/WTGARA/README.md) | the WTGARA wind-turbine aerodynamic model
+  [Wtgtrqa](Controller/WTGTRQA/README.md) | the WTGTRQA wind-turbine torque-control model
+  [Wtgpta](Controller/WTGPTA/README.md) | the WTGPTA wind-turbine pitch-control model
   [Repca](Controller/REPCA/README.md) | the REPCA renewable plant-control model
   [GastPti](Governor/GASTPTI/README.md) | the GASTPTI gas turbine-governor model
   [Tgov1](Governor/Tgov1/README.md) | the TGOV1 governor model
   [Hygov](Governor/HYGOV/README.md) | the HYGOV hydro turbine-governor model
+  [Hyg3](Governor/HYG3/README.md) | the HYG3 PID and double-derivative hydro governor model
+  [Hygovr](Governor/HYGOVR/README.md) | the HYGOVR lead-lag hydro governor model
+  [Ieeeg3](Governor/IEEEG3/README.md) | the IEEEG3 hydro turbine-governor model
+  [Ieesgo](Governor/IEESGO/README.md) | the IEESGO steam turbine-governor model
+  [Isogov1](Governor/ISOGOV1/README.md) | the ISOGOV1 isochronous steam turbine-governor model
+  [Pidgov](Governor/PIDGOV/README.md) | the PIDGOV hydro turbine-governor model
+  [Turczt](Governor/TURCZT/README.md) | the TURCZT Czech steam and hydro turbine-governor model
+  [Urgs3t](Governor/URGS3T/README.md) | the URGS3T gas turbine-governor model
+  [W2301](Governor/W2301/README.md) | the W2301 Woodward 2301 governor and turbine model
+  [Wpidhy](Governor/WPIDHY/README.md) | the WPIDHY Woodward PID hydro governor model
+  [Wsieg1](Governor/WSIEG1/README.md) | the WSIEG1 steam turbine-governor model
   [Ieeet1](Exciter/IEEET1/README.md) | the IEEET1 exciter model
   [Esdc1a](Exciter/ESDC1A/README.md) | the ESDC1A exciter model
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
+  [Esac1a](Exciter/ESAC1A/README.md) | the ESAC1A exciter model
+  [Esac3a](Exciter/ESAC3A/README.md) | the ESAC3A exciter model
+  [Esac4a](Exciter/ESAC4A/README.md) | the ESAC4A exciter model
+  [Esac5a](Exciter/ESAC5A/README.md) | the ESAC5A exciter model
+  [Esac7b](Exciter/ESAC7B/README.md) | the ESAC7B exciter model
+  [Esac8b](Exciter/ESAC8B/README.md) | the ESAC8B exciter model
+  [Esdc4b](Exciter/ESDC4B/README.md) | the ESDC4B exciter model
+  [Esst1a](Exciter/ESST1A/README.md) | the ESST1A exciter model
+  [Esst2a](Exciter/ESST2A/README.md) | the ESST2A exciter model
+  [Esst3a](Exciter/ESST3A/README.md) | the ESST3A exciter model
+  [Esst5b](Exciter/ESST5B/README.md) | the ESST5B exciter model
+  [Esst6b](Exciter/ESST6B/README.md) | the ESST6B exciter model
+  [Exeli](Exciter/EXELI/README.md) | the EXELI exciter model
+  [Rexs](Exciter/REXS/README.md) | the REXS exciter model
+  [Texs](Exciter/TEXS/README.md) | the TEXS exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
+  [Maxex2](Controller/MAXEX2/README.md) | the MAXEX2 over-excitation limiter model
+  [Pss2a](Stabilizer/PSS2A/README.md) | the PSS2A dual-input stabilizer model
+  [Pss4b](Stabilizer/PSS4B/README.md) | the PSS4B multi-band stabilizer model
+  [St2cut](Stabilizer/ST2CUT/README.md) | the ST2CUT dual-input stabilizer model
+  [Stab2a](Stabilizer/STAB2A/README.md) | the STAB2A power-sensitive stabilizer model
+  [Stab4](Stabilizer/STAB4/README.md) | the STAB4 power-sensitive stabilizer model
+  [Uel1](Controller/UEL1/README.md) | the UEL1 under-excitation limiter model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
 
 ### Subsystems

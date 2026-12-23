@@ -1,1 +1,6 @@
 add_subdirectory(IEEEST)
+add_subdirectory(PSS2A)
+add_subdirectory(PSS4B)
+add_subdirectory(ST2CUT)
+add_subdirectory(STAB2A)
+add_subdirectory(STAB4)
