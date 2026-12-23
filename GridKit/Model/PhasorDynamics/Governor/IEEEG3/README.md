@@ -1,0 +1,189 @@
+# IEEEG3
+
+IEEEG3 is the IEEE type 3 speed-governor model for hydro units, with a
+rate-limited gate servo, permanent and transient droop, and a linear turbine
+and penstock.
+
+## Notes
+
+- The smooth antiwindup lets $v$ creep past its limits, so the gate integrator
+  takes it through a clamp.
+- The IEEEG3D speed deadband is not modeled.
+
+## Block Diagram
+
+![IEEEG3 governor block diagram](../../../../../docs/Figures/PhasorDynamics/IEEEG3/diagram.png)
+
+Figure 1: IEEEG3 governor model. Figure courtesy of the
+[PowerWorld IEEEG3 model reference](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Governor%20IEEEG3_PTI%20and%20IEEEG3D.htm).
+
+## Model Parameters
+
+Symbol            | Units    | JSON    | Description                        | Typical Value | Note
+------------------|----------|---------|------------------------------------|---------------|---------
+$T^\mathrm{rate}$ | [MW]     | `Trate` | Turbine-rating power base          | 100.0         | Required
+$T_G$             | [s]      | `Tg`    | Gate servo time constant           | 0.2           |
+$T_P$             | [s]      | `Tp`    | Pilot servo valve time constant    | 0.04          |
+$U_O$             | [p.u./s] | `Uo`    | Maximum valve opening velocity     | 0.1           |
+$U_C$             | [p.u./s] | `Uc`    | Maximum valve closing velocity     | -0.1          | Negative
+$P^{\max}$        | [p.u.]   | `Pmax`  | Maximum gate opening               | 1.0           |
+$P^{\min}$        | [p.u.]   | `Pmin`  | Minimum gate opening               | 0.0           |
+$R_\mathrm{perm}$ | [p.u.]   | `Rperm` | Permanent droop                    | 0.05          |
+$R_\mathrm{temp}$ | [p.u.]   | `Rtemp` | Temporary droop                    | 0.3           |
+$T_R$             | [s]      | `Tr`    | Dashpot time constant              | 5.0           |
+$T_W$             | [s]      | `Tw`    | Water inertia time constant        | 1.0           |
+$a_{11}$          | [p.u.]   | `A11`   | Turbine flow coefficient of head   | 0.5           |
+$a_{13}$          | [p.u.]   | `A13`   | Turbine flow coefficient of gate   | 1.0           |
+$a_{21}$          | [p.u.]   | `A21`   | Turbine torque coefficient of head | 1.5           |
+$a_{23}$          | [p.u.]   | `A23`   | Turbine torque coefficient of gate | 1.0           |
+
+Omitted parameters default to the typical value.
+
+### Parameter Validation
+
+```math
+\begin{aligned}
+  \epsilon_T &= 10^{-3} \\
+  T &\leftarrow \max(T, \epsilon_T) \quad T \in \{T_G, T_P, T_R, T_W\} \\
+  T^\mathrm{rate} &> 0 \\
+  U_C &< 0 < U_O \\
+  P^{\min} &< P^{\max} \\
+  a_{11}, a_{23} &> 0
+\end{aligned}
+```
+
+Time constants below $\epsilon_T$ are raised to $\epsilon_T$ and logged as a
+warning. Every other condition is a configuration error.
+
+### Model Derived Parameters
+
+```math
+\begin{aligned}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{T^\mathrm{rate}} \\
+  T_\mathrm{lead} &= \left(a_{11} - \dfrac{a_{13}a_{21}}{a_{23}}\right)T_W \\
+  T_\mathrm{lag} &= a_{11}T_W
+\end{aligned}
+```
+
+## Model Ports
+
+Name    | Port   | Init    | Description
+--------|--------|---------|----------------------------------
+`speed` | Input  | Known   | Machine speed deviation
+`pref`  | Input  | Unknown | Active-power reference
+`paux`  | Input  | Known   | Auxiliary power input
+`pmech` | Output | Known   | Mechanical power output; required
+
+## Model Variables
+
+### Internal Variables
+
+#### Differential
+
+Symbol | Units    | Description                | Note
+-------|----------|----------------------------|----------------------------------
+$x_T$  | [p.u.]   | Turbine and penstock state | State 1 in Fig. 1; component base
+$v$    | [p.u./s] | Gate velocity              | State 2 in Fig. 1
+$g$    | [p.u.]   | Gate position              | State 3 in Fig. 1; component base
+$x_R$  | [p.u.]   | Transient droop state      | State 4 in Fig. 1; component base
+
+#### Algebraic
+
+Symbol         | Units  | Description      | Note
+---------------|--------|------------------|---------------------------------------
+$P_\mathrm{m}$ | [p.u.] | Mechanical power | System base; published through `pmech`
+
+### External Variables
+
+#### Differential
+
+None.
+
+#### Algebraic
+
+Symbol           | Units  | Description             | Note
+-----------------|--------|-------------------------|--------------------------------
+$\omega$         | [p.u.] | Machine speed deviation | Signal port `speed`
+$P^\mathrm{ref}$ | [p.u.] | Active-power reference  | Signal port `pref`; system base
+$P^\mathrm{aux}$ | [p.u.] | Auxiliary power input   | Signal port `paux`; system base
+
+## Model Equations
+
+Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../CommonMath.md#lead-lag).
+
+```math
+\begin{aligned}
+  e &= k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega - R_\mathrm{perm}g - R_\mathrm{temp}(g - x_R)
+\end{aligned}
+```
+
+### Internal Equations
+
+#### Differential
+
+```math
+\begin{aligned}
+  0 &= -\dot{x}_T + \dfrac{1}{T_\mathrm{lag}}(g - x_T) \\
+  0 &= -\dot{v} + \text{antiwindup}\left(v, \dfrac{1}{T_P}\left(\dfrac{e}{T_G} - v\right);\, U_C, U_O\right) \\
+  0 &= -\dot{g} + \text{antiwindup}\left(g, \text{clamp}(v;\, U_C, U_O);\, P^{\min}, P^{\max}\right) \\
+  0 &= -\dot{x}_R + \dfrac{1}{T_R}(g - x_R)
+\end{aligned}
+```
+
+#### Algebraic
+
+```math
+\begin{aligned}
+  0 &= -k_\mathrm{base} P_\mathrm{m} + a_{23}\,\text{leadlag}(g, x_T; T_\mathrm{lead}, T_\mathrm{lag})
+\end{aligned}
+```
+
+### External Equations
+
+None.
+
+## Initialization
+
+### Input Initialization
+
+```math
+\begin{aligned}
+  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
+  \omega &\leftarrow \text{machine speed deviation or 0} \\
+  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+\end{aligned}
+```
+
+### Internal Initialization
+
+All internal derivatives initialize to zero.
+
+```math
+\begin{aligned}
+  g &\leftarrow \dfrac{k_\mathrm{base}}{a_{23}}P_\mathrm{m} \\
+  x_T &\leftarrow g \\
+  x_R &\leftarrow g \\
+  v &\leftarrow \text{clamp}^{-1}(0;\, U_C, U_O)
+\end{aligned}
+```
+
+Initialization rejects $g$ outside $[P^{\min}, P^{\max}]$.
+
+### Output Initialization
+
+```math
+\begin{aligned}
+  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(\omega + R_\mathrm{perm}g + T_G v) - P^\mathrm{aux}
+\end{aligned}
+```
+
+The resolved values are written to attached signals and stay constant when
+unattached.
+
+## Monitors
+
+Monitor    | Units    | Description             | Note
+-----------|----------|-------------------------|-----------------------------
+`pmech`    | [p.u.]   | Mechanical power output | $P_\mathrm{m}$ (system base)
+`gate`     | [p.u.]   | Gate position           | $g$ (component base)
+`velocity` | [p.u./s] | Gate velocity           | $v$

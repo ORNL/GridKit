@@ -16,9 +16,12 @@ For the d–q reference frame:
 - Classical Generator (See [GenClassical](GenClassical/README.md))
 - Round Rotor (See [GENROU](GENROU/README.md))
 - Salient Rotor/Pole (See [GENSAL](GENSAL/README.md))
+- Two-Axis (See [GENPWTwoAxis](GENPWTwoAxis/README.md))
+- Round Rotor, Exponential Saturation (See [GENROE](GENROE/README.md))
+- Salient Rotor/Pole, Exponential Saturation (See [GENSAE](GENSAE/README.md))
+- Saturated Inductances (See [GENTPF](GENTPF/README.md))
+- Saturated Inductances, Current-Dependent Saturation (See [GENTPJ](GENTPJ/README.md))
 - GENPWS
-- GENTPF
-- GENTPJ
 - GENQEC
 
 ## Per-Unit Basis

@@ -1,0 +1,26 @@
+/**
+ * @file Wtgara.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the WTGARA aerodynamic model.
+ */
+
+#include "WtgaraImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Controller
+    {
+      template <typename scalar_type, typename index_type>
+      int Wtgara<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Wtgara: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Wtgara<double, long int>;
+      template class Wtgara<double, size_t>;
+    } // namespace Controller
+  } // namespace PhasorDynamics
+} // namespace GridKit
