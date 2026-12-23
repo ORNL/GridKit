@@ -6,8 +6,9 @@
 #include <sstream>
 #include <vector>
 
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SteadyState.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
+#include <GridKit/Model/SteadyState.hpp>
 #include <GridKit/Testing/Testing.hpp>
 #include <GridKit/Utilities/MapFromCsr.hpp>
 
@@ -15,19 +16,20 @@ namespace GridKit
 {
   namespace Testing
   {
-    namespace OPF = GridKit::OptimalPowerFlow;
-    namespace PD  = GridKit::PhasorDynamics;
+    namespace PD = GridKit::PhasorDynamics;
 
     /**
      * @brief Steady state of a two-bus PhasorDynamics case
      *
      * A machine with saturation and its controls at bus 1 supplies a load at bus 2.
      */
-    class PhasorDynamicsSystemTests
+    class SteadyStateTests
     {
-      using RealT = double;
-      using IdxT  = size_t;
-      using DataT = PD::SystemModelData<RealT, IdxT>;
+      using RealT        = double;
+      using IdxT         = size_t;
+      using DataT        = PD::SystemModelData<RealT, IdxT>;
+      using SystemT      = PD::SystemModel<RealT, IdxT>;
+      using SteadyStateT = Model::SteadyState<SystemT>;
 
     public:
       /// The derivatives equal central differences away from rest
@@ -35,11 +37,17 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        OPF::SteadyState steady_state(caseData());
+        SystemT      system(caseData());
+        SteadyStateT steady_state(&system);
         success *= steady_state.allocate() == 0;
         if (!success)
         {
           return success.report(__func__);
+        }
+
+        for (IdxT j = 0; j < steady_state.size(); j += 2)
+        {
+          steady_state.hold(j, 0.5);
         }
 
         std::vector<RealT> point(steady_state.x().getData(), steady_state.x().getData() + steady_state.size());
@@ -57,6 +65,9 @@ namespace GridKit
         std::copy(point.begin(), point.end(), steady_state.x().getData());
         std::copy(lambda.begin(), lambda.end(), steady_state.lambda().getData());
         success *= steady_state.evaluateJacobian() == 0 && steady_state.evaluateHessian(1.0) == 0;
+        success *= steady_state.evaluateGradient() == 0;
+
+        const std::vector<RealT> gradient(steady_state.gradient().getData(), steady_state.gradient().getData() + steady_state.size());
 
         const auto jacobian = MapFromCsr(steady_state.getCsrJacobian());
         const auto hessian  = MapFromCsr(steady_state.getCsrHessian());
@@ -69,6 +80,8 @@ namespace GridKit
           auto below  = point;
           above[col] += step;
           below[col] -= step;
+
+          success *= isEqual(gradient[col], (objective(steady_state, above) - objective(steady_state, below)) / (2.0 * step), tolerance);
 
           const auto g_above = constraints(steady_state, above);
           const auto g_below = constraints(steady_state, below);
@@ -128,20 +141,28 @@ namespace GridKit
         return found->second;
       }
 
-      static std::vector<RealT> constraints(OPF::SteadyState& steady_state, const std::vector<RealT>& point)
+      static RealT objective(SteadyStateT& steady_state, const std::vector<RealT>& point)
+      {
+        std::copy(point.begin(), point.end(), steady_state.x().getData());
+        steady_state.evaluateObjective();
+        return steady_state.f();
+      }
+
+      static std::vector<RealT> constraints(SteadyStateT& steady_state, const std::vector<RealT>& point)
       {
         std::copy(point.begin(), point.end(), steady_state.x().getData());
         steady_state.evaluateConstraints();
         return std::vector<RealT>(steady_state.g().getData(), steady_state.g().getData() + steady_state.sizeConstraints());
       }
 
-      /// Gradient of the constraints weighted by `lambda`
-      static std::vector<RealT> weightedGradient(OPF::SteadyState& steady_state, const std::vector<RealT>& point, const std::vector<RealT>& lambda)
+      /// Gradient of the objective and the constraints weighted by `lambda`
+      static std::vector<RealT> weightedGradient(SteadyStateT& steady_state, const std::vector<RealT>& point, const std::vector<RealT>& lambda)
       {
         std::copy(point.begin(), point.end(), steady_state.x().getData());
+        steady_state.evaluateGradient();
         steady_state.evaluateJacobian();
 
-        std::vector<RealT> gradient(point.size());
+        std::vector<RealT> gradient(steady_state.gradient().getData(), steady_state.gradient().getData() + point.size());
         const auto         jacobian = MapFromCsr(steady_state.getCsrJacobian());
         for (IdxT row = 0; row < jacobian.size(); ++row)
         {

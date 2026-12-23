@@ -1,13 +1,28 @@
 # Initialization
 
 `Initialization` writes the complete steady state of a PhasorDynamics case from an
-incomplete [state file](../../../GridKit/Model/PhasorDynamics/STATE.md). It holds
-each value that the file gives and solves for the others. The only constraints are
-the [PhasorDynamics system at steady state](../../../GridKit/Model/OptimalPowerFlow/PhasorDynamics/README.md).
+incomplete [state file](../../../GridKit/Model/PhasorDynamics/STATE.md). It finds the
+steady state closest to the values that the file gives:
 
-A `LoadZIP` takes its admittance from its initial current, so the file gives its `ir`
-and `ii`. An input without a signal that stays zero, such as `vs`, is not written.
-Neither are the devices of a subsystem.
+```math
+\begin{aligned}
+\min_{x = (y, u)} \quad & \frac{1}{2} \sum_{k \in \mathcal{G}} \left(x_k - \hat{x}_k\right)^2 \\
+\text{subject to} \quad & 0 = F(y, \dot{y} = 0, u)
+\end{aligned}
+```
+
+$F$ is the residual of the [PhasorDynamics](../../../GridKit/Model/PhasorDynamics/README.md)
+system and $y$ its state. $u$ is each input without a signal that initialization sets,
+such as `pref` of a governor or `vref` of an exciter. $\mathcal{G}$ is the set of given
+values $\hat{x}_k$. The objective is zero when the given values agree with the case.
+
+A value that the file omits is solved for. An omitted bus voltage starts at one p.u. and
+zero angle. If the given values allow several steady states, the result depends on this
+start.
+
+A `LoadZIP` takes its admittance from its initial current and voltage, so the file gives
+its `ir` and `ii` and the voltage of its bus. An input without a signal that stays zero,
+such as `vs`, is not written. Neither are the devices of a subsystem.
 
 ## TwoArea
 

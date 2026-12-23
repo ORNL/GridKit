@@ -3,6 +3,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -10,6 +11,7 @@
 
 #include <GridKit/Model/PhasorDynamics/Bus/BusDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentDataJSONParser.hpp>
+#include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
 #include <GridKit/Model/PhasorDynamics/SignalNode/SignalNodeDataJSONParser.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Utilities/Enum.hpp>
@@ -308,24 +310,12 @@ namespace GridKit
       }
 
       const auto& devices = state.at("devices");
-      applyDeviceState(devices, sm.branch);
-      applyDeviceState(devices, sm.regca);
-      applyDeviceState(devices, sm.reecb);
-      applyDeviceState(devices, sm.repca);
-      applyDeviceState(devices, sm.genrou);
-      applyDeviceState(devices, sm.gensal);
-      applyDeviceState(devices, sm.genclassical);
-      applyDeviceState(devices, sm.loadz);
-      applyDeviceState(devices, sm.loadzip);
-      applyDeviceState(devices, sm.gov);
-      applyDeviceState(devices, sm.esdc1a);
-      applyDeviceState(devices, sm.gastpti);
-      applyDeviceState(devices, sm.hygov);
-      applyDeviceState(devices, sm.exciter);
-      applyDeviceState(devices, sm.sexspti);
-      applyDeviceState(devices, sm.stabilizer);
-      applyDeviceState(devices, sm.constant_source);
-      applyDeviceState(devices, sm.function_source);
+
+      const auto apply_class = [&]<typename DataT>(auto, std::type_identity<DataT>, const auto&)
+      {
+        applyDeviceState(devices, sm.template devices<DataT>());
+      };
+      ComponentLibrary<RealT, IdxT>::forEach(apply_class);
 
       for (auto& subsystem : sm.subsystems)
       {

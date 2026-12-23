@@ -15,6 +15,7 @@ install(
         DataReader.hpp
         Evaluator.hpp
         OptimizationEvaluator.hpp
+        SteadyState.hpp
         VariableMonitor.hpp
         VariableMonitorController.hpp
   DESTINATION include/GridKit/Model)

@@ -4,6 +4,7 @@
 #include <istream>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <GridKit/Model/PhasorDynamics/Branch/BranchData.hpp>
@@ -134,6 +135,30 @@ namespace GridKit
       /// Hierarchical subsystems; devices may use buses of this system and
       /// its ancestors. System bases must match this system's.
       std::vector<SystemModelData> subsystems;
+
+      /// Devices with data of type `data_type`
+      template <typename data_type>
+      std::vector<data_type>& devices()
+      {
+        return std::get<std::vector<data_type>&>(std::tie(branch,
+                                                          regca,
+                                                          reecb,
+                                                          repca,
+                                                          genrou,
+                                                          gensal,
+                                                          genclassical,
+                                                          loadz,
+                                                          loadzip,
+                                                          gov,
+                                                          esdc1a,
+                                                          gastpti,
+                                                          hygov,
+                                                          exciter,
+                                                          sexspti,
+                                                          stabilizer,
+                                                          constant_source,
+                                                          function_source));
+      }
     };
 
     /**

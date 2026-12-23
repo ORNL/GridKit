@@ -13,16 +13,16 @@
 #include <nlohmann/json.hpp>
 
 #include <GridKit/Constants.hpp>
-#include <GridKit/Model/OptimalPowerFlow/PhasorDynamics/SteadyState.hpp>
 #include <GridKit/Model/PhasorDynamics/ComponentLibrary.hpp>
+#include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelDataJSONParser.hpp>
+#include <GridKit/Model/SteadyState.hpp>
 #include <GridKit/Solver/Optimization/IpoptInterface.hpp>
 #include <GridKit/Utilities/CliArgs/CliArgs.hpp>
 #include <GridKit/Utilities/Enum.hpp>
 #include <GridKit/Utilities/Logger/Logger.hpp>
 
-namespace OPF = GridKit::OptimalPowerFlow;
-namespace PD  = GridKit::PhasorDynamics;
+namespace PD = GridKit::PhasorDynamics;
 
 using GridKit::Utilities::CliArgs;
 using GridKit::Utilities::enum_name;
@@ -113,28 +113,38 @@ int runApplication(int argc, const char* argv[])
                 .required = true}};
   args.parseArgs(argc, argv);
 
-  auto data  = PD::parseSystemModelData(args["case-file"]());
-  json state = json::parse(std::ifstream(args["state-file"]()));
+  auto       data  = PD::parseSystemModelData(args["case-file"]());
+  const json given = json::parse(std::ifstream(args["state-file"]()));
+
+  // A bus voltage that is not given starts at one p.u. and zero angle
+  json state = {{"devices", json::object()}};
+  for (const auto& bus : data.bus)
+  {
+    state["buses"][std::to_string(bus.bus_id)] = {{"Vr", 1.0}, {"Vi", 0.0}};
+  }
+  state.merge_patch(given);
   PD::applyState(state, data);
 
-  OPF::SteadyState steady_state(data);
+  // The system writes no output files
+  data.monitor_sink.clear();
+
+  System                              system(data);
+  GridKit::Model::SteadyState<System> steady_state(&system);
   if (steady_state.allocate() != 0 || steady_state.initialize() != 0)
   {
     return 1;
   }
 
-  // Hold each given value
-  const auto entries = stateEntries(steady_state.system(), data);
+  const auto entries = stateEntries(system, data);
   for (const auto& [path, index] : entries)
   {
-    if (state.contains(path))
+    if (given.contains(path))
     {
-      steady_state.hold(index, state[path].get<double>());
+      steady_state.hold(index, given.at(path).get<double>());
     }
   }
 
   Ipopt::SmartPtr<Ipopt::IpoptApplication> app = IpoptApplicationFactory();
-  app->Options()->SetNumericValue("bound_relax_factor", 0.0);
   if (app->Initialize() != Ipopt::Solve_Succeeded)
   {
     return 1;
@@ -154,7 +164,6 @@ int runApplication(int argc, const char* argv[])
   }
 
   // The branch currents follow from the voltages
-  auto& system = steady_state.system();
   for (const auto& branch : data.branch)
   {
     auto& bus1 = *system.getBus(branch.buses.at(PD::BranchBuses::bus1));
