@@ -219,9 +219,9 @@ namespace GridKit
         RealT freq_on_{ZERO<RealT>};
 
         RealT q_feedback_gain_{ONE<RealT>};
-        RealT q_integral_gain_{ZERO<RealT>};
+        RealT q_integral_on_{ZERO<RealT>};
         RealT p_feedback_gain_{ONE<RealT>};
-        RealT p_integral_gain_{ZERO<RealT>};
+        RealT p_integral_on_{ZERO<RealT>};
 
         ScalarT freqref_set_{ONE<RealT>};
         ScalarT vref_set_{ONE<RealT>};

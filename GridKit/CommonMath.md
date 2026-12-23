@@ -341,26 +341,24 @@ The limits satisfy $\ell\le u$.
 
 ### Antiwindup
 
-The limits satisfy $\ell\le u$.
+For $\ell\le u$, supply the free rate $f$ including any time constant.
+Outward motion stops at the limit. Beyond it, the state returns even when $f=0$.
+
+The return gain is $\kappa=1\,\mathrm{s}^{-1}$. At zero drive the full
+small-signal response is recovered $h=5\times10^{-4}$ p.u. inside a limit.
+The width grows with the rate. The opposite limit releases fully at
+$|r|=1$, where the two terms in $w^6$ are equal.
 
 ```math
 \begin{aligned}
+  v &= f/\kappa, \qquad r=v/(\mu^2 h^3), \qquad w^6=h^6+(v/\mu^2)^2 \\
+  B(d,a) &= \left[1-\min(1,\max(0,d/a))^3\right]^3 \\
+  d_L &= x-\ell, \qquad d_U=u-x \\
+  b_L &= B(d_L,w)B(r,1), \qquad b_U=B(d_U,w)B(-r,1) \\
   \text{antiwindup}(x,f;\ell,u)
-    &=
-      \begin{cases}
-        f & \ell\lt x\lt u \\[0pt]
-        f & x\le\ell\ \land\ f\gt 0 \\[0pt]
-        f & x\ge u\ \land\ f\lt 0 \\[0pt]
-        0 & \text{otherwise}
-      \end{cases} \\[0pt]
-  \phi_L
-    &= \text{above}(x;\ell) \\[0pt]
-  \phi_U
-    &= \text{below}(x;u) \\[0pt]
-  \phi(x,f)
-    &= \phi_L\phi_U+(1-\phi_U)\sigma(-f)+(1-\phi_L)\sigma(f) \\[0pt]
-  \text{antiwindup}(x,f;\ell,u)
-    &\approx \phi(x,f)\,f
+    &= f(1-b_L)(1-b_U) \\
+    &\quad -\kappa d_L b_L[1-B(-v-d_L,h)] \\
+    &\quad +\kappa d_U b_U[1-B(v-d_U,h)]
 \end{aligned}
 ```
 

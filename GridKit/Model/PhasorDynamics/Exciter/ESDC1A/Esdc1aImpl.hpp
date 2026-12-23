@@ -585,7 +585,7 @@ namespace GridKit
 
         f[EFDP] = -efdp_dot + limited_efdp_rate;
         f[VC]   = -vc_dot + (ec - vc) / Tr_;
-        f[VR]   = -vr_dot + Math::antiwindup(vr, -vr + Ka_ * vhv, Vrmin_, Vrmax_) / Ta_;
+        f[VR]   = -vr_dot + Math::antiwindup(vr, (-vr + Ka_ * vhv) / Ta_, Vrmin_, Vrmax_);
         f[VF]   = -vf_dot + (-vf + Kf_ * limited_efdp_rate) / Tf1_;
         f[XLL]  = -xll_dot + (ev - xll) / Tb_;
         f[EV]   = -ev + ev_target;

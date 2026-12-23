@@ -623,7 +623,7 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        // Both response limits block outward motion and admit restoring motion.
+        // Beyond either limit, the valve admits restoring rates.
         struct AntiWindupCase
         {
           const char* label;
@@ -633,8 +633,8 @@ namespace GridKit
         };
 
         const std::array<AntiWindupCase, 4> antiwindup_cases{{
-            {"Vmax blocks an outward valve rate", 1.6, 1.85, 0.0},
-            {"Vmin blocks an outward valve rate", -0.45, -0.7, 0.0},
+            {"valve above Vmax", 1.6, 1.85, -0.5},
+            {"valve below Vmin", -0.45, -0.7, 0.5},
             {"Vmax admits a restoring valve rate", 1.6, 1.25, -1.0},
             {"Vmin admits a restoring valve rate", -0.45, -0.1, 1.0},
         }};

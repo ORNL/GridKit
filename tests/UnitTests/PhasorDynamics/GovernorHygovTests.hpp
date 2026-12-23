@@ -652,16 +652,16 @@ namespace GridKit
         success *= runResidualCases(data, 0.4, gate_velocity_cases);
 
         const std::array<ResidualCase, 4> gate_antiwindup_cases{{
-            {"Gmax blocks an outward desired-gate rate",
+            {"desired gate above Gmax",
              {},
              {{Internal::C, 1.2}, {Internal::RC, 0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
-            {"Gmin blocks an outward desired-gate rate",
+             {{Internal::C, -0.25}}},
+            {"desired gate below Gmin",
              {},
              {{Internal::C, -0.2}, {Internal::RC, -0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
+             {{Internal::C, 0.25}}},
             {"Gmax admits a restoring desired-gate rate",
              {},
              {{Internal::C, 1.2}, {Internal::RC, -0.2}},
@@ -675,8 +675,7 @@ namespace GridKit
         }};
         success *= runResidualCases(data, 0.4, gate_antiwindup_cases);
 
-        // At alpha = 1, a blocked desired-gate row has derivative coefficient
-        // -1 and no RC dependence, independently of either Jacobian backend.
+        // Above Gmax the return rate has slope -1 and no RC dependence.
         {
           using DepVar = DependencyTracking::Variable;
 
@@ -691,7 +690,7 @@ namespace GridKit
           const auto& dependencies =
               blocked.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)].getDependencies();
           const DepVar::DependencyMap expected{{
-              {2 * static_cast<size_t>(Internal::C), 0.0},      // @todo Remove these
+              {2 * static_cast<size_t>(Internal::C), -1.0},
               {2 * static_cast<size_t>(Internal::C) + 1, -1.0}, // @todo Remove these
               {2 * static_cast<size_t>(Internal::RC), 0.0},     // @todo Remove these
           }};

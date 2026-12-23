@@ -535,10 +535,9 @@ namespace GridKit
         const ScalarT omega = ws[OMEGA];
         const ScalarT pref  = this->toComponentBase(ws[PREF]);
 
-        const ScalarT valve_target =
-            Math::antiwindup(xvalve, vlv - xvalve, Vmin_, Vmax_);
+        const ScalarT valve_rate = Math::antiwindup(xvalve, (vlv - xvalve) / T1_, Vmin_, Vmax_);
 
-        f[XVALVE] = -xvalve_dot + s_valve_ * valve_target / T1_;
+        f[XVALVE] = -xvalve_dot + s_valve_ * valve_rate;
         f[XFLOW]  = -xflow_dot + (-xflow + xvalve) / T2_;
         f[XTEMP]  = -xtemp_dot + (-xtemp + xflow) / T3_;
         f[VLOAD]  = -omega + R_ * (pref - vload);

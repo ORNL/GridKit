@@ -153,6 +153,17 @@ namespace GridKit
           }
         }
 
+        // Below nominal speed the valve is driven past its upper limit.
+        // The return rate is independent of the steam-bowl time constant.
+        gen.y().getData()[1] = -0.01;
+        gen.y().setDataUpdated();
+        y[1]  = 1.1;
+        yp[1] = 0.0;
+        gov.y().setDataUpdated();
+        gov.yp().setDataUpdated();
+        success *= (gov.evaluateResidual() == 0);
+        success *= isEqual(gov.getResidual().getData()[1], static_cast<ScalarT>(-0.1), tol_);
+
         return success.report(__func__);
       }
 

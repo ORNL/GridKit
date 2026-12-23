@@ -127,11 +127,11 @@ The initialized constant $s^{\mathrm{valve}}$ is defined under
 \begin{aligned}
   0 &=
     -\dot{x}_V
-    + \dfrac{s^{\mathrm{valve}}}{T_1}
-      \text{antiwindup}\!(
-        x_V,V-x_V;
+    + s^{\mathrm{valve}}
+      \text{antiwindup}\left(
+        x_V,\dfrac{1}{T_1}(V-x_V);
         V^{\min},V^{\max}
-      ) \\
+      \right) \\
   0 &=
     -\dot{x}_F
     + \dfrac{1}{T_2}(-x_F+x_V) \\

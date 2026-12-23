@@ -340,22 +340,53 @@ namespace GridKit
         const ScalarT above_limit = scalar(3.2);
         const ScalarT below_limit = scalar(-0.2);
 
-        const ScalarT f_positive        = scalar(0.03);
-        const ScalarT f_negative        = -f_positive;
-        const ScalarT blocked_tolerance = f_positive * scalar(kSmoothTolerance);
+        const ScalarT zero = scalar(0.0);
+        for (const ScalarT f : {scalar(0.001), scalar(0.03), scalar(100.0)})
+        {
+          success *= within(Math::antiwindup(inside, f, limit_min, limit_max), f, scalar(kRoundoffTolerance));
+          success *= (Math::antiwindup(limit_max, f, limit_min, limit_max) == zero);
+          success *= (Math::antiwindup(limit_min, -f, limit_min, limit_max) == zero);
+          success *= within(Math::antiwindup(limit_max, -f, limit_min, limit_max), -f, f * scalar(kSmoothTolerance));
+          success *= within(Math::antiwindup(limit_min, f, limit_min, limit_max), f, f * scalar(kSmoothTolerance));
+        }
 
-        success *= (std::abs(Math::antiwindup(inside, f_positive, limit_min, limit_max)
-                             - Math::indicator(inside, f_positive, limit_min, limit_max) * f_positive)
-                    < scalar(kRoundoffTolerance));
+        // A stronger outward drive must not slow the approach to a limit.
+        const ScalarT near  = limit_max - scalar(0.01);
+        const ScalarT slow  = Math::antiwindup(near, scalar(2.0), limit_min, limit_max);
+        const ScalarT fast  = Math::antiwindup(near, scalar(5.0), limit_min, limit_max);
+        success            *= (zero < slow && slow <= fast && fast < scalar(5.0));
+        success            *= (Math::antiwindup(near, scalar(-5.0), limit_min, limit_max) == scalar(-5.0));
+        success            *= (Math::antiwindup(inside, scalar(1.0), limit_min, std::numeric_limits<RealT>::max()) == scalar(1.0));
 
-        success *= (std::abs(Math::antiwindup(above_limit, f_positive, limit_min, limit_max)) < blocked_tolerance);
-        success *= within(Math::antiwindup(above_limit, f_negative, limit_min, limit_max),
-                          f_negative,
-                          blocked_tolerance);
-        success *= (std::abs(Math::antiwindup(below_limit, f_negative, limit_min, limit_max)) < blocked_tolerance);
-        success *= within(Math::antiwindup(below_limit, f_positive, limit_min, limit_max),
-                          f_positive,
-                          blocked_tolerance);
+        // The opposite limit must release even when the transitions overlap.
+        const RealT band  = 5.0e-4;
+        success          *= (Math::antiwindup(zero, scalar(3.0e-5), -band, band)
+                    < Math::antiwindup(zero, scalar(5.0e-5), -band, band));
+
+        // A state outside the limits returns even without a drive.
+        for (const ScalarT f : {scalar(-0.03), zero, scalar(0.03)})
+        {
+          success *= (Math::antiwindup(above_limit, f, limit_min, limit_max) < zero);
+          success *= (Math::antiwindup(below_limit, f, limit_min, limit_max) > zero);
+          success *= (Math::antiwindup(inside, f, inside, inside) == zero);
+        }
+        success *= (Math::antiwindup(limit_max, zero, limit_min, limit_max) == zero);
+        success *= (Math::antiwindup(limit_min, zero, limit_min, limit_max) == zero);
+
+        // A binding upper limit restores perturbations in the state or limit.
+        using Variable = GridKit::DependencyTracking::Variable;
+        const Variable state{1.0, 0};
+        const Variable bound{1.0, 1};
+        const auto     rate  = Math::antiwindup(state, Variable{1.0}, -bound, bound);
+        success             *= isEqual(rate.getDependencies(), Variable::DependencyMap{{0, -1.0}, {1, 1.0}}, kRoundoffTolerance);
+
+        // Small initialization errors should have little effect at a limit.
+        // Farther inside, the free rate must pass unchanged.
+        const Variable drive{0.0, 0};
+        const auto     near_limit  = Math::antiwindup(Variable{1.0 - 5.0e-5}, drive, -1.0, 1.0);
+        const auto     interior    = Math::antiwindup(Variable{1.0 - 5.0e-4}, drive, -1.0, 1.0);
+        success                   *= isEqual(near_limit.getDependencies(), Variable::DependencyMap{{0, 0.0}}, kSmoothTolerance);
+        success                   *= isEqual(interior.getDependencies(), Variable::DependencyMap{{0, 1.0}}, kRoundoffTolerance);
 
         return success.report(__func__);
       }

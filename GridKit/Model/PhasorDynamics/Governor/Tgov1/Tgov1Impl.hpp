@@ -304,7 +304,7 @@ namespace GridKit
         const ScalarT pturb = Math::leadlag(pv, xturb, T2_, T3_);
 
         f[XTURB] = -xturb_dot + (pv - xturb) / T3_;
-        f[PV]    = -pv_dot + Math::antiwindup(pv, -pv + (pref - omega) / R_, Pvmin_, Pvmax_) / T1_;
+        f[PV]    = -pv_dot + Math::antiwindup(pv, (-pv + (pref - omega) / R_) / T1_, Pvmin_, Pvmax_);
         f[PM]    = -this->toComponentBase(pmech) + pturb - Dt_ * omega;
 
         return 0;

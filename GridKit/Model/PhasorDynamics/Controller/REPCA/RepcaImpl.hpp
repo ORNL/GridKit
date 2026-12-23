@@ -753,9 +753,9 @@ namespace GridKit
         const ScalarT pfreq  = droop(ef, Ddn_, Dup_);
 
         const ScalarT q_pi_rate = q_feedback_gain_ * (qpi - Math::clamp(xqpi, Qmin_, Qmax_))
-                                  + Math::antiwindup(xqpi, q_integral_gain_ * erqlim, Qmin_, Qmax_);
+                                  + q_integral_on_ * Math::antiwindup(xqpi, Ki_ * erqlim, Qmin_, Qmax_);
         const ScalarT p_pi_rate = p_feedback_gain_ * (ppi - Math::clamp(xppi, Pmin_, Pmax_))
-                                  + Math::antiwindup(xppi, p_integral_gain_ * eplim, Pmin_, Pmax_);
+                                  + p_integral_on_ * Math::antiwindup(xppi, Kig_ * eplim, Pmin_, Pmax_);
 
         f[VMEAS]      = -vmeas_dot + (vctrl - vmeas) / Tfltr_;
         f[QMEAS]      = -qmeas_dot + (q - qmeas) / Tfltr_;
@@ -921,21 +921,10 @@ namespace GridKit
         ref_off_   = ONE<RealT> - ref_on_;
         freq_on_   = Freqflag_ ? ONE<RealT> : ZERO<RealT>;
 
-        q_feedback_gain_ = ZERO<RealT>;
-        q_integral_gain_ = Ki_;
-        if (Kp_ > ZERO<RealT>)
-        {
-          q_feedback_gain_ = Ki_ / Kp_;
-          q_integral_gain_ = ZERO<RealT>;
-        }
-
-        p_feedback_gain_ = ZERO<RealT>;
-        p_integral_gain_ = Kig_;
-        if (Kpg_ > ZERO<RealT>)
-        {
-          p_feedback_gain_ = Kig_ / Kpg_;
-          p_integral_gain_ = ZERO<RealT>;
-        }
+        q_feedback_gain_ = Kp_ > ZERO<RealT> ? Ki_ / Kp_ : ZERO<RealT>;
+        q_integral_on_   = Kp_ > ZERO<RealT> ? ZERO<RealT> : ONE<RealT>;
+        p_feedback_gain_ = Kpg_ > ZERO<RealT> ? Kig_ / Kpg_ : ZERO<RealT>;
+        p_integral_on_   = Kpg_ > ZERO<RealT> ? ZERO<RealT> : ONE<RealT>;
       }
 
       /**

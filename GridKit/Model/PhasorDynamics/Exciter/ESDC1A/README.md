@@ -245,13 +245,11 @@ Define the pre-limit exciter field-voltage rate and its limited value:
       \right) \\
   0 &=
     -\dot{V}_R
-    + \dfrac{1}{T_A}
-      \text{antiwindup}
-      (
+    + \text{antiwindup}\left(
         V_R,\;
-        -V_R + K_A V_{\mathrm{HV}};\,
+        \dfrac{1}{T_A}(-V_R + K_A V_{\mathrm{HV}});\,
         V_R^{\min}, V_R^{\max}
-      ) \\
+      \right) \\
   0 &=
     -\dot{V}_F
     + \dfrac{1}{T_{F1}}

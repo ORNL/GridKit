@@ -1086,8 +1086,7 @@ namespace GridKit
         }
 
         {
-          // Saturated probes sit beyond their limit by a margin, so a blocked
-          // gate contributes nothing and an admitted gate passes the full rate.
+          // The voltage command returns from outside [0.4, 1.6].
           auto data                      = makeResidualData();
           data.parameters[Params::QFlag] = true;
           data.parameters[Params::VFlag] = true;
@@ -1097,9 +1096,9 @@ namespace GridKit
           data.parameters[Params::Qmax]  = 3.0;
 
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
-              {2.2, 1.0, 0.0},
+              {2.2, 1.0, -0.6},
               {2.2, -1.0, -0.8},
-              {-0.2, -1.0, 0.0},
+              {-0.2, -1.0, 0.6},
               {-0.2, 1.0, 0.8},
               {1.0, 1.0, 0.8},
           }};
@@ -1133,9 +1132,9 @@ namespace GridKit
 
           const RealT                         ipcmd_system = std::sqrt(static_cast<RealT>(2.0)) / 2.0;
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
-              {1.0, 1.6, 0.0},
+              {1.0, 1.6, -0.5},
               {1.0, 0.4, -0.6},
-              {-1.0, 0.4, 0.0},
+              {-1.0, 0.4, 0.5},
               {-1.0, 1.6, 0.6},
               {0.0, 1.6, 0.6},
           }};
@@ -1159,7 +1158,8 @@ namespace GridKit
             success *= (fixture.evaluate() == 0);
             success *= residualsMatch(fixture.reecb,
                                       {{Vars::XPIV, test_case.expected}},
-                                      "voltage-control antiwindup");
+                                      "voltage-control antiwindup",
+                                      kCircleTol);
           }
         }
 
@@ -1345,12 +1345,11 @@ namespace GridKit
         }
 
         {
-          // Saturated probes sit beyond their limit by a margin, so a blocked
-          // gate contributes nothing and an admitted gate passes the full rate.
+          // Power order limits are 0.1 and 1.4.
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
-              {2.0, 1.0, 0.0},
+              {2.0, 1.0, -0.6},
               {2.0, -1.0, -0.5},
-              {-0.4, -1.0, 0.0},
+              {-0.4, -1.0, 0.5},
               {-0.4, 1.0, 0.6},
               {0.5, 1.0, 0.6},
           }};

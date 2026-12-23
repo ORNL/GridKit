@@ -522,12 +522,10 @@ namespace GridKit
           qrate0 = sdip0 * Math::antiwindup(Kqp_ * eq0 + xpiq0, Kqi_ * eq0, Vmin_, Vmax_);
         }
 
-        const ScalarT vstate0{Kvp_ * epiv0 + xpiv0};
-        const ScalarT vderiv0{Kvi_ * epiv0};
-        RealT         vrate0 = ZERO<RealT>;
+        RealT vrate0 = ZERO<RealT>;
         if (QFlag_)
         {
-          vrate0 = sdip0 * static_cast<RealT>(awband(vstate0, vderiv0, ScalarT{iqmax0}));
+          vrate0 = sdip0 * Math::antiwindup(Kvp_ * epiv0 + xpiv0, Kvi_ * epiv0, -iqmax0, iqmax0);
         }
 
         const RealT iqbase0     = Math::clamp(Kvp_ * epiv0 + xpiv0, -iqmax0, iqmax0);
@@ -886,7 +884,7 @@ namespace GridKit
         const ScalarT iq_limit    = pq_on_ * capacity + pq_off_ * Imax_;
         const ScalarT ip_limit    = pq_on_ * Imax_ + pq_off_ * capacity;
         const ScalarT q_pi_rate   = q_pi_on_ * sdip * Math::antiwindup(q_pi_state, Kqi_ * eq, Vmin_, Vmax_);
-        const ScalarT v_pi_rate   = q_on_ * sdip * awband(v_pi_state, Kvi_ * epiv, iq_limit);
+        const ScalarT v_pi_rate   = q_on_ * sdip * Math::antiwindup(v_pi_state, Kvi_ * epiv, -iq_limit, iq_limit);
         const ScalarT qv_rate     = q_off_ * sdip * (qref / vsafe - qv) / Tiq_;
         const ScalarT pord_rate   = sdip * Math::antiwindup(pord, rpord, Pmin_, Pmax_);
         const ScalarT iqv_target  = Math::clamp(kqv_ * verr, Iql1_, Iqh1_);
@@ -940,31 +938,6 @@ namespace GridKit
         assert(lower < ZERO<RealT> && ZERO<RealT> < upper);
         return rate
                / (ONE<RealT> + Math::ramp(rate / upper - ONE<RealT>) + Math::ramp(rate / lower - ONE<RealT>));
-      }
-
-      /**
-       * @brief Smooth anti-windup derivative within a moving symmetric band
-       *
-       * Math::antiwindup over [-band, band] with a band edge that is an
-       * algebraic quantity, so differentiation carries the band's own
-       * contributions through the gate.
-       *
-       * @param[in] state Limited PI state.
-       * @param[in] rate Pre-limit derivative of state.
-       * @param[in] band Nonnegative symmetric band edge.
-       * @return Anti-windup-limited derivative.
-       *
-       * @todo Fold moving-limit support into Math::antiwindup in CommonMath.
-       */
-      template <typename scalar_type, typename index_type>
-      [[gnu::always_inline]] inline scalar_type
-      Reecb<scalar_type, index_type>::awband(ScalarT state, ScalarT rate, ScalarT band)
-      {
-        const ScalarT above_min = Math::above(state, -band);
-        const ScalarT below_max = Math::below(state, band);
-        return (above_min * below_max + (ONE<RealT> - below_max) * Math::sigmoid(-rate)
-                + (ONE<RealT> - above_min) * Math::sigmoid(rate))
-               * rate;
       }
 
       /**

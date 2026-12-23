@@ -161,9 +161,6 @@ namespace GridKit
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
 
-        /// Smooth anti-windup derivative within a moving symmetric band.
-        [[gnu::always_inline]] static inline ScalarT awband(ScalarT state, ScalarT rate, ScalarT band);
-
         /// Smooth nonnegative root of a current-circle squared radius.
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT sqrtramp(ValueT x);

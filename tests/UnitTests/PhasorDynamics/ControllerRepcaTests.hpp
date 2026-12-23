@@ -786,6 +786,19 @@ namespace GridKit
                                    variableName(variable));
         }
 
+        // With no proportional gain, the two integrators use Ki and Kig directly.
+        auto data                    = makeResidualData();
+        data.parameters[Params::Kp]  = 0.0;
+        data.parameters[Params::Kpg] = 0.0;
+        Fixture<ScalarT> integral(data);
+        integral.attachAllInputs();
+        setAnswerKeyInputs(integral);
+        success *= integral.prepare(0.0, 0.0);
+        setState(integral.repca, {{Vars::SFRZ, 1.0}, {Vars::XQPI, 0.2}, {Vars::ERQLIM, 0.2}, {Vars::XPPI, 1.1}, {Vars::EPLIM, 0.5}});
+        setDerivative(integral.repca, {{Vars::XQPI, 0.0}, {Vars::XPPI, 0.0}});
+        success *= (integral.repca.evaluateResidual() == 0);
+        success *= residualsMatch(integral.repca, {{Vars::XQPI, 0.6}, {Vars::XPPI, 0.9}}, "integral control");
+
         return success.report(__func__);
       }
 

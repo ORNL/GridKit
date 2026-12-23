@@ -368,13 +368,12 @@ namespace GridKit
     /**
      * @brief Smooth anti-windup limited derivative
      *
-     * Applies the smooth anti-windup indicator gate to a pre-limit derivative.
-     * The returned value approximates the conditional-integration rule that
-     * passes interior dynamics, passes restoring motion from saturated limits,
-     * and blocks motion that would push further into saturation.
+     * Blends the free derivative with feedback toward each limit. An outward
+     * derivative stops at the limit, and a state beyond it returns even when
+     * the free derivative vanishes. The blend is twice continuously differentiable.
      *
      * @tparam ScalarT - Scalar data type
-     * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
+     * @tparam LimitT - Real parameter or differentiable limit
      *
      * @param[in] x - Limited state or limited output signal
      * @param[in] f - Pre-limit derivative
@@ -382,14 +381,46 @@ namespace GridKit
      * @param[in] limit_max - Maximum limit
      * @return Smooth anti-windup limited derivative
      */
-    template <class ScalarT, typename RealT>
+    template <class ScalarT, typename LimitT>
     __attribute__((always_inline)) inline ScalarT antiwindup(
         const ScalarT x,
         const ScalarT f,
-        const RealT   limit_min,
-        const RealT   limit_max)
+        const LimitT  limit_min,
+        const LimitT  limit_max)
     {
-      return indicator(x, f, limit_min, limit_max) * f;
+      using RealT = typename GridKit::ScalarTraits<ScalarT>::RealT;
+      assert(limit_min <= limit_max);
+
+      // Distance inside a limit for full small-signal response at zero drive [p.u.].
+      constexpr RealT h    = 5.0e-4;
+      constexpr RealT gain = ONE<RealT>; // Return gain [1/s]
+      const ScalarT   rate = f / gain;
+
+      // The width cubed grows with the rate. Release the opposite limit by
+      // |r| = 1 so overlapping transitions cannot slow a stronger drive.
+      const ScalarT r     = rate / (MU<RealT> * MU<RealT> * h * h * h);
+      const ScalarT width = h * std::exp(std::log1p(r * r) / 6);
+
+      // Clip before cubing to keep large limits finite.
+      const auto block = [](const ScalarT x, const auto w)
+      {
+        const auto positive = [](const ScalarT v)
+        {
+          return HALF<RealT> * v + std::abs(HALF<RealT> * v);
+        };
+        const ScalarT z = ONE<RealT> - positive(w - positive(x)) / w;
+        const ScalarT b = ONE<RealT> - z * z * z;
+        return b * b * b;
+      };
+
+      const ScalarT lower   = x - limit_min;
+      const ScalarT upper   = limit_max - x;
+      const ScalarT block_l = block(lower, width) * block(r, ONE<RealT>);
+      const ScalarT block_u = block(upper, width) * block(-r, ONE<RealT>);
+
+      return f * (ONE<RealT> - block_l) * (ONE<RealT> - block_u)
+             - gain * lower * block_l * (ONE<RealT> - block(-rate - lower, h))
+             + gain * upper * block_u * (ONE<RealT> - block(rate - upper, h));
     }
 
     /**
