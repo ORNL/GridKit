@@ -12,12 +12,12 @@
   `rel_tol`            | Relative solver tolerance (default: 1.0e-7)
   `abs_tol`            | Absolute solver tolerance override (default: 1.0e-9)
   `dt_fixed`           | Fixed solver time step size, or 0 for adaptive stepping (default: 0)
-  `max_steps`          | Maximum number of solver time steps, 0 for the IDA default, or a negative number for unlimited steps (default: 0)
+  `max_steps`          | Maximum number of solver time steps, 0 for the IDA default, or a negative number for unlimited steps (default: 10000)
   `max_order`          | Maximum IDA integration method order from 1 to 5 (default: 5; fixed stepping is capped at 2)
   `consistent_ic_type` | IDA consistent initial condition calculation type; one of { "y", "ya_ydp" } (default: "ya_ydp")
   `events`             | An array of event groups (see [Events](#events) below)
   `output_file`        | Path to output (CSV) file (optional)
-  `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Event times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
+  `output_layout`      | Layout of `output_file`; one of { "wide", "long" } (default: "wide"). "long" writes one row per variable and sample. Branch-switching times are written twice, before and after the event, so use `sample` rather than `t` to identify a sample. Not supported with `reference_file`
   `reference_file`     | A string containing the name of the case (optional)
   `error_type`         | One of { "relative" (default), "absolute" }
   `error_tolerance`    | A floating-point value for highest allowable total error (default: 1.0e-4)
@@ -41,6 +41,5 @@ Each event group describes a system event that occurs at a given time point
   `fall_time`        | Time in seconds for "fault_off" to fall from 90% to 10%
   `device`           | `id` of the branch to put in service ("in_service") or take out of service ("out_of_service"), in the top-level system or any subsystem
 
-Each [sigmoid](../../GridKit/CommonMath.md#logistic-function) is centered at `time`.
-Both durations are optional and must be positive. They default to
-$2\ln(9)/(16\,\mathrm{MU})$ seconds (about 1.144 ms at `MU = 240`).
+A fault is a [smooth](../../GridKit/Model/PhasorDynamics/Bus/README.md#algebraic-2) change of the bus
+admittance, centered at `time`. Both durations are positive and default to 1 ms.

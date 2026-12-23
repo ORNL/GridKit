@@ -346,7 +346,8 @@ namespace AnalysisManager
      * @brief Run the IDA solver and optionally produce monitor output every `dt_monitor`.
      *
      * When `dt_monitor` is zero, the simulation runs directly to the final
-     * time. The final time is always solved and monitored.
+     * time. The final time is always solved and monitored. Another call
+     * continues from `tf` without a restart.
      */
     template <class ScalarT, typename IdxT>
     int Ida<ScalarT, IdxT>::runSimulation(RealT tf, RealT dt_monitor, const std::optional<StepCallback> step_callback)
@@ -363,23 +364,6 @@ namespace AnalysisManager
       t_init_ = tf;
 
       return retval;
-    }
-
-    /// Land on a prescribed time without restarting IDA or losing its step history.
-    template <class ScalarT, typename IdxT>
-    void Ida<ScalarT, IdxT>::runToStop(RealT tf, RealT dt_monitor, std::optional<StepCallback> step_callback)
-    {
-      if (tf != t_init_)
-      {
-        checkOutput(IDASetStopTime(solver_, tf), "IDASetStopTime");
-        runSimulation(tf, dt_monitor, step_callback);
-        t_init_ = tf;
-        // Preserve the two monitor samples at each event, even when the state is continuous.
-        if (model_->monitoring())
-        {
-          model_->printMonitoredVariables();
-        }
-      }
     }
 
     template <class ScalarT, typename IdxT>

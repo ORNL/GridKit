@@ -228,9 +228,10 @@ int main()
     out << "\n";
   };
 
+  bus10.setFault(true, 0.0, 1e-5, 1.0, 1e-5);
+  bus10.clearFault(1.1, 1e-5);
+
   // Set up simulation
-  bus10.setFault(true, 0.0, 1e-5, 1.0);
-  bus10.clearFault(1.1);
   Ida<scalar_type, index_type> ida(&sys);
   ida.configureSimulation();
 
@@ -241,23 +242,25 @@ int main()
   const auto*                  y = sys.y().getData();
   const std::vector<real_type> initial(y, y + sys.y().getSize());
 
-  // Check the operating point before the fault begins to affect the bus.
-  ida.runToStop(0.75, dt, output_cb);
+  // Check that the initial operating point is preserved before the fault.
+  ida.runSimulation(0.75, dt, output_cb);
   y = sys.y().getData();
   for (index_type i = 0; i < sys.y().getSize(); ++i)
   {
     success *= isEqual(y[i], initial[i], 1e-4);
   }
 
-  const auto omega_index = static_cast<index_type>(GenrouInternalVariables::OMEGA);
-  ida.runToStop(1.0, dt, output_cb);
-  const real_type speed = 1.0 + gen10.y().getData()[omega_index];
-  ida.runToStop(1.1, dt, output_cb);
+  ida.setStopTime(1.0);
+  ida.runSimulation(1.0, dt, output_cb);
+  ida.setStopTime(1.1);
+  ida.runSimulation(1.1, dt, output_cb);
 
-  // Pm = 0.5 pu, H = 3 s. Neglect electrical output and damping during the fault.
-  const real_type omega_ref  = std::sqrt(speed * speed + 0.5 * 0.1 / 3.0) - 1.0;
-  success                   *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
-  success                   *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
+  // Pm = 0.5 pu, H = 3 s; neglect electrical output and damping during the fault.
+  using Variable               = GenrouInternalVariables;
+  const auto      omega_index  = static_cast<index_type>(Variable::OMEGA);
+  const real_type omega_ref    = std::sqrt(1.0 + 0.5 * 0.1 / 3.0) - 1.0;
+  success                     *= std::hypot(bus10.Vr(), bus10.Vi()) < 1e-3;
+  success                     *= isEqual(gen10.y().getData()[omega_index], omega_ref, 5e-5);
 
   ida.runSimulation(10.0, dt, output_cb);
   real_type stop = static_cast<real_type>(clock());
@@ -270,7 +273,6 @@ int main()
 
   Log::summary() << "Complete in " << (stop - start) / CLOCKS_PER_SEC << " seconds\n";
 
-  // Reference generated with setTolerance(1e-10), setMaxSteps(10000) and initializeSimulation(0.0, true).
   auto error_set = GridKit::Testing::compareCSV(
       "TenGenGenrou_Results.csv",
       "reference/TenGenGenrou.ref.csv",

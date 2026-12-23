@@ -151,13 +151,13 @@ namespace GridKit
         }
 
         // A zero fault impedance is rejected
-        success *= bus.setFault(true, 0.0, 0.0, 4.0) != 0;
+        success *= bus.setFault(true, 0.0, 0.0, 4.0, 0.010) != 0;
         success *= bus.clearFault(4.0, 0.0) != 0;
 
         // An infinite bus cannot be faulted
         PhasorDynamics::BusInfinite<ScalarT, IdxT> bus_inf;
-        success *= bus_inf.setFault(true, R, X, 1.0) != 0;
-        success *= bus_inf.clearFault(2.0) != 0;
+        success *= bus_inf.setFault(true, R, X, 1.0, 0.010) != 0;
+        success *= bus_inf.clearFault(2.0, 0.010) != 0;
 
         return success.report(__func__);
       }
@@ -178,7 +178,7 @@ namespace GridKit
         PhasorDynamics::Bus<DependencyTracking::Variable, IdxT> dependency_tracking_bus(Vr, Vi);
         dependency_tracking_bus.allocate();
         dependency_tracking_bus.initialize();
-        dependency_tracking_bus.setFault(true, R, X, 1.0);
+        dependency_tracking_bus.setFault(true, R, X, 1.0, 0.010);
         dependency_tracking_bus.updateTime(1.0, 0.0);
         dependency_tracking_bus.evaluateResidual();
 
@@ -198,8 +198,8 @@ namespace GridKit
         PhasorDynamics::Bus<ScalarT, IdxT> bus(1.0, 2.0);
         bus.allocate();
         bus.initialize();
-        bus.setFault(true, R, X, 1.0);
-        bus.clearFault(2.0);
+        bus.setFault(true, R, X, 1.0, 0.010);
+        bus.clearFault(2.0, 0.010);
         bus.updateTime(1.0, 0.0);
         bus.evaluateResidual();
         bus.evaluateJacobian();

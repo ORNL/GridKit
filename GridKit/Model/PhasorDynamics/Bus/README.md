@@ -69,18 +69,20 @@ None.
 
 #### Algebraic
 
-Let $\mathcal{D}$ denote the components connected to the bus. At each time $t$,
-start with $Y_f = G_f + jB_f = 0$ and apply the fault events in chronological order
-using the [CommonMath sigmoid](../../../CommonMath.md#logistic-function).
+Let $\mathcal{D}$ denote the components connected to the bus. Fault events
+$k = 1, \dots, N$ in time order move the fault admittance $Y_f = G_f + jB_f$ with the
+[CommonMath sigmoid](../../../CommonMath.md#logistic-function) $\sigma$.
 
 ```math
 \begin{aligned}
-Y_f &\leftarrow Y_f + \sigma\!\left(\frac{2\ln(9)}{\mu}\frac{t-t_e}{\tau_e}\right)(Y_e-Y_f)
+Y_0 &= 0 \\
+Y_k &= Y_{k-1} + \sigma\left(\dfrac{2\ln 9}{\mu}\dfrac{t-t_k}{\tau_k}\right)\left(Y_{e,k}-Y_{k-1}\right) \\
+Y_f &= Y_N
 \end{aligned}
 ```
 
-On application, $Y_e=1/(R_f+jX_f)$ and $\tau_e$ is the 10–90% `rise_time`.
-On clearing, $Y_e=0$ and $\tau_e$ is the 90–10% `fall_time`.
+An applied fault has $Y_{e,k} = 1/(R_f + jX_f)$ and the 10-90% rise time $\tau_k$.
+A cleared fault has $Y_{e,k} = 0$ and the 90-10% fall time $\tau_k$.
 
 ```math
 \begin{aligned}

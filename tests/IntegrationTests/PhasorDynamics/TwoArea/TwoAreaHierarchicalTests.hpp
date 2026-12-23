@@ -223,8 +223,8 @@ namespace GridKit
                 name = "flat";
               }
               BusT* bus7  = system->getBus(7);
-              success    *= bus7->setFault(true, 0.0, fault_x, 0.1) == 0;
-              success    *= bus7->clearFault(0.2) == 0;
+              success    *= bus7->setFault(true, 0.0, fault_x, 0.1, 0.001) == 0;
+              success    *= bus7->clearFault(0.2, 0.001) == 0;
 
               try
               {
@@ -233,9 +233,11 @@ namespace GridKit
                 ida.setConsistentICType(IdaConsistentICType::YA_YDP);
                 ida.configureSimulation();
                 ida.initializeSimulation(0.0);
-                ida.runToStop(0.1, dt_monitor);
-                ida.runToStop(0.2, dt_monitor);
-                ida.runSimulation(1.0, dt_monitor);
+                for (RealT time : {0.1, 0.2, 1.0})
+                {
+                  ida.setStopTime(time);
+                  ida.runSimulation(time, dt_monitor);
+                }
               }
               catch (const SundialsException&)
               {

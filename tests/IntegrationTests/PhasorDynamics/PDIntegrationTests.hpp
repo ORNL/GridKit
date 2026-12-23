@@ -233,9 +233,11 @@ namespace GridKit
         ida.configureSimulation();
 
         ida.initializeSimulation(0.0, true);
-        ida.runToStop(1.0, dt);
-        ida.runToStop(1.1, dt);
-        ida.runSimulation(10.0, dt);
+        for (RealT time : {1.0, 1.1, 10.0})
+        {
+          ida.setStopTime(time);
+          ida.runSimulation(time, dt);
+        }
 
         sys.stopMonitor();
 

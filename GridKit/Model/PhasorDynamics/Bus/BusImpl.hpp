@@ -145,51 +145,58 @@ namespace GridKit
     }
 
     /**
-     * @brief Schedule fault events in time order before integration.
+     * @brief Schedule applying or clearing a fault to ground
      *
      * @param[in] status - true applies the fault, false clears it
      * @param[in] R - fault resistance [p.u.]
      * @param[in] X - fault reactance [p.u.]
-     * @param[in] time - center of the transition [s]
-     * @param[in] transition_time - 10–90% rise or 90–10% fall time [s]
+     * @param[in] time - center of the change, no earlier than the previous event [s]
+     * @param[in] transition_time - 10-90% rise time or 90-10% fall time [s]
      */
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::setFault(bool status, RealT R, RealT X, RealT time, RealT transition_time)
     {
-      const RealT z2 = R * R + X * X;
-      if (status && !(ZERO<RealT> < z2))
+      if (status && !(ZERO<RealT> < R * R + X * X))
       {
         Log::error() << "Bus: fault impedance R + jX must be nonzero\n";
         return 1;
       }
 
-      if (transition_time <= 0.0 || !std::isfinite(transition_time))
+      if (!(ZERO<RealT> < transition_time))
       {
-        Log::error() << "Bus: fault transition time must be finite and positive\n";
+        Log::error() << "Bus: fault transition time must be positive\n";
         return 1;
       }
 
-      const RealT g = status ? R / z2 : 0.0;
-      const RealT b = status ? -X / z2 : 0.0;
-      faults_.push_back({time, g, b, transition_time / SIGMOID_WIDTH});
+      FaultEvent event{};
+      event.time = time;
+      // The sigmoid takes 2 ln(9) / MU to go from 10% to 90%
+      event.rate = 2.0 * std::log(9.0) / (Math::MU<RealT> * transition_time);
+      if (status)
+      {
+        event.g = R / (X * X + R * R);
+        event.b = -X / (X * X + R * R);
+      }
+      fault_events_.push_back(event);
       return 0;
     }
 
+    /**
+     * @brief Evaluate the fault admittance at time `t`
+     *
+     * Each event moves the admittance from its present value toward its own, so
+     * overlapping events never overshoot.
+     */
     template <typename scalar_type, typename index_type>
-    void Bus<scalar_type, index_type>::updateTime(RealT t, RealT)
+    void Bus<scalar_type, index_type>::updateTime(RealT t, RealT /* a */)
     {
-      if (faults_.empty())
-      {
-        return;
-      }
-
       fault_g_ = 0.0;
       fault_b_ = 0.0;
-      for (const auto& fault : faults_)
+      for (const auto& event : fault_events_)
       {
-        const RealT s  = Math::sigmoid((t - fault.time) / fault.scale);
-        fault_g_      += s * (fault.g - fault_g_);
-        fault_b_      += s * (fault.b - fault_b_);
+        const RealT fraction  = Math::sigmoid(event.rate * (t - event.time));
+        fault_g_             += fraction * (event.g - fault_g_);
+        fault_b_             += fraction * (event.b - fault_b_);
       }
     }
 
@@ -229,7 +236,6 @@ namespace GridKit
     template <typename scalar_type, typename index_type>
     int Bus<scalar_type, index_type>::initialize()
     {
-      updateTime(0.0, 0.0);
       auto* y  = y_.getData();
       auto* yp = yp_.getData();
 

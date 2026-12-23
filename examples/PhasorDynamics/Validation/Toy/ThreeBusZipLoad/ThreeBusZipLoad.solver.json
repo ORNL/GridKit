@@ -3,7 +3,6 @@
     "state_file": "ThreeBusZipLoad.state.json",
     "dt_monitor": 0.004166666666666667,
     "tmax": 10.0,
-    "max_steps": 10000,
     "events": [
         { "time": 1.0, "type": "fault_on", "bus": 1, "R": 0.0, "X": 1e-05, "rise_time": 1e-5 },
         { "time": 1.1, "type": "fault_off", "bus": 1, "fall_time": 1e-5 }

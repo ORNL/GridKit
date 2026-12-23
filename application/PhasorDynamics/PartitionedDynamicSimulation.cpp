@@ -38,8 +38,6 @@ int runApplication(int argc, const char* argv[])
   checkCommandLine(argc, "PartitionedDynamicSimulation");
   auto study = parseStudyData(argv[1]);
 
-  using EventType = SystemEvent::Type;
-
   int ret = 0;
   if (study.dt_fixed <= 0.0)
   {
@@ -108,11 +106,7 @@ int runApplication(int argc, const char* argv[])
       if (!event.isFault())
       {
         solver.runSimulation(event.time, dt_monitor);
-        ret = sys.getBranch(event.device)->setInService(event.type == EventType::IN_SERVICE);
-        if (ret != 0)
-        {
-          break;
-        }
+        switchBranch(sys, event);
         solver.initializeSimulation(event.time);
         restarted = true;
       }
@@ -148,8 +142,8 @@ int runApplication(int argc, const char* argv[])
                      << std::setw(stat_width) << stats.num_coupling_nonlinear_failures_ << '\n';
       if (restarted)
       {
-        Log::summary() << "Branch switching restarts the integrator,"
-                       << " so these counts cover only the run after the last event\n";
+        Log::summary() << "Each branch switch restarts the integrator,"
+                       << " so these counts cover only the run after the last switch\n";
       }
       if (study.output_file.empty() || study.reference_file.empty())
       {

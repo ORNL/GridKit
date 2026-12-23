@@ -2,11 +2,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <limits>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include <GridKit/Testing/CSV.hpp>
@@ -65,26 +64,28 @@ namespace GridKit
       auto var_labels = std::span{next(begin(labels_a)), end(labels_a)};
       auto err        = makeErrorSet(error_type, var_labels, abs_threshold);
 
-      // A repeated reference time has no unique value to compare against.
-      std::unordered_map<double, std::size_t> reference_counts;
-      const auto                              data_start = ifs_ref.tellg();
-      for (double time; ifs_ref >> time;)
+      // The reference lists the time of a jump twice, so it has no single value there.
+      std::set<double> times;
+      std::set<double> jump_times;
+      const auto       data_start = ifs_ref.tellg();
+      while (std::getline(ifs_ref, line_ref))
       {
-        ++reference_counts[time];
-        ifs_ref.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        const double time = std::stod(line_ref);
+        if (!times.insert(time).second)
+        {
+          jump_times.insert(time);
+        }
       }
       ifs_ref.clear();
       ifs_ref.seekg(data_start);
 
-      // The two files can have different numbers of samples at a discontinuity.
-      auto nextSample = [&](std::ifstream& file) -> std::optional<OutputAtTime>
+      auto next_sample = [&](std::ifstream& file) -> std::optional<OutputAtTime>
       {
         std::string line;
         while (std::getline(file, line))
         {
           OutputAtTime sample(Tokenizer<double>(line, ',')());
-          const auto   count = reference_counts.find(sample.t);
-          if (count == reference_counts.end() || count->second == 1)
+          if (!jump_times.contains(sample.t))
           {
             return sample;
           }
@@ -94,8 +95,8 @@ namespace GridKit
 
       while (true)
       {
-        const auto d_test = nextSample(ifs_test);
-        const auto d_ref  = nextSample(ifs_ref);
+        const auto d_test = next_sample(ifs_test);
+        const auto d_ref  = next_sample(ifs_ref);
         if (!d_test || !d_ref)
         {
           if (d_test || d_ref)

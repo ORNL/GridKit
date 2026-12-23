@@ -26,6 +26,9 @@ namespace GridKit
 
     using Log = GridKit::Utilities::Logger;
 
+    /// 10-90% rise time and 90-10% fall time of a fault [s]
+    inline constexpr double DEFAULT_FAULT_TRANSITION_TIME = 1.0e-3;
+
     /**
      * @brief Describes an event that is used to modify the simulation at the
      * given time point
@@ -58,6 +61,7 @@ namespace GridKit
       /// Fault rise or fall time [s]
       double      transition_time{DEFAULT_FAULT_TRANSITION_TIME};
 
+      /// Whether the event applies or clears a fault, which needs no restart
       bool isFault() const
       {
         return type == Type::FAULT_ON || type == Type::FAULT_OFF;
@@ -112,9 +116,10 @@ namespace GridKit
     using json = ::nlohmann::json;
     using Log  = ::GridKit::Utilities::Logger;
 
-    inline constexpr double DEFAULT_SOLVER_REL_TOL   = 1.0e-7;
-    inline constexpr double DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
-    inline constexpr double DEFAULT_VERIFICATION_TOL = 1.0e-4;
+    inline constexpr double      DEFAULT_SOLVER_REL_TOL   = 1.0e-7;
+    inline constexpr double      DEFAULT_SOLVER_ABS_TOL   = 1.0e-9;
+    inline constexpr std::size_t DEFAULT_SOLVER_MAX_STEPS = 10000;
+    inline constexpr double      DEFAULT_VERIFICATION_TOL = 1.0e-4;
 
     /**
      * @brief JSON parser implementation for `StudyData`
@@ -137,7 +142,7 @@ namespace GridKit
       c.rel_tol            = j.value("rel_tol", DEFAULT_SOLVER_REL_TOL);
       c.abs_tol            = j.value("abs_tol", DEFAULT_SOLVER_ABS_TOL);
       c.dt_fixed           = j.value("dt_fixed", 0.0);
-      c.max_steps          = j.value("max_steps", std::size_t{0});
+      c.max_steps          = j.value("max_steps", DEFAULT_SOLVER_MAX_STEPS);
       c.max_order          = j.value("max_order", 5);
       c.consistent_ic_type = AnalysisManager::Sundials::IdaConsistentICType::YA_YDP;
       if (j.contains("consistent_ic_type"))

@@ -50,7 +50,7 @@ namespace GridKit
       virtual ~Bus();
 
       virtual int setBusID(IdxT) override final;
-      virtual int setFault(bool status, RealT R, RealT X, RealT time, RealT transition_time = DEFAULT_FAULT_TRANSITION_TIME) override final;
+      virtual int setFault(bool status, RealT R, RealT X, RealT time, RealT transition_time) override final;
       virtual int allocate() override final;
       virtual int tagDifferentiable() override final;
       virtual int setAbsoluteTolerance(RealT rel_tol) override final;
@@ -167,16 +167,21 @@ namespace GridKit
       ScalarT Vr_{0.0};
       ScalarT Vi_{0.0};
 
-      /* Fault admittance */
+      /* Fault admittance at the current time */
       RealT fault_g_{0.0};
       RealT fault_b_{0.0};
 
-      struct Fault
+      /// Smooth change of the fault admittance to g + jb
+      struct FaultEvent
       {
-        RealT time, g, b, scale;
+        RealT time; ///< Center of the change [s]
+        RealT rate; ///< Sigmoid argument per second [1/s]
+        RealT g;
+        RealT b;
       };
 
-      std::vector<Fault> faults_;
+      /// Fault events in time order
+      std::vector<FaultEvent> fault_events_;
     };
 
   } // namespace PhasorDynamics

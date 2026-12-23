@@ -571,9 +571,9 @@ namespace GridKit
         // sigmoid with different formulas.
         const RealT tol = 100 * std::numeric_limits<RealT>::epsilon();
 
-        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
-        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
-        success *= top_dt.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0, 0.010) == 0;
+        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0, 0.010) == 0;
+        success *= top_dt.getBus(4)->setFault(true, 0.0, 0.01, 1.0, 0.010) == 0;
 
         // Nonzero alpha, so the Jacobians include the derivative terms.
         for (RealT t : {0.0, 1.0, 1.5})
@@ -831,8 +831,8 @@ namespace GridKit
         success *= top.getBus(3) == bus3;
         success *= top.getBus(4) == c->getBus(4);
 
-        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
-        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0) == 0;
+        success *= flat.getBus(4)->setFault(true, 0.0, 0.01, 1.0, 0.010) == 0;
+        success *= top.getBus(4)->setFault(true, 0.0, 0.01, 1.0, 0.010) == 0;
         for (RealT t : {0.0, 1.0, 1.5})
         {
           for (auto* system : {&flat, &top})
