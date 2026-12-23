@@ -1,2 +1,0 @@
-gridkit_example_add_file(MARSPittsburg.LineToLineFault.ref.csv)
-gridkit_example_add_file(MARSPittsburg.ThreePhaseFault.ref.csv)

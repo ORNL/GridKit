@@ -48,7 +48,7 @@ voltage to evolve continuously. The other five lines use the same
 Bergeron model. Recalculate the balanced initial state after changing
 the line representation.
 
-The [examples](../../../examples/EMT/XFC300/README.md) assume the feeder
+The [examples](../../../examples/EMT/Validation/XFC300/README.md) assume the feeder
 impedances, gains, six networks receiving a power change and fault location.
 The A–B fault draws equal and opposite currents through 1 Ω at bus 8.
 Only contact A closes. Contact B is already connected. The fault remains

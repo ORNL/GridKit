@@ -1,0 +1,3180 @@
+<project name="IEEE9" version="5.1.0" schema="" Target="EMTDC">
+ <paramlist name="Settings">
+  <param name="time_duration" value="0.25" />
+  <param name="time_step" value="10" />
+  <param name="sample_step" value="10" />
+  <param name="chatter_threshold" value=".001" />
+  <param name="branch_threshold" value="1.0E-7" />
+  <param name="StartType" value="0" />
+  <param name="startup_filename" value="$(Namespace).snp" />
+  <param name="PlotType" value="2" />
+  <param name="output_filename" value="$(Namespace).out" />
+  <param name="SnapType" value="0" />
+  <param name="SnapTime" value="0.0" />
+  <param name="snapshot_filename" value="$(Namespace).snp" />
+  <param name="MrunType" value="0" />
+  <param name="Mruns" value="1" />
+  <param name="Scenario" value="" />
+  <param name="Advanced" value="14303" />
+  <param name="sparsity_threshold" value="200" />
+  <param name="Options" value="16" />
+  <param name="Build" value="18" />
+  <param name="Warn" value="0" />
+  <param name="Check" value="0" />
+  <param name="Debug" value="0" />
+  <param name="description" value="IEEE 9-bus operating point" />
+ </paramlist>
+ <Layers />
+ <List classid="Settings">
+  <Settings classid="GraphFrameSettings" id="100000368" link="100000361">
+   <path>
+    <ref link="100000003" />
+   </path>
+   <paramlist>
+    <param name="xmin" value="0" />
+    <param name="xmax" value="0.25" />
+   </paramlist>
+  </Settings>
+ </List>
+ <bookmarks />
+ <GlobalSubstitutions name="Default">
+  <List classid="Sub" />
+  <List classid="ValueSet" />
+  <paramlist>
+   <param name="Current" value="" />
+  </paramlist>
+ </GlobalSubstitutions>
+ <definitions>
+  <Definition classid="StationDefn" name="DS" id="100000001" group="" url="" version="" build="" crc="0" view="false">
+   <paramlist name="">
+    <param name="Description" value="" />
+   </paramlist>
+   <schematic classid="StationCanvas">
+    <paramlist>
+     <param name="show_grid" value="0" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+     <param name="monitor_bus_voltage" value="0" />
+    </paramlist>
+    <grouping />
+    <Wire classid="Branch" id="100000002" name="Main" x="180" y="180" w="66" h="82" orient="0" disable="false" defn="Main" recv="-1" send="-1" back="-1">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+     <vertex x="54" y="54" />
+     <vertex x="54" y="72" />
+     <User classid="UserCmp" id="100000003" name="IEEE9:Main" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:Main" link="-1" q="4" disable="false">
+      <paramlist name="" link="-1" crc="0" />
+     </User>
+    </Wire>
+   </schematic>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="Main" group="" build="" id="100000004" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="IEEE9" />
+   </paramlist>
+   <form name="IEEE9" w="400" h="400" splitter="60" />
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000005" x="-36" y="-18" w="72" h="36">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000006" x="0" y="-24">
+     <paramlist>
+      <param name="text" value="Main" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+   </graphics>
+   <schematic classid="UserCanvas">
+    <paramlist>
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_grid" value="0" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <Sticky classid="Sticky" id="100000007" x="54" y="36" w="1080" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  IEEE9</Sticky>
+    <Sticky classid="Sticky" id="100000008" x="54" y="108" w="1350" h="36" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ff35556b" />
+      <param name="bg_color_adv" value="#01ffffff" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#01ffffff" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>IEEE 9-bus operating point   |   0.25 s   |   10 us</Sticky>
+    <Sticky classid="Sticky" id="100000009" x="72" y="198" w="414" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  Sources</Sticky>
+    <Sticky classid="Sticky" id="100000010" x="72" y="612" w="414" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  Transformers</Sticky>
+    <Sticky classid="Sticky" id="100000011" x="72" y="936" w="414" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  Demands and shunts</Sticky>
+    <Sticky classid="Sticky" id="100000012" x="72" y="1242" w="414" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  Transmission</Sticky>
+    <Sticky classid="Sticky" id="100000013" x="72" y="1656" w="414" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  Branch terminals</Sticky>
+    <Wire classid="TLine" id="100000014" name="IEEE9:line45" x="126" y="1404" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line45" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line45" id="100000015" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line45" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line45" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <Wire classid="TLine" id="100000016" name="IEEE9:line46" x="594" y="1404" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line46" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line46" id="100000017" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line46" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line46" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <Wire classid="TLine" id="100000018" name="IEEE9:line57" x="1062" y="1404" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line57" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line57" id="100000019" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line57" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line57" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <Wire classid="TLine" id="100000020" name="IEEE9:line69" x="126" y="1530" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line69" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line69" id="100000021" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line69" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line69" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <Wire classid="TLine" id="100000022" name="IEEE9:line78" x="594" y="1530" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line78" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line78" id="100000023" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line78" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line78" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <Wire classid="TLine" id="100000024" name="IEEE9:line89" x="1062" y="1530" w="190" h="58" orient="0" I="0" J="0" K="0" defn="IEEE9:line89" layer="" disable="false" recv="-1" send="-1" back="-1" crc="0">
+     <User classid="UserCmp" name="IEEE9:line89" id="100000025" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="IEEE9:line89" link="-1" layer="" q="4" disable="false">
+      <paramlist link="-1" name="" crc="0">
+       <param name="Name" value="line89" />
+       <param name="Freq" value="60 [Hz]" />
+       <param name="Length" value="0.001 [km]" />
+       <param name="Dim" value="3" />
+       <param name="Mode" value="1" />
+      </paramlist>
+     </User>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+     <vertex x="162" y="0" />
+     <vertex x="180" y="0" />
+    </Wire>
+    <User classid="UserCmp" id="100000026" x="126" y="360" w="18" h="18" z="-1" orient="0" defn="master:source3" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="source1" />
+      <param name="Type" value="1" />
+      <param name="Imp" value="0" />
+      <param name="ZSeq" value="0" />
+      <param name="R1s" value="1.0" />
+      <param name="Ctrl" value="0" />
+      <param name="View" value="1" />
+      <param name="Term" value="0" />
+      <param name="MVA" value="100.0" />
+      <param name="Vm" value="16.5" />
+      <param name="F" value="60" />
+      <param name="F0" value="60" />
+      <param name="Tc" value="0" />
+      <param name="Es" value="21.396019159170883" />
+      <param name="Ph" value="85.63942295425964" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000027" x="252" y="360" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="gen1" />
+      <param name="IniVr" value="17160.0" />
+      <param name="IniP" value="71627284.4945752" />
+      <param name="IniQ" value="27915940.2425042" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000028" x="396" y="324" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen1_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000029" x="396" y="342" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen1_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000030" x="396" y="360" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen1_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000031" x="396" y="378" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen1_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000032" x="396" y="396" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen1_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000033" x="396" y="432" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000034" x="594" y="360" w="18" h="18" z="-1" orient="0" defn="master:source3" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="source2" />
+      <param name="Type" value="1" />
+      <param name="Imp" value="0" />
+      <param name="ZSeq" value="0" />
+      <param name="R1s" value="1.0" />
+      <param name="Ctrl" value="0" />
+      <param name="View" value="1" />
+      <param name="Term" value="0" />
+      <param name="MVA" value="100.0" />
+      <param name="Vm" value="18.0" />
+      <param name="F" value="60" />
+      <param name="F0" value="60" />
+      <param name="Tc" value="0" />
+      <param name="Es" value="27.285990893462237" />
+      <param name="Ph" value="98.79252449611803" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000035" x="720" y="360" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="gen2" />
+      <param name="IniVr" value="18450.0" />
+      <param name="IniP" value="163000142.930426" />
+      <param name="IniQ" value="4904303.87316984" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000036" x="864" y="324" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen2_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000037" x="864" y="342" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen2_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000038" x="864" y="360" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen2_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000039" x="864" y="378" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen2_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000040" x="864" y="396" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen2_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000041" x="864" y="432" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000042" x="1062" y="360" w="18" h="18" z="-1" orient="0" defn="master:source3" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="source3" />
+      <param name="Type" value="1" />
+      <param name="Imp" value="0" />
+      <param name="ZSeq" value="0" />
+      <param name="R1s" value="1.0" />
+      <param name="Ctrl" value="0" />
+      <param name="View" value="1" />
+      <param name="Term" value="0" />
+      <param name="MVA" value="100.0" />
+      <param name="Vm" value="13.8" />
+      <param name="F" value="60" />
+      <param name="F0" value="60" />
+      <param name="Tc" value="0" />
+      <param name="Es" value="20.170436499887845" />
+      <param name="Ph" value="97.4415319842961" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000043" x="1188" y="360" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="gen3" />
+      <param name="IniVr" value="14145.0" />
+      <param name="IniP" value="85000045.0160879" />
+      <param name="IniQ" value="-11447706.1476344" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000044" x="1332" y="324" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen3_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000045" x="1332" y="342" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen3_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000046" x="1332" y="360" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen3_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000047" x="1332" y="378" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen3_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000048" x="1332" y="396" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="gen3_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000049" x="1332" y="432" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B3" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000050" x="216" y="774" w="18" h="18" z="-1" orient="0" defn="master:xfmr-3p2w" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="GT1" />
+      <param name="Tmva" value="100.0" />
+      <param name="f" value="60.0" />
+      <param name="YD1" value="0" />
+      <param name="YD2" value="0" />
+      <param name="Lead" value="1" />
+      <param name="View" value="1" />
+      <param name="V1" value="16.5" />
+      <param name="V2" value="230.0" />
+      <param name="Xl" value="0.0576" />
+      <param name="CuL" value="0.0" />
+      <param name="Ideal" value="0" />
+      <param name="NLL" value="0.0" />
+      <param name="Im1" value="0.001" />
+      <param name="Enab" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000051" x="108" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B1" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000052" x="306" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000053" x="684" y="774" w="18" h="18" z="-1" orient="0" defn="master:xfmr-3p2w" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="GT2" />
+      <param name="Tmva" value="100.0" />
+      <param name="f" value="60.0" />
+      <param name="YD1" value="0" />
+      <param name="YD2" value="0" />
+      <param name="Lead" value="1" />
+      <param name="View" value="1" />
+      <param name="V1" value="18.0" />
+      <param name="V2" value="230.0" />
+      <param name="Xl" value="0.0625" />
+      <param name="CuL" value="0.0" />
+      <param name="Ideal" value="0" />
+      <param name="NLL" value="0.0" />
+      <param name="Im1" value="0.001" />
+      <param name="Enab" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000054" x="576" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B2" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000055" x="774" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000056" x="1152" y="774" w="18" h="18" z="-1" orient="0" defn="master:xfmr-3p2w" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="GT3" />
+      <param name="Tmva" value="100.0" />
+      <param name="f" value="60.0" />
+      <param name="YD1" value="0" />
+      <param name="YD2" value="0" />
+      <param name="Lead" value="1" />
+      <param name="View" value="1" />
+      <param name="V1" value="13.8" />
+      <param name="V2" value="230.0" />
+      <param name="Xl" value="0.0586" />
+      <param name="CuL" value="0.0" />
+      <param name="Ideal" value="0" />
+      <param name="NLL" value="0.0" />
+      <param name="Im1" value="0.001" />
+      <param name="Enab" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000057" x="1044" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B3" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000058" x="1242" y="774" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000059" x="216" y="1098" w="18" h="18" z="-1" orient="0" defn="IEEE9:ShuntRLC" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="load5" />
+      <param name="P" value="125.06933683059721" />
+      <param name="Q" value="50.02773473223884" />
+      <param name="V" value="230.0" />
+      <param name="F" value="60" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000060" x="162" y="1098" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000061" x="684" y="1098" w="18" h="18" z="-1" orient="0" defn="IEEE9:ShuntRLC" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="load6" />
+      <param name="P" value="87.83406549744748" />
+      <param name="Q" value="29.278021832482487" />
+      <param name="V" value="230.0" />
+      <param name="F" value="60" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000062" x="630" y="1098" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000063" x="1152" y="1098" w="18" h="18" z="-1" orient="0" defn="IEEE9:ShuntRLC" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="load8" />
+      <param name="P" value="96.63426330619562" />
+      <param name="Q" value="33.82199215716844" />
+      <param name="V" value="230.0" />
+      <param name="F" value="60" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000064" x="1098" y="1098" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000065" x="90" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline45_4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000066" x="342" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline45_5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000067" x="558" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline46_4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000068" x="810" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline46_6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000069" x="1026" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline57_5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000070" x="1278" y="1404" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline57_7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000071" x="90" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline69_6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000072" x="342" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline69_9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000073" x="558" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline78_7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000074" x="810" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline78_8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000075" x="1026" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline89_8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000076" x="1278" y="1530" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline89_9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000077" x="216" y="1818" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line45_4" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000078" x="360" y="1782" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_4_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000079" x="360" y="1800" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_4_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000080" x="360" y="1818" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_4_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000081" x="360" y="1836" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_4_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000082" x="360" y="1854" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_4_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000083" x="72" y="1818" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000084" x="360" y="1890" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline45_4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000085" x="684" y="1818" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line45_5" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000086" x="828" y="1782" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_5_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000087" x="828" y="1800" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_5_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000088" x="828" y="1818" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_5_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000089" x="828" y="1836" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_5_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000090" x="828" y="1854" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line45_5_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000091" x="540" y="1818" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000092" x="828" y="1890" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline45_5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000093" x="1152" y="1818" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line46_4" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000094" x="1296" y="1782" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_4_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000095" x="1296" y="1800" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_4_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000096" x="1296" y="1818" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_4_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000097" x="1296" y="1836" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_4_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000098" x="1296" y="1854" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_4_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000099" x="1008" y="1818" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000100" x="1296" y="1890" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline46_4" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000101" x="216" y="2034" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line46_6" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000102" x="360" y="1998" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_6_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000103" x="360" y="2016" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_6_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000104" x="360" y="2034" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_6_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000105" x="360" y="2052" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_6_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000106" x="360" y="2070" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line46_6_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000107" x="72" y="2034" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000108" x="360" y="2106" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline46_6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000109" x="684" y="2034" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line57_5" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000110" x="828" y="1998" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_5_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000111" x="828" y="2016" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_5_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000112" x="828" y="2034" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_5_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000113" x="828" y="2052" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_5_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000114" x="828" y="2070" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_5_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000115" x="540" y="2034" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000116" x="828" y="2106" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline57_5" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000117" x="1152" y="2034" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line57_7" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000118" x="1296" y="1998" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_7_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000119" x="1296" y="2016" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_7_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000120" x="1296" y="2034" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_7_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000121" x="1296" y="2052" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_7_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000122" x="1296" y="2070" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line57_7_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000123" x="1008" y="2034" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000124" x="1296" y="2106" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline57_7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000125" x="216" y="2250" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line69_6" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000126" x="360" y="2214" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_6_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000127" x="360" y="2232" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_6_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000128" x="360" y="2250" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_6_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000129" x="360" y="2268" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_6_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000130" x="360" y="2286" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_6_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000131" x="72" y="2250" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000132" x="360" y="2322" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline69_6" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000133" x="684" y="2250" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line69_9" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000134" x="828" y="2214" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_9_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000135" x="828" y="2232" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_9_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000136" x="828" y="2250" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_9_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000137" x="828" y="2268" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_9_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000138" x="828" y="2286" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line69_9_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000139" x="540" y="2250" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000140" x="828" y="2322" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline69_9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000141" x="1152" y="2250" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line78_7" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000142" x="1296" y="2214" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_7_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000143" x="1296" y="2232" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_7_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000144" x="1296" y="2250" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_7_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000145" x="1296" y="2268" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_7_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000146" x="1296" y="2286" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_7_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000147" x="1008" y="2250" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000148" x="1296" y="2322" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline78_7" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000149" x="216" y="2466" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line78_8" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000150" x="360" y="2430" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_8_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000151" x="360" y="2448" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_8_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000152" x="360" y="2466" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_8_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000153" x="360" y="2484" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_8_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000154" x="360" y="2502" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line78_8_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000155" x="72" y="2466" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000156" x="360" y="2538" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline78_8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000157" x="684" y="2466" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line89_8" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000158" x="828" y="2430" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_8_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000159" x="828" y="2448" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_8_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000160" x="828" y="2466" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_8_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000161" x="828" y="2484" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_8_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000162" x="828" y="2502" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_8_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000163" x="540" y="2466" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000164" x="828" y="2538" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline89_8" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000165" x="1152" y="2466" w="18" h="18" z="-1" orient="0" defn="IEEE9:PowerMeter" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line89_9" />
+      <param name="IniVr" value="1.0" />
+      <param name="IniP" value="0.0" />
+      <param name="IniQ" value="0.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000166" x="1296" y="2430" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_9_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000167" x="1296" y="2448" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_9_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000168" x="1296" y="2466" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_9_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000169" x="1296" y="2484" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_9_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000170" x="1296" y="2502" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="line89_9_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000171" x="1008" y="2466" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="B9" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000172" x="1296" y="2538" w="18" h="18" z="-1" orient="0" defn="master:nodelabel" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="Bline89_9" />
+     </paramlist>
+    </User>
+    <Wire classid="WireOrthogonal" id="100000173" name="" x="360" y="324" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000174" name="" x="360" y="342" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000175" name="" x="360" y="360" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000176" name="" x="360" y="378" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000177" name="" x="360" y="396" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000178" name="" x="162" y="360" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000179" name="" x="360" y="432" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000180" name="" x="828" y="324" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000181" name="" x="828" y="342" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000182" name="" x="828" y="360" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000183" name="" x="828" y="378" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000184" name="" x="828" y="396" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000185" name="" x="630" y="360" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000186" name="" x="828" y="432" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000187" name="" x="1296" y="324" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000188" name="" x="1296" y="342" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000189" name="" x="1296" y="360" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000190" name="" x="1296" y="378" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000191" name="" x="1296" y="396" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000192" name="" x="1098" y="360" w="28" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000193" name="" x="1296" y="432" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000194" name="" x="162" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000195" name="" x="252" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000196" name="" x="630" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000197" name="" x="720" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000198" name="" x="1098" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000199" name="" x="1188" y="774" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000200" name="" x="216" y="1098" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000201" name="" x="684" y="1098" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000202" name="" x="1152" y="1098" w="64" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-54" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000203" name="" x="126" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000204" name="" x="306" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000205" name="" x="594" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000206" name="" x="774" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000207" name="" x="1062" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000208" name="" x="1242" y="1404" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000209" name="" x="126" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000210" name="" x="306" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000211" name="" x="594" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000212" name="" x="774" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000213" name="" x="1062" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000214" name="" x="1242" y="1530" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000215" name="" x="324" y="1782" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000216" name="" x="324" y="1800" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000217" name="" x="324" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000218" name="" x="324" y="1836" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000219" name="" x="324" y="1854" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000220" name="" x="108" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000221" name="" x="324" y="1890" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000222" name="" x="792" y="1782" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000223" name="" x="792" y="1800" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000224" name="" x="792" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000225" name="" x="792" y="1836" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000226" name="" x="792" y="1854" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000227" name="" x="576" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000228" name="" x="792" y="1890" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000229" name="" x="1260" y="1782" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000230" name="" x="1260" y="1800" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000231" name="" x="1260" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000232" name="" x="1260" y="1836" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000233" name="" x="1260" y="1854" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000234" name="" x="1044" y="1818" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000235" name="" x="1260" y="1890" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000236" name="" x="324" y="1998" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000237" name="" x="324" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000238" name="" x="324" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000239" name="" x="324" y="2052" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000240" name="" x="324" y="2070" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000241" name="" x="108" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000242" name="" x="324" y="2106" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000243" name="" x="792" y="1998" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000244" name="" x="792" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000245" name="" x="792" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000246" name="" x="792" y="2052" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000247" name="" x="792" y="2070" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000248" name="" x="576" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000249" name="" x="792" y="2106" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000250" name="" x="1260" y="1998" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000251" name="" x="1260" y="2016" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000252" name="" x="1260" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000253" name="" x="1260" y="2052" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000254" name="" x="1260" y="2070" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000255" name="" x="1044" y="2034" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000256" name="" x="1260" y="2106" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000257" name="" x="324" y="2214" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000258" name="" x="324" y="2232" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000259" name="" x="324" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000260" name="" x="324" y="2268" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000261" name="" x="324" y="2286" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000262" name="" x="108" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000263" name="" x="324" y="2322" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000264" name="" x="792" y="2214" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000265" name="" x="792" y="2232" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000266" name="" x="792" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000267" name="" x="792" y="2268" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000268" name="" x="792" y="2286" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000269" name="" x="576" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000270" name="" x="792" y="2322" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000271" name="" x="1260" y="2214" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000272" name="" x="1260" y="2232" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000273" name="" x="1260" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000274" name="" x="1260" y="2268" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000275" name="" x="1260" y="2286" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000276" name="" x="1044" y="2250" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000277" name="" x="1260" y="2322" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000278" name="" x="324" y="2430" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000279" name="" x="324" y="2448" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000280" name="" x="324" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000281" name="" x="324" y="2484" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000282" name="" x="324" y="2502" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000283" name="" x="108" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000284" name="" x="324" y="2538" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000285" name="" x="792" y="2430" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000286" name="" x="792" y="2448" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000287" name="" x="792" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000288" name="" x="792" y="2484" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000289" name="" x="792" y="2502" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000290" name="" x="576" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000291" name="" x="792" y="2538" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000292" name="" x="1260" y="2430" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000293" name="" x="1260" y="2448" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000294" name="" x="1260" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000295" name="" x="1260" y="2484" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000296" name="" x="1260" y="2502" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000297" name="" x="1044" y="2466" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="-36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000298" name="" x="1260" y="2538" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <User classid="UserCmp" id="100000299" x="90" y="360" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000300" x="558" y="360" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000301" x="1026" y="360" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000302" x="198" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000303" x="216" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000304" x="666" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000305" x="684" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000306" x="1134" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <User classid="UserCmp" id="100000307" x="1152" y="810" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <Frame classid="GraphFrame" name="frame" id="100000361" link="-1" x="1512" y="180" w="576" h="540">
+     <paramlist link="-1" name="">
+      <param name="state" value="1" />
+      <param name="title" value="Source 1" />
+      <param name="markers" value="false" />
+      <param name="pan_enable" value="false" />
+      <param name="xtitle" value="Simulation time [s]" />
+     </paramlist>
+     <paramlist link="100000361" name="">
+      <param name="xmin" value="0" />
+      <param name="xmax" value="0.25" />
+     </paramlist>
+     <Graph classid="OverlayGraph" id="100000362" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Voltage" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="gen1_Vrms" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000363" link="100000028">
+       <path />
+      </Curve>
+      <paramlist link="100000362" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000364" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Active power" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="gen1_Pmw" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000365" link="100000029">
+       <path />
+      </Curve>
+      <paramlist link="100000364" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000366" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Reactive power" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="gen1_Qmvar" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000367" link="100000030">
+       <path />
+      </Curve>
+      <paramlist link="100000366" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+    </Frame>
+   </schematic>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="PowerMeter" group="" build="" id="100000308" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="Three-phase power and voltage" />
+   </paramlist>
+   <form name="Three-phase power and voltage" w="400" h="400" splitter="60">
+    <category name="Settings">
+     <cond>true</cond>
+     <parameter name="Name" type="Text" desc="Name for identification" allowemptystr="true">
+      <value />
+     </parameter>
+     <parameter name="IniVr" type="Real" group="Initial state" desc="IniVr" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="IniP" type="Real" group="Initial state" desc="IniP" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="IniQ" type="Real" group="Initial state" desc="IniQ" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+    </category>
+   </form>
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000309" x="-90" y="-54" w="180" h="144">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000310" x="0" y="-60">
+     <paramlist>
+      <param name="text" value="PowerMeter" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000311" x="-108" y="0">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000312" x="-86" y="4">
+     <paramlist>
+      <param name="text" value="AC" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="0" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000313" x="108" y="72">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000314" x="86" y="76">
+     <paramlist>
+      <param name="text" value="TOBUS" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000315" x="108" y="-36">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000316" x="86" y="-32">
+     <paramlist>
+      <param name="text" value="Vrms" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000317" x="108" y="-18">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000318" x="86" y="-14">
+     <paramlist>
+      <param name="text" value="Pmw" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000319" x="108" y="0">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000320" x="86" y="4">
+     <paramlist>
+      <param name="text" value="Qmvar" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000321" x="108" y="18">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000322" x="86" y="22">
+     <paramlist>
+      <param name="text" value="Va" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000323" x="108" y="36">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000324" x="86" y="40">
+     <paramlist>
+      <param name="text" value="Ia" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Port classid="Port" x="-108" y="0" id="100000325">
+     <paramlist>
+      <param name="name" value="AC" />
+      <param name="dim" value="3" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="72" id="100000326">
+     <paramlist>
+      <param name="name" value="TOBUS" />
+      <param name="dim" value="3" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-36" id="100000327">
+     <paramlist>
+      <param name="name" value="Vrms" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-18" id="100000328">
+     <paramlist>
+      <param name="name" value="Pmw" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="0" id="100000329">
+     <paramlist>
+      <param name="name" value="Qmvar" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="18" id="100000330">
+     <paramlist>
+      <param name="name" value="Va" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="36" id="100000331">
+     <paramlist>
+      <param name="name" value="Ia" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+   </graphics>
+   <script>
+    <segment name="Branch" classid="CoreSegment" id="100000332">ME1 = $AC(1) $TOBUS(1) AMMETER
+ME2 = $AC(2) $TOBUS(2) AMMETER
+ME3 = $AC(3) $TOBUS(3) AMMETER</segment>
+    <segment name="Dsdyn" classid="CoreSegment" id="100000333">#FUNCTION REAL EMTDC_VVDC
+#LOCAL REAL gVac 3
+#LOCAL REAL gIg 3
+#LOCAL REAL gVavg
+#LOCAL REAL gVeff
+#LOCAL REAL gWatts
+#LOCAL REAL gVars
+#LOCAL REAL gV2
+#LOCAL REAL gP
+#LOCAL REAL gQ
+#LOCAL REAL gRate
+#STORAGE REAL:3
+      gVac(1) = 1000.0*($VDC:AC(1):0)
+      gIg(1) = 1000.0*($CBR:ME1)
+      gVac(2) = 1000.0*($VDC:AC(2):0)
+      gIg(2) = 1000.0*($CBR:ME2)
+      gVac(3) = 1000.0*($VDC:AC(3):0)
+      gIg(3) = 1000.0*($CBR:ME3)
+! Half-cycle voltage and power measurement. Current is positive into the grid.
+      gVavg = SUM(gVac)/3.0
+      gV2 = SUM((gVac-gVavg)**2)
+      gP = SUM((gVac-gVavg)*gIg)
+      gQ = ((gVac(2)-gVac(3))*gIg(1)+(gVac(3)-gVac(1))*gIg(2)+(gVac(1)-gVac(2))*gIg(3))/SQRT(3.0)
+      IF (TIMEZERO) THEN
+        STORF(NSTORF) = $IniVr**2
+        STORF(NSTORF+1) = $IniP
+        STORF(NSTORF+2) = $IniQ
+      ENDIF
+      gRate = 1.0-EXP(-120.0*DELT)
+      STORF(NSTORF) = STORF(NSTORF)+gRate*(gV2-STORF(NSTORF))
+      STORF(NSTORF+1) = STORF(NSTORF+1)+gRate*(gP-STORF(NSTORF+1))
+      STORF(NSTORF+2) = STORF(NSTORF+2)+gRate*(gQ-STORF(NSTORF+2))
+      gVeff = SQRT(STORF(NSTORF))
+      gWatts = STORF(NSTORF+1)
+      gVars = STORF(NSTORF+2)
+      $Vrms = gVeff
+      $Pmw = gWatts*1.0E-6
+      $Qmvar = gVars*1.0E-6
+      $Va = gVac(1)
+      $Ia = gIg(1)
+      NSTORF = NSTORF + 3</segment>
+   </script>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="ShuntRLC" group="" build="" id="100000334" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="Admittance to ground" />
+   </paramlist>
+   <form name="Admittance to ground" w="400" h="400" splitter="60">
+    <category name="Settings">
+     <cond>true</cond>
+     <parameter name="Name" type="Text" desc="Name for identification" allowemptystr="true">
+      <value />
+     </parameter>
+     <parameter name="P" type="Real" group="Parameters" desc="P" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="Q" type="Real" group="Parameters" desc="Q" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="V" type="Real" group="Parameters" desc="V" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="F" type="Real" group="Parameters" desc="F" animate="false" content_type="Constant" intent="Input">
+      <value>60.0</value>
+     </parameter>
+    </category>
+   </form>
+   <graphics>
+    <Gfx classid="Graphics.Line" id="100000335" x="0" y="0">
+     <paramlist>
+      <param name="color" value="#ff173652" />
+      <param name="dasharray" value="0" />
+      <param name="thickness" value="2" />
+      <param name="port" value="" />
+      <param name="cond" value="true" />
+      <param name="lock" value="false" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="0" y="43" />
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000336" x="16" y="43">
+     <paramlist>
+      <param name="color" value="#ff173652" />
+      <param name="dasharray" value="0" />
+      <param name="thickness" value="2" />
+      <param name="port" value="" />
+      <param name="cond" value="true" />
+      <param name="lock" value="false" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-32" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000337" x="9" y="49">
+     <paramlist>
+      <param name="color" value="#ff173652" />
+      <param name="dasharray" value="0" />
+      <param name="thickness" value="2" />
+      <param name="port" value="" />
+      <param name="cond" value="true" />
+      <param name="lock" value="false" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000338" x="3" y="54">
+     <paramlist>
+      <param name="color" value="#ff173652" />
+      <param name="dasharray" value="0" />
+      <param name="thickness" value="2" />
+      <param name="port" value="" />
+      <param name="cond" value="true" />
+      <param name="lock" value="false" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-6" y="0" />
+    </Gfx>
+    <Port classid="Port" x="0" y="0" id="100000339">
+     <paramlist>
+      <param name="name" value="N" />
+      <param name="dim" value="3" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="0" y="54" id="100000340">
+     <paramlist>
+      <param name="name" value="G" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="true" />
+      <param name="electype" value="3" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+   </graphics>
+   <script>
+    <segment name="Computations" classid="CoreSegment" id="100000341">#IF P != 0
+REAL R = V*V/P
+#ENDIF
+#IF Q &gt; 0
+REAL L = V*V/(6.283185307179586*F*Q)
+#ENDIF
+#IF Q &lt; 0
+REAL C = -1.0E6*Q/(6.283185307179586*F*V*V)
+#ENDIF</segment>
+    <segment name="Branch" classid="CoreSegment" id="100000342">#IF P != 0
+$N(1) $G $R 0.0 0.0
+$N(2) $G $R 0.0 0.0
+$N(3) $G $R 0.0 0.0
+#ENDIF
+#IF Q &gt; 0
+$N(1) $G 0.0 $L 0.0
+$N(2) $G 0.0 $L 0.0
+$N(3) $G 0.0 $L 0.0
+#ENDIF
+#IF Q &lt; 0
+$N(1) $G 0.0 0.0 $C
+$N(2) $G 0.0 0.0 $C
+$N(3) $G 0.0 0.0 $C
+#ENDIF</segment>
+   </script>
+  </Definition>
+  <Definition classid="RowDefn" name="line45" group="" build="" id="100000343" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line45_4 to bus line45_5" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000344" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000345" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line45" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.01" />
+      <param name="XLPUP2" value="0.068" />
+      <param name="BPUP2" value="0.176" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+  <Definition classid="RowDefn" name="line46" group="" build="" id="100000346" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line46_4 to bus line46_6" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000347" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000348" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line46" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.017" />
+      <param name="XLPUP2" value="0.09199999999999997" />
+      <param name="BPUP2" value="0.15799999999999995" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+  <Definition classid="RowDefn" name="line57" group="" build="" id="100000349" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line57_5 to bus line57_7" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000350" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000351" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line57" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.032" />
+      <param name="XLPUP2" value="0.16100000000000028" />
+      <param name="BPUP2" value="0.3059999999999994" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+  <Definition classid="RowDefn" name="line69" group="" build="" id="100000352" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line69_6 to bus line69_9" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000353" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000354" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line69" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.039" />
+      <param name="XLPUP2" value="0.17380000000000004" />
+      <param name="BPUP2" value="0.3579999999999993" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+  <Definition classid="RowDefn" name="line78" group="" build="" id="100000355" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line78_7 to bus line78_8" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000356" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000357" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line78" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.0085" />
+      <param name="XLPUP2" value="0.05759999999999998" />
+      <param name="BPUP2" value="0.14899999999999997" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+  <Definition classid="RowDefn" name="line89" group="" build="" id="100000358" view="false" instance="0" crc="0">
+   <paramlist name="">
+    <param name="Description" value="Bus line89_8 to bus line89_9" />
+    <param name="type" value="TLine" />
+   </paramlist>
+   <schematic classid="RowCanvas" zoomlevel="6" scrollx="0" scrolly="0">
+    <paramlist>
+     <param name="show_grid" value="1" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <User classid="UserCmp" id="100000359" x="576" y="180" w="18" h="18" z="-1" orient="0" defn="master:Line_Berg_Options" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="BDamp" value="0" />
+      <param name="Interp1" value="1" />
+      <param name="Inflen" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000360" x="576" y="324" w="18" h="18" z="-1" orient="0" defn="master:Line_ManualYZ" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="line89" />
+      <param name="NCond" value="3" />
+      <param name="PU" value="3" />
+      <param name="Estim" value="1" />
+      <param name="LONGLN" value="0" />
+      <param name="REst" value="10.15" />
+      <param name="ZEst" value="1.915" />
+      <param name="TEst" value="1.36" />
+      <param name="VR2" value="230.0" />
+      <param name="MVA2" value="100" />
+      <param name="RPUP2" value="0.011899999999999999" />
+      <param name="XLPUP2" value="0.10079999999999982" />
+      <param name="BPUP2" value="0.2090000000000004" />
+     </paramlist>
+    </User>
+   </schematic>
+  </Definition>
+ </definitions>
+ <List classid="Resource" />
+ <hierarchy />
+ <List classid="Template" />
+</project>

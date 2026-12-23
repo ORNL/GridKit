@@ -1,0 +1,13 @@
+{
+    "system_model_file": "XFC15.case.json",
+    "state_file": "XFC15.state.json",
+    "output_file": "XFC15.SteadyState.csv",
+    "reference_file": "reference/XFC15.SteadyState.vrms.ref.csv",
+    "error_tolerance": 1e-2,
+    "rel_tol": 0.001,
+    "max_order": 2,
+    "suppress_algebraic_errors": false,
+    "dt_monitor": 1e-05,
+    "tmax": 0.2,
+    "events": []
+}

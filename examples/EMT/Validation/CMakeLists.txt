@@ -1,0 +1,12 @@
+add_subdirectory(ReintegrateRLC)
+
+if(GRIDKIT_ENABLE_ENZYME)
+  add_subdirectory(IEEE9)
+  add_subdirectory(IEEE118)
+  add_subdirectory(ReintegratePV)
+  add_subdirectory(XFC15)
+  add_subdirectory(XFC150)
+  add_subdirectory(XFC300)
+  add_subdirectory(MARSReduced)
+  add_subdirectory(MARSPittsburg)
+endif()

@@ -37,4 +37,4 @@ the three scheduled control layers. [MmcControl](../../../GridKit/Model/EMT/Comp
 uses filtered frequency support from Eq. 3 and an assumed voltage droop.
 The `VSG` state changes only the support input.
 
-See [fault comparisons and cell voltages](../../../examples/EMT/MARSPittsburg/README.md).
+See [fault comparisons and cell voltages](../../../examples/EMT/Validation/MARSPittsburg/README.md).

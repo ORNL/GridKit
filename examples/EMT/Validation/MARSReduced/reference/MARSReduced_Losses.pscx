@@ -1,0 +1,1172 @@
+<project name="MARSReduced_Losses" version="5.1.0" schema="" Target="EMTDC">
+ <paramlist name="Settings">
+  <param name="time_duration" value="3.0" />
+  <param name="time_step" value="10" />
+  <param name="sample_step" value="100" />
+  <param name="chatter_threshold" value=".001" />
+  <param name="branch_threshold" value="1.0E-7" />
+  <param name="StartType" value="0" />
+  <param name="startup_filename" value="$(Namespace).snp" />
+  <param name="PlotType" value="2" />
+  <param name="output_filename" value="$(Namespace).out" />
+  <param name="SnapType" value="0" />
+  <param name="SnapTime" value="0.0" />
+  <param name="snapshot_filename" value="$(Namespace).snp" />
+  <param name="MrunType" value="0" />
+  <param name="Mruns" value="1" />
+  <param name="Scenario" value="" />
+  <param name="Advanced" value="14303" />
+  <param name="sparsity_threshold" value="200" />
+  <param name="Options" value="16" />
+  <param name="Build" value="18" />
+  <param name="Warn" value="0" />
+  <param name="Check" value="0" />
+  <param name="Debug" value="0" />
+  <param name="description" value="Fixed-cell MMC operating point at 220 kV" />
+ </paramlist>
+ <Layers />
+ <List classid="Settings">
+  <Settings classid="GraphFrameSettings" id="100000083" link="100000069">
+   <path>
+    <ref link="100000003" />
+   </path>
+   <paramlist>
+    <param name="xmin" value="0" />
+    <param name="xmax" value="3.0" />
+   </paramlist>
+  </Settings>
+  <Settings classid="GraphFrameSettings" id="100000084" link="100000076">
+   <path>
+    <ref link="100000003" />
+   </path>
+   <paramlist>
+    <param name="xmin" value="0" />
+    <param name="xmax" value="3.0" />
+   </paramlist>
+  </Settings>
+ </List>
+ <bookmarks />
+ <GlobalSubstitutions name="Default">
+  <List classid="Sub" />
+  <List classid="ValueSet" />
+  <paramlist>
+   <param name="Current" value="" />
+  </paramlist>
+ </GlobalSubstitutions>
+ <definitions>
+  <Definition classid="StationDefn" name="DS" id="100000001" group="" url="" version="" build="" crc="0" view="false">
+   <paramlist name="">
+    <param name="Description" value="" />
+   </paramlist>
+   <schematic classid="StationCanvas">
+    <paramlist>
+     <param name="show_grid" value="0" />
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_border" value="0" />
+     <param name="monitor_bus_voltage" value="0" />
+    </paramlist>
+    <grouping />
+    <Wire classid="Branch" id="100000002" name="Main" x="180" y="180" w="66" h="82" orient="0" disable="false" defn="Main" recv="-1" send="-1" back="-1">
+     <vertex x="0" y="0" />
+     <vertex x="0" y="18" />
+     <vertex x="54" y="54" />
+     <vertex x="54" y="72" />
+     <User classid="UserCmp" id="100000003" name="MARSReduced_Losses:Main" x="0" y="0" w="0" h="0" z="-1" orient="0" defn="MARSReduced_Losses:Main" link="-1" q="4" disable="false">
+      <paramlist name="" link="-1" crc="0" />
+     </User>
+    </Wire>
+   </schematic>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="Main" group="" build="" id="100000004" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="MARSReduced   /   Losses" />
+   </paramlist>
+   <form name="MARSReduced   /   Losses" w="400" h="400" splitter="60" />
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000005" x="-36" y="-18" w="72" h="36">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000006" x="0" y="-24">
+     <paramlist>
+      <param name="text" value="Main" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+   </graphics>
+   <schematic classid="UserCanvas">
+    <paramlist>
+     <param name="size" value="4" />
+     <param name="orient" value="1" />
+     <param name="show_grid" value="0" />
+     <param name="show_border" value="0" />
+    </paramlist>
+    <grouping />
+    <Sticky classid="Sticky" id="100000007" x="54" y="36" w="1080" h="54" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 13world, style=Bold" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ffffffff" />
+      <param name="bg_color_adv" value="#ff173652" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#ff173652" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>  MARSReduced   /   Losses</Sticky>
+    <Sticky classid="Sticky" id="100000008" x="54" y="108" w="1350" h="36" colors="0, 0">
+     <paramlist>
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="align" value="0" />
+      <param name="fg_color_adv" value="#ff35556b" />
+      <param name="bg_color_adv" value="#01ffffff" />
+      <param name="hl_color_adv" value="#FFFFFF00" />
+      <param name="bdr_color_adv" value="#01ffffff" />
+      <param name="arrows" value="0" />
+      <param name="style" value="0" />
+      <param name="font" value="1" />
+      <param name="fg_color" value="0" />
+      <param name="bg_color" value="0" />
+     </paramlist>Fixed-cell MMC operating point at 220 kV   |   3 s   |   10 us</Sticky>
+    <User classid="UserCmp" id="100000009" x="144" y="432" w="18" h="18" z="-1" orient="0" defn="master:source3" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="grid" />
+      <param name="Type" value="1" />
+      <param name="Imp" value="0" />
+      <param name="ZSeq" value="0" />
+      <param name="R1s" value="0.6999999999999993" />
+      <param name="Ctrl" value="0" />
+      <param name="View" value="1" />
+      <param name="Term" value="0" />
+      <param name="MVA" value="100.0" />
+      <param name="Vm" value="220.0" />
+      <param name="F" value="60" />
+      <param name="F0" value="60" />
+      <param name="Tc" value="0" />
+      <param name="Es" value="219.68181818181787" />
+      <param name="Ph" value="90.0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000010" x="864" y="432" w="18" h="18" z="-1" orient="0" defn="MARSReduced_Losses:FixedMMC" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="MMC" />
+      <param name="Ibase" value="371.1348095126027" />
+      <param name="PllP" value="0.000556702214268904" />
+      <param name="PllI" value="0.0139175553567226" />
+      <param name="Tmeas" value="0.0" />
+      <param name="CurP" value="44.0" />
+      <param name="CurI" value="3520.0" />
+      <param name="Mlimit" value="1.0" />
+      <param name="Cf" value="0.0" />
+      <param name="Gf" value="0.0" />
+      <param name="Lf" value="0.055" />
+      <param name="IniVr" value="220000.0" />
+      <param name="IniP" value="100000000.0" />
+      <param name="IniQ" value="0.0" />
+      <param name="IniTheta" value="0.0" />
+      <param name="IniXd" value="327.83451128640445" />
+      <param name="IniXq" value="-5.4569682106375694e-12" />
+      <param name="IniVd" value="179629.2478041" />
+      <param name="IniVq" value="0.0" />
+      <param name="Count" value="250.0" />
+      <param name="Vsm" value="1600.0" />
+      <param name="Vnom" value="220000.0" />
+      <param name="Ilimit" value="1.16" />
+      <param name="Tf" value="0.03" />
+      <param name="Kd" value="2.0" />
+      <param name="Ki" value="0.025" />
+      <param name="Kv" value="2.0" />
+      <param name="Vref" value="220000.0" />
+      <param name="Pref" value="1.0" />
+      <param name="Qref" value="0.0" />
+      <param name="Support" value="0.0" />
+      <param name="IniDC" value="400000.0" />
+      <param name="SolarW" value="32800000.0" />
+      <param name="StorageW" value="-32800000.0" />
+      <param name="RPLUS" value="1.0" />
+      <param name="EPLUS" value="200250.45625623662" />
+      <param name="RMINUS" value="1.0" />
+      <param name="EMINUS" value="200250.45625623662" />
+      <param name="Rac" value="0.8833300000000001" />
+      <param name="Lac" value="0.055" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000011" x="1008" y="360" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Vrms" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000012" x="1008" y="378" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Pmw" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000013" x="1008" y="396" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Qmvar" />
+      <param name="Units" value="Mvar" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000014" x="1008" y="414" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Va" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000015" x="1008" y="432" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Ia" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000016" x="1008" y="450" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Vlink" />
+      <param name="Units" value="V" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000017" x="1008" y="468" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Idc" />
+      <param name="Units" value="A" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000018" x="1008" y="486" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_Pdc" />
+      <param name="Units" value="MW" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <User classid="UserCmp" id="100000019" x="1008" y="504" w="18" h="18" z="-1" orient="0" defn="master:pgb" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0">
+      <param name="Name" value="" />
+      <param name="Group" value="MMC_FreqHz" />
+      <param name="Units" value="Hz" />
+      <param name="Scale" value="1.0" />
+      <param name="Min" value="-1" />
+      <param name="Max" value="1" />
+      <param name="Display" value="0" />
+      <param name="mrun" value="0" />
+      <param name="Pol" value="0" />
+      <param name="enab" value="1" />
+      <param name="UseSignalName" value="0" />
+     </paramlist>
+    </User>
+    <Wire classid="WireOrthogonal" id="100000020" name="" x="972" y="360" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000021" name="" x="972" y="378" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000022" name="" x="972" y="396" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000023" name="" x="972" y="414" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000024" name="" x="972" y="432" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000025" name="" x="972" y="450" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000026" name="" x="972" y="468" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000027" name="" x="972" y="486" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000028" name="" x="972" y="504" w="46" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="36" y="0" />
+    </Wire>
+    <Wire classid="WireOrthogonal" id="100000029" name="" x="180" y="432" w="586" h="10" orient="0" disable="false">
+     <vertex x="0" y="0" />
+     <vertex x="576" y="0" />
+    </Wire>
+    <User classid="UserCmp" id="100000030" x="108" y="432" w="18" h="18" z="-1" orient="0" defn="master:ground" link="-1" q="4" disable="false">
+     <paramlist name="" link="-1" crc="0" />
+    </User>
+    <Frame classid="GraphFrame" name="frame" id="100000069" link="-1" x="1170" y="180" w="576" h="540">
+     <paramlist link="-1" name="">
+      <param name="state" value="1" />
+      <param name="title" value="AC terminal" />
+      <param name="markers" value="false" />
+      <param name="pan_enable" value="false" />
+      <param name="xtitle" value="Simulation time [s]" />
+     </paramlist>
+     <paramlist link="100000069" name="">
+      <param name="xmin" value="0" />
+      <param name="xmax" value="3.0" />
+     </paramlist>
+     <Graph classid="OverlayGraph" id="100000070" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="RMS voltage" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Vrms" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000071" link="100000011">
+       <path />
+      </Curve>
+      <paramlist link="100000070" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000072" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Export" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Pmw" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000073" link="100000012">
+       <path />
+      </Curve>
+      <paramlist link="100000072" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000074" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Reactive power" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Qmvar" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000075" link="100000013">
+       <path />
+      </Curve>
+      <paramlist link="100000074" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+    </Frame>
+    <Frame classid="GraphFrame" name="frame" id="100000076" link="-1" x="1782" y="180" w="576" h="540">
+     <paramlist link="-1" name="">
+      <param name="state" value="1" />
+      <param name="title" value="Converter" />
+      <param name="markers" value="false" />
+      <param name="pan_enable" value="false" />
+      <param name="xtitle" value="Simulation time [s]" />
+     </paramlist>
+     <paramlist link="100000076" name="">
+      <param name="xmin" value="0" />
+      <param name="xmax" value="3.0" />
+     </paramlist>
+     <Graph classid="OverlayGraph" id="100000077" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Phase A" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Va" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000078" link="100000014">
+       <path />
+      </Curve>
+      <paramlist link="100000077" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000079" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="Current A" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Ia" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000080" link="100000015">
+       <path />
+      </Curve>
+      <paramlist link="100000079" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+     <Graph classid="OverlayGraph" id="100000081" link="-1">
+      <paramlist link="-1" name="">
+       <param name="title" value="DC input" />
+       <param name="grid" value="true" />
+       <param name="ticks" value="true" />
+       <param name="glyphs" value="false" />
+       <param name="crosshair" value="true" />
+       <param name="manualscale" value="false" />
+       <param name="autoframe" value="0.1" />
+       <param name="grid_color" value="#FFD0D5DA" />
+       <param name="curve_colours" value="Navy;Green;Maroon;Teal;Purple;Brown" />
+       <param name="curve_colours2" value="Blue;Lime;Red;Aqua;Fuchsia;Yellow" />
+      </paramlist>
+      <Curve name="MMC_Pdc" color="0" bold="0" show="-1" mode="0" gradient="false" transparency="255" thresh="0.5" above="High" below="Low" style="0" classid="Curve" id="100000082" link="100000018">
+       <path />
+      </Curve>
+      <paramlist link="100000081" name="">
+       <param name="ymin" value="-1" />
+       <param name="ymax" value="1" />
+      </paramlist>
+     </Graph>
+    </Frame>
+   </schematic>
+  </Definition>
+  <Definition classid="UserCmpDefn" name="FixedMMC" group="" build="" id="100000031" view="false" instance="0" crc="0">
+   <paramlist>
+    <param name="Description" value="MARS six-arm converter" />
+   </paramlist>
+   <form name="MARS six-arm converter" w="400" h="400" splitter="60">
+    <category name="Settings">
+     <cond>true</cond>
+     <parameter name="Name" type="Text" desc="Name for identification" allowemptystr="true">
+      <value />
+     </parameter>
+     <parameter name="Ibase" type="Real" group="Parameters" desc="Ibase" animate="false" content_type="Constant" intent="Input">
+      <value>371.1348095126027</value>
+     </parameter>
+     <parameter name="PllP" type="Real" group="Parameters" desc="PllP" animate="false" content_type="Constant" intent="Input">
+      <value>0.000556702214268904</value>
+     </parameter>
+     <parameter name="PllI" type="Real" group="Parameters" desc="PllI" animate="false" content_type="Constant" intent="Input">
+      <value>0.0139175553567226</value>
+     </parameter>
+     <parameter name="Tmeas" type="Real" group="Parameters" desc="Tmeas" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="CurP" type="Real" group="Parameters" desc="CurP" animate="false" content_type="Constant" intent="Input">
+      <value>44.0</value>
+     </parameter>
+     <parameter name="CurI" type="Real" group="Parameters" desc="CurI" animate="false" content_type="Constant" intent="Input">
+      <value>3520.0</value>
+     </parameter>
+     <parameter name="Mlimit" type="Real" group="Parameters" desc="Mlimit" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="Cf" type="Real" group="Parameters" desc="Cf" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="Gf" type="Real" group="Parameters" desc="Gf" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="Lf" type="Real" group="Parameters" desc="Lf" animate="false" content_type="Constant" intent="Input">
+      <value>0.055</value>
+     </parameter>
+     <parameter name="IniVr" type="Real" group="Initial state" desc="IniVr" animate="false" content_type="Constant" intent="Input">
+      <value>220000.0</value>
+     </parameter>
+     <parameter name="IniP" type="Real" group="Initial state" desc="IniP" animate="false" content_type="Constant" intent="Input">
+      <value>100000000.0</value>
+     </parameter>
+     <parameter name="IniQ" type="Real" group="Initial state" desc="IniQ" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="IniTheta" type="Real" group="Initial state" desc="IniTheta" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="IniXd" type="Real" group="Initial state" desc="IniXd" animate="false" content_type="Constant" intent="Input">
+      <value>327.83451128640445</value>
+     </parameter>
+     <parameter name="IniXq" type="Real" group="Initial state" desc="IniXq" animate="false" content_type="Constant" intent="Input">
+      <value>-5.4569682106375694e-12</value>
+     </parameter>
+     <parameter name="IniVd" type="Real" group="Initial state" desc="IniVd" animate="false" content_type="Constant" intent="Input">
+      <value>179629.2478041</value>
+     </parameter>
+     <parameter name="IniVq" type="Real" group="Initial state" desc="IniVq" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="Count" type="Real" group="Parameters" desc="Count" animate="false" content_type="Constant" intent="Input">
+      <value>250.0</value>
+     </parameter>
+     <parameter name="Vsm" type="Real" group="Parameters" desc="Vsm" animate="false" content_type="Constant" intent="Input">
+      <value>1600.0</value>
+     </parameter>
+     <parameter name="Vnom" type="Real" group="Parameters" desc="Vnom" animate="false" content_type="Constant" intent="Input">
+      <value>220000.0</value>
+     </parameter>
+     <parameter name="Ilimit" type="Real" group="Parameters" desc="Ilimit" animate="false" content_type="Constant" intent="Input">
+      <value>1.16</value>
+     </parameter>
+     <parameter name="Tf" type="Real" group="Parameters" desc="Tf" animate="false" content_type="Constant" intent="Input">
+      <value>0.03</value>
+     </parameter>
+     <parameter name="Kd" type="Real" group="Parameters" desc="Kd" animate="false" content_type="Constant" intent="Input">
+      <value>2.0</value>
+     </parameter>
+     <parameter name="Ki" type="Real" group="Parameters" desc="Ki" animate="false" content_type="Constant" intent="Input">
+      <value>0.025</value>
+     </parameter>
+     <parameter name="Kv" type="Real" group="Parameters" desc="Kv" animate="false" content_type="Constant" intent="Input">
+      <value>2.0</value>
+     </parameter>
+     <parameter name="Vref" type="Real" group="Parameters" desc="Vref" animate="false" content_type="Constant" intent="Input">
+      <value>220000.0</value>
+     </parameter>
+     <parameter name="Pref" type="Real" group="Parameters" desc="Pref" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="Qref" type="Real" group="Parameters" desc="Qref" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="Support" type="Real" group="Parameters" desc="Support" animate="false" content_type="Constant" intent="Input">
+      <value>0.0</value>
+     </parameter>
+     <parameter name="IniDC" type="Real" group="Initial state" desc="IniDC" animate="false" content_type="Constant" intent="Input">
+      <value>400000.0</value>
+     </parameter>
+     <parameter name="SolarW" type="Real" group="Parameters" desc="SolarW" animate="false" content_type="Constant" intent="Input">
+      <value>32800000.0</value>
+     </parameter>
+     <parameter name="StorageW" type="Real" group="Parameters" desc="StorageW" animate="false" content_type="Constant" intent="Input">
+      <value>-32800000.0</value>
+     </parameter>
+     <parameter name="RPLUS" type="Real" group="Parameters" desc="RPLUS" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="EPLUS" type="Real" group="Parameters" desc="EPLUS" animate="false" content_type="Constant" intent="Input">
+      <value>200250.45625623662</value>
+     </parameter>
+     <parameter name="RMINUS" type="Real" group="Parameters" desc="RMINUS" animate="false" content_type="Constant" intent="Input">
+      <value>1.0</value>
+     </parameter>
+     <parameter name="EMINUS" type="Real" group="Parameters" desc="EMINUS" animate="false" content_type="Constant" intent="Input">
+      <value>200250.45625623662</value>
+     </parameter>
+     <parameter name="Rac" type="Real" group="Parameters" desc="Rac" animate="false" content_type="Constant" intent="Input">
+      <value>0.8833300000000001</value>
+     </parameter>
+     <parameter name="Lac" type="Real" group="Parameters" desc="Lac" animate="false" content_type="Constant" intent="Input">
+      <value>0.055</value>
+     </parameter>
+    </category>
+   </form>
+   <graphics>
+    <Gfx classid="Graphics.Rectangle" id="100000032" x="-90" y="-90" w="180" h="180">
+     <paramlist>
+      <param name="color" value="#ff35556b" />
+      <param name="thickness" value="1" />
+      <param name="fill_style" value="1" />
+      <param name="fill_fg" value="#fff5f8fa" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000033" x="0" y="-96">
+     <paramlist>
+      <param name="text" value="FixedMMC" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 11world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="1" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000034" x="-108" y="0">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000035" x="-86" y="4">
+     <paramlist>
+      <param name="text" value="AC" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="0" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000036" x="108" y="-72">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000037" x="86" y="-68">
+     <paramlist>
+      <param name="text" value="Vrms" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000038" x="108" y="-54">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000039" x="86" y="-50">
+     <paramlist>
+      <param name="text" value="Pmw" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000040" x="108" y="-36">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000041" x="86" y="-32">
+     <paramlist>
+      <param name="text" value="Qmvar" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000042" x="108" y="-18">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000043" x="86" y="-14">
+     <paramlist>
+      <param name="text" value="Va" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000044" x="108" y="0">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000045" x="86" y="4">
+     <paramlist>
+      <param name="text" value="Ia" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000046" x="108" y="18">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000047" x="86" y="22">
+     <paramlist>
+      <param name="text" value="Vlink" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000048" x="108" y="36">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000049" x="86" y="40">
+     <paramlist>
+      <param name="text" value="Idc" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000050" x="108" y="54">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000051" x="86" y="58">
+     <paramlist>
+      <param name="text" value="Pdc" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Gfx classid="Graphics.Line" id="100000052" x="108" y="72">
+     <paramlist>
+      <param name="color" value="#ff243746" />
+      <param name="thickness" value="1" />
+     </paramlist>
+     <vertex x="0" y="0" />
+     <vertex x="-18" y="0" />
+    </Gfx>
+    <Gfx classid="Graphics.Text" id="100000053" x="86" y="76">
+     <paramlist>
+      <param name="text" value="FreqHz" />
+      <param name="color" value="#ff243746" />
+      <param name="full_font" value="Tahoma, 9world" />
+      <param name="font_size" value="0" />
+      <param name="anchor" value="2" />
+      <param name="angle" value="0" />
+     </paramlist>
+    </Gfx>
+    <Port classid="Port" x="-108" y="0" id="100000054">
+     <paramlist>
+      <param name="name" value="AC" />
+      <param name="dim" value="3" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="0" y="0" id="100000055">
+     <paramlist>
+      <param name="name" value="GND" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="true" />
+      <param name="electype" value="3" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="0" y="0" id="100000056">
+     <paramlist>
+      <param name="name" value="POS" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="true" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="0" y="0" id="100000057">
+     <paramlist>
+      <param name="name" value="NEG" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="true" />
+      <param name="electype" value="0" />
+      <param name="mode" value="3" />
+      <param name="datatype" value="0" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-72" id="100000058">
+     <paramlist>
+      <param name="name" value="Vrms" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-54" id="100000059">
+     <paramlist>
+      <param name="name" value="Pmw" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-36" id="100000060">
+     <paramlist>
+      <param name="name" value="Qmvar" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="-18" id="100000061">
+     <paramlist>
+      <param name="name" value="Va" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="0" id="100000062">
+     <paramlist>
+      <param name="name" value="Ia" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="18" id="100000063">
+     <paramlist>
+      <param name="name" value="Vlink" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="36" id="100000064">
+     <paramlist>
+      <param name="name" value="Idc" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="54" id="100000065">
+     <paramlist>
+      <param name="name" value="Pdc" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+    <Port classid="Port" x="108" y="72" id="100000066">
+     <paramlist>
+      <param name="name" value="FreqHz" />
+      <param name="dim" value="1" />
+      <param name="cond" value="true" />
+      <param name="internal" value="false" />
+      <param name="electype" value="0" />
+      <param name="mode" value="2" />
+      <param name="datatype" value="3" />
+     </paramlist>
+    </Port>
+   </graphics>
+   <script>
+    <segment name="Branch" classid="CoreSegment" id="100000067">PLUS = $GND $POS SOURCE $RPLUS 0 0
+MINUS = $NEG $GND SOURCE $RMINUS 0 0
+LINE1 = $GND $AC(1) SOURCE $Rac $Lac 0
+LINE2 = $GND $AC(2) SOURCE $Rac $Lac 0
+LINE3 = $GND $AC(3) SOURCE $Rac $Lac 0
+RAIL = $POS $NEG BREAKER 1.0
+RETURNI = $NEG $GND BREAKER 1.0</segment>
+    <segment name="Dsdyn" classid="CoreSegment" id="100000068">#FUNCTION REAL EMTDC_VVDC
+#LOCAL REAL gVac 3
+#LOCAL REAL gIg 3
+#LOCAL REAL gVavg
+#LOCAL REAL gVeff
+#LOCAL REAL gWatts
+#LOCAL REAL gVars
+#LOCAL REAL gV2
+#LOCAL REAL gP
+#LOCAL REAL gQ
+#LOCAL REAL gRate
+#LOCAL REAL gCos 3
+#LOCAL REAL gSin 3
+#LOCAL REAL gTh
+#LOCAL REAL gW
+#LOCAL REAL gVqbus
+#LOCAL REAL gVf 3
+#LOCAL REAL gIc 3
+#LOCAL REAL gVd
+#LOCAL REAL gVq
+#LOCAL REAL gId
+#LOCAL REAL gIq
+#LOCAL REAL gIpCmd
+#LOCAL REAL gIqCmd
+#LOCAL REAL gScale
+#LOCAL REAL gLink
+#LOCAL REAL gErrD
+#LOCAL REAL gErrQ
+#LOCAL REAL gUd
+#LOCAL REAL gUq
+#LOCAL REAL gMd
+#LOCAL REAL gMq
+#LOCAL REAL gNorm
+#LOCAL REAL gMod 3
+#LOCAL REAL gVrawD
+#LOCAL REAL gVrawQ
+#LOCAL REAL gDf
+#LOCAL REAL gSlope
+#LOCAL REAL gDc
+#LOCAL REAL gMid
+#LOCAL REAL gRated
+#LOCAL REAL gLocal
+#STORAGE REAL:10
+#BEGIN
+      CALL CURRENT_SOURCE2_CFG($RAIL,$SS)
+      CALL CURRENT_SOURCE2_CFG($RETURNI,$SS)
+#ENDBEGIN
+      EBR($PLUS,$SS) = 0.001*$EPLUS
+      IF (TIMEZERO) EBRD($PLUS,$SS) = EBR($PLUS,$SS)
+      EBR($MINUS,$SS) = 0.001*$EMINUS
+      IF (TIMEZERO) EBRD($MINUS,$SS) = EBR($MINUS,$SS)
+      gLink = 1000.0*($VDC:POS:NEG)
+      gMid = 500.0*(($VDC:POS:0)+($VDC:NEG:0))
+      IF (TIMEZERO) gLink = $IniDC
+      gRated = $Vsm*$Count
+      gLocal = ($SolarW)+($StorageW)
+      gVac(1) = 1000.0*($VDC:AC(1):0)
+      gIg(1) = 1000.0*($CBR:LINE1)
+      gVac(2) = 1000.0*($VDC:AC(2):0)
+      gIg(2) = 1000.0*($CBR:LINE2)
+      gVac(3) = 1000.0*($VDC:AC(3):0)
+      gIg(3) = 1000.0*($CBR:LINE3)
+      gVf = gVac
+      gIc = gIg
+! Half-cycle voltage and power measurement. Current is positive into the grid.
+      gVavg = SUM(gVac)/3.0
+      gV2 = SUM((gVac-gVavg)**2)
+      gP = SUM((gVac-gVavg)*gIg)
+      gQ = ((gVac(2)-gVac(3))*gIg(1)+(gVac(3)-gVac(1))*gIg(2)+(gVac(1)-gVac(2))*gIg(3))/SQRT(3.0)
+      IF (TIMEZERO) THEN
+        STORF(NSTORF) = $IniVr**2
+        STORF(NSTORF+1) = $IniP
+        STORF(NSTORF+2) = $IniQ
+      ENDIF
+      gRate = 1.0-EXP(-120.0*DELT)
+      STORF(NSTORF) = STORF(NSTORF)+gRate*(gV2-STORF(NSTORF))
+      STORF(NSTORF+1) = STORF(NSTORF+1)+gRate*(gP-STORF(NSTORF+1))
+      STORF(NSTORF+2) = STORF(NSTORF+2)+gRate*(gQ-STORF(NSTORF+2))
+      gVeff = SQRT(STORF(NSTORF))
+      gWatts = STORF(NSTORF+1)
+      gVars = STORF(NSTORF+2)
+! Synchronous frame and PLL
+      IF (TIMEZERO) THEN
+        STORF(NSTORF+3) = $IniTheta
+        STORF(NSTORF+4) = 0.0
+        STORF(NSTORF+5) = $IniXd
+        STORF(NSTORF+6) = $IniXq
+        STORF(NSTORF+7) = $IniVd
+        STORF(NSTORF+8) = $IniVq
+      ENDIF
+      gTh = STORF(NSTORF+3)
+      gCos = COS(gTh-(/0.0,2.094395102393195,4.188790204786391/))
+      gSin = SIN(gTh-(/0.0,2.094395102393195,4.188790204786391/))
+      gVqbus = -SUM(gVac*gSin)/1.5
+      gW = 376.991118430775+$PllP*gVqbus+STORF(NSTORF+4)
+      STORF(NSTORF+4) = STORF(NSTORF+4)+DELT*$PllI*gVqbus
+      STORF(NSTORF+3) = MODULO(gTh+DELT*gW,6.283185307179586)
+      gId = SUM(gIc*gCos)/1.5
+      gIq = -SUM(gIc*gSin)/1.5
+      gVrawD = SUM(gVf*gCos)/1.5
+      gVrawQ = -SUM(gVf*gSin)/1.5
+      gRate = 1.0-EXP(-DELT/MAX(1.0E-12,$Tmeas))
+      gVd = STORF(NSTORF+7)+gRate*(gVrawD-STORF(NSTORF+7))
+      gVq = STORF(NSTORF+8)+gRate*(gVrawQ-STORF(NSTORF+8))
+      STORF(NSTORF+7) = gVd
+      STORF(NSTORF+8) = gVq
+! Frequency support and AC voltage droop
+      IF (TIMEZERO) STORF(NSTORF+9) = 0.0
+      gDf = STORF(NSTORF+9)
+      gSlope = (1.0-gW/376.991118430775-gDf)/$Tf
+      STORF(NSTORF+9) = gDf+DELT*gSlope
+      gIpCmd = $Pref+$Support*($Kd*gDf+$Ki*gSlope)
+      gIqCmd = $Qref+$Support*$Kv*($Vref-gVeff)/$Vnom
+      gScale = MAX(0.05,gVeff/$Vnom,SQRT(gIpCmd**2+gIqCmd**2)/$Ilimit)
+      gIpCmd = gIpCmd/gScale
+      gIqCmd = gIqCmd/gScale
+! Current PI with feedforward, dq decoupling and back calculation
+      gErrD = $Ibase*gIpCmd+$Gf*gVd-gW*$Cf*gVq-gId
+      gErrQ = -$Ibase*gIqCmd+$Gf*gVq+gW*$Cf*gVd-gIq
+      gUd = gVd-gW*$Lf*gIq+$CurP*gErrD+STORF(NSTORF+5)
+      gUq = gVq+gW*$Lf*gId+$CurP*gErrQ+STORF(NSTORF+6)
+      gNorm = MAX(1.0,gLink,2.0*SQRT(gUd**2+gUq**2)/$Mlimit)
+      gMd = 2.0*gUd/gNorm
+      gMq = 2.0*gUq/gNorm
+      STORF(NSTORF+5) = STORF(NSTORF+5)+DELT*$CurI*(gErrD+(0.5*gLink*gMd-gUd)/$CurP)
+      STORF(NSTORF+6) = STORF(NSTORF+6)+DELT*$CurI*(gErrQ+(0.5*gLink*gMq-gUq)/$CurP)
+      gMod = gMd*gCos-gMq*gSin
+      gMod = MIN(1.0,MAX(-1.0,gMod))
+      gDc = (0.5*SUM((gLink+gRated*gMod)*gIg)-gLocal)/MAX(gLink,1.0)
+      EBR($LINE1,$SS) = 0.001*(gMid+0.5*gRated*gMod(1))
+      IF (TIMEZERO) EBRD($LINE1,$SS) = EBR($LINE1,$SS)
+      EBR($LINE2,$SS) = 0.001*(gMid+0.5*gRated*gMod(2))
+      IF (TIMEZERO) EBRD($LINE2,$SS) = EBR($LINE2,$SS)
+      EBR($LINE3,$SS) = 0.001*(gMid+0.5*gRated*gMod(3))
+      IF (TIMEZERO) EBRD($LINE3,$SS) = EBR($LINE3,$SS)
+      CCBR($RAIL,$SS) = 0.001*gDc
+      IF (TIMEZERO) CCBRD($RAIL,$SS) = CCBR($RAIL,$SS)
+      CCBR($RETURNI,$SS) = 0.001*SUM(gIg)
+      IF (TIMEZERO) CCBRD($RETURNI,$SS) = CCBR($RETURNI,$SS)
+      $Vrms = gVeff
+      $Pmw = gWatts*1.0E-6
+      $Qmvar = gVars*1.0E-6
+      $Va = gVac(1)
+      $Ia = gIg(1)
+      $Vlink = gLink
+      $Idc = gDc
+      $Pdc = gDc*gLink*1.0E-6
+      $FreqHz = gW/6.283185307179586
+      NSTORF = NSTORF + 10</segment>
+   </script>
+  </Definition>
+ </definitions>
+ <List classid="Resource" />
+ <hierarchy />
+ <List classid="Template" />
+</project>

@@ -1,6 +1,0 @@
-gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSReduced/MARSReduced.case.json)
-gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSReduced/MARSReduced.state.json)
-gridkit_example_add_file(MARSReduced.Losses.solver.json)
-gridkit_example_add_file(MARSReduced.solver.json)
-gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSReduced/MARSReduced.Losses.case.json)
-gridkit_example_add_file(${CMAKE_SOURCE_DIR}/cases/EMT/MARSReduced/MARSReduced.Losses.state.json)

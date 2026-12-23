@@ -26,5 +26,5 @@ positive. The assumed 2 km trunk and five 3 km feeders use one uncoupled
 π section each with 0.2 Ω/km, 1 mH/km and 10 nF/km per phase.
 Transformer ratings are 20 MVA and 4 MVA.
 
-The [examples](../../../examples/EMT/XFC15/README.md) halve all 15 battery
+The [examples](../../../examples/EMT/Validation/XFC15/README.md) halve all 15 battery
 power orders or switch a 4 Ω shunt across the 1 Ω supply at 0.2 s.

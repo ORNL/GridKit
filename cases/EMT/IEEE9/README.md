@@ -13,5 +13,5 @@ section has $R Z_b$, $L=X Z_b/\omega$ and $C=B/(\omega Z_b)$.
 
 The three parallel RL loads draw 125 + j50, 90 + j30 and 100 + j35 MVA
 at buses 5, 6 and 8 at the solved operating point. This impedance
-equivalent is for the [steady-state comparison](../../../examples/EMT/IEEE9/README.md).
+equivalent is for the [steady-state comparison](../../../examples/EMT/Validation/IEEE9/README.md).
 [XFC300](../XFC300/README.md) replaces all three loads.

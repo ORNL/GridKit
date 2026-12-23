@@ -15,7 +15,7 @@ use a negative-going sine reference. The system base is 100 MVA.
 The 8 kHz bridge and 3.6 kHz DC–DC PWM use `mu = 240` to suppress
 carrier ripple. Each converter and control retains its own states.
 At 0.1 s the 15 battery power orders on feeder 1 decrease by one
-third, estimated from the change in [Figure 15](../../../examples/EMT/XFC150/README.md).
+third, estimated from Figure 15. See the [PSCAD comparisons](../../../examples/EMT/Validation/XFC150/README.md).
 
 The [grouped](XFC150.Grouped.case.json) and [Bergeron](XFC150.Bergeron.case.json)
 cases resolve the carriers at $\mu/f_c=25$. They use one representative

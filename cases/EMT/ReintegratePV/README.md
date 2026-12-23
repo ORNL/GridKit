@@ -20,5 +20,5 @@ A 100 µs first-order filter on the dq voltage approximates the controller
 measurement bandwidth. Control is continuous throughout.
 
 The [initial state](ReintegratePV.state.json) balances the rail currents
-by PWM alignment. The [example](../../../examples/EMT/ReintegratePV/README.md)
+by PWM alignment. The [example](../../../examples/EMT/Validation/ReintegratePV/README.md)
 starts under load with a 1,200 V link and zero reactive power order.

@@ -14,5 +14,5 @@ the tabulated 0.83333 Ω grid and 0.1 Ω arm resistances. Both export
 DC current. The 0.7 Ω AC source and 1 Ω per rail are assumed. The
 source EMFs include the operating-point drops.
 
-See the [Figure 6 comparisons](../../../examples/EMT/MARSReduced/README.md)
+See the [PSCAD comparisons](../../../examples/EMT/Validation/MARSReduced/README.md)
 and the [dynamic cell case](../MARSPittsburg/README.md).

@@ -19,4 +19,4 @@ are $R=rZ_b$, $L=xZ_b/\omega$ and total shunt $C=b/(\omega Z_b)$.
 The PSCAD lines use Bergeron propagation. The π model omits travel time
 and sequence coupling. A balanced AC network solve initializes all phasors.
 
-[Source and branch comparison](../../../examples/EMT/IEEE118/README.md)
+[Source and branch comparison](../../../examples/EMT/Validation/IEEE118/README.md)

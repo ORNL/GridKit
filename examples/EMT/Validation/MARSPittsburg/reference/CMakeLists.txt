@@ -1,0 +1,8 @@
+gridkit_example_add_file(MARSPittsburg.Cells.ref.csv)
+gridkit_example_add_file(MARSPittsburg.LineToLineFault.VSG.ref.csv)
+gridkit_example_add_file(MARSPittsburg.LineToLineFault.phasor.ref.csv)
+gridkit_example_add_file(MARSPittsburg.LineToLineFault.ref.csv)
+gridkit_example_add_file(MARSPittsburg.Switched.ref.csv)
+gridkit_example_add_file(MARSPittsburg.ThreePhaseFault.VSG.ref.csv)
+gridkit_example_add_file(MARSPittsburg.ThreePhaseFault.phasor.ref.csv)
+gridkit_example_add_file(MARSPittsburg.ThreePhaseFault.ref.csv)
