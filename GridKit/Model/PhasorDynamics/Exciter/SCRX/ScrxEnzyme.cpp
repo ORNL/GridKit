@@ -21,6 +21,7 @@ namespace GridKit
        * state derivatives, terminal-bus variables, and linked signal values,
        * then assembles the resulting entries in COO form.
        *
+       * @return Zero on success.
        * @pre allocate() has completed.
        * @pre evaluateResidual() has refreshed the interface buffers at the
        *      current state.

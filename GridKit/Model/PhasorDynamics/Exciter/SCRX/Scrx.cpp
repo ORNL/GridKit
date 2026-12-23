@@ -14,6 +14,8 @@ namespace GridKit
     {
       /**
        * @brief Report that a separate Jacobian is unavailable in the plain build.
+       *
+       * @return Zero.
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::evaluateJacobian()

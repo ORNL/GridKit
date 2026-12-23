@@ -19,6 +19,8 @@ namespace GridKit
        *
        * DependencyTracking::Variable stores the Jacobian as dependency maps,
        * updated during calls to evaluateResidual().
+       *
+       * @return Zero on success.
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::evaluateJacobian()

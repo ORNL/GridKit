@@ -24,7 +24,6 @@ Unimplemented models:
 - [GGOV1](../../../GridKit/Model/PhasorDynamics/Governor/GGOV1/README.md)
 - [IEEEG1](../../../GridKit/Model/PhasorDynamics/Governor/IEEEG1/README.md)
 - [REEC_A](../../../GridKit/Model/PhasorDynamics/Controller/REECA/README.md)
-- [SCRX](../../../GridKit/Model/PhasorDynamics/Exciter/SCRX/README.md)
 - `WT3E1`
 - `WT3G1`
 - `WT3P1`

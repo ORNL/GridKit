@@ -25,6 +25,11 @@ namespace GridKit
     {
       using Log = ::GridKit::Utilities::Logger;
 
+      /**
+       * @brief Construct an SCRX exciter from model data
+       *
+       * @param[in] data Parameters and monitored variables.
+       */
       template <typename scalar_type, typename index_type>
       Scrx<scalar_type, index_type>::Scrx(const ModelDataT& data)
         : monitor_(std::make_unique<MonitorT>(data))
@@ -37,6 +42,12 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       Scrx<scalar_type, index_type>::~Scrx() = default;
 
+      /**
+       * @brief Set the component ID
+       *
+       * @param[in] component_id Identifier assigned by the system model.
+       * @return Zero on success.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::setGridKitComponentID(IdxT component_id)
       {
@@ -44,7 +55,13 @@ namespace GridKit
         return 0;
       }
 
-      /// Link the field-voltage output before the machine initializes it.
+      /**
+       * @brief Allocate the model vectors and link the field-voltage output
+       *
+       * @return Zero on success.
+       * @post A connected `efd` node refers to the internal field voltage, which
+       *       the machine sets before initialize().
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::allocate()
       {
@@ -82,6 +99,14 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Check the parameters, bus and signals
+       *
+       * The bus is required when `ec`, or `et` of a bus-fed source, is not
+       * connected.
+       *
+       * @return The configuration checks; passed() when valid.
+       */
       template <typename scalar_type, typename index_type>
       Model::ConfigurationChecks Scrx<scalar_type, index_type>::verify() const
       {
@@ -111,7 +136,17 @@ namespace GridKit
         return checks;
       }
 
-      /// Recover the steady voltage error and reference from the machine's field voltage.
+      /**
+       * @brief Initialize SCRX at rest from the field voltage of the machine
+       *
+       * @return Zero on success; nonzero when the configuration is invalid, the
+       *         source multiplier is zero, or \f$E_{\mathrm{fd}}'\f$ is outside
+       *         its limits.
+       * @pre allocate() has completed.
+       * @pre The machine has set `efd` and every connected input except `vref`
+       *      has its initial value.
+       * @post `efd` is unchanged and a connected `vref` has the voltage reference.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::initialize()
       {
@@ -194,7 +229,13 @@ namespace GridKit
         return 0;
       }
 
-      /// Recover the drive that produces the requested output through Math::clamp.
+      /**
+       * @brief Invert Math::clamp over the field-voltage limits
+       *
+       * @param[in] output Limited exciter output.
+       * @return Finite input for which Math::clamp gives @p output to roundoff.
+       * @pre @p output is between `Efdmin` and `Efdmax`.
+       */
       template <typename scalar_type, typename index_type>
       typename Scrx<scalar_type, index_type>::RealT
       Scrx<scalar_type, index_type>::iclamp(RealT output) const
@@ -210,6 +251,14 @@ namespace GridKit
         return output + std::log(lower / upper) / mu;
       }
 
+      /**
+       * @brief Tag the differential variables
+       *
+       * A state with a zero time constant is algebraic.
+       *
+       * @return Zero on success.
+       * @pre allocate() has completed.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::tagDifferentiable()
       {
@@ -219,6 +268,13 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Set the absolute tolerance of every internal variable
+       *
+       * @param[in] rel_tol Solver relative tolerance.
+       * @return Zero on success.
+       * @pre allocate() has completed.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::setAbsoluteTolerance(RealT rel_tol)
       {
@@ -226,6 +282,12 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Set the system variable indices of the connected signal inputs
+       *
+       * @return Zero on success.
+       * @pre allocate() has completed and the system has numbered its variables.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::setSignalIndices()
       {
@@ -237,6 +299,12 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Evaluate the residual at the current bus voltage and signals
+       *
+       * @return Zero on success.
+       * @pre initialize() has completed.
+       */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::evaluateResidual()
       {
@@ -246,7 +314,18 @@ namespace GridKit
         return 0;
       }
 
-      /// Evaluate the lead-lag, limited exciter, and source multiplier.
+      /**
+       * @brief Evaluate the lead-lag, limited exciter and source multiplier
+       *
+       * Free of branches so that Enzyme differentiates a fixed structure.
+       *
+       * @param[in] y Internal variables in ScrxInternalVariables order.
+       * @param[in] yp Internal derivatives in the same order.
+       * @param[in] wb Real and imaginary terminal voltage.
+       * @param[in] ws Signal inputs in ScrxExternalVariables order.
+       * @param[out] f Residuals in ScrxInternalVariables order.
+       * @return Zero on success.
+       */
       template <typename scalar_type, typename index_type>
       __attribute__((always_inline)) inline int Scrx<scalar_type, index_type>::evaluateInternalResidual(
           const ScalarT* y,
@@ -293,6 +372,13 @@ namespace GridKit
         return 0;
       }
 
+      /**
+       * @brief Copy the bus voltage and signal inputs into the local buffers
+       *
+       * @pre allocate() has completed.
+       * @post An unconnected `vref` has the reference found by initialize(). Any
+       *       other unconnected input is zero.
+       */
       template <typename scalar_type, typename index_type>
       void Scrx<scalar_type, index_type>::readInputs()
       {
@@ -315,6 +401,15 @@ namespace GridKit
         }
       }
 
+      /**
+       * @brief Read the parameters
+       *
+       * An omitted parameter keeps the default in the model README.
+       *
+       * @param[in] data Parameters and monitored variables.
+       * @throws std::invalid_argument when a value is not numeric or finite, or
+       *         a time constant is negative.
+       */
       template <typename scalar_type, typename index_type>
       void Scrx<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
@@ -332,12 +427,20 @@ namespace GridKit
         Rc_Rfd_  = reader.readReal(Params::Rc_Rfd).value_or(Rc_Rfd_);
       }
 
+      /**
+       * @brief Access the monitor
+       *
+       * @return Monitor of this model.
+       */
       template <typename scalar_type, typename index_type>
       const Model::VariableMonitorBase* Scrx<scalar_type, index_type>::getMonitor() const
       {
         return monitor_.get();
       }
 
+      /**
+       * @brief Bind each monitored variable to its internal variable
+       */
       template <typename scalar_type, typename index_type>
       void Scrx<scalar_type, index_type>::initializeMonitor()
       {

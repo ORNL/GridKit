@@ -12,6 +12,7 @@ int main()
   result += test.bus();
   result += test.ieeet1();
   result += test.esdc1a();
+  result += test.scrx();
   result += test.load();
   result += test.loadZIP();
   result += test.regca();
