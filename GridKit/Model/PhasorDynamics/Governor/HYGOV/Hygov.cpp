@@ -19,13 +19,6 @@ namespace GridKit
         return 0;
       }
 
-      /// Available with Enzyme only
-      template <typename scalar_type, typename index_type>
-      int Hygov<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-      {
-        return Component<ScalarT, IdxT>::evaluateHessian(lambda);
-      }
-
       template class Hygov<double, long int>;
       template class Hygov<double, size_t>;
     } // namespace Governor

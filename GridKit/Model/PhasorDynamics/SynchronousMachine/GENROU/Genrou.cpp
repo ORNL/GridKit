@@ -23,13 +23,6 @@ namespace GridKit
       return 0;
     }
 
-    /// Available with Enzyme only
-    template <typename scalar_type, typename index_type>
-    int Genrou<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-    {
-      return Component<ScalarT, IdxT>::evaluateHessian(lambda);
-    }
-
     // Available template instantiations
     template class Genrou<double, long int>;
     template class Genrou<double, size_t>;

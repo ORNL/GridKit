@@ -115,13 +115,6 @@ namespace GridKit
         return 0;
       }
 
-      /// Hessian of the steady-state residual
-      template <typename scalar_type, typename index_type>
-      int Repca<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-      {
-        return Component<ScalarT, IdxT>::evaluateHessian(*this, bus_ports_, lambda);
-      }
-
       template class Repca<double, long int>;
       template class Repca<double, size_t>;
     } // namespace Controller

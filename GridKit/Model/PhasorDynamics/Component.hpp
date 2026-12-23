@@ -16,6 +16,10 @@ namespace GridKit
   {
     using Log = ::GridKit::Utilities::Logger;
 
+    /// Defined in ComponentHessian.hpp, which only the Enzyme sources include
+    template <typename model_type, typename model_data_type>
+    struct SteadyStateResidual;
+
     /**
      * @brief Component model implementation base class.
      */
@@ -335,11 +339,28 @@ namespace GridKit
         return checks.passed();
       }
 
-      /// Enzyme Hessian of `model`, @see ComponentHessian.hpp
+      /// Hessian of `model`, available in the Enzyme sources only
       template <typename model_type, typename model_data_type>
       int evaluateHessian(model_type&                                     model,
                           const BusPorts<ScalarT, IdxT, model_data_type>& bus_ports,
-                          const RealT*                                    lambda);
+                          const RealT*                                    lambda)
+      {
+        using ResidualT = SteadyStateResidual<model_type, model_data_type>;
+        if constexpr (requires { sizeof(ResidualT); })
+        {
+          return evaluateHessian(ResidualT{&model}, bus_ports, lambda);
+        }
+        else
+        {
+          return Component::evaluateHessian(lambda);
+        }
+      }
+
+      /// @see ComponentHessian.hpp
+      template <typename model_type, typename model_data_type>
+      int evaluateHessian(const SteadyStateResidual<model_type, model_data_type>& residual,
+                          const BusPorts<ScalarT, IdxT, model_data_type>&         bus_ports,
+                          const RealT*                                            lambda);
 
       void setComponentBase(RealT va_component_base)
       {

@@ -89,13 +89,6 @@ namespace GridKit
         return 0;
       }
 
-      /// Hessian of the steady-state residual
-      template <typename scalar_type, typename index_type>
-      int Tgov1<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-      {
-        return Component<ScalarT, IdxT>::evaluateHessian(*this, BusPorts<ScalarT, IdxT, ModelDataT>{}, lambda);
-      }
-
       // Available template instantiations
       template class Tgov1<double, long int>;
       template class Tgov1<double, size_t>;

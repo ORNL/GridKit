@@ -92,18 +92,18 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /**
-     * @brief Evaluate the Hessian of \f$\lambda^T f(y, 0)\f$ of `model` with Enzyme
+     * @brief Evaluate the Hessian of \f$\lambda^T f(y, 0)\f$ with Enzyme
      *
      * The bus residual of every model is linear, so only the internal residual
      * contributes.
      *
-     * @param[in] model - This component
+     * @param[in] residual - Residual \f$f\f$ of this component
      * @param[in] bus_ports - Bus ports of the model, in the order of `wb_`
      * @param[in] lambda - Multiplier of each system residual
      */
     template <typename scalar_type, typename index_type>
     template <typename model_type, typename model_data_type>
-    int Component<scalar_type, index_type>::evaluateHessian(model_type&                                               model,
+    int Component<scalar_type, index_type>::evaluateHessian(const SteadyStateResidual<model_type, model_data_type>&   residual,
                                                             const BusPorts<scalar_type, index_type, model_data_type>& bus_ports,
                                                             const RealT*                                              lambda)
     {
@@ -152,8 +152,7 @@ namespace GridKit
       cols.resize(capacity);
       values.resize(capacity);
 
-      const ResidualT residual{&model};
-      IdxT            nnz = 0;
+      IdxT nnz = 0;
       Enzyme::Sparse::D2LDx2<ResidualT>::eval(&residual,
                                               indices.size(),
                                               indices.data(),

@@ -22,13 +22,6 @@ namespace GridKit
         return 0;
       }
 
-      /// Available with Enzyme only
-      template <typename scalar_type, typename index_type>
-      int Regca<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-      {
-        return Component<ScalarT, IdxT>::evaluateHessian(lambda);
-      }
-
       template class Regca<double, long int>;
       template class Regca<double, size_t>;
     } // namespace Converter

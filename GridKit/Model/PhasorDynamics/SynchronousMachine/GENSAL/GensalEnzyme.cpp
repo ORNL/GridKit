@@ -119,13 +119,6 @@ namespace GridKit
       return 0;
     }
 
-    /// Hessian of the steady-state residual
-    template <typename scalar_type, typename index_type>
-    int Gensal<scalar_type, index_type>::evaluateHessian(const RealT* lambda)
-    {
-      return Component<ScalarT, IdxT>::evaluateHessian(*this, bus_ports_, lambda);
-    }
-
     // Available template instantiations
     template class Gensal<double, long int>;
     template class Gensal<double, size_t>;
