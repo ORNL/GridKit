@@ -51,6 +51,20 @@ namespace GridKit
     }
 
     template <typename scalar_type, typename index_type>
+    Component<scalar_type, index_type>::Component(std::string id, const Block& size)
+      : id_(std::move(id)),
+        size_(size)
+    {
+      tag_.assign(size_.constraints, false);
+      if (variable_indices_.resize(size_.variables) != 0
+          || constraint_indices_.resize(size_.constraints) != 0)
+      {
+        Log::error() << id_ << ": failed to allocate the local buffers\n";
+        throw std::bad_alloc{};
+      }
+    }
+
+    template <typename scalar_type, typename index_type>
     int Component<scalar_type, index_type>::connect(IdxT port, Component& component, const Block& offset)
     {
       if (bound_ || port >= ports_.size())

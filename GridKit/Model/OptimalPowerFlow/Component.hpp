@@ -211,6 +211,9 @@ namespace GridKit
       /// A system, which has no kernels
       Component() = default;
 
+      /// Internal sizes known at run time, without ports or kernels
+      Component(std::string id, const Block& size);
+
       /// Sizes from the enumerations of `ModelT`
       template <ComponentKernels<scalar_type, index_type> ModelT>
       Component(std::type_identity<ModelT>, std::string id);
@@ -238,6 +241,11 @@ namespace GridKit
       using EvaluatorT::x_;
       using EvaluatorT::x_lower_;
       using EvaluatorT::x_upper_;
+
+      IndexVectorT variable_indices_;   ///< Global column of each local variable
+      IndexVectorT constraint_indices_; ///< Global row of each local constraint contribution
+      CooBuffer    jacobian_entries_;
+      CooBuffer    hessian_entries_;
 
     private:
       template <typename ModelT>
@@ -271,12 +279,8 @@ namespace GridKit
       Block             offset_; ///< Global index of each internal block
       bool              bound_{false};
 
-      VectorT      local_x_;            ///< Internal, then external variables
-      VectorT      local_g_;            ///< Internal, then external contributions
-      IndexVectorT variable_indices_;   ///< Global column of each local variable
-      IndexVectorT constraint_indices_; ///< Global row of each local constraint contribution
-      CooBuffer    jacobian_entries_;
-      CooBuffer    hessian_entries_;
+      VectorT local_x_; ///< Internal, then external variables
+      VectorT local_g_; ///< Internal, then external contributions
     };
   } // namespace OptimalPowerFlow
 } // namespace GridKit

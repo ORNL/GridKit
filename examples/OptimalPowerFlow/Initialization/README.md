@@ -1,28 +1,57 @@
 # Initialization
 
-`Initialization` writes the complete steady state of a PhasorDynamics case from an
-incomplete [state file](../../../GridKit/Model/PhasorDynamics/STATE.md). It finds the
-steady state closest to the values that the file gives:
+`Initialization` writes the complete steady state of a PhasorDynamics case. It solves an
+[optimal power flow](../../../GridKit/Model/OptimalPowerFlow/README.md) whose equalities
+are the [PhasorDynamics](../../../GridKit/Model/PhasorDynamics/README.md) system at rest:
 
 ```math
 \begin{aligned}
-\min_{x = (y, u)} \quad & \frac{1}{2} \sum_{k \in \mathcal{G}} \left(x_k - \hat{x}_k\right)^2 \\
-\text{subject to} \quad & 0 = F(y, \dot{y} = 0, u)
+\min_{x = (y, u)} \quad & \frac{1}{2} \sum_{k \in \mathcal{T}} \left(h_k(x) - \hat{h}_k\right)^2 \\
+\text{subject to} \quad & 0 = F(y, \dot{y} = 0, u) \\
+& h_k^{\min} \le h_k(x) \le h_k^{\max}, \quad k \in \mathcal{L}
 \end{aligned}
 ```
 
-$F$ is the residual of the [PhasorDynamics](../../../GridKit/Model/PhasorDynamics/README.md)
-system and $y$ its state. $u$ is each input without a signal that initialization sets,
-such as `pref` of a governor or `vref` of an exciter. $\mathcal{G}$ is the set of given
-values $\hat{x}_k$. The objective is zero when the given values agree with the case.
+$F$ is the residual of the system and $y$ its state. $u$ is each input without a signal
+that initialization sets, such as `pref` of a governor or `vref` of an exciter.
 
-A value that the file omits is solved for. An omitted bus voltage starts at one p.u. and
-zero angle. If the given values allow several steady states, the result depends on this
-start.
+## Input
 
-A `LoadZIP` takes its admittance from its initial current and voltage, so the file gives
+The input is a [state file](../../../GridKit/Model/PhasorDynamics/STATE.md) that may be
+incomplete. Each value that it gives is a [`Target`](../../../GridKit/Model/OptimalPowerFlow/Target/README.md).
+The optional `limits` give a [`Limit`](../../../GridKit/Model/OptimalPowerFlow/Limit/README.md)
+to any value by the same name:
+
+```json
+{
+    "buses": {
+        "1": {"Vm": 1.03, "Vi": 0.0}
+    },
+    "devices": {
+        "machine": {"p": 7.0},
+        "load": {"p": -9.7, "q": -1.0}
+    },
+    "limits": {
+        "buses": {"7": {"Vm": {"min": 0.95, "max": 1.05}}},
+        "devices": {"exciter": {"efd": {"min": 0.0}}}
+    }
+}
+```
+
+Entry        | Names
+-------------|------
+Bus          | `Vr`, `Vi`, and the magnitude `Vm`
+Terminal     | `ir`, `ii`, and the powers `p`, `q` into the bus
+Any device   | Its signals, such as `pmech`, `efd`, `pref`, `vref`
+
+Values that the file does not give are solved for. An omitted bus voltage starts at one
+p.u. and zero angle. If the targets and limits allow several steady states, the result
+depends on this start. The output replaces each given value with its value at the solution.
+
+The impedance of a `LoadZ` is a parameter, so its powers follow from the voltage. A
+`LoadZIP` takes its admittance from its initial current and voltage, so the file gives
 its `ir` and `ii` and the voltage of its bus. An input without a signal that stays zero,
-such as `vs`, is not written. Neither are the devices of a subsystem.
+such as `vs`, is not a variable. Neither are the devices of a subsystem.
 
 ## TwoArea
 

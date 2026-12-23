@@ -5,7 +5,7 @@ if(GRIDKIT_ENABLE_ENZYME)
   gridkit_add_library(
     optimal_power_flow_core
     INTERFACE_TARGET
-    HEADERS Component.hpp ComponentData.hpp
+    HEADERS Component.hpp ComponentData.hpp Quantity.hpp
     LINK_LIBRARIES
       INTERFACE
       GridKit::definitions
@@ -32,7 +32,9 @@ if(GRIDKIT_ENABLE_ENZYME)
   add_subdirectory(Branch)
   add_subdirectory(Bus)
   add_subdirectory(Generator)
+  add_subdirectory(Limit)
   add_subdirectory(Load)
+  add_subdirectory(Target)
 
   add_library(GridKit::optimal_power_flow_components ALIAS optimal_power_flow_components)
   add_library(GridKit::optimal_power_flow_components_dependency_tracking ALIAS

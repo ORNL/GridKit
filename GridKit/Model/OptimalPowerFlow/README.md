@@ -29,6 +29,12 @@ sparsity patterns, and `initialize()` sets the bounds and the flat start.
 Enzyme differentiates the components for the gradient, the constraint Jacobian,
 and the Hessian of $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 
+A [`Target`](Target/README.md) adds an objective and a [`Limit`](Limit/README.md) a
+constraint on a quantity of other components. `Model::SteadyState` is a component
+whose variables and constraints are those of a dynamic system at rest, such as a
+[PhasorDynamics](../PhasorDynamics/README.md) case. Together they form a problem such as
+[Initialization](../../../examples/OptimalPowerFlow/Initialization/README.md).
+
 ## Data
 
 `parseSystemModelData` reads a JSON case in the

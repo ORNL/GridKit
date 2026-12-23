@@ -305,8 +305,11 @@ install(
 
 if(GRIDKIT_ENABLE_ENZYME)
   add_executable(test_phasor_steady_state runSteadyStateTests.cpp)
-  target_link_libraries(test_phasor_steady_state GridKit::phasor_dynamics_systemmodel
-                        GridKit::testing)
+  target_link_libraries(
+    test_phasor_steady_state
+    GridKit::optimal_power_flow_systemmodel
+    GridKit::phasor_dynamics_systemmodel
+    GridKit::testing)
   add_test(NAME PhasorDynamicsSteadyStateTest COMMAND test_phasor_steady_state)
   install(TARGETS test_phasor_steady_state)
 endif()

@@ -3,9 +3,16 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
+#include <GridKit/Model/OptimalPowerFlow/Limit/Limit.hpp>
+#include <GridKit/Model/OptimalPowerFlow/SystemModel.hpp>
+#include <GridKit/Model/OptimalPowerFlow/Target/Target.hpp>
+#include <GridKit/Model/PhasorDynamics/SynchronousMachine/GENROU/Genrou.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModel.hpp>
 #include <GridKit/Model/PhasorDynamics/SystemModelData.hpp>
 #include <GridKit/Model/SteadyState.hpp>
@@ -16,10 +23,11 @@ namespace GridKit
 {
   namespace Testing
   {
-    namespace PD = GridKit::PhasorDynamics;
+    namespace OPF = GridKit::OptimalPowerFlow;
+    namespace PD  = GridKit::PhasorDynamics;
 
     /**
-     * @brief Steady state of a two-bus PhasorDynamics case
+     * @brief Steady state of a two-bus PhasorDynamics case with targets and limits
      *
      * A machine with saturation and its controls at bus 1 supplies a load at bus 2.
      */
@@ -30,47 +38,90 @@ namespace GridKit
       using DataT        = PD::SystemModelData<RealT, IdxT>;
       using SystemT      = PD::SystemModel<RealT, IdxT>;
       using SteadyStateT = Model::SteadyState<SystemT>;
+      using ComponentT   = OPF::Component<RealT, IdxT>;
+      using ModelT       = OPF::SystemModel<RealT, IdxT>;
 
     public:
-      /// The derivatives equal central differences away from rest
-      TestOutcome derivatives()
+      /// Each quantity in the objective of its target and the constraint of its limit
+      TestOutcome quantities()
       {
         TestStatus success = true;
 
-        SystemT      system(caseData());
-        SteadyStateT steady_state(&system);
-        success *= steady_state.allocate() == 0;
+        SystemT system(caseData());
+        system.setInputVariables();
+        success *= system.allocate() == 0;
+
+        ModelT model(components(system));
+        success *= model.allocate() == 0 && model.initialize() == 0;
         if (!success)
         {
           return success.report(__func__);
         }
 
-        for (IdxT j = 0; j < steady_state.size(); j += 2)
+        const IdxT voltage = voltageIndex(system);
+        const IdxT current = currentIndex(system);
+
+        RealT* x        = model.x().getData();
+        x[voltage]      = 0.6;
+        x[voltage + 1]  = 0.8;
+        x[current]      = 2.0;
+        x[current + 1]  = 1.0;
+        success        *= model.evaluateObjective() == 0 && model.evaluateConstraints() == 0;
+
+        // Targets of 0.5 for 0.6, 1.0, 2.0, and 1.0
+        success *= isEqual(model.f(), 0.5 * (0.01 + 0.25 + 2.25 + 0.25), TOLERANCE);
+
+        const RealT* g  = model.g().getData() + system.size();
+        success        *= isEqual(g[0], 0.6, TOLERANCE);
+        success        *= isEqual(g[1], 1.0, TOLERANCE);
+        success        *= isEqual(g[2], 2.0, TOLERANCE);
+        success        *= isEqual(g[3], 1.0, TOLERANCE);
+
+        for (IdxT row = system.size(); row < model.sizeConstraints(); ++row)
         {
-          steady_state.hold(j, 0.5);
+          success *= model.gLower().getData()[row] == 0.9 && model.gUpper().getData()[row] == 1.1;
         }
 
-        std::vector<RealT> point(steady_state.x().getData(), steady_state.x().getData() + steady_state.size());
+        return success.report(__func__);
+      }
+
+      /// The derivatives equal central differences away from rest
+      TestOutcome derivatives()
+      {
+        TestStatus success = true;
+
+        SystemT system(caseData());
+        system.setInputVariables();
+        success *= system.allocate() == 0;
+
+        ModelT model(components(system));
+        success *= model.allocate() == 0 && model.initialize() == 0;
+        if (!success)
+        {
+          return success.report(__func__);
+        }
+
+        std::vector<RealT> point(model.x().getData(), model.x().getData() + model.size());
         for (IdxT j = 0; j < point.size(); ++j)
         {
           point[j] += 0.05 * std::sin(static_cast<RealT>(j) + 1.0);
         }
 
-        std::vector<RealT> lambda(steady_state.sizeConstraints());
+        std::vector<RealT> lambda(model.sizeConstraints());
         for (IdxT i = 0; i < lambda.size(); ++i)
         {
           lambda[i] = std::cos(static_cast<RealT>(i));
         }
 
-        std::copy(point.begin(), point.end(), steady_state.x().getData());
-        std::copy(lambda.begin(), lambda.end(), steady_state.lambda().getData());
-        success *= steady_state.evaluateJacobian() == 0 && steady_state.evaluateHessian(1.0) == 0;
-        success *= steady_state.evaluateGradient() == 0;
+        std::copy(point.begin(), point.end(), model.x().getData());
+        std::copy(lambda.begin(), lambda.end(), model.lambda().getData());
+        success *= model.evaluateJacobian() == 0 && model.evaluateHessian(1.0) == 0;
+        success *= model.evaluateGradient() == 0;
 
-        const std::vector<RealT> gradient(steady_state.gradient().getData(), steady_state.gradient().getData() + steady_state.size());
+        const std::vector<RealT> gradient(model.gradient().getData(), model.gradient().getData() + model.size());
 
-        const auto jacobian = MapFromCsr(steady_state.getCsrJacobian());
-        const auto hessian  = MapFromCsr(steady_state.getCsrHessian());
+        const auto jacobian = MapFromCsr(model.getCsrJacobian());
+        const auto hessian  = MapFromCsr(model.getCsrHessian());
 
         constexpr RealT step{1.0e-6};
         constexpr RealT tolerance{1.0e-5};
@@ -81,18 +132,18 @@ namespace GridKit
           above[col] += step;
           below[col] -= step;
 
-          success *= isEqual(gradient[col], (objective(steady_state, above) - objective(steady_state, below)) / (2.0 * step), tolerance);
+          success *= isEqual(gradient[col], (objective(model, above) - objective(model, below)) / (2.0 * step), tolerance);
 
-          const auto g_above = constraints(steady_state, above);
-          const auto g_below = constraints(steady_state, below);
+          const auto g_above = constraints(model, above);
+          const auto g_below = constraints(model, below);
           for (IdxT row = 0; row < lambda.size(); ++row)
           {
             const RealT difference  = (g_above[row] - g_below[row]) / (2.0 * step);
             success                *= isEqual(entry(jacobian, row, col), difference, tolerance);
           }
 
-          const auto gradient_above = weightedGradient(steady_state, above, lambda);
-          const auto gradient_below = weightedGradient(steady_state, below, lambda);
+          const auto gradient_above = weightedGradient(model, above, lambda);
+          const auto gradient_below = weightedGradient(model, below, lambda);
           for (IdxT row = col; row < point.size(); ++row)
           {
             const RealT difference  = (gradient_above[row] - gradient_below[row]) / (2.0 * step);
@@ -104,6 +155,48 @@ namespace GridKit
       }
 
     private:
+      static constexpr RealT TOLERANCE{1.0e-15};
+
+      /// First variable of the machine bus voltage
+      static IdxT voltageIndex(SystemT& system)
+      {
+        return system.getBus(1)->getVariableIndices()[0];
+      }
+
+      /// First variable of the machine current
+      static IdxT currentIndex(SystemT& system)
+      {
+        return system.getComponent("Genrou_GN1")->getVariableIndex(static_cast<IdxT>(PD::GenrouInternalVariables::IR));
+      }
+
+      /// Steady state of `system` with a target and a limit on each quantity at the machine
+      static std::vector<std::unique_ptr<ComponentT>> components(SystemT& system)
+      {
+        std::vector<std::unique_ptr<ComponentT>> list;
+        list.push_back(std::make_unique<SteadyStateT>(&system));
+
+        const IdxT voltage = voltageIndex(system);
+        const IdxT current = currentIndex(system);
+        addTerms<OPF::VariableValue>(list, "value", voltage);
+        addTerms<OPF::VoltageMagnitude>(list, "Vm", voltage);
+        addTerms<OPF::ActivePower>(list, "p", voltage, current);
+        addTerms<OPF::ReactivePower>(list, "q", voltage, current);
+        return list;
+      }
+
+      template <typename QuantityT, typename... IndicesT>
+      static void addTerms(std::vector<std::unique_ptr<ComponentT>>& list, const std::string& name, IndicesT... variables)
+      {
+        ComponentT& steady_state = *list.front();
+        auto        target       = std::make_unique<OPF::Target<RealT, IdxT, QuantityT>>(OPF::TargetData<RealT>{"target " + name, 0.5});
+        auto        limit        = std::make_unique<OPF::Limit<RealT, IdxT, QuantityT>>(OPF::LimitData<RealT>{"limit " + name, 0.9, 1.1});
+
+        IdxT port = 0;
+        ((target->connect(port, steady_state, {variables, 0}), limit->connect(port, steady_state, {variables, 0}), ++port), ...);
+        list.push_back(std::move(target));
+        list.push_back(std::move(limit));
+      }
+
       /// Operating point with a machine current of 0.5 at 1.0 p.u. voltage. The machine is rated at twice the system base.
       static DataT caseData()
       {
@@ -141,29 +234,29 @@ namespace GridKit
         return found->second;
       }
 
-      static RealT objective(SteadyStateT& steady_state, const std::vector<RealT>& point)
+      static RealT objective(ModelT& model, const std::vector<RealT>& point)
       {
-        std::copy(point.begin(), point.end(), steady_state.x().getData());
-        steady_state.evaluateObjective();
-        return steady_state.f();
+        std::copy(point.begin(), point.end(), model.x().getData());
+        model.evaluateObjective();
+        return model.f();
       }
 
-      static std::vector<RealT> constraints(SteadyStateT& steady_state, const std::vector<RealT>& point)
+      static std::vector<RealT> constraints(ModelT& model, const std::vector<RealT>& point)
       {
-        std::copy(point.begin(), point.end(), steady_state.x().getData());
-        steady_state.evaluateConstraints();
-        return std::vector<RealT>(steady_state.g().getData(), steady_state.g().getData() + steady_state.sizeConstraints());
+        std::copy(point.begin(), point.end(), model.x().getData());
+        model.evaluateConstraints();
+        return std::vector<RealT>(model.g().getData(), model.g().getData() + model.sizeConstraints());
       }
 
       /// Gradient of the objective and the constraints weighted by `lambda`
-      static std::vector<RealT> weightedGradient(SteadyStateT& steady_state, const std::vector<RealT>& point, const std::vector<RealT>& lambda)
+      static std::vector<RealT> weightedGradient(ModelT& model, const std::vector<RealT>& point, const std::vector<RealT>& lambda)
       {
-        std::copy(point.begin(), point.end(), steady_state.x().getData());
-        steady_state.evaluateGradient();
-        steady_state.evaluateJacobian();
+        std::copy(point.begin(), point.end(), model.x().getData());
+        model.evaluateGradient();
+        model.evaluateJacobian();
 
-        std::vector<RealT> gradient(steady_state.gradient().getData(), steady_state.gradient().getData() + point.size());
-        const auto         jacobian = MapFromCsr(steady_state.getCsrJacobian());
+        std::vector<RealT> gradient(model.gradient().getData(), model.gradient().getData() + point.size());
+        const auto         jacobian = MapFromCsr(model.getCsrJacobian());
         for (IdxT row = 0; row < jacobian.size(); ++row)
         {
           for (const auto& [col, value] : jacobian[row])

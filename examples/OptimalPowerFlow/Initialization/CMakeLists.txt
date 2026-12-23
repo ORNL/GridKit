@@ -1,7 +1,9 @@
 add_executable(Initialization Initialization.cpp)
 target_link_libraries(
   Initialization
-  PUBLIC GridKit::phasor_dynamics_systemmodel GridKit::solvers_opt_steady
+  PUBLIC GridKit::optimal_power_flow_systemmodel
+         GridKit::phasor_dynamics_systemmodel
+         GridKit::solvers_opt_steady
          GridKit::utilities_cli_args)
 target_include_directories(
   Initialization
