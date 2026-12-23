@@ -6,13 +6,16 @@
 :hidden:
 
 GenClassical <GenClassical/README>
+GENPWFluxDecay <GENPWFluxDecay/README>
 GENPWTwoAxis <GENPWTwoAxis/README>
+GENQEC <GENQEC/README>
 GENROE <GENROE/README>
 GENROU <GENROU/README>
 GENSAE <GENSAE/README>
 GENSAL <GENSAL/README>
 GENTPF <GENTPF/README>
 GENTPJ <GENTPJ/README>
+GENTRA <GENTRA/README>
 ```
 
 ```{include} ../../../../../GridKit/Model/PhasorDynamics/SynchronousMachine/README.md
