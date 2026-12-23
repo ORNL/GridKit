@@ -1,0 +1,26 @@
+/**
+ * @file Iee2st.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the IEE2ST stabilizer model.
+ */
+
+#include "Iee2stImpl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Stabilizer
+    {
+      template <typename scalar_type, typename index_type>
+      int Iee2st<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Iee2st: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Iee2st<double, long int>;
+      template class Iee2st<double, size_t>;
+    } // namespace Stabilizer
+  } // namespace PhasorDynamics
+} // namespace GridKit

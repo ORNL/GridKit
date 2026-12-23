@@ -146,31 +146,58 @@ are specified:
   [LoadZ](Load/LoadZ/README.md) | Constant-impedance load model
   [LoadZIP](Load/LoadZIP/README.md) | ZIP load model
   [Cim5](Load/CIM5/README.md) | the CIM5 induction motor load model
+  [Dlight](Load/DLIGHT/README.md) | the DLIGHT discharge lighting load model
   [Extl](Load/EXTL/README.md) | the EXTL load restoration model
   [Ieel](Load/IEEL/README.md) | the IEEL exponential load model
+  [Ldfr](Load/LDFR/README.md) | the LDFR frequency-dependent load model
+  [Wscc](Load/WSCC/README.md) | the WSCC voltage- and frequency-dependent load model
   [Genrou](SynchronousMachine/GENROU/README.md) | 6th order machine model
   [Gensal](SynchronousMachine/GENSAL/README.md) | 5th order salient-pole machine model
   [GenClassical](SynchronousMachine/GenClassical/README.md) | the classical machine model
+  [GenPwFluxDecay](SynchronousMachine/GENPWFluxDecay/README.md) | the GENPWFluxDecay one-axis machine model
   [GenPwTwoAxis](SynchronousMachine/GENPWTwoAxis/README.md) | the GENPWTwoAxis two-axis machine model
+  [Genqec](SynchronousMachine/GENQEC/README.md) | the GENQEC machine model with saturated inductances
   [Genroe](SynchronousMachine/GENROE/README.md) | the GENROE round-rotor machine model with exponential saturation
   [Gensae](SynchronousMachine/GENSAE/README.md) | the GENSAE salient-pole machine model with exponential saturation
   [Gentpf](SynchronousMachine/GENTPF/README.md) | the GENTPF machine model with saturated inductances
   [Gentpj](SynchronousMachine/GENTPJ/README.md) | the GENTPJ machine model with saturated inductances and current-dependent saturation
+  [Gentra](SynchronousMachine/GENTRA/README.md) | the GENTRA salient-pole machine model without amortisseur windings
   [Regca](Converter/REGCA/README.md) | WECC REGCA renewable generator/converter model
+  [Cbest](Converter/CBEST/README.md) | the CBEST battery energy storage model
+  [Cimtr3](Converter/CIMTR3/README.md) | the CIMTR3 induction generator model
   [Cstatt](Converter/CSTATT/README.md) | the CSTATT static condenser model
+  [Csvgn1](Converter/CSVGN1/README.md) | the CSVGN1 static shunt compensator model
+  [Pv1g](Converter/PV1G/README.md) | the PV1G photovoltaic converter model
+  [Pvd1](Converter/PVD1/README.md) | the PVD1 distributed photovoltaic model
   [Regcc](Converter/REGCC/README.md) | the REGC_C generator/converter model
   [Regfma1](Converter/REGFMA1/README.md) | the REGFM_A1 droop-controlled grid-forming inverter model
+  [Regfmb1](Converter/REGFMB1/README.md) | the REGFM_B1 virtual-synchronous-machine grid-forming inverter model
   [Svcwsc](Converter/SVCWSC/README.md) | the SVCWSC static var compensator model
+  [Wt2g1](Converter/WT2G1/README.md) | the WT2G1 wound-rotor induction generator model
+  [Wt3g1](Converter/WT3G1/README.md) | the WT3G1 wind turbine converter model
   [Wt4g1](Converter/WT4G1/README.md) | the WT4G1 wind turbine converter model
   [Reecb](Controller/REECB/README.md) | WECC REECB renewable electrical-control model
   [Wtgta](Governor/WTGTA/README.md) | the WTGTA wind-turbine drive-train model
   [Wtgara](Controller/WTGARA/README.md) | the WTGARA wind-turbine aerodynamic model
   [Wtgtrqa](Controller/WTGTRQA/README.md) | the WTGTRQA wind-turbine torque-control model
   [Wtgpta](Controller/WTGPTA/README.md) | the WTGPTA wind-turbine pitch-control model
+  [Wt2e1](Controller/WT2E1/README.md) | the WT2E1 rotor-resistance control model
+  [Wt12t1](Governor/WT12T1/README.md) | the WT12T1 wind-turbine drive-train model
+  [Wt12a1](Controller/WT12A1/README.md) | the WT12A1 wind-turbine aerodynamic model
+  [Wt3e1](Controller/WT3E1/README.md) | the WT3E1 wind-turbine electrical-control model
+  [Wt3t1](Governor/WT3T1/README.md) | the WT3T1 wind-turbine drive-train model
+  [Wt3p1](Controller/WT3P1/README.md) | the WT3P1 wind-turbine pitch-control model
+  [Pv1e](Controller/PV1E/README.md) | the PV1E photovoltaic electrical-control model
+  [Reecc](Controller/REECC/README.md) | the REEC_C battery electrical-control model
+  [Wt4e1](Controller/WT4E1/README.md) | the WT4E1 wind-turbine electrical-control model
   [Repca](Controller/REPCA/README.md) | the REPCA renewable plant-control model
+  [Lcfb1](Controller/LCFB1/README.md) | the LCFB1 turbine load controller model
+  [Var2](Controller/VAR2/README.md) | the VAR2 var controller model
   [GastPti](Governor/GASTPTI/README.md) | the GASTPTI gas turbine-governor model
   [Tgov1](Governor/Tgov1/README.md) | the TGOV1 governor model
   [Hygov](Governor/HYGOV/README.md) | the HYGOV hydro turbine-governor model
+  [Gastge](Governor/GASTGE/README.md) | the GAST_GE gas turbine-governor model
+  [Gpwscc](Governor/GPWSCC/README.md) | the GPWSCC PID hydro governor model
   [Hyg3](Governor/HYG3/README.md) | the HYG3 PID and double-derivative hydro governor model
   [Hygovr](Governor/HYGOVR/README.md) | the HYGOVR lead-lag hydro governor model
   [Ieeeg3](Governor/IEEEG3/README.md) | the IEEEG3 hydro turbine-governor model
@@ -178,36 +205,59 @@ are specified:
   [Isogov1](Governor/ISOGOV1/README.md) | the ISOGOV1 isochronous steam turbine-governor model
   [Pidgov](Governor/PIDGOV/README.md) | the PIDGOV hydro turbine-governor model
   [Turczt](Governor/TURCZT/README.md) | the TURCZT Czech steam and hydro turbine-governor model
+  [Ucbgt](Governor/UCBGT/README.md) | the UCBGT CIGRE 238 gas turbine-governor model
   [Urgs3t](Governor/URGS3T/README.md) | the URGS3T gas turbine-governor model
   [W2301](Governor/W2301/README.md) | the W2301 Woodward 2301 governor and turbine model
+  [Wehgov](Governor/WEHGOV/README.md) | the WEHGOV Woodward electric hydro governor model
   [Wpidhy](Governor/WPIDHY/README.md) | the WPIDHY Woodward PID hydro governor model
+  [Wshydd](Governor/WSHYDD/README.md) | the WSHYDD double-derivative hydro governor model
   [Wsieg1](Governor/WSIEG1/README.md) | the WSIEG1 steam turbine-governor model
   [Ieeet1](Exciter/IEEET1/README.md) | the IEEET1 exciter model
   [Esdc1a](Exciter/ESDC1A/README.md) | the ESDC1A exciter model
   [SexsPti](Exciter/SEXS-PTI/README.md) | the SEXS-PTI simplified exciter model
+  [Emac1t](Exciter/EMAC1T/README.md) | the EMAC1T exciter model
   [Esac1a](Exciter/ESAC1A/README.md) | the ESAC1A exciter model
+  [Esac2a](Exciter/ESAC2A/README.md) | the ESAC2A exciter model
   [Esac3a](Exciter/ESAC3A/README.md) | the ESAC3A exciter model
   [Esac4a](Exciter/ESAC4A/README.md) | the ESAC4A exciter model
   [Esac5a](Exciter/ESAC5A/README.md) | the ESAC5A exciter model
   [Esac7b](Exciter/ESAC7B/README.md) | the ESAC7B exciter model
   [Esac8b](Exciter/ESAC8B/README.md) | the ESAC8B exciter model
+  [Esdc3a](Exciter/ESDC3A/README.md) | the ESDC3A exciter model
   [Esdc4b](Exciter/ESDC4B/README.md) | the ESDC4B exciter model
   [Esst1a](Exciter/ESST1A/README.md) | the ESST1A exciter model
   [Esst2a](Exciter/ESST2A/README.md) | the ESST2A exciter model
   [Esst3a](Exciter/ESST3A/README.md) | the ESST3A exciter model
   [Esst5b](Exciter/ESST5B/README.md) | the ESST5B exciter model
   [Esst6b](Exciter/ESST6B/README.md) | the ESST6B exciter model
+  [Esst7b](Exciter/ESST7B/README.md) | the ESST7B exciter model
+  [Ex2000](Exciter/EX2000/README.md) | the EX2000 exciter model
+  [Exbas](Exciter/EXBAS/README.md) | the EXBAS exciter model
+  [Exbbc](Exciter/EXBBC/README.md) | the EXBBC exciter model
   [Exeli](Exciter/EXELI/README.md) | the EXELI exciter model
+  [Exst2](Exciter/EXST2/README.md) | the EXST2 exciter model
+  [Exst3](Exciter/EXST3/README.md) | the EXST3 exciter model
+  [Ieeet3](Exciter/IEEET3/README.md) | the IEEET3 exciter model
+  [Ivoex](Exciter/IVOEX/README.md) | the IVOEX exciter model
   [Rexs](Exciter/REXS/README.md) | the REXS exciter model
   [Texs](Exciter/TEXS/README.md) | the TEXS exciter model
+  [Urst5t](Exciter/URST5T/README.md) | the URST5T exciter model
   [Ieeest](Stabilizer/IEEEST/README.md) | the IEEEST stabilizer model
+  [Iee2st](Stabilizer/IEE2ST/README.md) | the IEE2ST dual-input stabilizer model
   [Maxex2](Controller/MAXEX2/README.md) | the MAXEX2 over-excitation limiter model
+  [Mnlex1](Controller/MNLEX1/README.md) | the MNLEX1 minimum-excitation limiter model
+  [Oel3c](Controller/OEL3C/README.md) | the OEL3C over-excitation limiter model
   [Pss2a](Stabilizer/PSS2A/README.md) | the PSS2A dual-input stabilizer model
+  [Pss3b](Stabilizer/PSS3B/README.md) | the PSS3B dual-input stabilizer model
   [Pss4b](Stabilizer/PSS4B/README.md) | the PSS4B multi-band stabilizer model
+  [Pss5c](Stabilizer/PSS5C/README.md) | the PSS5C multi-band stabilizer model
+  [Psssh](Stabilizer/PSSSH/README.md) | the PSSSH H-infinity stabilizer model
   [St2cut](Stabilizer/ST2CUT/README.md) | the ST2CUT dual-input stabilizer model
   [Stab2a](Stabilizer/STAB2A/README.md) | the STAB2A power-sensitive stabilizer model
   [Stab4](Stabilizer/STAB4/README.md) | the STAB4 power-sensitive stabilizer model
+  [Stbsvc](Stabilizer/STBSVC/README.md) | the STBSVC static-var-compensator stabilizer model
   [Uel1](Controller/UEL1/README.md) | the UEL1 under-excitation limiter model
+  [Uel2](Controller/UEL2/README.md) | the UEL2 under-excitation limiter model
   [ConstantSignalSource](SignalSource/README.md) | Constant complex signal source
 
 ### Subsystems

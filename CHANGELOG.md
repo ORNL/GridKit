@@ -40,13 +40,13 @@
 - Added consistent restarts after events and KLU partition solvers to the SUNDIALS partitioned DAE integrator.
 - Added TenGen and WECC240 fault tests for the partitioned DAE integrator.
 - Removed limit widening from HYGOV, GASTPTI, REECB, and REPCA initialization; an operating point outside a configured limit is rejected.
-- Added the ESAC1A, ESAC3A, ESAC4A, ESAC5A, ESAC7B, ESAC8B, ESDC4B, ESST1A, ESST2A, ESST3A, ESST5B, ESST6B, EXELI, REXS, and TEXS PhasorDynamics exciters.
-- Added the HYG3, HYGOVR, IEEEG3, IEESGO, ISOGOV1, PIDGOV, TURCZT, URGS3T, W2301, WPIDHY, WSIEG1, and WTGTA PhasorDynamics governors.
-- Added the PSS2A, PSS4B, ST2CUT, STAB2A, and STAB4 PhasorDynamics stabilizers.
-- Added the MAXEX2, UEL1, WTGARA, WTGPTA, and WTGTRQA PhasorDynamics controllers.
-- Added the CSTATT, REGCC, REGFMA1, SVCWSC, and WT4G1 PhasorDynamics converters.
-- Added the CIM5, EXTL, and IEEL PhasorDynamics loads.
-- Added the GENPWTwoAxis, GENROE, GENSAE, GENTPF, and GENTPJ PhasorDynamics machines.
+- Added the EMAC1T, ESAC1A, ESAC2A, ESAC3A, ESAC4A, ESAC5A, ESAC7B, ESAC8B, ESDC3A, ESDC4B, ESST1A, ESST2A, ESST3A, ESST5B, ESST6B, ESST7B, EX2000, EXBAS, EXBBC, EXELI, EXST2, EXST3, IEEET3, IVOEX, REXS, TEXS, and URST5T PhasorDynamics exciters.
+- Added the GASTGE, GPWSCC, HYG3, HYGOVR, IEEEG3, IEESGO, ISOGOV1, PIDGOV, TURCZT, UCBGT, URGS3T, W2301, WEHGOV, WPIDHY, WSHYDD, WSIEG1, WT12T1, WT3T1, and WTGTA PhasorDynamics governors.
+- Added the IEE2ST, PSS2A, PSS3B, PSS4B, PSS5C, PSSSH, ST2CUT, STAB2A, STAB4, and STBSVC PhasorDynamics stabilizers.
+- Added the LCFB1, MAXEX2, MNLEX1, OEL3C, PV1E, REECC, UEL1, UEL2, VAR2, WT12A1, WT2E1, WT3E1, WT3P1, WT4E1, WTGARA, WTGPTA, and WTGTRQA PhasorDynamics controllers.
+- Added the CBEST, CIMTR3, CSTATT, CSVGN1, PV1G, PVD1, REGCC, REGFMA1, REGFMB1, SVCWSC, WT2G1, WT3G1, and WT4G1 PhasorDynamics converters.
+- Added the CIM5, DLIGHT, EXTL, IEEL, LDFR, and WSCC PhasorDynamics loads.
+- Added the GENPWFluxDecay, GENPWTwoAxis, GENQEC, GENROE, GENSAE, GENTPF, GENTPJ, and GENTRA PhasorDynamics machines.
 
 ## v0.2
 

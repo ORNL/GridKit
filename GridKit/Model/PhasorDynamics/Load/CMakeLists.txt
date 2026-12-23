@@ -1,5 +1,8 @@
 add_subdirectory(CIM5)
+add_subdirectory(DLIGHT)
 add_subdirectory(EXTL)
 add_subdirectory(IEEL)
+add_subdirectory(LDFR)
 add_subdirectory(LoadZ)
 add_subdirectory(LoadZIP)
+add_subdirectory(WSCC)

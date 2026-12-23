@@ -1,0 +1,26 @@
+/**
+ * @file Exst2.cpp
+ * @author Luke Lowery (lukel@tamu.edu)
+ * @brief Non-Enzyme instantiation for the EXST2 exciter model.
+ */
+
+#include "Exst2Impl.hpp"
+
+namespace GridKit
+{
+  namespace PhasorDynamics
+  {
+    namespace Exciter
+    {
+      template <typename scalar_type, typename index_type>
+      int Exst2<scalar_type, index_type>::evaluateJacobian()
+      {
+        Log::misc() << "Exst2: Jacobian evaluation is not implemented\n";
+        return 0;
+      }
+
+      template class Exst2<double, long int>;
+      template class Exst2<double, size_t>;
+    } // namespace Exciter
+  } // namespace PhasorDynamics
+} // namespace GridKit

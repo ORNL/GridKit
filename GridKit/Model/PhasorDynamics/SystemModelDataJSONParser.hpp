@@ -130,11 +130,23 @@ namespace GridKit
           raw_component.get_to(gen_classical);
           sm.genclassical.push_back(gen_classical);
         }
+        else if (kind == "GenPwFluxDecay")
+        {
+          typename SystemModelData<RealT, IdxT>::GenPwFluxDecayDataT genpwfluxdecay;
+          raw_component.get_to(genpwfluxdecay);
+          sm.genpwfluxdecay.push_back(genpwfluxdecay);
+        }
         else if (kind == "GenPwTwoAxis")
         {
           typename SystemModelData<RealT, IdxT>::GenPwTwoAxisDataT genpwtwoaxis;
           raw_component.get_to(genpwtwoaxis);
           sm.genpwtwoaxis.push_back(genpwtwoaxis);
+        }
+        else if (kind == "Genqec")
+        {
+          typename SystemModelData<RealT, IdxT>::GenqecDataT genqec;
+          raw_component.get_to(genqec);
+          sm.genqec.push_back(genqec);
         }
         else if (kind == "Genroe")
         {
@@ -160,6 +172,12 @@ namespace GridKit
           raw_component.get_to(gentpj);
           sm.gentpj.push_back(gentpj);
         }
+        else if (kind == "Gentra")
+        {
+          typename SystemModelData<RealT, IdxT>::GentraDataT gentra;
+          raw_component.get_to(gentra);
+          sm.gentra.push_back(gentra);
+        }
         else if (kind == "LoadZ")
         {
           typename SystemModelData<RealT, IdxT>::LoadZDataT loadz;
@@ -178,6 +196,12 @@ namespace GridKit
           raw_component.get_to(cim5);
           sm.cim5.push_back(cim5);
         }
+        else if (kind == "Dlight")
+        {
+          typename SystemModelData<RealT, IdxT>::DlightDataT dlight;
+          raw_component.get_to(dlight);
+          sm.dlight.push_back(dlight);
+        }
         else if (kind == "Extl")
         {
           typename SystemModelData<RealT, IdxT>::ExtlDataT extl;
@@ -190,17 +214,59 @@ namespace GridKit
           raw_component.get_to(ieel);
           sm.ieel.push_back(ieel);
         }
+        else if (kind == "Ldfr")
+        {
+          typename SystemModelData<RealT, IdxT>::LdfrDataT ldfr;
+          raw_component.get_to(ldfr);
+          sm.ldfr.push_back(ldfr);
+        }
+        else if (kind == "Wscc")
+        {
+          typename SystemModelData<RealT, IdxT>::WsccDataT wscc;
+          raw_component.get_to(wscc);
+          sm.wscc.push_back(wscc);
+        }
         else if (kind == "Regca")
         {
           typename SystemModelData<RealT, IdxT>::RegcaDataT regca;
           raw_component.get_to(regca);
           sm.regca.push_back(regca);
         }
+        else if (kind == "Cbest")
+        {
+          typename SystemModelData<RealT, IdxT>::CbestDataT cbest;
+          raw_component.get_to(cbest);
+          sm.cbest.push_back(cbest);
+        }
+        else if (kind == "Cimtr3")
+        {
+          typename SystemModelData<RealT, IdxT>::Cimtr3DataT cimtr3;
+          raw_component.get_to(cimtr3);
+          sm.cimtr3.push_back(cimtr3);
+        }
         else if (kind == "Cstatt")
         {
           typename SystemModelData<RealT, IdxT>::CstattDataT cstatt;
           raw_component.get_to(cstatt);
           sm.cstatt.push_back(cstatt);
+        }
+        else if (kind == "Csvgn1")
+        {
+          typename SystemModelData<RealT, IdxT>::Csvgn1DataT csvgn1;
+          raw_component.get_to(csvgn1);
+          sm.csvgn1.push_back(csvgn1);
+        }
+        else if (kind == "Pv1g")
+        {
+          typename SystemModelData<RealT, IdxT>::Pv1gDataT pv1g;
+          raw_component.get_to(pv1g);
+          sm.pv1g.push_back(pv1g);
+        }
+        else if (kind == "Pvd1")
+        {
+          typename SystemModelData<RealT, IdxT>::Pvd1DataT pvd1;
+          raw_component.get_to(pvd1);
+          sm.pvd1.push_back(pvd1);
         }
         else if (kind == "Regcc")
         {
@@ -214,11 +280,29 @@ namespace GridKit
           raw_component.get_to(regfma1);
           sm.regfma1.push_back(regfma1);
         }
+        else if (kind == "Regfmb1")
+        {
+          typename SystemModelData<RealT, IdxT>::Regfmb1DataT regfmb1;
+          raw_component.get_to(regfmb1);
+          sm.regfmb1.push_back(regfmb1);
+        }
         else if (kind == "Svcwsc")
         {
           typename SystemModelData<RealT, IdxT>::SvcwscDataT svcwsc;
           raw_component.get_to(svcwsc);
           sm.svcwsc.push_back(svcwsc);
+        }
+        else if (kind == "Wt2g1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt2g1DataT wt2g1;
+          raw_component.get_to(wt2g1);
+          sm.wt2g1.push_back(wt2g1);
+        }
+        else if (kind == "Wt3g1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt3g1DataT wt3g1;
+          raw_component.get_to(wt3g1);
+          sm.wt3g1.push_back(wt3g1);
         }
         else if (kind == "Wt4g1")
         {
@@ -256,11 +340,77 @@ namespace GridKit
           raw_component.get_to(wtgpta);
           sm.wtgpta.push_back(wtgpta);
         }
+        else if (kind == "Wt2e1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt2e1DataT wt2e1;
+          raw_component.get_to(wt2e1);
+          sm.wt2e1.push_back(wt2e1);
+        }
+        else if (kind == "Wt12t1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt12t1DataT wt12t1;
+          raw_component.get_to(wt12t1);
+          sm.wt12t1.push_back(wt12t1);
+        }
+        else if (kind == "Wt12a1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt12a1DataT wt12a1;
+          raw_component.get_to(wt12a1);
+          sm.wt12a1.push_back(wt12a1);
+        }
+        else if (kind == "Wt3e1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt3e1DataT wt3e1;
+          raw_component.get_to(wt3e1);
+          sm.wt3e1.push_back(wt3e1);
+        }
+        else if (kind == "Wt3t1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt3t1DataT wt3t1;
+          raw_component.get_to(wt3t1);
+          sm.wt3t1.push_back(wt3t1);
+        }
+        else if (kind == "Wt3p1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt3p1DataT wt3p1;
+          raw_component.get_to(wt3p1);
+          sm.wt3p1.push_back(wt3p1);
+        }
+        else if (kind == "Pv1e")
+        {
+          typename SystemModelData<RealT, IdxT>::Pv1eDataT pv1e;
+          raw_component.get_to(pv1e);
+          sm.pv1e.push_back(pv1e);
+        }
+        else if (kind == "Reecc")
+        {
+          typename SystemModelData<RealT, IdxT>::ReeccDataT reecc;
+          raw_component.get_to(reecc);
+          sm.reecc.push_back(reecc);
+        }
+        else if (kind == "Wt4e1")
+        {
+          typename SystemModelData<RealT, IdxT>::Wt4e1DataT wt4e1;
+          raw_component.get_to(wt4e1);
+          sm.wt4e1.push_back(wt4e1);
+        }
         else if (kind == "Repca")
         {
           typename SystemModelData<RealT, IdxT>::RepcaDataT repca;
           raw_component.get_to(repca);
           sm.repca.push_back(repca);
+        }
+        else if (kind == "Lcfb1")
+        {
+          typename SystemModelData<RealT, IdxT>::Lcfb1DataT lcfb1;
+          raw_component.get_to(lcfb1);
+          sm.lcfb1.push_back(lcfb1);
+        }
+        else if (kind == "Var2")
+        {
+          typename SystemModelData<RealT, IdxT>::Var2DataT var2;
+          raw_component.get_to(var2);
+          sm.var2.push_back(var2);
         }
         else if (kind == "Tgov1")
         {
@@ -279,6 +429,18 @@ namespace GridKit
           typename SystemModelData<RealT, IdxT>::HygovDataT hygov;
           raw_component.get_to(hygov);
           sm.hygov.push_back(hygov);
+        }
+        else if (kind == "Gastge")
+        {
+          typename SystemModelData<RealT, IdxT>::GastgeDataT gastge;
+          raw_component.get_to(gastge);
+          sm.gastge.push_back(gastge);
+        }
+        else if (kind == "Gpwscc")
+        {
+          typename SystemModelData<RealT, IdxT>::GpwsccDataT gpwscc;
+          raw_component.get_to(gpwscc);
+          sm.gpwscc.push_back(gpwscc);
         }
         else if (kind == "Hyg3")
         {
@@ -322,6 +484,12 @@ namespace GridKit
           raw_component.get_to(turczt);
           sm.turczt.push_back(turczt);
         }
+        else if (kind == "Ucbgt")
+        {
+          typename SystemModelData<RealT, IdxT>::UcbgtDataT ucbgt;
+          raw_component.get_to(ucbgt);
+          sm.ucbgt.push_back(ucbgt);
+        }
         else if (kind == "Urgs3t")
         {
           typename SystemModelData<RealT, IdxT>::Urgs3tDataT urgs3t;
@@ -334,11 +502,23 @@ namespace GridKit
           raw_component.get_to(w2301);
           sm.w2301.push_back(w2301);
         }
+        else if (kind == "Wehgov")
+        {
+          typename SystemModelData<RealT, IdxT>::WehgovDataT wehgov;
+          raw_component.get_to(wehgov);
+          sm.wehgov.push_back(wehgov);
+        }
         else if (kind == "Wpidhy")
         {
           typename SystemModelData<RealT, IdxT>::WpidhyDataT wpidhy;
           raw_component.get_to(wpidhy);
           sm.wpidhy.push_back(wpidhy);
+        }
+        else if (kind == "Wshydd")
+        {
+          typename SystemModelData<RealT, IdxT>::WshyddDataT wshydd;
+          raw_component.get_to(wshydd);
+          sm.wshydd.push_back(wshydd);
         }
         else if (kind == "Wsieg1")
         {
@@ -364,11 +544,23 @@ namespace GridKit
           raw_component.get_to(exciter);
           sm.sexspti.push_back(exciter);
         }
+        else if (kind == "Emac1t")
+        {
+          typename SystemModelData<RealT, IdxT>::Emac1tDataT emac1t;
+          raw_component.get_to(emac1t);
+          sm.emac1t.push_back(emac1t);
+        }
         else if (kind == "Esac1a")
         {
           typename SystemModelData<RealT, IdxT>::Esac1aDataT esac1a;
           raw_component.get_to(esac1a);
           sm.esac1a.push_back(esac1a);
+        }
+        else if (kind == "Esac2a")
+        {
+          typename SystemModelData<RealT, IdxT>::Esac2aDataT esac2a;
+          raw_component.get_to(esac2a);
+          sm.esac2a.push_back(esac2a);
         }
         else if (kind == "Esac3a")
         {
@@ -399,6 +591,12 @@ namespace GridKit
           typename SystemModelData<RealT, IdxT>::Esac8bDataT esac8b;
           raw_component.get_to(esac8b);
           sm.esac8b.push_back(esac8b);
+        }
+        else if (kind == "Esdc3a")
+        {
+          typename SystemModelData<RealT, IdxT>::Esdc3aDataT esdc3a;
+          raw_component.get_to(esdc3a);
+          sm.esdc3a.push_back(esdc3a);
         }
         else if (kind == "Esdc4b")
         {
@@ -436,11 +634,59 @@ namespace GridKit
           raw_component.get_to(esst6b);
           sm.esst6b.push_back(esst6b);
         }
+        else if (kind == "Esst7b")
+        {
+          typename SystemModelData<RealT, IdxT>::Esst7bDataT esst7b;
+          raw_component.get_to(esst7b);
+          sm.esst7b.push_back(esst7b);
+        }
+        else if (kind == "Ex2000")
+        {
+          typename SystemModelData<RealT, IdxT>::Ex2000DataT ex2000;
+          raw_component.get_to(ex2000);
+          sm.ex2000.push_back(ex2000);
+        }
+        else if (kind == "Exbas")
+        {
+          typename SystemModelData<RealT, IdxT>::ExbasDataT exbas;
+          raw_component.get_to(exbas);
+          sm.exbas.push_back(exbas);
+        }
+        else if (kind == "Exbbc")
+        {
+          typename SystemModelData<RealT, IdxT>::ExbbcDataT exbbc;
+          raw_component.get_to(exbbc);
+          sm.exbbc.push_back(exbbc);
+        }
         else if (kind == "Exeli")
         {
           typename SystemModelData<RealT, IdxT>::ExeliDataT exeli;
           raw_component.get_to(exeli);
           sm.exeli.push_back(exeli);
+        }
+        else if (kind == "Exst2")
+        {
+          typename SystemModelData<RealT, IdxT>::Exst2DataT exst2;
+          raw_component.get_to(exst2);
+          sm.exst2.push_back(exst2);
+        }
+        else if (kind == "Exst3")
+        {
+          typename SystemModelData<RealT, IdxT>::Exst3DataT exst3;
+          raw_component.get_to(exst3);
+          sm.exst3.push_back(exst3);
+        }
+        else if (kind == "Ieeet3")
+        {
+          typename SystemModelData<RealT, IdxT>::Ieeet3DataT ieeet3;
+          raw_component.get_to(ieeet3);
+          sm.ieeet3.push_back(ieeet3);
+        }
+        else if (kind == "Ivoex")
+        {
+          typename SystemModelData<RealT, IdxT>::IvoexDataT ivoex;
+          raw_component.get_to(ivoex);
+          sm.ivoex.push_back(ivoex);
         }
         else if (kind == "Rexs")
         {
@@ -454,11 +700,23 @@ namespace GridKit
           raw_component.get_to(texs);
           sm.texs.push_back(texs);
         }
+        else if (kind == "Urst5t")
+        {
+          typename SystemModelData<RealT, IdxT>::Urst5tDataT urst5t;
+          raw_component.get_to(urst5t);
+          sm.urst5t.push_back(urst5t);
+        }
         else if (kind == "Ieeest")
         {
           typename SystemModelData<RealT, IdxT>::IeeestDataT stabilizer;
           raw_component.get_to(stabilizer);
           sm.stabilizer.push_back(stabilizer);
+        }
+        else if (kind == "Iee2st")
+        {
+          typename SystemModelData<RealT, IdxT>::Iee2stDataT iee2st;
+          raw_component.get_to(iee2st);
+          sm.iee2st.push_back(iee2st);
         }
         else if (kind == "Maxex2")
         {
@@ -466,17 +724,47 @@ namespace GridKit
           raw_component.get_to(maxex2);
           sm.maxex2.push_back(maxex2);
         }
+        else if (kind == "Mnlex1")
+        {
+          typename SystemModelData<RealT, IdxT>::Mnlex1DataT mnlex1;
+          raw_component.get_to(mnlex1);
+          sm.mnlex1.push_back(mnlex1);
+        }
+        else if (kind == "Oel3c")
+        {
+          typename SystemModelData<RealT, IdxT>::Oel3cDataT oel3c;
+          raw_component.get_to(oel3c);
+          sm.oel3c.push_back(oel3c);
+        }
         else if (kind == "Pss2a")
         {
           typename SystemModelData<RealT, IdxT>::Pss2aDataT pss2a;
           raw_component.get_to(pss2a);
           sm.pss2a.push_back(pss2a);
         }
+        else if (kind == "Pss3b")
+        {
+          typename SystemModelData<RealT, IdxT>::Pss3bDataT pss3b;
+          raw_component.get_to(pss3b);
+          sm.pss3b.push_back(pss3b);
+        }
         else if (kind == "Pss4b")
         {
           typename SystemModelData<RealT, IdxT>::Pss4bDataT pss4b;
           raw_component.get_to(pss4b);
           sm.pss4b.push_back(pss4b);
+        }
+        else if (kind == "Pss5c")
+        {
+          typename SystemModelData<RealT, IdxT>::Pss5cDataT pss5c;
+          raw_component.get_to(pss5c);
+          sm.pss5c.push_back(pss5c);
+        }
+        else if (kind == "Psssh")
+        {
+          typename SystemModelData<RealT, IdxT>::PssshDataT psssh;
+          raw_component.get_to(psssh);
+          sm.psssh.push_back(psssh);
         }
         else if (kind == "St2cut")
         {
@@ -496,11 +784,23 @@ namespace GridKit
           raw_component.get_to(stab4);
           sm.stab4.push_back(stab4);
         }
+        else if (kind == "Stbsvc")
+        {
+          typename SystemModelData<RealT, IdxT>::StbsvcDataT stbsvc;
+          raw_component.get_to(stbsvc);
+          sm.stbsvc.push_back(stbsvc);
+        }
         else if (kind == "Uel1")
         {
           typename SystemModelData<RealT, IdxT>::Uel1DataT uel1;
           raw_component.get_to(uel1);
           sm.uel1.push_back(uel1);
+        }
+        else if (kind == "Uel2")
+        {
+          typename SystemModelData<RealT, IdxT>::Uel2DataT uel2;
+          raw_component.get_to(uel2);
+          sm.uel2.push_back(uel2);
         }
         else if (kind == "ConstantSignalSource")
         {
@@ -610,34 +910,61 @@ namespace GridKit
       const auto& devices = state.at("devices");
       applyDeviceState(devices, sm.branch);
       applyDeviceState(devices, sm.regca);
+      applyDeviceState(devices, sm.cbest);
+      applyDeviceState(devices, sm.cimtr3);
       applyDeviceState(devices, sm.cstatt);
+      applyDeviceState(devices, sm.csvgn1);
+      applyDeviceState(devices, sm.pv1g);
+      applyDeviceState(devices, sm.pvd1);
       applyDeviceState(devices, sm.regcc);
       applyDeviceState(devices, sm.regfma1);
+      applyDeviceState(devices, sm.regfmb1);
       applyDeviceState(devices, sm.svcwsc);
+      applyDeviceState(devices, sm.wt2g1);
+      applyDeviceState(devices, sm.wt3g1);
       applyDeviceState(devices, sm.wt4g1);
       applyDeviceState(devices, sm.reecb);
       applyDeviceState(devices, sm.wtgta);
       applyDeviceState(devices, sm.wtgara);
       applyDeviceState(devices, sm.wtgtrqa);
       applyDeviceState(devices, sm.wtgpta);
+      applyDeviceState(devices, sm.wt2e1);
+      applyDeviceState(devices, sm.wt12t1);
+      applyDeviceState(devices, sm.wt12a1);
+      applyDeviceState(devices, sm.wt3e1);
+      applyDeviceState(devices, sm.wt3t1);
+      applyDeviceState(devices, sm.wt3p1);
+      applyDeviceState(devices, sm.pv1e);
+      applyDeviceState(devices, sm.reecc);
+      applyDeviceState(devices, sm.wt4e1);
       applyDeviceState(devices, sm.repca);
+      applyDeviceState(devices, sm.lcfb1);
+      applyDeviceState(devices, sm.var2);
       applyDeviceState(devices, sm.genrou);
       applyDeviceState(devices, sm.gensal);
       applyDeviceState(devices, sm.genclassical);
+      applyDeviceState(devices, sm.genpwfluxdecay);
       applyDeviceState(devices, sm.genpwtwoaxis);
+      applyDeviceState(devices, sm.genqec);
       applyDeviceState(devices, sm.genroe);
       applyDeviceState(devices, sm.gensae);
       applyDeviceState(devices, sm.gentpf);
       applyDeviceState(devices, sm.gentpj);
+      applyDeviceState(devices, sm.gentra);
       applyDeviceState(devices, sm.loadz);
       applyDeviceState(devices, sm.loadzip);
       applyDeviceState(devices, sm.cim5);
+      applyDeviceState(devices, sm.dlight);
       applyDeviceState(devices, sm.extl);
       applyDeviceState(devices, sm.ieel);
+      applyDeviceState(devices, sm.ldfr);
+      applyDeviceState(devices, sm.wscc);
       applyDeviceState(devices, sm.gov);
       applyDeviceState(devices, sm.esdc1a);
       applyDeviceState(devices, sm.gastpti);
       applyDeviceState(devices, sm.hygov);
+      applyDeviceState(devices, sm.gastge);
+      applyDeviceState(devices, sm.gpwscc);
       applyDeviceState(devices, sm.hyg3);
       applyDeviceState(devices, sm.hygovr);
       applyDeviceState(devices, sm.ieeeg3);
@@ -645,35 +972,58 @@ namespace GridKit
       applyDeviceState(devices, sm.isogov1);
       applyDeviceState(devices, sm.pidgov);
       applyDeviceState(devices, sm.turczt);
+      applyDeviceState(devices, sm.ucbgt);
       applyDeviceState(devices, sm.urgs3t);
       applyDeviceState(devices, sm.w2301);
+      applyDeviceState(devices, sm.wehgov);
       applyDeviceState(devices, sm.wpidhy);
+      applyDeviceState(devices, sm.wshydd);
       applyDeviceState(devices, sm.wsieg1);
       applyDeviceState(devices, sm.exciter);
       applyDeviceState(devices, sm.sexspti);
+      applyDeviceState(devices, sm.emac1t);
       applyDeviceState(devices, sm.esac1a);
+      applyDeviceState(devices, sm.esac2a);
       applyDeviceState(devices, sm.esac3a);
       applyDeviceState(devices, sm.esac4a);
       applyDeviceState(devices, sm.esac5a);
       applyDeviceState(devices, sm.esac7b);
       applyDeviceState(devices, sm.esac8b);
+      applyDeviceState(devices, sm.esdc3a);
       applyDeviceState(devices, sm.esdc4b);
       applyDeviceState(devices, sm.esst1a);
       applyDeviceState(devices, sm.esst2a);
       applyDeviceState(devices, sm.esst3a);
       applyDeviceState(devices, sm.esst5b);
       applyDeviceState(devices, sm.esst6b);
+      applyDeviceState(devices, sm.esst7b);
+      applyDeviceState(devices, sm.ex2000);
+      applyDeviceState(devices, sm.exbas);
+      applyDeviceState(devices, sm.exbbc);
       applyDeviceState(devices, sm.exeli);
+      applyDeviceState(devices, sm.exst2);
+      applyDeviceState(devices, sm.exst3);
+      applyDeviceState(devices, sm.ieeet3);
+      applyDeviceState(devices, sm.ivoex);
       applyDeviceState(devices, sm.rexs);
       applyDeviceState(devices, sm.texs);
+      applyDeviceState(devices, sm.urst5t);
       applyDeviceState(devices, sm.stabilizer);
+      applyDeviceState(devices, sm.iee2st);
       applyDeviceState(devices, sm.maxex2);
+      applyDeviceState(devices, sm.mnlex1);
+      applyDeviceState(devices, sm.oel3c);
       applyDeviceState(devices, sm.pss2a);
+      applyDeviceState(devices, sm.pss3b);
       applyDeviceState(devices, sm.pss4b);
+      applyDeviceState(devices, sm.pss5c);
+      applyDeviceState(devices, sm.psssh);
       applyDeviceState(devices, sm.st2cut);
       applyDeviceState(devices, sm.stab2a);
       applyDeviceState(devices, sm.stab4);
+      applyDeviceState(devices, sm.stbsvc);
       applyDeviceState(devices, sm.uel1);
+      applyDeviceState(devices, sm.uel2);
       applyDeviceState(devices, sm.constant_source);
       applyDeviceState(devices, sm.function_source);
 
