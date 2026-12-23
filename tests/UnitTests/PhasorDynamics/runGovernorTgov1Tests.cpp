@@ -10,7 +10,7 @@ int main()
   result += test.accessors();
   result += test.residual();
   result += test.zeroInitialResidual();
-  result += test.initializationLimits();
+  result += test.valveLimits();
 #ifdef GRIDKIT_ENABLE_ENZYME
   result += test.jacobian();
 #endif

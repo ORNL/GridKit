@@ -33,6 +33,17 @@ namespace GridKit
     inline constexpr RealT TANH_SATURATED = 22.0;
 
     /**
+     * @brief Sharpness of the limits in @ref antiwindup relative to @ref MU
+     *
+     * A state that operates close to a limit, within 1 / MU, must still pass
+     * its derivative.
+     *
+     * @tparam RealT - real data type
+     */
+    template <typename RealT>
+    inline constexpr RealT ANTIWINDUP_SHARPNESS = 5.0;
+
+    /**
      * @brief Scaled sigmoid activation function
      *
      * @note The sigmoid constant (mu) value is chosen to balance accuracy
@@ -392,10 +403,10 @@ namespace GridKit
     /**
      * @brief Smooth anti-windup limited derivative
      *
-     * Applies the smooth anti-windup indicator gate to a pre-limit derivative.
-     * The returned value approximates the conditional-integration rule that
-     * passes interior dynamics, passes restoring motion from saturated limits,
-     * and blocks motion that would push further into saturation.
+     * Passes interior dynamics and restoring motion, is zero at a limit under
+     * an outward derivative, and returns a state beyond a limit. The squared
+     * distance beyond a limit returns the state without a derivative as well,
+     * and is exactly zero within the limits.
      *
      * @tparam ScalarT - Scalar data type
      * @tparam RealT - Real data type (see GridKit::ScalarTraits<ScalarT>::RealT)
@@ -413,7 +424,13 @@ namespace GridKit
         const RealT   limit_min,
         const RealT   limit_max)
     {
-      return indicator(x, f, limit_min, limit_max) * f;
+      constexpr RealT K = ANTIWINDUP_SHARPNESS<RealT>;
+
+      const ScalarT gate  = TWO<RealT> * indicator(ScalarT{K * x}, f, RealT{K * limit_min}, RealT{K * limit_max}) - ONE<RealT>;
+      const ScalarT under = std::fmax(limit_min - x, ScalarT{ZERO<RealT>});
+      const ScalarT over  = std::fmax(x - limit_max, ScalarT{ZERO<RealT>});
+
+      return gate * f + under * under - over * over;
     }
 
     /**

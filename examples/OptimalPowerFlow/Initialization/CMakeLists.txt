@@ -22,6 +22,14 @@ add_test(
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(Initialization_TwoArea PROPERTIES FIXTURES_SETUP TwoArea)
 
+gridkit_example_add_file(TwoArea-loads.init.state.json)
+add_test(
+  NAME Initialization_TwoArea_loads
+  COMMAND
+    Initialization --case-file TwoArea.case.json --state-file TwoArea-loads.init.state.json
+    --output-state-file TwoArea-loads.state.json
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 if(TARGET SUNDIALS::idas)
   gridkit_example_add_file(TwoArea.solver.json)
   add_test(

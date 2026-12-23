@@ -3,11 +3,14 @@
  * @brief Complete steady state of a PhasorDynamics case from the targets and limits that a state file gives.
  */
 
+#include <algorithm>
+#include <cmath>
 #include <exception>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -118,39 +121,73 @@ void forEachValue(System& system, SystemData& data, visitor_type&& visit)
   PD::ComponentLibrary<double, size_t>::forEach(visit_class);
 }
 
-int runApplication(int argc, const char* argv[])
+/// Start of a value that the state file does not give
+json startValue(std::string_view name)
 {
-  CliArgs args{{.name = {"--case-file", "-c"}, .help = "PhasorDynamics case file", .required = true},
-               {.name     = {"--state-file", "-s"},
-                .help     = "PhasorDynamics state file with targets and limits",
-                .required = true},
-               {.name     = {"--output-state-file", "-o"},
-                .help     = "Complete PhasorDynamics state file to write",
-                .required = true}};
-  args.parseArgs(argc, argv);
+  static const json nonzero = {{"Vr", 1.0}, {"efd", 1.0}, {"freq", 1.0}, {"freqref", 1.0}, {"in_service", true}, {"tap", 1.0}};
 
-  auto       data   = PD::parseSystemModelData(args["case-file"]());
-  const json given  = json::parse(std::ifstream(args["state-file"]()));
-  const json limits = given.value("limits", json::object());
+  return nonzero.value(name, json(0.0));
+}
 
-  // A bus voltage that is not given starts at one p.u. and zero angle
-  json state = {{"devices", json::object()}};
+/// Complete state file at the start
+json startState(SystemData& data)
+{
+  json state = {{"buses", json::object()}, {"devices", json::object()}};
   for (const auto& bus : data.bus)
   {
-    state["buses"][std::to_string(bus.bus_id)] = {{"Vr", 1.0}, {"Vi", 0.0}};
+    for (const auto name : enum_values<PD::BusInitialValues>())
+    {
+      state["buses"][std::to_string(bus.bus_id)][std::string(enum_name(name))] = startValue(enum_name(name));
+    }
   }
-  state.merge_patch(given);
-  state.erase("limits");
+
+  const auto visit_class = [&]<typename DataT>(const auto&, std::type_identity<DataT>, const auto&)
+  {
+    for (const auto& device : data.devices<DataT>())
+    {
+      for (const auto name : enum_values<typename DataT::InitialValues>())
+      {
+        state["devices"][device.disambiguation_string][std::string(enum_name(name))] = startValue(enum_name(name));
+      }
+    }
+  };
+  PD::ComponentLibrary<double, size_t>::forEach(visit_class);
+  return state;
+}
+
+/// Whether a dynamic simulation of the state file starts at rest
+bool atRest(SystemData data, const json& state)
+{
+  constexpr double tolerance{1.0e-6};
+
   PD::applyState(state, data);
 
-  // The system writes no output files
-  data.monitor_sink.clear();
+  System system(data);
+  if (system.allocate() != 0 || system.initialize() != 0)
+  {
+    return false;
+  }
+  system.yp().setToZero();
+  if (system.evaluateResidual() != 0)
+  {
+    return false;
+  }
+
+  const double* f = system.getResidual().getData();
+  return std::all_of(f, f + system.size(), [](double value)
+                     { return std::abs(value) < tolerance; });
+}
+
+/// Replace `state` with the steady state that starts there and is closest to `target` within `limits`
+bool solve(SystemData data, const json& target, const json& limits, json& state)
+{
+  PD::applyState(state, data);
 
   System system(data);
   system.setInputVariables();
   if (system.allocate() != 0)
   {
-    return 1;
+    return false;
   }
 
   std::vector<std::unique_ptr<OPF::Component<double, size_t>>> components;
@@ -168,10 +205,10 @@ int runApplication(int argc, const char* argv[])
   {
     constexpr double infinity = std::numeric_limits<double>::infinity();
 
-    if (given.contains(path))
+    if (target.contains(path))
     {
-      const OPF::TargetData<double> target{path.to_string(), given.at(path).get<double>()};
-      add(std::make_unique<OPF::Target<double, size_t, QuantityT>>(target), variables...);
+      const OPF::TargetData<double> value{path.to_string(), target.at(path).get<double>()};
+      add(std::make_unique<OPF::Target<double, size_t, QuantityT>>(value), variables...);
     }
     if (limits.contains(path))
     {
@@ -185,26 +222,26 @@ int runApplication(int argc, const char* argv[])
   OptimalPowerFlow model(std::move(components));
   if (model.allocate() != 0 || model.initialize() != 0)
   {
-    return 1;
+    return false;
   }
 
   Ipopt::SmartPtr<Ipopt::IpoptApplication> app = IpoptApplicationFactory();
   if (app->Initialize() != Ipopt::Solve_Succeeded)
   {
-    return 1;
+    return false;
   }
 
   Ipopt::SmartPtr<Ipopt::TNLP> problem = new AnalysisManager::SteadyState::IpoptInterface<double, size_t>(&model);
   if (app->OptimizeTNLP(problem) != Ipopt::Solve_Succeeded)
   {
     Log::error() << "Ipopt did not find a steady state\n";
-    return 1;
+    return false;
   }
 
   // The solution completes the state, and replaces each given value
   const auto write_value = [&]<typename QuantityT>(QuantityT, const json::json_pointer& path, auto... variables)
   {
-    if (std::is_same_v<QuantityT, OPF::VariableValue> || given.contains(path))
+    if (std::is_same_v<QuantityT, OPF::VariableValue> || target.contains(path))
     {
       const double*       x = steady_state.x().getData();
       std::vector<double> values;
@@ -214,6 +251,47 @@ int runApplication(int argc, const char* argv[])
     }
   };
   forEachValue(system, data, write_value);
+  return true;
+}
+
+int runApplication(int argc, const char* argv[])
+{
+  CliArgs args{{.name = {"--case-file", "-c"}, .help = "PhasorDynamics case file", .required = true},
+               {.name     = {"--state-file", "-s"},
+                .help     = "PhasorDynamics state file with targets and limits",
+                .required = true},
+               {.name     = {"--output-state-file", "-o"},
+                .help     = "Complete PhasorDynamics state file to write",
+                .required = true}};
+  args.parseArgs(argc, argv);
+
+  auto       data   = PD::parseSystemModelData(args["case-file"]());
+  const json given  = json::parse(std::ifstream(args["state-file"]()));
+  const json limits = given.value("limits", json::object());
+
+  // The system writes no output files
+  data.monitor_sink.clear();
+
+  json state = startState(data);
+  state.merge_patch(given);
+  state.erase("limits");
+
+  // A model can set a parameter from its initial values, so the solution is solved again until it starts at rest
+  constexpr int max_solutions{10};
+  json          target = given;
+  for (int count = 0; count == 0 || !atRest(data, state); ++count)
+  {
+    if (count == max_solutions)
+    {
+      Log::error() << "The solution does not start at rest\n";
+      return 1;
+    }
+    if (!solve(data, target, limits, state))
+    {
+      return 1;
+    }
+    target = state;
+  }
 
   constexpr int indent{4};
   std::ofstream(args["output-state-file"]()) << state.dump(indent) << '\n';

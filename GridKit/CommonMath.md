@@ -346,23 +346,30 @@ The limits satisfy $\ell\le u$.
 ```math
 \begin{aligned}
   \text{antiwindup}(x,f;\ell,u)
+    &= \psi(x,f)\,f+\max(\ell-x,0)^2-\max(x-u,0)^2 \\[0pt]
+  \psi(x,f)
     &=
       \begin{cases}
-        f & \ell\lt x\lt u \\[0pt]
-        f & x\le\ell\ \land\ f\gt 0 \\[0pt]
-        f & x\ge u\ \land\ f\lt 0 \\[0pt]
-        0 & \text{otherwise}
+        0 & x=\ell\ \land\ f\lt 0 \\[0pt]
+        0 & x=u\ \land\ f\gt 0 \\[0pt]
+        -1 & x\lt\ell\ \land\ f\lt 0 \\[0pt]
+        -1 & x\gt u\ \land\ f\gt 0 \\[0pt]
+        1 & \text{otherwise}
       \end{cases} \\[0pt]
   \phi_L
-    &= \text{above}(x;\ell) \\[0pt]
+    &= \text{above}(\kappa x;\kappa\ell) \\[0pt]
   \phi_U
-    &= \text{below}(x;u) \\[0pt]
+    &= \text{below}(\kappa x;\kappa u) \\[0pt]
   \phi(x,f)
     &= \phi_L\phi_U+(1-\phi_U)\sigma(-f)+(1-\phi_L)\sigma(f) \\[0pt]
-  \text{antiwindup}(x,f;\ell,u)
-    &\approx \phi(x,f)\,f
+  \psi(x,f)
+    &\approx 2\phi(x,f)-1
 \end{aligned}
 ```
+
+An outward $f$ is zero at a limit and changes its sign beyond it, so a state
+beyond a limit is not a steady state. The limits are sharper than the default
+scale by $\kappa=5$, so that a state close to a limit still passes $f$.
 
 ### Latch
 

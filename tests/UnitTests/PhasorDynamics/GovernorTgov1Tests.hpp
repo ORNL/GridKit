@@ -257,8 +257,8 @@ namespace GridKit
         return success.report(__func__);
       }
 
-      /// A mechanical power beyond the valve limits starts at the nearest limit
-      TestOutcome initializationLimits()
+      /// A valve position outside its limits is not a steady state
+      TestOutcome valveLimits()
       {
         using Tgov1DataT = PhasorDynamics::Governor::Tgov1Data<RealT, IdxT>;
         using Parameter  = typename Tgov1DataT::Parameters;
@@ -266,27 +266,32 @@ namespace GridKit
 
         TestStatus success = true;
 
-        const auto start = [&](RealT power, RealT valve)
+        // The reference equals the valve position, so only the limits change it
+        const auto check = [&](RealT valve, RealT rate)
         {
           Tgov1DataT data;
+          data.parameters[Parameter::R]       = 1.0;
+          data.parameters[Parameter::T1]      = 0.5;
           data.parameters[Parameter::Pvmin]   = 0.2;
           data.parameters[Parameter::Pvmax]   = 0.8;
-          data.initial_values[Initial::pmech] = power;
+          data.initial_values[Initial::pmech] = valve;
+          data.initial_values[Initial::pref]  = valve;
 
           PhasorDynamics::SignalNode<ScalarT, IdxT>      pmech;
           PhasorDynamics::Governor::Tgov1<ScalarT, IdxT> gov(data);
           gov.getPorts().out.template get<PhasorDynamics::Governor::Tgov1SignalOutputs::pmech>().connect(&pmech);
           success *= gov.allocate() == 0;
           success *= gov.initialize() == 0;
+          success *= gov.evaluateResidual() == 0;
 
-          const auto* y  = gov.y().getData();
-          success       *= isEqual(y[static_cast<size_t>(PhasorDynamics::Governor::Tgov1InternalVariables::PV)], valve, tol_);
-          success       *= isEqual(pmech.read(), power, tol_);
+          const auto PV  = static_cast<size_t>(PhasorDynamics::Governor::Tgov1InternalVariables::PV);
+          success       *= isEqual(gov.y().getData()[PV], valve, tol_);
+          success       *= isEqual(gov.getResidual().getData()[PV], rate, tol_);
         };
 
-        start(0.1, 0.2);
-        start(0.5, 0.5);
-        start(0.9, 0.8);
+        check(0.1, 0.02);
+        check(0.5, 0.0);
+        check(0.9, -0.02);
 
         return success.report(__func__);
       }

@@ -581,8 +581,8 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        // Governor pref and exciter vref, valve and field voltage at their limits
-        success *= hasHessian(steadyStateData(), 2, {{"Tgov1_GV1", 1, 1.0}, {"SexsPti_EX1", 1, 5.0}});
+        // Governor pref and exciter vref, valve and field voltage beyond their limits
+        success *= hasHessian(steadyStateData(), 2, {{"Tgov1_GV1", 1, 1.1}, {"SexsPti_EX1", 1, 5.1}});
 
         return success.report(__func__);
       }
@@ -600,8 +600,8 @@ namespace GridKit
         success *= hasHessian(machineData(),
                               6,
                               {{"Hygov_GV1", static_cast<IdxT>(Hygov::G), 1.0},
-                               {"GastPti_GV2", static_cast<IdxT>(GastPti::XVALVE), 1.0},
-                               {"Esdc1a_EX3", static_cast<IdxT>(Esdc1a::VR), 5.0}});
+                               {"GastPti_GV2", static_cast<IdxT>(GastPti::XVALVE), 1.1},
+                               {"Esdc1a_EX3", static_cast<IdxT>(Esdc1a::VR), 5.1}});
 
         return success.report(__func__);
       }
@@ -707,10 +707,12 @@ namespace GridKit
 
         auto data = PhasorDynamics::parseSystemModelData(stream);
 
-        data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ir]   = 0.5;
-        data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ii]   = -0.1;
-        data.loadzip[0].initial_values[PhasorDynamics::LoadZIPInitialValues::ir] = -0.5;
-        data.loadzip[0].initial_values[PhasorDynamics::LoadZIPInitialValues::ii] = 0.1;
+        data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ir]          = 0.5;
+        data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ii]          = -0.1;
+        data.gov[0].initial_values[PhasorDynamics::Governor::Tgov1InitialValues::pmech] = 0.5;
+        data.gov[0].initial_values[PhasorDynamics::Governor::Tgov1InitialValues::pref]  = 0.025;
+        data.loadzip[0].initial_values[PhasorDynamics::LoadZIPInitialValues::ir]        = -0.5;
+        data.loadzip[0].initial_values[PhasorDynamics::LoadZIPInitialValues::ii]        = 0.1;
         return data;
       }
 
@@ -746,9 +748,10 @@ namespace GridKit
         data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ir]             = 0.5;
         data.genrou[0].initial_values[PhasorDynamics::GenrouInitialValues::ii]             = -0.1;
 
-        data.hygov[0].initial_values[PhasorDynamics::Governor::HygovInitialValues::pref]     = 0.0308875;
-        data.gastpti[0].initial_values[PhasorDynamics::Governor::GastPtiInitialValues::pref] = 0.5026;
-        data.esdc1a[0].initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::vref]    = 1.038712079394089;
+        data.hygov[0].initial_values[PhasorDynamics::Governor::HygovInitialValues::pref]      = 0.0308875;
+        data.gastpti[0].initial_values[PhasorDynamics::Governor::GastPtiInitialValues::pref]  = 0.5026;
+        data.gastpti[0].initial_values[PhasorDynamics::Governor::GastPtiInitialValues::pmech] = 0.5026;
+        data.esdc1a[0].initial_values[PhasorDynamics::Exciter::Esdc1aInitialValues::vref]     = 1.038712079394089;
         return data;
       }
 

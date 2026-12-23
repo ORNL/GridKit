@@ -817,15 +817,15 @@ namespace GridKit
                                     "reactive-power command limit");
         }
 
-        // The limited command feeds back to the PI state; a state beyond a
-        // limit holds under outward error and returns under restoring error.
+        // The limited command feeds back to the PI state, which returns from
+        // beyond a limit under any error.
         const std::array<AntiWindupCase, 6> antiwindup_cases{{
             {0.35, 0.3, -0.25, 0.9},
             {-0.25, -0.3, 0.35, -0.9},
             {0.9, 0.4, 0.4, 0.75},
-            {0.9, 0.4, 1.4, 0.0},
-            {0.2, -0.6, 1.4, -1.05},
-            {-0.8, -0.4, -1.3, 0.0},
+            {0.9, 0.4, 1.4, -0.25},
+            {0.2, -0.6, 1.4, -1.3},
+            {-0.8, -0.4, -1.3, 0.25},
         }};
         for (const auto& test_case : antiwindup_cases)
         {
@@ -855,8 +855,8 @@ namespace GridKit
                                   lead_lag_residuals,
                                   "reactive-command lead-lag");
 
-        // A state beyond the upper limit holds under outward error, so the
-        // row depends on the limited command but not on the state.
+        // Beyond the upper limit the row depends on the limited command and on
+        // the distance of the state from the limit.
         {
           Fixture<DependencyTracking::Variable> blocked(makeResidualData());
           blocked.attachAllInputs();
@@ -871,17 +871,17 @@ namespace GridKit
 
           const DependencyTracking::Variable::DependencyMap expected{
               {2 * index(Vars::XQPI) + 1, -1.0}, // @todo Remove these
-              {2 * index(Vars::SFRZ), 0.0},      // @todo Remove these
+              {2 * index(Vars::SFRZ), -0.25},    // @todo Remove these
               {2 * index(Vars::ERQLIM), 0.0},    // @todo Remove these
               {2 * index(Vars::QPI), 1.5},       // @todo Remove these
-              {2 * index(Vars::XQPI), 0.0},      // @todo Remove these
+              {2 * index(Vars::XQPI), -1.0},     // @todo Remove these
           };
 
           success *= jacobianRowMatches(
               blocked.repca.getResidual().getData()[index(Vars::XQPI)].getDependencies(),
               expected,
               index(Vars::XQPI),
-              "blocked reactive-power antiwindup",
+              "returning reactive-power antiwindup",
               kTol);
         }
 
@@ -991,15 +991,15 @@ namespace GridKit
                                     "active-power command limit");
         }
 
-        // The limited command feeds back to the PI state; a state beyond a
-        // limit holds under outward error and returns under restoring error.
+        // The limited command feeds back to the PI state, which returns from
+        // beyond a limit under any error.
         const std::array<AntiWindupCase, 6> antiwindup_cases{{
             {1.45, 0.5, 0.6, 0.9},
             {0.6, -0.5, 1.45, -0.9},
             {2.0, 1.0, 1.15, 0.9},
-            {2.0, 0.5, 2.5, 0.0},
-            {1.15, -1.0, 2.85, -0.9},
-            {0.0, -0.5, -0.5, 0.0},
+            {2.0, 0.5, 2.5, -0.25},
+            {1.15, -1.0, 2.85, -1.6225},
+            {0.0, -0.5, -0.5, 0.25},
         }};
         for (const auto& test_case : antiwindup_cases)
         {

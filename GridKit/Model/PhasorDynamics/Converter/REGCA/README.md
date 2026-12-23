@@ -310,5 +310,5 @@ The model evaluates this rule with the following smooth approximation:
       (f - \dot u)
 ```
 
-With a stationary bound ($\dot u = 0$) this reduces to the `antiwindup` of
-CommonMath restricted to its upper limit, which admits an algebraic bound $u$.
+With a stationary bound ($\dot u = 0$) the bracket is $\phi$ of the CommonMath
+`antiwindup` at its upper limit. The bound $u$ can be algebraic.

@@ -183,8 +183,6 @@ namespace GridKit
 
       /**
        * @brief Initialize TGOV1 from its initial values
-       *
-       * A valve position outside [Pvmin, Pvmax] starts at the nearest limit.
        */
       template <typename scalar_type, typename index_type>
       int Tgov1<scalar_type, index_type>::initialize()
@@ -201,7 +199,7 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pv = std::clamp(this->toComponentBase(pmech_) + Dt_ * speed_, Pvmin_, Pvmax_);
+        const RealT pv = this->toComponentBase(pmech_) + Dt_ * speed_;
 
         y[XTURB] = pv;
         y[PV]    = pv;

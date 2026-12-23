@@ -348,14 +348,16 @@ namespace GridKit
                              - Math::indicator(inside, f_positive, limit_min, limit_max) * f_positive)
                     < scalar(kRoundoffTolerance));
 
-        success *= (std::abs(Math::antiwindup(above_limit, f_positive, limit_min, limit_max)) < blocked_tolerance);
-        success *= within(Math::antiwindup(above_limit, f_negative, limit_min, limit_max),
-                          f_negative,
-                          blocked_tolerance);
-        success *= (std::abs(Math::antiwindup(below_limit, f_negative, limit_min, limit_max)) < blocked_tolerance);
-        success *= within(Math::antiwindup(below_limit, f_positive, limit_min, limit_max),
-                          f_positive,
-                          blocked_tolerance);
+        // An outward derivative stops at a limit.
+        success *= (std::abs(Math::antiwindup(limit_max, f_positive, limit_min, limit_max)) < blocked_tolerance);
+        success *= (std::abs(Math::antiwindup(limit_min, f_negative, limit_min, limit_max)) < blocked_tolerance);
+
+        // Beyond a limit the state returns: the derivative 0.03 and the squared distance 0.2^2.
+        for (const ScalarT f : {f_positive, f_negative})
+        {
+          success *= within(Math::antiwindup(above_limit, f, limit_min, limit_max), scalar(-0.07), blocked_tolerance);
+          success *= within(Math::antiwindup(below_limit, f, limit_min, limit_max), scalar(0.07), blocked_tolerance);
+        }
 
         return success.report(__func__);
       }

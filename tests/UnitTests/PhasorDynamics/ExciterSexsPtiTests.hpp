@@ -228,8 +228,8 @@ namespace GridKit
         yp[1] = 0.0;
 
         // Windup: Efd = 10 is far above Efdmax = 5 and the pre-limit
-        // derivative f = +15 drives further past the limit. The indicator
-        // saturates to 0, so residual[1] = 0 exactly.
+        // derivative f = +15 drives further past the limit. It changes its
+        // sign, so residual[1] = -f - 5^2.
         y[0] = 2.5;
         y[1] = 10.0;
         y[2] = 1.0;
@@ -237,45 +237,43 @@ namespace GridKit
         exciter.yp().setDataUpdated();
         exciter.evaluateResidual();
         const auto* f  = exciter.getResidual().getData();
-        success       *= isEqual(f[1], static_cast<ScalarT>(0.0), kTol);
+        success       *= isEqual(f[1], static_cast<ScalarT>(-40.0), kTol);
 
         // Release: same over-limit Efd, but f = -37.5 < 0 restores toward
-        // the interior. The indicator saturates to 1, so residual[1] = f.
+        // the interior, so residual[1] = f - 5^2.
         y[0] = -2.5;
         y[1] = 10.0;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
         exciter.evaluateResidual();
-        success *= isEqual(f[1], static_cast<ScalarT>(-37.5), kTol);
+        success *= isEqual(f[1], static_cast<ScalarT>(-62.5), kTol);
 
         // Mirror (windup below Efdmin): Efd = -10 with f = -15 drives further
-        // past the lower limit. Indicator saturates to 0, residual[1] = 0.
+        // past the lower limit, so residual[1] = -f + (distance from Efdmin)^2.
         y[0] = -2.5;
         y[1] = -10.0;
         y[2] = -1.0;
         exciter.y().setDataUpdated();
         exciter.evaluateResidual();
-        success *= isEqual(f[1], static_cast<ScalarT>(0.0), kTol);
+        success *= isEqual(f[1], static_cast<ScalarT>(40.0), kTol);
 
         // Mirror (release above Efdmin): Efd = -10 with f = +37.5 pulls back
-        // toward the interior. Indicator saturates to 1, residual[1] = f.
+        // toward the interior, so residual[1] = f + (distance from Efdmin)^2.
         y[0] = 2.5;
         y[1] = -10.0;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
         exciter.evaluateResidual();
-        success *= isEqual(f[1], static_cast<ScalarT>(37.5), kTol);
+        success *= isEqual(f[1], static_cast<ScalarT>(62.5), kTol);
 
-        // Regression guard: Efd barely above Efdmax with a small positive f.
-        // Here the sigmoid is not fully saturated, so the residual is small
-        // but not exactly zero; it should still be orders of magnitude below
-        // f = 0.125 itself.
+        // Efd barely above Efdmax returns under a small positive f = 0.125, so
+        // residual[1] = -f - 0.05^2.
         y[0] = 0.64375;
         y[1] = 5.05;
         y[2] = 0.0;
         exciter.y().setDataUpdated();
         exciter.evaluateResidual();
-        success *= (std::abs(f[1]) < static_cast<ScalarT>(0.1));
+        success *= isEqual(f[1], static_cast<ScalarT>(-0.1275), kTol);
 
         return success.report(__func__);
       }

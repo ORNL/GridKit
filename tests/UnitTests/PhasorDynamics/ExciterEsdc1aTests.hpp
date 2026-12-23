@@ -535,8 +535,8 @@ namespace GridKit
                                   {{Internal::XLL, 0.6}, {Internal::VLL, 0.02}},
                                   "lead-lag");
 
-        // The regulator anti-windup blocks outward rates at both limits and
-        // admits restoring rates.
+        // A regulator beyond a limit returns, whether its rate is outward or
+        // restoring.
         struct AntiWindupCase
         {
           const char* label;
@@ -546,10 +546,10 @@ namespace GridKit
         };
 
         const std::array<AntiWindupCase, 4> antiwindup_cases{{
-            {"Vrmax blocks an outward regulator rate", 1.5, 0.05, 0.0},
-            {"Vrmax admits a restoring regulator rate", 1.5, 0.025, -5.0},
-            {"Vrmin blocks an outward regulator rate", -1.5, -0.05, 0.0},
-            {"Vrmin admits a restoring regulator rate", -1.5, -0.025, 5.0},
+            {"Vrmax returns an outward regulator rate", 1.5, 0.05, -7.5},
+            {"Vrmax admits a restoring regulator rate", 1.5, 0.025, -7.5},
+            {"Vrmin returns an outward regulator rate", -1.5, -0.05, 7.5},
+            {"Vrmin admits a restoring regulator rate", -1.5, -0.025, 7.5},
         }};
 
         for (const auto& test_case : antiwindup_cases)

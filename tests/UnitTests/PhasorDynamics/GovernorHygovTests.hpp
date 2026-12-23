@@ -491,31 +491,31 @@ namespace GridKit
         success *= runResidualCases(data, gate_velocity_cases);
 
         const std::array<ResidualCase, 4> gate_antiwindup_cases{{
-            {"Gmax blocks an outward desired-gate rate",
+            {"Gmax returns an outward desired-gate rate",
              {},
              {{Internal::C, 1.2}, {Internal::RC, 0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
-            {"Gmin blocks an outward desired-gate rate",
+             {{Internal::C, -0.2625}}},
+            {"Gmin returns an outward desired-gate rate",
              {},
              {{Internal::C, -0.2}, {Internal::RC, -0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, 0.0}}},
+             {{Internal::C, 0.2625}}},
             {"Gmax admits a restoring desired-gate rate",
              {},
              {{Internal::C, 1.2}, {Internal::RC, -0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, -0.2}}},
+             {{Internal::C, -0.2625}}},
             {"Gmin admits a restoring desired-gate rate",
              {},
              {{Internal::C, -0.2}, {Internal::RC, 0.2}},
              {{Internal::C, 0.0}},
-             {{Internal::C, 0.2}}},
+             {{Internal::C, 0.2625}}},
         }};
         success *= runResidualCases(data, gate_antiwindup_cases);
 
-        // At alpha = 1, a blocked desired-gate row has derivative coefficient
-        // -1 and no RC dependence, independently of either Jacobian backend.
+        // At alpha = 1, a returning desired-gate row has derivative coefficient
+        // -1, the opposite sign of RC, and twice the distance from Gmax.
         {
           using DepVar = DependencyTracking::Variable;
 
@@ -530,9 +530,9 @@ namespace GridKit
           const auto& dependencies =
               blocked.hygov.getResidual().getData()[static_cast<size_t>(Internal::C)].getDependencies();
           const DepVar::DependencyMap expected{{
-              {2 * static_cast<size_t>(Internal::C), 0.0},      // @todo Remove these
+              {2 * static_cast<size_t>(Internal::C), -0.5},     // @todo Remove these
               {2 * static_cast<size_t>(Internal::C) + 1, -1.0}, // @todo Remove these
-              {2 * static_cast<size_t>(Internal::RC), 0.0},     // @todo Remove these
+              {2 * static_cast<size_t>(Internal::RC), -1.0},    // @todo Remove these
           }};
           success *= isEqual(dependencies, expected, kTol);
         }

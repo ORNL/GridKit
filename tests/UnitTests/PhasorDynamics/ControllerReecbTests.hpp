@@ -1000,8 +1000,8 @@ namespace GridKit
         }
 
         {
-          // Saturated probes sit beyond their limit by a margin, so a blocked
-          // gate contributes nothing and an admitted gate passes the full rate.
+          // Beyond a limit the state returns under an outward and a restoring
+          // rate, faster by the squared distance from the limit.
           auto data                      = makeResidualData();
           data.parameters[Params::QFlag] = true;
           data.parameters[Params::VFlag] = true;
@@ -1011,10 +1011,10 @@ namespace GridKit
           data.parameters[Params::Qmax]  = 3.0;
 
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
-              {2.2, 1.0, 0.0},
-              {2.2, -1.0, -0.8},
-              {-0.2, -1.0, 0.0},
-              {-0.2, 1.0, 0.8},
+              {2.2, 1.0, -1.16},
+              {2.2, -1.0, -1.16},
+              {-0.2, -1.0, 1.16},
+              {-0.2, 1.0, 1.16},
               {1.0, 1.0, 0.8},
           }};
           for (const auto& test_case : antiwindup_cases)
@@ -1259,13 +1259,13 @@ namespace GridKit
         }
 
         {
-          // Saturated probes sit beyond their limit by a margin, so a blocked
-          // gate contributes nothing and an admitted gate passes the full rate.
+          // Beyond a limit the state returns under an outward and a restoring
+          // rate, faster by the squared distance from the limit.
           const std::array<AntiWindupCase, 5> antiwindup_cases{{
-              {2.0, 1.0, 0.0},
-              {2.0, -1.0, -0.5},
-              {-0.4, -1.0, 0.0},
-              {-0.4, 1.0, 0.6},
+              {2.0, 1.0, -0.96},
+              {2.0, -1.0, -0.86},
+              {-0.4, -1.0, 0.75},
+              {-0.4, 1.0, 0.85},
               {0.5, 1.0, 0.6},
           }};
           for (const auto& test_case : antiwindup_cases)
