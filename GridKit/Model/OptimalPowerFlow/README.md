@@ -29,6 +29,23 @@ sparsity patterns, and `initialize()` sets the bounds and the flat start.
 Enzyme differentiates the components for the gradient, the constraint Jacobian,
 and the Hessian of $\sigma f + \lambda^T g$ at the multipliers `lambda()`.
 
+## Steady state
+
+[`Model::SteadyState<Device>`](../SteadyState.hpp) calls the device's
+`evaluateInternalResidual` at zero derivatives, with one equality per
+`InternalVariablesT` entry. The device checks its parameters in
+`verifyParameters()` and can supply variable limits in `setBounds()`.
+
+Connect one rectangular voltage pair per bus in `ModelDataT::Buses` order,
+then one variable per input in `ModelDataT::SignalInputs` order. An input
+can come from another device or a free OPF variable.
+
+OPF evaluates the network. Connect one [`CurrentInjection`](Bus/CurrentInjection.hpp)
+per device terminal to the bus voltage and the device's system-base current.
+It adds $S = V I^*$ to the bus balance using those same variables. The
+[two-bus test](../../../tests/UnitTests/OptimalPowerFlow/SteadyStateTests.hpp)
+shows the connections for GenClassical and TGOV1.
+
 ## Data
 
 `parseSystemModelData` reads a JSON case in the

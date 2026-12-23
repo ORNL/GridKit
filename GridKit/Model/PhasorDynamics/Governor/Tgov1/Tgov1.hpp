@@ -63,10 +63,15 @@ namespace GridKit
         using Component<scalar_type, index_type>::allocated_;
 
       private:
-        using ScalarT        = scalar_type;
-        using IdxT           = index_type;
-        using RealT          = typename Component<ScalarT, IdxT>::RealT;
-        using ModelDataT     = Tgov1Data<RealT, IdxT>;
+        using ScalarT = scalar_type;
+        using IdxT    = index_type;
+        using RealT   = typename Component<ScalarT, IdxT>::RealT;
+
+      public:
+        using ModelDataT         = Tgov1Data<RealT, IdxT>;
+        using InternalVariablesT = Tgov1InternalVariables;
+
+      private:
         using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
         using SignalNodeT    = SignalNodeSetT::SignalNodeT;
         using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
@@ -82,7 +87,9 @@ namespace GridKit
         int setAbsoluteTolerance(RealT) override final;
         int evaluateResidual() override final;
 
+        Model::ConfigurationChecks verifyParameters() const;
         Model::ConfigurationChecks verify() const override final;
+        void                       setBounds(RealT* lower, RealT* upper) const;
         int                        setSignalIndices() override final;
 
         // Still to be implemented
@@ -95,7 +102,7 @@ namespace GridKit
 
       public:
         __attribute__((always_inline)) inline int evaluateInternalResidual(
-            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+            const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*) const;
 
       private:
         // Input parameters

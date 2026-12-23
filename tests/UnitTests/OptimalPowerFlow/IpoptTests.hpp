@@ -8,6 +8,7 @@
 #include <GridKit/Solver/Optimization/IpoptInterface.hpp>
 #include <GridKit/Testing/Testing.hpp>
 
+#include "SteadyStateTests.hpp"
 #include "SystemTestData.hpp"
 #include "TestHelpers.hpp"
 
@@ -153,6 +154,19 @@ namespace GridKit
           success *= isEqual(stationarity[j] - z_lower[j] + z_upper[j], ZERO<RealT>, kTol);
         }
 
+        return success.report(__func__);
+      }
+
+      TestOutcome steadyState()
+      {
+        SteadyStateTests devices;
+        auto             system  = devices.system();
+        TestStatus       success = system.allocate() == 0 && system.initialize() == 0;
+        // A second solve starts at the first solution with the original targets.
+        for (int attempt = 0; success && attempt < 2; ++attempt)
+        {
+          success *= optimize(system) && devices.optimalDispatch(system) && devices.atRest(system);
+        }
         return success.report(__func__);
       }
 

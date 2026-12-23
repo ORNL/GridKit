@@ -37,20 +37,22 @@ namespace GridKit
     class SystemModel;
 
     /**
-     * @brief Layout of a component model: enumerations whose port counts add
-     * up, and `final`, so Enzyme calls the kernels directly
+     * @brief Port widths determine the external variables. A model that
+     * names them in an enum must account for every slot. The model is
+     * `final` so Enzyme calls the kernels directly.
      */
     template <typename ModelT, typename ScalarT, typename IdxT>
     concept ComponentKernels =
         std::derived_from<ModelT, Component<ScalarT, IdxT>>
         && std::is_final_v<ModelT>
         && Utilities::SizedEnum<typename ModelT::InternalVariablesT>
-        && Utilities::SizedEnum<typename ModelT::ExternalVariablesT>
         && Utilities::SizedEnum<typename ModelT::InternalConstraintsT>
         && Utilities::SizedEnum<typename ModelT::ExternalConstraintsT>
         && ModelT::NUM_PORT_VARIABLES.size() == ModelT::NUM_PORT_CONSTRAINTS.size()
-        && std::accumulate(ModelT::NUM_PORT_VARIABLES.begin(), ModelT::NUM_PORT_VARIABLES.end(), std::size_t{0})
-               == Utilities::enum_size<typename ModelT::ExternalVariablesT>()
+        && (!requires { typename ModelT::ExternalVariablesT; }
+            || (Utilities::SizedEnum<typename ModelT::ExternalVariablesT>
+                && std::accumulate(ModelT::NUM_PORT_VARIABLES.begin(), ModelT::NUM_PORT_VARIABLES.end(), std::size_t{0})
+                       == Utilities::enum_size<typename ModelT::ExternalVariablesT>()))
         && std::accumulate(ModelT::NUM_PORT_CONSTRAINTS.begin(), ModelT::NUM_PORT_CONSTRAINTS.end(), std::size_t{0})
                == Utilities::enum_size<typename ModelT::ExternalConstraintsT>();
 
@@ -211,7 +213,7 @@ namespace GridKit
       /// A system, which has no kernels
       Component() = default;
 
-      /// Sizes from the enumerations of `ModelT`
+      /// Sizes from the enumerations and ports of `ModelT`
       template <ComponentKernels<scalar_type, index_type> ModelT>
       Component(std::type_identity<ModelT>, std::string id);
 
@@ -251,10 +253,12 @@ namespace GridKit
       template <typename ModelT>
       static constexpr Block localSize()
       {
-        return {static_cast<IdxT>(Utilities::enum_size<typename ModelT::InternalVariablesT>()
-                                  + Utilities::enum_size<typename ModelT::ExternalVariablesT>()),
-                static_cast<IdxT>(Utilities::enum_size<typename ModelT::InternalConstraintsT>()
-                                  + Utilities::enum_size<typename ModelT::ExternalConstraintsT>())};
+        Block size = internalSize<ModelT>();
+        for (std::size_t port = 0; port < ModelT::NUM_PORT_VARIABLES.size(); ++port)
+        {
+          size += {ModelT::NUM_PORT_VARIABLES[port], ModelT::NUM_PORT_CONSTRAINTS[port]};
+        }
+        return size;
       }
 
       void gather(ScalarT* x) const;

@@ -1,3 +1,4 @@
+#include "SteadyStateTests.hpp"
 #include "SystemTests.hpp"
 
 int main()
@@ -18,6 +19,10 @@ int main()
   result += test.hessianAssembly();
   result += test.repeatedVariables();
   result += test.connectionOwnership();
+
+  GridKit::Testing::SteadyStateTests steady_state;
+  result += steady_state.currentInjection();
+  result += steady_state.steadyStateDerivatives();
 
   return result.summary();
 }

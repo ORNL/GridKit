@@ -37,7 +37,7 @@ namespace GridKit
       {
         initializeParameters(data);
 
-        size_ = 3;
+        size_ = static_cast<IdxT>(Utilities::enum_size<InternalVariablesT>());
         setDerivedParams();
       }
 
@@ -151,11 +151,8 @@ namespace GridKit
         return 0;
       }
 
-      /**
-       * @brief verify method checks that attached signals are also linked
-       */
       template <typename scalar_type, typename index_type>
-      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verify() const
+      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verifyParameters() const
       {
         Model::ConfigurationChecks checks("Tgov1");
 
@@ -163,6 +160,21 @@ namespace GridKit
         checks.check(va_system_base_ > ZERO<RealT>, "system power base must be positive");
         checks.check(R_ != ZERO<RealT>, "R must be nonzero");
         checks.check(Pvmin_ <= Pvmax_, "Pvmin must be less than or equal to Pvmax");
+        return checks;
+      }
+
+      template <typename scalar_type, typename index_type>
+      void Tgov1<scalar_type, index_type>::setBounds(RealT* lower, RealT* upper) const
+      {
+        constexpr auto pv = static_cast<size_t>(InternalVariablesT::PV);
+        lower[pv]         = Pvmin_;
+        upper[pv]         = Pvmax_;
+      }
+
+      template <typename scalar_type, typename index_type>
+      Model::ConfigurationChecks Tgov1<scalar_type, index_type>::verify() const
+      {
+        auto checks = verifyParameters();
         checks.check(ports_.out.template get<Tgov1SignalOutputs::pmech>().connected(),
                      "pmech output signal must be assigned");
 
@@ -283,7 +295,7 @@ namespace GridKit
           const ScalarT*                  yp,
           [[maybe_unused]] const ScalarT* wb,
           const ScalarT*                  ws,
-          ScalarT*                        f)
+          ScalarT*                        f) const
       {
         const auto XTURB = static_cast<size_t>(Tgov1InternalVariables::XTURB);
         const auto PV    = static_cast<size_t>(Tgov1InternalVariables::PV);

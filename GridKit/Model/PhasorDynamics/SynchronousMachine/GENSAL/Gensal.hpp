@@ -34,8 +34,8 @@ namespace GridKit
       TE,     ///< \f$T_e\f$ electrical torque
       ID,     ///< \f$I_d\f$ d-axis current
       IQ,     ///< \f$I_q\f$ q-axis current
-      IR,     ///< \f$I_r\f$ network real current
-      II,     ///< \f$I_i\f$ network imaginary current
+      IR,     ///< \f$I_r\f$ real terminal current on system base
+      II,     ///< \f$I_i\f$ imaginary terminal current on system base
     };
 
     /// External variables of a `Gensal`
@@ -73,11 +73,16 @@ namespace GridKit
       using Component<scalar_type, index_type>::allocated_;
 
     private:
-      using ScalarT        = scalar_type;
-      using IdxT           = index_type;
-      using RealT          = typename Component<ScalarT, IdxT>::RealT;
-      using BusT           = BusBase<ScalarT, IdxT>;
-      using ModelDataT     = GensalData<RealT, IdxT>;
+      using ScalarT = scalar_type;
+      using IdxT    = index_type;
+      using RealT   = typename Component<ScalarT, IdxT>::RealT;
+      using BusT    = BusBase<ScalarT, IdxT>;
+
+    public:
+      using ModelDataT         = GensalData<RealT, IdxT>;
+      using InternalVariablesT = GensalInternalVariables;
+
+    private:
       using SignalNodeSetT = SignalNodeSet<ScalarT, IdxT>;
       using SignalNodeT    = SignalNodeSetT::SignalNodeT;
       using SignalPortsT   = SignalPorts<ScalarT, ModelDataT>;
@@ -105,6 +110,7 @@ namespace GridKit
       int setAbsoluteTolerance(RealT rel_tol) override final;
       int evaluateResidual() override final;
 
+      Model::ConfigurationChecks verifyParameters() const;
       Model::ConfigurationChecks verify() const override final;
       int                        setSignalIndices() override final;
 
@@ -146,7 +152,7 @@ namespace GridKit
 
     public:
       __attribute__((always_inline)) inline int evaluateInternalResidual(
-          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
+          const ScalarT*, const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*) const;
       __attribute__((always_inline)) inline int evaluateBusResidual(
           const ScalarT*, const ScalarT*, const ScalarT*, ScalarT*);
 

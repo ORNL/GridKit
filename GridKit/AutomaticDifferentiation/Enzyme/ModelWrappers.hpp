@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 #include <GridKit/Model/EvaluatorTraits.hpp>
@@ -242,7 +243,9 @@ namespace GridKit
         static constexpr std::size_t NUM_INTERNAL_INPUTS = Utilities::enum_size<typename ModelT::InternalVariablesT>();
 
         /// Number of local variables
-        static constexpr std::size_t NUM_INPUTS = NUM_INTERNAL_INPUTS + Utilities::enum_size<typename ModelT::ExternalVariablesT>();
+        static constexpr std::size_t NUM_INPUTS = std::accumulate(ModelT::NUM_PORT_VARIABLES.begin(),
+                                                                  ModelT::NUM_PORT_VARIABLES.end(),
+                                                                  NUM_INTERNAL_INPUTS);
 
         /**
          * @param[in] model - Pointer to the model to be differentiated

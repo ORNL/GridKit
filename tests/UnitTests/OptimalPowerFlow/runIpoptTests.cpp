@@ -9,6 +9,7 @@ int main()
   result += test.solve();
   result += test.multipliers();
   result += test.marginalPrices();
+  result += test.steadyState();
 
   return result.summary();
 }

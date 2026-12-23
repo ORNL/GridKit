@@ -33,6 +33,7 @@ namespace GridKit
     private:
       using RealT                   = typename PhasorDynamics::Component<ScalarT, IdxT>::RealT;
       using GenClassicalDataT       = PhasorDynamics::GenClassicalData<RealT, IdxT>;
+      using State                   = PhasorDynamics::GenClassicalInternalVariables;
       static constexpr ScalarT tol_ = 10 * std::numeric_limits<ScalarT>::epsilon();
 
       static GenClassicalDataT makeGenClassicalData()
@@ -254,19 +255,20 @@ namespace GridKit
       }
 
       /**
-       * @brief Checks monitored terminal current and power use system base.
+       * @brief Checks terminal states, bus injection and monitors on unequal power bases.
        */
       TestOutcome monitor_system_base()
       {
         TestStatus success = true;
 
-        using Parameter = typename GenClassicalDataT::Parameters;
-        using Variable  = typename GenClassicalDataT::MonitorableVariables;
+        using Parameter    = typename GenClassicalDataT::Parameters;
+        using InitialValue = typename GenClassicalDataT::InitialValues;
+        using Variable     = typename GenClassicalDataT::MonitorableVariables;
 
-        auto data                       = makeGenClassicalData();
-        data.parameters[Parameter::mva] = RealT{50.0};
-        data.monitored_variables.insert(Variable::ir);
-        data.monitored_variables.insert(Variable::p);
+        auto data                             = makeGenClassicalData();
+        data.parameters[Parameter::mva]       = RealT{50.0};
+        data.initial_values[InitialValue::ii] = RealT{-0.25};
+        data.monitored_variables              = {Variable::ir, Variable::ii, Variable::p, Variable::q};
 
         PhasorDynamics::Bus<ScalarT, IdxT>          bus(1.0, 0.0);
         PhasorDynamics::GenClassical<ScalarT, IdxT> gen(data);
@@ -281,6 +283,16 @@ namespace GridKit
         gen.initialize();
         gen.evaluateResidual();
 
+        const auto* y  = gen.y().getData();
+        success       *= isEqual(y[static_cast<size_t>(State::IR)], 1.0, tol_);
+        success       *= isEqual(y[static_cast<size_t>(State::II)], -0.25, tol_);
+        success       *= isEqual(bus.Ir(), 1.0, tol_);
+        success       *= isEqual(bus.Ii(), -0.25, tol_);
+        for (IdxT i = 0; i < gen.size(); ++i)
+        {
+          success *= isEqual(gen.getResidual().getData()[i], 0.0, tol_);
+        }
+
         RealT                                     time = 0.0;
         Model::VariableMonitorController<ScalarT> monitor(time);
         monitor.addMonitor(gen.getMonitor());
@@ -290,10 +302,12 @@ namespace GridKit
         monitor.print();
 
         auto values = Tokenizer<RealT>(os.str(), ',')();
-        if (values.size() == 3)
+        if (values.size() == 5)
         {
           success *= isEqual(values[1], 1.0, tol_);
-          success *= isEqual(values[2], 1.0, tol_);
+          success *= isEqual(values[2], -0.25, tol_);
+          success *= isEqual(values[3], 1.0, tol_);
+          success *= isEqual(values[4], 0.25, tol_);
         }
         else
         {
@@ -456,6 +470,13 @@ namespace GridKit
           success *= (GridKit::Testing::isEqual(dependency_tracking_jacobian[i], enzyme_jacobian[i], tol));
         }
 
+        // The machine equations convert system current to the 100 MVA machine base.
+        for (const auto current : {State::IR, State::II})
+        {
+          const auto i  = static_cast<size_t>(current);
+          success      *= isEqual(enzyme_jacobian[i].at(i), 2.0, tol);
+        }
+
         return success.report(__func__);
       }
 
@@ -470,6 +491,7 @@ namespace GridKit
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
+        gen.setSystemBase(60.0, 200.0e6);
         gen.allocate();
 
         for (size_t i = 0; i < bus.size(); ++i)
@@ -505,6 +527,7 @@ namespace GridKit
         gen.getBusPorts().template get<GridKit::PhasorDynamics::GenClassicalBuses::bus>().connect(&bus);
 
         bus.allocate();
+        gen.setSystemBase(60.0, 200.0e6);
         gen.allocate();
 
         for (size_t i = 0; i < bus.size(); ++i)

@@ -23,7 +23,7 @@ $X'_d$            | [p.u.] | `Xdp` | Direct-axis transient reactance  | 0.2     
 
 ### Parameter Validation
 
-None.
+$S^\mathrm{sys}$ and $S^\mathrm{base}$ must be positive.
 
 ### Model Derived Parameters
 
@@ -67,8 +67,8 @@ $\omega$ | [p.u.] | Speed deviation     | Exported through `speed` when assigned
 Symbol         | Units  | Description                           | Note
 ---------------|--------|---------------------------------------|------
 $T_\mathrm{e}$ | [p.u.] | Electrical torque                     | Component base
-$I_\mathrm{r}$ | [p.u.] | Terminal current, real component      | Component base
-$I_\mathrm{i}$ | [p.u.] | Terminal current, imaginary component | Component base
+$I_\mathrm{r}$ | [p.u.] | Terminal current, real component      | System base
+$I_\mathrm{i}$ | [p.u.] | Terminal current, imaginary component | System base
 
 ### External Variables
 
@@ -87,6 +87,10 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 
 ## Model Equations
 
+The machine equations use the component-base currents
+$\hat I_\mathrm{r}=k_\mathrm{base} I_\mathrm{r}$ and
+$\hat I_\mathrm{i}=k_\mathrm{base} I_\mathrm{i}$.
+
 ### Internal Equations
 
 #### Differential
@@ -103,8 +107,8 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 ```math
 \begin{aligned}
   0 &= -T_\mathrm{e} + GE_\mathrm{fd}^2 - E_\mathrm{fd}[(GV_\mathrm{r}-BV_\mathrm{i})\cos(\delta)+(BV_\mathrm{r}+GV_\mathrm{i})\sin(\delta)] \\
-  0 &= -I_\mathrm{r} + E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i} \\
-  0 &= -I_\mathrm{i} + E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i}
+  0 &= -\hat I_\mathrm{r} + E_\mathrm{fd}(G\cos(\delta)-B\sin(\delta)) - GV_\mathrm{r} + BV_\mathrm{i} \\
+  0 &= -\hat I_\mathrm{i} + E_\mathrm{fd}(B\cos(\delta)+G\sin(\delta)) - BV_\mathrm{r} - GV_\mathrm{i}
 \end{aligned}
 ```
 
@@ -112,8 +116,8 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
 
 ```math
 \begin{aligned}
-  \Delta I^\mathrm{bus}_\mathrm{r} &\mathrel{+}= \dfrac{I_\mathrm{r}}{k_\mathrm{base}} \\
-  \Delta I^\mathrm{bus}_\mathrm{i} &\mathrel{+}= \dfrac{I_\mathrm{i}}{k_\mathrm{base}}
+  \Delta I^\mathrm{bus}_\mathrm{r} &\mathrel{+}= I_\mathrm{r} \\
+  \Delta I^\mathrm{bus}_\mathrm{i} &\mathrel{+}= I_\mathrm{i}
 \end{aligned}
 ```
 
@@ -139,15 +143,15 @@ All internal derivatives are initialized to zero:
 ```math
 \begin{aligned}
   I_\mathrm{r}
-    &\leftarrow k_\mathrm{base}\,\text{ir} \\
+    &\leftarrow \text{ir} \\
   I_\mathrm{i}
-    &\leftarrow k_\mathrm{base}\,\text{ii} \\
+    &\leftarrow \text{ii} \\
   \delta
-    &\leftarrow \text{arg}[V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})] \\
+    &\leftarrow \text{arg}[V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(\hat I_\mathrm{r}+j\hat I_\mathrm{i})] \\
   \omega
     &\leftarrow 0 \\
   T_\mathrm{e}
-    &\leftarrow V_\mathrm{r}I_\mathrm{r}+V_\mathrm{i}I_\mathrm{i}+R_\mathrm{a}(I_\mathrm{r}^2+I_\mathrm{i}^2)
+    &\leftarrow V_\mathrm{r}\hat I_\mathrm{r}+V_\mathrm{i}\hat I_\mathrm{i}+R_\mathrm{a}(\hat I_\mathrm{r}^2+\hat I_\mathrm{i}^2)
 \end{aligned}
 ```
 
@@ -158,7 +162,7 @@ All internal derivatives are initialized to zero:
   P_\mathrm{m}
     &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
   E_\mathrm{fd}
-    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
+    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(\hat I_\mathrm{r}+j\hat I_\mathrm{i})|
 \end{aligned}
 ```
 

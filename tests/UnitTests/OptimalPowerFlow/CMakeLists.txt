@@ -18,6 +18,7 @@ if(GRIDKIT_ENABLE_ENZYME)
   target_link_libraries(
     test_opf_system
     test_opf_coupled_component
+    GridKit::steady_state
     GridKit::optimal_power_flow_systemmodel
     GridKit::optimal_power_flow_systemmodel_dependency_tracking
     GridKit::testing)
@@ -28,6 +29,9 @@ if(GRIDKIT_ENABLE_ENZYME)
     add_executable(test_opf_ipopt runIpoptTests.cpp)
     target_link_libraries(
       test_opf_ipopt
+      test_opf_coupled_component
+      GridKit::steady_state
+      GridKit::phasor_dynamics_systemmodel
       GridKit::optimal_power_flow_systemmodel
       GridKit::solvers_opt_steady
       GridKit::testing)
