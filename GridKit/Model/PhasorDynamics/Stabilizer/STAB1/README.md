@@ -125,7 +125,8 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation}
 \end{aligned}
 ```
 
@@ -136,13 +137,12 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow \omega \\
-  x_2, x_3, V_\mathrm{ss} &\leftarrow 0
+  v_1 &\leftarrow 0 \\
+  x_2 &\leftarrow 0 \\
+  v_2 &\leftarrow 0 \\
+  x_3 &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

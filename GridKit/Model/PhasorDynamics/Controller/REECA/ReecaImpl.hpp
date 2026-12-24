@@ -109,8 +109,6 @@ namespace GridKit
       /**
        * @brief Validate the REECA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -159,9 +157,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Reeca<scalar_type, index_type>::initialize()
@@ -186,8 +184,7 @@ namespace GridKit
         const auto IQCMD  = static_cast<size_t>(ReecaInternalVariables::IQCMD);
         const auto IPCMD  = static_cast<size_t>(ReecaInternalVariables::IPCMD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Reeca: cannot initialize with invalid configuration\n";
           return 1;
@@ -195,157 +192,63 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT iqcmd = static_cast<RealT>(y[IQCMD]);
-        const RealT ipcmd = static_cast<RealT>(y[IPCMD]);
-        const RealT ec    = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT iqcmd{iqcmd_};
+        const ScalarT ipcmd{ipcmd_};
+        const ScalarT pe{this->toComponentBase(pe_)};
+        const ScalarT qgen{this->toComponentBase(qgen_)};
+        const ScalarT qext{qext_};
+        const ScalarT pfaref{pfaref_};
 
-        if (auto port = ports_.in.template get<ReecaSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pe>())
-        {
-          pe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qgen>())
-        {
-          qgen_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pe    = this->toComponentBase(static_cast<RealT>(pe_set_));
-        const RealT qgen  = this->toComponentBase(static_cast<RealT>(qgen_set_));
-
-        ret = std::isfinite(iqcmd) && std::isfinite(ipcmd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(pe) && std::isfinite(qgen);
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vm = ec;
-        const RealT pm = pe;
-        Vref_          = Vref0_;
+        Vref_ = Vref0_;
         if (Vref0_ == ZERO<RealT>)
         {
-          Vref_ = ec;
-        }
-        const RealT iqv   = Math::clamp(kqv_ * Math::deadband2(Vref_ - vm, dbd1_, dbd2_), Iql1_, Iqh1_);
-        const RealT iqinj = Math::outside(ec, Vdip_, Vup_) * iqv;
-        const RealT iq    = this->toComponentBase(iqcmd);
-        const RealT ip    = this->toComponentBase(ipcmd);
-        const RealT ih    = pq_on_ * ip + (ONE<RealT> - pq_on_) * iq;
-        const RealT icirc = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ih) * (Imax_ + ih))));
-        const RealT iqtab = lq1_ + Math::linseg(vm, vq1_, vq2_, lq2_ - lq1_) + Math::linseg(vm, vq2_, vq3_, lq3_ - lq2_) + Math::linseg(vm, vq3_, vq4_, lq4_ - lq3_);
-        const RealT iptab = lp1_ + Math::linseg(vm, vp1_, vp2_, lp2_ - lp1_) + Math::linseg(vm, vp2_, vp3_, lp3_ - lp2_) + Math::linseg(vm, vp3_, vp4_, lp4_ - lp3_);
-        const RealT iqmax = Math::min(pq_on_ * icirc + (ONE<RealT> - pq_on_) * Imax_, iqtab);
-        const RealT ipmax = Math::min(pq_on_ * Imax_ + (ONE<RealT> - pq_on_) * icirc, iptab);
-
-        ret = std::abs(iq) < iqmax && ip > ZERO<RealT> && ip < ipmax;
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial current commands exceed the current limits\n";
-          return 1;
+          Vref_ = static_cast<RealT>(ec);
         }
 
-        const RealT iqraw = inverseClamp(iq, -iqmax, iqmax);
-        const RealT vsafe = Math::max(vm, Vdiv_);
-        const RealT pord  = vsafe * inverseClamp(ip, ZERO<RealT>, ipmax);
+        const ScalarT iqv   = Math::clamp(kqv_ * Math::deadband2(Vref_ - ec, dbd1_, dbd2_), Iql1_, Iqh1_);
+        const ScalarT sdip  = Math::outside(ec, Vdip_, Vup_);
+        const ScalarT iqinj = sdip * iqv;
+        const ScalarT ih    = this->toComponentBase(pq_on_ * ipcmd + (ONE<RealT> - pq_on_) * iqcmd);
+        const ScalarT icirc = sqrtramp((Imax_ - ih) * (Imax_ + ih));
+        const ScalarT iqtab = lq1_ + Math::linseg(ec, vq1_, vq2_, lq2_ - lq1_) + Math::linseg(ec, vq2_, vq3_, lq3_ - lq2_) + Math::linseg(ec, vq3_, vq4_, lq4_ - lq3_);
+        const ScalarT iptab = lp1_ + Math::linseg(ec, vp1_, vp2_, lp2_ - lp1_) + Math::linseg(ec, vp2_, vp3_, lp3_ - lp2_) + Math::linseg(ec, vp3_, vp4_, lp4_ - lp3_);
+        const ScalarT iqmax = Math::min(pq_on_ * icirc + (ONE<RealT> - pq_on_) * Imax_, iqtab);
+        const ScalarT qsel  = pf_on_ * pe * std::tan(pfaref) + (ONE<RealT> - pf_on_) * (direct_on_ * qext + (ONE<RealT> - direct_on_) * this->toComponentBase(qext));
+        const ScalarT iq    = this->toComponentBase(iqcmd);
+        const ScalarT ip    = this->toComponentBase(ipcmd);
+        const ScalarT vsafe = Math::max(ec, Vdiv_);
+        const ScalarT iqctl = iq - iqinj;
 
-        ret = pord >= Pmin_ && pord <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial active-power order is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        const RealT iqctl = iqraw - iqinj;
-
-        ret = q_on_ == ZERO<RealT> || std::abs(iqctl) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial voltage-control output exceeds the reactive-current limit\n";
-          return 1;
-        }
-
-        ret = q_on_ == ZERO<RealT> || (vm > Vmin_ && vm < Vmax_);
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial terminal voltage is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        ret = pi_on_ == ZERO<RealT> || (qgen > Qmin_ && qgen < Qmax_);
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial reactive power is outside Qmin and Qmax\n";
-          return 1;
-        }
-
-        RealT selected  = vsafe * iqctl;
-        RealT integralq = Math::clamp(vm, Vmin_, Vmax_);
-        RealT integralv = ZERO<RealT>;
+        ScalarT selected  = vsafe * iqctl;
+        ScalarT integralq = Math::clamp(ec, Vmin_, Vmax_);
+        ScalarT integralv{ZERO<RealT>};
         if (direct_on_ > ZERO<RealT>)
         {
-          selected = inverseClamp(vm, Vmin_, Vmax_) - Vref1_;
+          selected = ec - Vref1_;
         }
         if (pi_on_ > ZERO<RealT>)
         {
-          selected  = inverseClamp(qgen, Qmin_, Qmax_);
-          integralq = inverseClamp(vm, Vmin_, Vmax_);
+          selected  = qgen;
+          integralq = ec;
         }
         if (q_on_ > ZERO<RealT>)
         {
-          integralv = inverseClamp(iqctl, -iqmax, iqmax);
-        }
-        const RealT qsel   = selected;
-        const RealT qv     = (ONE<RealT> - q_on_) * iqctl;
-        const RealT xpiq   = integralq;
-        const RealT xpiv   = integralv;
-        const RealT vpiq   = Math::clamp(xpiq, Vmin_, Vmax_);
-        const RealT iqbase = Math::clamp(xpiv, -iqmax, iqmax);
-
-        ret = pf_on_ == ZERO<RealT> || pm != ZERO<RealT> || qsel == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reeca: power-factor control needs nonzero initial active power\n";
-          return 1;
+          integralv = iqctl;
         }
 
-        RealT angle = ZERO<RealT>;
-        if (pm != ZERO<RealT>)
-        {
-          angle = std::atan(qsel / pm);
-        }
-        RealT reference = this->toSystemBase(qsel);
-        if (direct_on_ > ZERO<RealT>)
-        {
-          reference = qsel;
-        }
-        const RealT gain = ONE<RealT> + speed_on_ * omega;
+        const ScalarT eq   = pi_on_ * (Math::clamp(qsel, Qmin_, Qmax_) - qgen);
+        const ScalarT uq   = Kqp_ * eq + integralq;
+        const ScalarT vpiq = Math::clamp(uq, Vmin_, Vmax_);
+        const ScalarT ev   = pi_on_ * vpiq + direct_on_ * Math::clamp(qsel + Vref1_, Vmin_, Vmax_) - q_on_ * ec;
+        const ScalarT uv   = Kvp_ * ev + integralv;
 
-        ret = gain > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Reeca: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        y[VM]     = vm;
-        y[PM]     = pm;
-        y[XPIQ]   = xpiq;
-        y[XPIV]   = xpiv;
-        y[QV]     = qv;
-        y[PORD]   = pord;
+        y[VM]     = ec;
+        y[PM]     = pe;
+        y[XPIQ]   = integralq;
+        y[XPIV]   = integralv;
+        y[QV]     = (ONE<RealT> - q_on_) * iqctl;
+        y[PORD]   = vsafe * ip;
         y[IQINJ]  = iqinj;
         y[IQV]    = iqv;
         y[QSEL]   = qsel;
@@ -354,25 +257,18 @@ namespace GridKit
         y[IPTAB]  = iptab;
         y[ICIRC]  = icirc;
         y[IQMAX]  = iqmax;
-        y[IPMAX]  = ipmax;
-        y[IQBASE] = iqbase;
-        y[IQRAW]  = iqraw;
+        y[IPMAX]  = Math::min(pq_on_ * Imax_ + (ONE<RealT> - pq_on_) * icirc, iptab);
+        y[IQBASE] = clampMoving(uv, -iqmax, iqmax);
+        y[IQRAW]  = iq;
+        y[IQCMD]  = iqcmd_;
+        y[IPCMD]  = ipcmd_;
 
-        qext_set_ = reference;
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qext>())
-        {
-          port.writeValue(qext_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
-        pref_set_ = this->toSystemBase((pord + Tpord_ * inverseClamp(ZERO<RealT>, dPmin_, dPmax_)) / gain);
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<ReecaSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<ReecaSignalInputs::pe>().writeValue(ScalarT{pe_});
+        ports_.in.template get<ReecaSignalInputs::qgen>().writeValue(ScalarT{qgen_});
+        ports_.in.template get<ReecaSignalInputs::qext>().writeValue(ScalarT{qext_});
+        ports_.in.template get<ReecaSignalInputs::pfaref>().writeValue(ScalarT{pfaref_});
+        ports_.in.template get<ReecaSignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -422,7 +318,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Reeca<scalar_type, index_type>::setSignalIndices()
@@ -434,31 +330,12 @@ namespace GridKit
         const auto PFAREF = static_cast<size_t>(ReecaExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(ReecaExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ReecaSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pe>())
-        {
-          ws_indices_[PE] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qgen>())
-        {
-          ws_indices_[QGEN] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qext>())
-        {
-          ws_indices_[QEXT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]  = ports_.in.template get<ReecaSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PE]     = ports_.in.template get<ReecaSignalInputs::pe>().signalVariableIndex();
+        ws_indices_[QGEN]   = ports_.in.template get<ReecaSignalInputs::qgen>().signalVariableIndex();
+        ws_indices_[QEXT]   = ports_.in.template get<ReecaSignalInputs::qext>().signalVariableIndex();
+        ws_indices_[PFAREF] = ports_.in.template get<ReecaSignalInputs::pfaref>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<ReecaSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -478,37 +355,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]  = omega_set_;
-        ws[PE]     = pe_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[QEXT]   = qext_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto port = ports_.in.template get<ReecaSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pe>())
-        {
-          ws[PE] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qgen>())
-        {
-          ws[QGEN] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::qext>())
-        {
-          ws[QEXT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ReecaSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
+        ws[OMEGA]  = ports_.in.template get<ReecaSignalInputs::speed>().readSignal();
+        ws[PE]     = ports_.in.template get<ReecaSignalInputs::pe>().readSignal();
+        ws[QGEN]   = ports_.in.template get<ReecaSignalInputs::qgen>().readSignal();
+        ws[QEXT]   = ports_.in.template get<ReecaSignalInputs::qext>().readSignal();
+        ws[PFAREF] = ports_.in.template get<ReecaSignalInputs::pfaref>().readSignal();
+        ws[PREF]   = ports_.in.template get<ReecaSignalInputs::pref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -651,23 +503,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Reeca<scalar_type, index_type>::RealT Reeca<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth anti-windup derivative between moving limits
        *
        * @param[in] x Limited state.
@@ -718,7 +553,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -727,9 +562,20 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Reeca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Reeca");
+        const Model::InitialValueReader initial_values(data, "Reeca");
+        const Model::ParameterReader    reader(data, "Reeca");
+
+        iqcmd_  = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+        ipcmd_  = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pe_     = initial_values.readReal(InitialValue::pe).value_or(pe_);
+        qgen_   = initial_values.readReal(InitialValue::qgen).value_or(qgen_);
+        qext_   = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         PfFlag_  = reader.readBool(Params::PfFlag).value_or(PfFlag_);
         VFlag_   = reader.readBool(Params::VFlag).value_or(VFlag_);

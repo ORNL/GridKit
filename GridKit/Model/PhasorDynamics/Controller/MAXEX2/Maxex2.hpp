@@ -110,6 +110,9 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT voel_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
         bool  EorIField_{false};
         RealT FieldRated_{static_cast<RealT>(3.0)};
         RealT Field1_{static_cast<RealT>(1.1)};
@@ -124,10 +127,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT ifd_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT efd_set_{ZERO<RealT>};
-        ScalarT ifd_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

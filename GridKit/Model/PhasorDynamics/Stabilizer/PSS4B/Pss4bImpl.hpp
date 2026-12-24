@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the PSS4B configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss4b<scalar_type, index_type>::initialize()
@@ -181,8 +179,7 @@ namespace GridKit
         const auto WH  = static_cast<size_t>(Pss4bInternalVariables::WH);
         const auto VSS = static_cast<size_t>(Pss4bInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss4b: cannot initialize with invalid configuration\n";
           return 1;
@@ -190,100 +187,57 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT x32 = -pelec;
+        const ScalarT x2  = KL1_ * omega;
+        const ScalarT v2  = KL11_ * x2 + TL1_ / TL2_ * (KL1_ * omega - x2);
+        const ScalarT x5  = KL2_ * omega;
+        const ScalarT v5  = KL17_ * x5 + TL7_ / TL8_ * (KL2_ * omega - x5);
+        const ScalarT x8  = KI1_ * omega;
+        const ScalarT v8  = KI11_ * x8 + TI1_ / TI2_ * (KI1_ * omega - x8);
+        const ScalarT x11 = KI2_ * omega;
+        const ScalarT v11 = KI17_ * x11 + TI7_ / TI8_ * (KI2_ * omega - x11);
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Pss4b: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x21 = omega;
-        const RealT x20 = ZERO<RealT>;
-        const RealT x23 = ZERO<RealT>;
-        const RealT x25 = ZERO<RealT>;
-        const RealT x22 = BWLI1_ * omega;
-        const RealT x24 = BWLI2_ * omega;
-        const RealT wli = omega;
-        const RealT x32 = -pelec;
-        const RealT x27 = x32;
-        const RealT x26 = ZERO<RealT>;
-        const RealT x1  = ZERO<RealT>;
-        const RealT x28 = ZERO<RealT>;
-        const RealT x29 = ZERO<RealT>;
-        const RealT x30 = ZERO<RealT>;
-        const RealT x31 = ZERO<RealT>;
-        const RealT wh  = ZERO<RealT>;
-        const RealT x2  = KL1_ * wli;
-        const RealT x3  = KL11_ * x2;
-        const RealT x4  = x3;
-        const RealT x5  = KL2_ * wli;
-        const RealT x6  = KL17_ * x5;
-        const RealT x7  = x6;
-        const RealT vl  = Math::clamp(KL_ * (x4 - x7), VLmin_, VLmax_);
-        const RealT x8  = KI1_ * wli;
-        const RealT x9  = KI11_ * x8;
-        const RealT x10 = x9;
-        const RealT x11 = KI2_ * wli;
-        const RealT x12 = KI17_ * x11;
-        const RealT x13 = x12;
-        const RealT vi  = Math::clamp(KI_ * (x10 - x13), VImin_, VImax_);
-        const RealT x14 = KH1_ * wh;
-        const RealT x15 = KH11_ * x14;
-        const RealT x16 = x15;
-        const RealT x17 = KH2_ * wh;
-        const RealT x18 = KH17_ * x17;
-        const RealT x19 = x18;
-        const RealT vh  = Math::clamp(KH_ * (x16 - x19), VHmin_, VHmax_);
-        const RealT vss = Math::clamp(vl + vi + vh, VSTmin_, VSTmax_);
-
-        y[X1]  = x1;
+        y[X1]  = ZERO<RealT>;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
+        y[X3]  = v2;
+        y[X4]  = v2;
         y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
+        y[X6]  = v5;
+        y[X7]  = v5;
         y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
+        y[X9]  = v8;
+        y[X10] = v8;
         y[X11] = x11;
-        y[X12] = x12;
-        y[X13] = x13;
-        y[X14] = x14;
-        y[X15] = x15;
-        y[X16] = x16;
-        y[X17] = x17;
-        y[X18] = x18;
-        y[X19] = x19;
-        y[X20] = x20;
-        y[X21] = x21;
-        y[X22] = x22;
-        y[X23] = x23;
-        y[X24] = x24;
-        y[X25] = x25;
-        y[X26] = x26;
-        y[X27] = x27;
-        y[X28] = x28;
-        y[X29] = x29;
-        y[X30] = x30;
-        y[X31] = x31;
+        y[X12] = v11;
+        y[X13] = v11;
+        y[X14] = ZERO<RealT>;
+        y[X15] = ZERO<RealT>;
+        y[X16] = ZERO<RealT>;
+        y[X17] = ZERO<RealT>;
+        y[X18] = ZERO<RealT>;
+        y[X19] = ZERO<RealT>;
+        y[X20] = ZERO<RealT>;
+        y[X21] = omega;
+        y[X22] = BWLI1_ * omega;
+        y[X23] = ZERO<RealT>;
+        y[X24] = BWLI2_ * omega;
+        y[X25] = ZERO<RealT>;
+        y[X26] = ZERO<RealT>;
+        y[X27] = x32;
+        y[X28] = ZERO<RealT>;
+        y[X29] = ZERO<RealT>;
+        y[X30] = ZERO<RealT>;
+        y[X31] = ZERO<RealT>;
         y[X32] = x32;
-        y[WLI] = wli;
-        y[WH]  = wh;
-        y[VSS] = vss;
+        y[WLI] = omega;
+        y[WH]  = ZERO<RealT>;
+        y[VSS] = output_;
+
+        ports_.in.template get<Pss4bSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Pss4bSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -383,7 +337,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pss4b<scalar_type, index_type>::setSignalIndices()
@@ -391,15 +345,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(Pss4bExternalVariables::OMEGA);
         const auto PELEC = static_cast<size_t>(Pss4bExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Pss4bSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Pss4bSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -415,17 +362,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss4bSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Pss4bSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Pss4bSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -643,7 +581,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -652,9 +590,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss4b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss4b");
+        const Model::InitialValueReader initial_values(data, "Pss4b");
+        const Model::ParameterReader    reader(data, "Pss4b");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         CLI_    = reader.readReal(Params::CLI).value_or(CLI_);

@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WEHGOV configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wehgov<scalar_type, index_type>::initialize()
@@ -159,8 +156,7 @@ namespace GridKit
         const auto PMSS  = static_cast<size_t>(WehgovInternalVariables::PMSS);
         const auto PMECH = static_cast<size_t>(WehgovInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wehgov: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,93 +164,34 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT g{gate_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<WehgovSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT qss   = gateFlow(g);
+        const ScalarT droop = RpermGate_ * g + (ONE<RealT> - output_on_) * RpermPE_ * pelec;
+        const ScalarT err   = pref + paux - omega - droop;
+        const ScalarT ed    = Math::deadband2(freq_system_base_ * err, -freq_system_base_ * SpeedDeadband_, freq_system_base_ * SpeedDeadband_) / freq_system_base_;
 
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XPV]   = g;
+        y[V]     = ZERO<RealT>;
+        y[G]     = gate_;
+        y[Q]     = qss;
+        y[XD]    = ed;
+        y[XI]    = g;
+        y[XE]    = pelec;
+        y[U]     = g;
+        y[QSS]   = qss;
+        y[HEAD]  = ONE<RealT>;
+        y[PMSS]  = flowPower(qss);
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<WehgovSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wehgov: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT head        = ONE<RealT>;
-        auto        power_error = [&](RealT gate)
-        {
-          const ScalarT flow = gateFlow(static_cast<ScalarT>(gate));
-          return static_cast<RealT>(flowPower(flow)) - Dturb_ * omega * gate - this->toComponentBase(pmech);
-        };
-
-        ret = power_error(Gmin_) <= ZERO<RealT> && power_error(Gmax_) >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wehgov: no gate position within the limits gives the initial mechanical power\n";
-          return 1;
-        }
-
-        const RealT g    = bisect(Gmin_, Gmax_, power_error);
-        const RealT qss  = static_cast<RealT>(gateFlow(static_cast<ScalarT>(g)));
-        const RealT q    = qss;
-        const RealT pmss = static_cast<RealT>(flowPower(static_cast<ScalarT>(q)));
-        const RealT v    = inverseClamp(ZERO<RealT>, GTMXCL_, GTMXOP_);
-        const RealT xpv  = g + Tg_ * v;
-
-        ret = xpv >= Gmin_ - DPV_ && xpv <= Gmax_ + DPV_;
-        if (!ret)
-        {
-          Log::error() << "Wehgov: initial pilot valve position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u  = xpv;
-        const RealT xi = u;
-
-        ret = xi >= Gmin_ - DICN_ && xi <= Gmax_ + DICN_;
-        if (!ret)
-        {
-          Log::error() << "Wehgov: initial integral controller state is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xd    = ZERO<RealT>;
-        const RealT xe    = pelec;
-        const RealT droop = RpermGate_ * (g + output_on_ * (u - g)) + (ONE<RealT> - output_on_) * RpermPE_ * xe;
-
-        y[XPV]  = xpv;
-        y[V]    = v;
-        y[G]    = g;
-        y[Q]    = q;
-        y[XD]   = xd;
-        y[XI]   = xi;
-        y[XE]   = xe;
-        y[U]    = u;
-        y[QSS]  = qss;
-        y[HEAD] = head;
-        y[PMSS] = pmss;
-
-        pref_set_ = this->toSystemBase(omega + droop - paux);
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<WehgovSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<WehgovSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<WehgovSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<WehgovSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -304,7 +241,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wehgov<scalar_type, index_type>::setSignalIndices()
@@ -314,23 +251,10 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(WehgovExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(WehgovExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WehgovSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<WehgovSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<WehgovSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<WehgovSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<WehgovSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -348,27 +272,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<WehgovSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WehgovSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<WehgovSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<WehgovSignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<WehgovSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<WehgovSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -474,60 +381,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wehgov<scalar_type, index_type>::RealT Wehgov<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wehgov<scalar_type, index_type>::RealT Wehgov<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Evaluate the gate-to-flow curve
        *
        * Sums one smooth linear segment per pair of curve points.
@@ -569,7 +422,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -578,9 +431,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wehgov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wehgov");
+        const Model::InitialValueReader initial_values(data, "Wehgov");
+        const Model::ParameterReader    reader(data, "Wehgov");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        gate_  = initial_values.readReal(InitialValue::gate).value_or(gate_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

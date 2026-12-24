@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the URST5T configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Urst5t<scalar_type, index_type>::initialize()
@@ -153,8 +151,7 @@ namespace GridKit
         const auto VR  = static_cast<size_t>(Urst5tInternalVariables::VR);
         const auto EFD = static_cast<size_t>(Urst5tInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Urst5t: cannot initialize with invalid configuration\n";
           return 1;
@@ -162,115 +159,45 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::ifd>())
+        if (ports_.in.template get<Urst5tSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vs>())
+        if (ports_.in.template get<Urst5tSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT efd_max = ec * Vrmax_;
+        const ScalarT efd_min = ec * Vrmin_;
+        const ScalarT ek      = Kr_ * (vref - ec);
+        const ScalarT vhv     = ek + vuel_on_ * (Math::max(ek, Kr_ * vuel) - ek);
+        const ScalarT er      = vhv + voel_on_ * (Math::min(vhv, Kr_ * voel) - vhv) + Kr_ * vs;
+        const ScalarT x1{std::clamp(static_cast<RealT>(er), Vrmin_, Vrmax_)};
+        const ScalarT v1 = Math::clamp(Math::leadlag(er, x1, Tc1_, Tb1_), Vrmin_, Vrmax_);
+        const ScalarT x2{std::clamp(static_cast<RealT>(v1), Vrmin_, Vrmax_)};
+        const ScalarT vr = Math::clamp(Math::leadlag(v1, x2, Tc2_, Tb2_), Vrmin_, Vrmax_);
 
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        y[XE]  = std::clamp(static_cast<RealT>(vr), static_cast<RealT>(efd_min), static_cast<RealT>(efd_max));
+        y[VC]  = ec;
+        y[X1]  = x1;
+        y[X2]  = x2;
+        y[ER]  = er;
+        y[VR]  = vr;
+        y[EFD] = efd_;
 
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Urst5t: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT efd_min = ec * Vrmin_;
-        const RealT efd_max = ec * Vrmax_;
-        const RealT source  = efd + Kc_ * ifd;
-
-        ret = source > efd_min && source < efd_max;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: initial firing circuit output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xe = inverseClamp(source, efd_min, efd_max);
-        const RealT vr = xe;
-
-        ret = vr > Vrmin_ && vr < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x2 = inverseClamp(vr, Vrmin_, Vrmax_);
-
-        ret = x2 > Vrmin_ && x2 < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: initial lead-lag output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT er  = inverseClamp(x2, Vrmin_, Vrmax_);
-        const RealT x1  = er;
-        const RealT vlv = er - Kr_ * vs;
-
-        ret = voel_on_ == ZERO<RealT> || vlv < Kr_ * voel;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv = inverseMin(vlv, Kr_ * voel, voel_on_);
-
-        ret = vuel_on_ == ZERO<RealT> || vhv > Kr_ * vuel;
-        if (!ret)
-        {
-          Log::error() << "Urst5t: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT ek = inverseMax(vhv, Kr_ * vuel, vuel_on_);
-        const RealT vc = ec;
-
-        y[XE] = xe;
-        y[VC] = vc;
-        y[X1] = x1;
-        y[X2] = x2;
-        y[ER] = er;
-        y[VR] = vr;
-
-        vref_set_ = ek / Kr_ + vc;
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Urst5tSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Urst5tSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Urst5tSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Urst5tSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Urst5tSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -314,7 +241,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Urst5t<scalar_type, index_type>::setSignalIndices()
@@ -325,27 +252,11 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Urst5tExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Urst5tExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<Urst5tSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Urst5tSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Urst5tSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Urst5tSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Urst5tSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -364,32 +275,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Urst5tSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<Urst5tSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<Urst5tSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Urst5tSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Urst5tSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Urst5tSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -506,79 +396,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Urst5t<scalar_type, index_type>::RealT Urst5t<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Urst5t<scalar_type, index_type>::RealT Urst5t<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Urst5t<scalar_type, index_type>::RealT Urst5t<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Urst5t<scalar_type, index_type>::RealT Urst5t<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -587,9 +405,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Urst5t<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Urst5t");
+        const Model::InitialValueReader initial_values(data, "Urst5t");
+        const Model::ParameterReader    reader(data, "Urst5t");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Tc1_   = reader.readNonNegative(Params::Tc1).value_or(Tc1_);

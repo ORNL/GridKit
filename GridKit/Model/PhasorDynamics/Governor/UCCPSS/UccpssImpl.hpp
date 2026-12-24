@@ -10,8 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <limits>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -102,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the UCCPSS configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -147,9 +143,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Uccpss<scalar_type, index_type>::initialize()
@@ -175,8 +171,7 @@ namespace GridKit
         const auto PT    = static_cast<size_t>(UccpssInternalVariables::PT);
         const auto PMECH = static_cast<size_t>(UccpssInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Uccpss: cannot initialize with invalid configuration\n";
           return 1;
@@ -184,149 +179,69 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT z1{pgas_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT pmwset{this->toComponentBase(pmwset_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<UccpssSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT flow = (this->toComponentBase(pmech) - z1) / steam_scale_;
+        const ScalarT pt{std::max(static_cast<RealT>(Pref_ - paux / steam_scale_), static_cast<RealT>(flow))};
+        const ScalarT vst   = flow / pt;
+        const ScalarT valve = (z1 / Kt_ + Wfo_) / Fm_;
+        const ScalarT heat  = Fm_ * valve;
+        const ScalarT hn    = heat / speedCurve(omega);
 
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<UccpssSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Uccpss: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT ptotal = this->toComponentBase(pmech);
-        const RealT aux    = paux / steam_scale_;
-
-        ret = ptotal > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Uccpss: initial mechanical power must be positive\n";
-          return 1;
-        }
-
-        const auto steam_power = [this, aux](RealT power)
-        {
-          const RealT heat_flow = static_cast<RealT>(exhaustHeat(static_cast<ScalarT>(power))) + Qs_;
-          const RealT opening   = steadyOpening(heat_flow, aux);
-          return opening * throttlePressure(heat_flow, opening);
-        };
-        const RealT z1 = bisect(ZERO<RealT>, ptotal, [this, ptotal, &steam_power](RealT power)
-                                { return power + steam_scale_ * steam_power(power) - ptotal; });
-
-        ret = z1 > ZERO<RealT> && std::abs(z1 + steam_scale_ * steam_power(z1) - ptotal) < static_cast<RealT>(1.0e6) * std::numeric_limits<RealT>::epsilon();
-        if (!ret)
-        {
-          Log::error() << "Uccpss: no steady split between the gas and the steam turbine exists\n";
-          return 1;
-        }
-
-        const RealT qsteam = static_cast<RealT>(exhaustHeat(static_cast<ScalarT>(z1))) + Qs_;
-        const RealT vst    = steadyOpening(qsteam, aux);
-        const RealT pt     = throttlePressure(qsteam, vst);
-        const RealT xip    = vst;
-        const RealT xst    = vst * pt;
-        const RealT pd     = pt + Km_ * qsteam * qsteam;
-        const RealT z2     = ZERO<RealT>;
-        const RealT heat   = z1 / Kt_ + Wfo_;
-        const RealT valve  = heat / Fm_;
-        const RealT fv     = valve;
-
-        ret = valve >= Vmin_ && valve <= Vmax_ && fv > FMin_ && fv < Fmax_;
-        if (!ret)
-        {
-          Log::error() << "Uccpss: initial fuel flow is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xh  = heat / static_cast<RealT>(speedCurve(static_cast<ScalarT>(omega)));
-        const RealT tex = xh;
-        const RealT xw  = omega;
-        RealT       xg  = ZERO<RealT>;
-        RealT       xa  = ZERO<RealT>;
-        RealT       xt  = ZERO<RealT>;
+        ScalarT xg{ZERO<RealT>};
+        ScalarT xa{ZERO<RealT>};
+        ScalarT xt{ZERO<RealT>};
         if (Kig_ > ZERO<RealT>)
         {
-          xg = fv;
+          xg = valve;
         }
         if (Kia_ > ZERO<RealT>)
         {
-          xa = fv;
+          xa = valve;
         }
         if (Kit_ > ZERO<RealT>)
         {
-          xt = fv;
-        }
-        const RealT demand = inverseClamp(fv, FMin_, Fmax_);
-        const RealT uat    = Math::min(xa + Kpa_ * aset_, xt + Kpt_ * (Tlimit_ - tex));
-
-        ret = demand < uat;
-        if (!ret)
-        {
-          Log::error() << "Uccpss: acceleration or temperature control is active at initialization\n";
-          return 1;
+          xt = valve;
         }
 
-        const RealT eg = (inverseMin(demand, uat, ONE<RealT>) - xg) / Kpg_;
+        const ScalarT umw    = Kmwp_ * (pmwset - pelec);
+        const ScalarT rf     = Math::clamp(freq_system_base_ * umw, freq_system_base_ * rfmin_, freq_system_base_ * rfmax_) / freq_system_base_;
+        const ScalarT eg     = limitError(pref + rf - Rp_ * pelec - Rv_ * valve - omega);
+        const ScalarT qt     = vst * pt;
+        const ScalarT qsteam = qt + Bv_ * std::sqrt(Math::ramp(pt));
 
-        ret = std::abs(eg) < errmax_;
-        if (!ret)
-        {
-          Log::error() << "Uccpss: initial speed error is outside the limit\n";
-          return 1;
-        }
-
-        const RealT xd  = eg;
-        const RealT xe  = pelec;
-        const RealT xmw = inverseClamp(ZERO<RealT>, freq_system_base_ * rfmin_, freq_system_base_ * rfmax_) / freq_system_base_;
-
-        y[Z1]    = z1;
-        y[Z2]    = z2;
+        y[Z1]    = pgas_;
+        y[Z2]    = ZERO<RealT>;
         y[VALVE] = valve;
-        y[XD]    = xd;
-        y[TEX]   = tex;
-        y[XW]    = xw;
-        y[XE]    = xe;
+        y[XD]    = eg;
+        y[TEX]   = hn;
+        y[XW]    = omega;
+        y[XE]    = pelec;
         y[XG]    = xg;
         y[XA]    = xa;
         y[XT]    = xt;
-        y[XH]    = xh;
-        y[XMW]   = xmw;
-        y[XST]   = xst;
+        y[XH]    = hn;
+        y[XMW]   = ZERO<RealT>;
+        y[XST]   = flow;
         y[VST]   = vst;
-        y[PD]    = pd;
-        y[XIP]   = xip;
+        y[PD]    = pt + Km_ * qsteam * qsteam;
+        y[XIP]   = vst;
         y[EG]    = eg;
-        y[FV]    = fv;
+        y[FV]    = valve;
         y[PT]    = pt;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(inverseError(eg) + Rp_ * xe + Rv_ * fv + omega);
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        pmwset_set_ = this->toSystemBase(xe);
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pmwset>())
-        {
-          port.writeValue(pmwset_set_);
-        }
+        ports_.in.template get<UccpssSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<UccpssSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<UccpssSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<UccpssSignalInputs::pmwset>().writeValue(ScalarT{pmwset_});
+        ports_.in.template get<UccpssSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -394,7 +309,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Uccpss<scalar_type, index_type>::setSignalIndices()
@@ -405,27 +320,11 @@ namespace GridKit
         const auto PMWSET = static_cast<size_t>(UccpssExternalVariables::PMWSET);
         const auto PAUX   = static_cast<size_t>(UccpssExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<UccpssSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pmwset>())
-        {
-          ws_indices_[PMWSET] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]  = ports_.in.template get<UccpssSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC]  = ports_.in.template get<UccpssSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<UccpssSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PMWSET] = ports_.in.template get<UccpssSignalInputs::pmwset>().signalVariableIndex();
+        ws_indices_[PAUX]   = ports_.in.template get<UccpssSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -444,32 +343,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]  = omega_set_;
-        ws[PELEC]  = pelec_set_;
-        ws[PREF]   = pref_set_;
-        ws[PMWSET] = pmwset_set_;
-        ws[PAUX]   = paux_set_;
-
-        if (auto port = ports_.in.template get<UccpssSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::pmwset>())
-        {
-          ws[PMWSET] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<UccpssSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA]  = ports_.in.template get<UccpssSignalInputs::speed>().readSignal();
+        ws[PELEC]  = ports_.in.template get<UccpssSignalInputs::pelec>().readSignal();
+        ws[PREF]   = ports_.in.template get<UccpssSignalInputs::pref>().readSignal();
+        ws[PMWSET] = ports_.in.template get<UccpssSignalInputs::pmwset>().readSignal();
+        ws[PAUX]   = ports_.in.template get<UccpssSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -621,95 +499,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Evaluate the temperature curve of speed
        *
        * Sum of two linear segments, or one when no curve is supplied.
@@ -742,27 +531,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the deadband and limit of the speed error
-       *
-       * Used only by initialize(). A value at rounding maps to the center of the deadband.
-       *
-       * @param[in] value Limited speed error within the limit.
-       * @return Speed error whose limited value equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::inverseError(RealT value) const
-      {
-        const RealT rounding = static_cast<RealT>(1.0e3) * std::numeric_limits<RealT>::epsilon();
-        if (std::abs(value) <= rounding)
-        {
-          return ZERO<RealT>;
-        }
-        const RealT reach = dband_ + errmax_ + ONE<RealT>;
-        return bisect(-reach, reach, [this, value](RealT error)
-                      { return static_cast<RealT>(limitError(static_cast<ScalarT>(error))) - value; });
-      }
-
-      /**
        * @brief Evaluate the heat curve of the gas turbine power
        *
        * Sum of six linear segments, or the identity when no curve is supplied.
@@ -784,54 +552,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Pressure error at which the controller rests a given distance below full opening
-       *
-       * Used only by initialize().
-       *
-       * @param[in] shortfall One minus the valve position.
-       * @return Pressure error.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::pressureMargin(RealT shortfall) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return (std::log(-std::expm1(-mu * (ONE<RealT> - shortfall))) - std::log(-std::expm1(-mu * shortfall))) / (mu * Kp_);
-      }
-
-      /**
-       * @brief Throttle pressure that passes a steam flow through the valve and the bypass
-       *
-       * Used only by initialize().
-       *
-       * @param[in] flow Total steam flow.
-       * @param[in] opening Valve position.
-       * @return Throttle pressure.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::throttlePressure(RealT flow, RealT opening) const
-      {
-        const RealT root = TWO<RealT> * flow / (Bv_ + std::sqrt(Bv_ * Bv_ + TWO<RealT> * TWO<RealT> * opening * flow));
-        return root * root;
-      }
-
-      /**
-       * @brief Steady valve position of the pressure controller
-       *
-       * Used only by initialize().
-       *
-       * @param[in] flow Total steam flow.
-       * @param[in] aux Auxiliary pressure signal.
-       * @return Valve position.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Uccpss<scalar_type, index_type>::RealT Uccpss<scalar_type, index_type>::steadyOpening(RealT flow, RealT aux) const
-      {
-        return ONE<RealT> - bisect(ZERO<RealT>, ONE<RealT>, [this, flow, aux](RealT shortfall)
-                                   { return throttlePressure(flow, ONE<RealT> - shortfall) - (Pref_ - aux + pressureMargin(shortfall)); });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -840,9 +561,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Uccpss<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Uccpss");
+        const Model::InitialValueReader initial_values(data, "Uccpss");
+        const Model::ParameterReader    reader(data, "Uccpss");
+
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pgas_   = initial_values.readReal(InitialValue::pgas).value_or(pgas_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        pmwset_ = initial_values.readReal(InitialValue::pmwset).value_or(pmwset_);
+        paux_   = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         Rp_     = reader.readReal(Params::Rp).value_or(Rp_);
         Tp_     = reader.readNonNegative(Params::Tp).value_or(Tp_);

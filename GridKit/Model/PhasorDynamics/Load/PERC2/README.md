@@ -213,8 +213,8 @@ Functions: [`above`](../../../../CommonMath.md#above), [`clamp`](../../../../Com
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -225,31 +225,30 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{tot} &\leftarrow -(V_r I_r + V_i I_i) \\
-  Q_\mathrm{tot} &\leftarrow -(V_i I_r - V_r I_i) \\
   k_\mathrm{base} &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{P_\mathrm{tot}} \\
   V_\mathrm{init} &\leftarrow E_C \\
-  I_{pv} &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{V_\mathrm{init}} \\
-  I_{qv} &\leftarrow \dfrac{k_\mathrm{base}}{V_\mathrm{init}} Q_\mathrm{tot} \\
   \omega_\mathrm{f} &\leftarrow \text{above}(E_C;\, V_\omega)(f - 1) \\
   V_\mathrm{f} &\leftarrow E_C \\
   x_P &\leftarrow E_C \\
   x_Q &\leftarrow E_C \\
-  x_1 &\leftarrow \text{root of the } I_{pv} \text{ equation} \\
-  x_2 &\leftarrow \text{root of the } I_{qv} \text{ equation} \\
+  V_D &\leftarrow \text{max}(V_\mathrm{f}, V^{\min}) \\
+  x_1 &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{V_\mathrm{init}}V_D \\
+  Q_\mathrm{tot} &\leftarrow -(V_i I_r - V_r I_i) \\
+  x_2 &\leftarrow \dfrac{k_\mathrm{base}Q_\mathrm{tot}}{V_\mathrm{init}}V_D \\
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega_\mathrm{f};\, f^\mathrm{sys}d_l, f^\mathrm{sys}d_h) \\
+  P_\mathrm{in} &\leftarrow P_\mathrm{init} + K_\mathrm{droop}\omega_\mathrm{db} + G_{vp}(E_C - x_P) \\
+  P_\mathrm{ctrl} &\leftarrow \text{leadlag}(P_\mathrm{in}, x_1;\, T_{ap}^\ast, T_{bp}) \\
+  I_{pv} &\leftarrow \text{clamp}\left(\dfrac{P_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_P};\, I_p^\mathrm{lo}, I_p^\mathrm{hi}\right) \\
+  I_p &\leftarrow I_{pv} \\
+  I_\mathrm{rem} &\leftarrow \text{sqrtramp}\left((I^\mathrm{lim} - I_{pv})(I^\mathrm{lim} + I_{pv})\right) \\
   P_\mathrm{init} &\leftarrow x_1 - K_\mathrm{droop}\omega_\mathrm{db} \\
   Q_\mathrm{init} &\leftarrow x_2 \\
-  I_p &\leftarrow I_{pv} \\
-  I_{pv} &\leftarrow I_{pv} \\
+  Q_\mathrm{in} &\leftarrow Q_\mathrm{init} + G_{vq}(E_C - x_Q) \\
+  Q_\mathrm{ctrl} &\leftarrow \text{leadlag}(Q_\mathrm{in}, x_2;\, T_{aq}^\ast, T_{bq}) \\
+  I_{qv} &\leftarrow \text{min}\left(\text{max}\left(\dfrac{Q_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_Q}, \text{max}(-I_\mathrm{rem}, I_q^{\min})\right), \text{min}(I_\mathrm{rem}, I_q^{\max})\right) \\
   I_q &\leftarrow I_{qv}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P_\mathrm{tot}$ and initial currents
-$I_{pv}$ and $I_{qv}$ outside their limits.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

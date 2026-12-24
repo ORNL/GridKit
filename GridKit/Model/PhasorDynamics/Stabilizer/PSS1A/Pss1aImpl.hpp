@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the PSS1A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -135,9 +133,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss1a<scalar_type, index_type>::initialize()
@@ -150,8 +148,7 @@ namespace GridKit
         const auto X6  = static_cast<size_t>(Pss1aInternalVariables::X6);
         const auto VSS = static_cast<size_t>(Pss1aInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss1a: cannot initialize with invalid configuration\n";
           return 1;
@@ -159,54 +156,28 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT input{input_};
 
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::input>())
+        if (ports_.in.template get<Pss1aSignalInputs::vct>().connected())
         {
-          input_set_ = static_cast<RealT>(port.readSignal());
+          vct_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::vct>())
-        {
-          vct_set_ = static_cast<RealT>(port.readSignal());
-          vct_on_  = ONE<RealT>;
-        }
+        const ScalarT x2 = Ks_ * input;
+        const ScalarT x4 = x2 - wo_on_ * x2;
+        const ScalarT v2 = Ks_ * input - wo_on_ * x2;
+        const ScalarT v3 = x4 + f0_on_ * (v2 - x4);
 
-        const RealT input = static_cast<RealT>(input_set_);
-        const RealT vct   = static_cast<RealT>(vct_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(input) && std::isfinite(vct);
-        if (!ret)
-        {
-          Log::error() << "Pss1a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Pss1a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT x1  = input;
-        const RealT x2  = Ks_ * x1;
-        const RealT x3  = ZERO<RealT>;
-        const RealT x4  = x2 - wo_on_ * x2;
-        const RealT x5  = x4;
-        const RealT x6  = x4;
-        const RealT vc  = ec + vct_on_ * (vct - ec);
-        const RealT cu  = ONE<RealT> + cu_on_ * (Math::below(vc, Vcu_) - ONE<RealT>);
-        const RealT cl  = ONE<RealT> + cl_on_ * (Math::above(vc, Vcl_) - ONE<RealT>);
-        const RealT vss = cu * cl * Math::clamp(x6, Lsmin_, Lsmax_);
-
-        y[X1]  = x1;
+        y[X1]  = input;
         y[X2]  = x2;
-        y[X3]  = x3;
+        y[X3]  = ZERO<RealT>;
         y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[VSS] = vss;
+        y[X5]  = v3;
+        y[X6]  = v3;
+        y[VSS] = output_;
+
+        ports_.in.template get<Pss1aSignalInputs::input>().writeValue(ScalarT{input_});
+        ports_.in.template get<Pss1aSignalInputs::vct>().writeValue(ScalarT{vct_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -254,7 +225,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pss1a<scalar_type, index_type>::setSignalIndices()
@@ -262,15 +233,8 @@ namespace GridKit
         const auto INPUT = static_cast<size_t>(Pss1aExternalVariables::INPUT);
         const auto VCT   = static_cast<size_t>(Pss1aExternalVariables::VCT);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::input>())
-        {
-          ws_indices_[INPUT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::vct>())
-        {
-          ws_indices_[VCT] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT] = ports_.in.template get<Pss1aSignalInputs::input>().signalVariableIndex();
+        ws_indices_[VCT]   = ports_.in.template get<Pss1aSignalInputs::vct>().signalVariableIndex();
 
         return 0;
       }
@@ -286,17 +250,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT] = input_set_;
-        ws[VCT]   = vct_set_;
-
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::input>())
-        {
-          ws[INPUT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss1aSignalInputs::vct>())
-        {
-          ws[VCT] = port.readSignal();
-        }
+        ws[INPUT] = ports_.in.template get<Pss1aSignalInputs::input>().readSignal();
+        ws[VCT]   = ports_.in.template get<Pss1aSignalInputs::vct>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -392,7 +347,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -401,9 +356,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss1a");
+        const Model::InitialValueReader initial_values(data, "Pss1a");
+        const Model::ParameterReader    reader(data, "Pss1a");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input_  = initial_values.readReal(InitialValue::input).value_or(input_);
+        vct_    = initial_values.readReal(InitialValue::vct).value_or(vct_);
 
         A1_    = reader.readNonNegative(Params::A1).value_or(A1_);
         A2_    = reader.readNonNegative(Params::A2).value_or(A2_);

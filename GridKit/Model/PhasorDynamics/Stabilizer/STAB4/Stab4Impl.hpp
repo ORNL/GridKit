@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the STAB4 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -127,9 +125,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stab4<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto X6  = static_cast<size_t>(Stab4InternalVariables::X6);
         const auto VSS = static_cast<size_t>(Stab4InternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stab4: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,36 +148,21 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Stab4SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        Pref_            = static_cast<RealT>(pelec);
+        const ScalarT x2 = pelec - Pref_;
+        const ScalarT v1 = Kx_ / Tx2_ * (pelec - Pref_ - x2);
 
-        ret = std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Stab4: initial values must be finite\n";
-          return 1;
-        }
-
-        Pref_           = pelec;
-        const RealT x1  = pelec;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = ZERO<RealT>;
-        const RealT x4  = ZERO<RealT>;
-        const RealT x5  = ZERO<RealT>;
-        const RealT x6  = ZERO<RealT>;
-        const RealT vss = Math::clamp(x6, L1_, L2_);
-
-        y[X1]  = x1;
+        y[X1]  = pelec;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[VSS] = vss;
+        y[X3]  = v1;
+        y[X4]  = v1;
+        y[X5]  = v1;
+        y[X6]  = v1;
+        y[VSS] = output_;
+
+        ports_.in.template get<Stab4SignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -228,18 +210,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Stab4<scalar_type, index_type>::setSignalIndices()
       {
         const auto PELEC = static_cast<size_t>(Stab4ExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Stab4SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC] = ports_.in.template get<Stab4SignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -254,12 +232,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Stab4SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[PELEC] = ports_.in.template get<Stab4SignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -343,7 +316,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -352,9 +325,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Stab4<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Stab4");
+        const Model::InitialValueReader initial_values(data, "Stab4");
+        const Model::ParameterReader    reader(data, "Stab4");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_ = reader.readReal(Params::mva).value_or(mva_);
         Kx_  = reader.readReal(Params::Kx).value_or(Kx_);

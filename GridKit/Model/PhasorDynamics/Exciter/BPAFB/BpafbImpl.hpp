@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BPAFB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -143,9 +141,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpafb<scalar_type, index_type>::initialize()
@@ -159,8 +157,7 @@ namespace GridKit
         const auto VR  = static_cast<size_t>(BpafbInternalVariables::VR);
         const auto VFE = static_cast<size_t>(BpafbInternalVariables::VFE);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpafb: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,76 +165,34 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vcmpi = vti + Rc_ * ii + Xc_ * ir;
+        const ScalarT vcmpr = vtr + Rc_ * ir - Xc_ * ii;
+        const ScalarT vcmp  = std::sqrt(vcmpr * vcmpr + vcmpi * vcmpi);
+        const ScalarT ev    = vref + vs - vcmp;
+        const ScalarT xa{std::clamp(static_cast<RealT>(Ka_ * ev), static_cast<RealT>(ec * Vrmin_), static_cast<RealT>(ec * Vrmax_))};
 
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Bpafb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Bpafb: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vfe = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
-        const RealT vr  = vfe;
-
-        ret = vr > ec * Vrmin_ && vr < ec * Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpafb: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xa    = inverseClamp(vr, ec * Vrmin_, ec * Vrmax_);
-        const RealT ev    = xa / Ka_;
-        const RealT xll   = ev;
-        const RealT xf    = efd;
-        const RealT vcmpr = vtr + Rc_ * ir - Xc_ * ii;
-        const RealT vcmpi = vti + Rc_ * ii + Xc_ * ir;
-        const RealT vcmp  = std::sqrt(vcmpr * vcmpr + vcmpi * vcmpi);
-        const RealT vc    = vcmp;
-
-        y[VC]  = vc;
-        y[XLL] = xll;
+        y[EFD] = efd_;
+        y[VC]  = vcmp;
+        y[XLL] = ev;
         y[XA]  = xa;
-        y[XF]  = xf;
+        y[XF]  = efd;
         y[EV]  = ev;
-        y[VR]  = vr;
-        y[VFE] = vfe;
+        y[VR]  = Math::clamp(xa, ec * Vrmin_, ec * Vrmax_);
+        y[VFE] = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
 
-        vref_set_ = ev + vc - vs;
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<BpafbSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<BpafbSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<BpafbSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<BpafbSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -283,7 +238,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpafb<scalar_type, index_type>::setSignalIndices()
@@ -293,23 +248,10 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(BpafbExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(BpafbExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]   = ports_.in.template get<BpafbSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<BpafbSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<BpafbSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<BpafbSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -327,27 +269,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafbSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[IR]   = ports_.in.template get<BpafbSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<BpafbSignalInputs::ii>().readSignal();
+        ws[VREF] = ports_.in.template get<BpafbSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<BpafbSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -465,24 +390,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bpafb<scalar_type, index_type>::RealT Bpafb<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -491,9 +399,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpafb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpafb");
+        const Model::InitialValueReader initial_values(data, "Bpafb");
+        const Model::ParameterReader    reader(data, "Bpafb");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         Rc_    = reader.readReal(Params::Rc).value_or(Rc_);

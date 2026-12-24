@@ -117,6 +117,7 @@ namespace GridKit
         freq,  ///< Bus frequency
         pelec, ///< Machine electrical power
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -235,6 +236,7 @@ namespace GridKit
               {H6bInitialValues::freq, "p.u.", "Bus frequency"},
               {H6bInitialValues::pelec, "p.u.", "Machine electrical power"},
               {H6bInitialValues::pref, "p.u.", "Active-power reference"},
+              {H6bInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

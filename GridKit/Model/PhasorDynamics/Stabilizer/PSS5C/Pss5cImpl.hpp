@@ -99,8 +99,6 @@ namespace GridKit
       /**
        * @brief Validate the PSS5C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -131,9 +129,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::initialize()
@@ -155,8 +153,7 @@ namespace GridKit
         const auto WH  = static_cast<size_t>(Pss5cInternalVariables::WH);
         const auto VSS = static_cast<size_t>(Pss5cInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss5c: cannot initialize with invalid configuration\n";
           return 1;
@@ -164,57 +161,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
 
-        const RealT omega = static_cast<RealT>(omega_set_);
+        y[X1]  = omega;
+        y[X2]  = ZERO<RealT>;
+        y[X3]  = omega;
+        y[X4]  = ZERO<RealT>;
+        y[X5]  = omega;
+        y[X6]  = KF_ * omega;
+        y[X7]  = KF_ * omega;
+        y[X8]  = KF_ * omega;
+        y[X9]  = KF_ * omega;
+        y[X10] = KF_ * omega;
+        y[X11] = KF_ * omega;
+        y[X12] = ZERO<RealT>;
+        y[X13] = ZERO<RealT>;
+        y[WLI] = omega;
+        y[WH]  = ZERO<RealT>;
+        y[VSS] = output_;
 
-        ret = std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Pss5c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x1  = omega;
-        const RealT x3  = omega;
-        const RealT x5  = omega;
-        const RealT wli = omega;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x4  = ZERO<RealT>;
-        const RealT wh  = ZERO<RealT>;
-        const RealT x12 = ZERO<RealT>;
-        const RealT x13 = ZERO<RealT>;
-        const RealT x6  = KF_ * wli;
-        const RealT x7  = x6;
-        const RealT x8  = x6;
-        const RealT x9  = x6;
-        const RealT x10 = x6;
-        const RealT x11 = x6;
-        const RealT vvl = Math::clamp(ZERO<RealT>, VVVLmin_, VVVLmax_);
-        const RealT vl  = Math::clamp(ZERO<RealT>, VLmin_, VLmax_);
-        const RealT vi  = Math::clamp(ZERO<RealT>, VImin_, VImax_);
-        const RealT vh  = Math::clamp(ZERO<RealT>, VHmin_, VHmax_);
-        const RealT vss = Math::clamp(vvl + vl + vi + vh, Vstmin_, Vstmax_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[X11] = x11;
-        y[X12] = x12;
-        y[X13] = x13;
-        y[WLI] = wli;
-        y[WH]  = wh;
-        y[VSS] = vss;
+        ports_.in.template get<Pss5cSignalInputs::speed>().writeValue(ScalarT{speed_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -276,18 +242,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pss5c<scalar_type, index_type>::setSignalIndices()
       {
         const auto OMEGA = static_cast<size_t>(Pss5cExternalVariables::OMEGA);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Pss5cSignalInputs::speed>().signalVariableIndex();
 
         return 0;
       }
@@ -302,12 +264,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-
-        if (auto port = ports_.in.template get<Pss5cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Pss5cSignalInputs::speed>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -435,7 +392,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -444,9 +401,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss5c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss5c");
+        const Model::InitialValueReader initial_values(data, "Pss5c");
+        const Model::ParameterReader    reader(data, "Pss5c");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
         KVL_     = reader.readReal(Params::KVL).value_or(KVL_);
         FVL_     = reader.readReal(Params::FVL).value_or(FVL_);

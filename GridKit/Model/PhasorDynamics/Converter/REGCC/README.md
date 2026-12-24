@@ -78,15 +78,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`ipcmd`   | Input  | Unknown | Active-current command
-`iqcmd`   | Input  | Unknown | Reactive-current command
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`ipcmd`   | Input  | Known | Active-current command
+`iqcmd`   | Input  | Known | Reactive-current command
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -208,7 +208,11 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command on system base} \\
+  I_q^\mathrm{cmd} &\leftarrow \text{state reactive-current command on system base}
 \end{aligned}
 ```
 
@@ -218,41 +222,30 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
+  V_M &\leftarrow E_C \\
   s_q^{\max} &\leftarrow \begin{cases} 1 & Q^\mathrm{br} > 0 \land R_q^{\max} > 0 \\ 0 & \text{otherwise} \end{cases} \\
   s_q^{\min} &\leftarrow \begin{cases} 1 & Q^\mathrm{br} < 0 \land R_q^{\min} < 0 \\ 0 & \text{otherwise} \end{cases} \\
-  V_M &\leftarrow E_C \\
   \delta &\leftarrow \text{atan2}(V_i, V_r) \\
   I_d &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C} \\
+  I_{td} &\leftarrow I_d \\
   I_q &\leftarrow -\dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
-  I_{td} &\leftarrow \text{clamp}^{-1}(I_d;\, -I_d^{\max}, I_d^{\max}) \\
-  I_{tq} &\leftarrow \text{clamp}^{-1}(I_q;\, -I_q^{\max}, I_q^{\max}) \\
-  E_d &\leftarrow E_C + R_e I_{td} - X_e I_{tq} \\
-  E_q &\leftarrow R_e I_{tq} + X_e I_{td} \\
-  x_P &\leftarrow \text{clamp}^{-1}(I_{td};\, -I^{\max}, I^{\max}) \\
-  x_Q &\leftarrow \text{clamp}^{-1}(-I_{tq};\, -I^{\max}, I^{\max}) \\
+  I_{tq} &\leftarrow I_q \\
+  k_R &\leftarrow 1 + s_R\left[\text{max}(V_M, V_M^{\min}) - 1\right] \\
   I_p^\mathrm{ref} &\leftarrow k_R I_d \\
+  e_P &\leftarrow \dfrac{I_p^\mathrm{ref}}{k_R} - k_\mathrm{base}(I_r\cos\delta + I_i\sin\delta) \\
+  x_P &\leftarrow I_{td} \\
+  I_P &\leftarrow \text{clamp}(K_\mathrm{ip} e_P + x_P;\, -I^{\max}, I^{\max}) \\
   I_q^\mathrm{ref} &\leftarrow -I_q \\
-  x_\mathrm{PLL} &\leftarrow \text{clamp}^{-1}(0;\, \omega^{\min}, \omega^{\max})
+  e_Q &\leftarrow I_q^\mathrm{ref} - k_\mathrm{base}(I_r\sin\delta - I_i\cos\delta) \\
+  x_Q &\leftarrow -I_{tq} \\
+  I_Q &\leftarrow \text{clamp}(K_\mathrm{ip} e_Q + x_Q;\, -I^{\max}, I^{\max}) \\
+  V_d &\leftarrow V_r\cos\delta + V_i\sin\delta \\
+  E_d &\leftarrow V_d + R_e I_P + X_e I_Q \\
+  V_q &\leftarrow V_i\cos\delta - V_r\sin\delta \\
+  E_q &\leftarrow V_q - R_e I_Q + X_e I_P \\
+  x_\mathrm{PLL} &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects a terminal current magnitude of at least $I^{\max}$ on
-component base and $\lvert I_{td}\rvert$ or $\lvert I_{tq}\rvert$ of at least
-$I^{\max}$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_d}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q^\mathrm{ref}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

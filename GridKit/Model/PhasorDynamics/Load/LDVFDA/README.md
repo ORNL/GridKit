@@ -160,7 +160,7 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`linseg`](../../../../Co
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base}
 \end{aligned}
 ```
 
@@ -174,25 +174,21 @@ All internal derivatives initialize to zero.
   Q_\mathrm{tot} &\leftarrow -(V_i I_r - V_r I_i) \\
   Q_\mathrm{init} &\leftarrow \begin{cases} Q_\mathrm{tot} & p_\mathrm{f} = 0 \\ P_\mathrm{init}\sqrt{1 - p_\mathrm{f}^2} / p_\mathrm{f} & \text{otherwise} \end{cases} \\
   k_\mathrm{base} &\leftarrow \dfrac{1}{\sqrt{P_\mathrm{init}^2 + Q_\mathrm{init}^2}} \\
-  P, Q &\leftarrow k_\mathrm{base} P_\mathrm{init},\; k_\mathrm{base} Q_\mathrm{init} \\
-  P^\mathrm{hi}, Q^\mathrm{hi} &\leftarrow P^{\max} P,\; Q^{\max} Q \\
-  B_\mathrm{sh} &\leftarrow \dfrac{k_\mathrm{base}}{E_C^2}(Q_\mathrm{tot} - Q_\mathrm{init}) \\
   x_P &\leftarrow E_C \\
   x_Q &\leftarrow E_C \\
   m &\leftarrow \text{linseg}(E_C;\, V_0, V_1, 1) \\
-  P_\mathrm{ref}, Q_\mathrm{ref} &\leftarrow \text{roots of the } P \text{ and } Q \text{ equations} \\
+  P^\mathrm{hi} &\leftarrow P^{\max} k_\mathrm{base} P_\mathrm{init} \\
+  P_\mathrm{ref} &\leftarrow \dfrac{k_\mathrm{base}}{M} P_\mathrm{init} \\
+  P &\leftarrow m\,\text{clamp}\left(\dfrac{K_1}{T_1}(E_C - x_P) + P_\mathrm{ref};\, 0, P^\mathrm{hi}\right) \\
+  V_G &\leftarrow \text{max}(E_C, V_0) \\
   G &\leftarrow \dfrac{P}{V_G^2} \\
-  B &\leftarrow \dfrac{Q}{V_G^2}
+  Q^\mathrm{hi} &\leftarrow Q^{\max} k_\mathrm{base} Q_\mathrm{init} \\
+  Q_\mathrm{ref} &\leftarrow \dfrac{k_\mathrm{base}}{M} Q_\mathrm{init} \\
+  Q &\leftarrow m\,\text{clamp}\left(\dfrac{K_2}{T_2}(E_C - x_Q) + Q_\mathrm{ref};\, 0, Q^\mathrm{hi}\right) \\
+  B &\leftarrow \dfrac{Q}{V_G^2} \\
+  B_\mathrm{sh} &\leftarrow \dfrac{k_\mathrm{base}}{E_C^2}(Q_\mathrm{tot} - Q_\mathrm{init})
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P_\mathrm{init}$, a negative
-$Q_\mathrm{init}$, $E_C \le V_1$, and a cut-out multiplier that needs a power
-above the limit.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

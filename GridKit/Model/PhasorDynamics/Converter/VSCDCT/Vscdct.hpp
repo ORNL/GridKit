@@ -164,12 +164,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
         /// Smooth clamp between moving limits.
         static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
 
@@ -178,9 +172,6 @@ namespace GridKit
 
         /// Loss of a converter in MW.
         static __attribute__((always_inline)) inline ScalarT converterLoss(ScalarT current, RealT fixed, RealT slope, RealT minimum, RealT on);
-
-        /// Solve the DC current of an AC power at the power-controlling end.
-        RealT lineCurrent(RealT power, RealT fixed, RealT slope, RealT minimum) const;
 
         ScalarT& Vr1();
         ScalarT& Vi1();
@@ -194,6 +185,10 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT idc_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT vqref1_{ZERO<RealT>};
+        RealT vqref2_{ZERO<RealT>};
         RealT ir1_{ZERO<RealT>};
         RealT ii1_{ZERO<RealT>};
         RealT ir2_{ZERO<RealT>};
@@ -267,11 +262,6 @@ namespace GridKit
         RealT qhi2_{ZERO<RealT>};
         RealT tvolt_{ZERO<RealT>};
         RealT dpv_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT vqref1_set_{ZERO<RealT>};
-        ScalarT vqref2_set_{ZERO<RealT>};
 
         BusPortsT bus_ports_;
 

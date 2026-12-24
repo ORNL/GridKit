@@ -204,23 +204,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize REPCA from the initial plant commands
-       *
-       * Reads the required bus and measurement ports, preserves the initial
-       * system-base `qext` value and, when frequency control is enabled, `pext`,
-       * reconstructs the steady controller state, and publishes the resolved
-       * optional references.
+       * @brief Initialize REPCA from its initial values and the regulated-bus voltage
        *
        * @pre allocate() has completed.
        * @pre verify() reports a valid parameter and port configuration.
-       * @pre `qext` and, when frequency control is enabled, `pext` contain the
-       *      initial plant commands.
+       * @pre The regulated bus has been initialized.
        *
-       * @post On failure, states, derivatives, latches, and signal values
-       *       are unchanged.
-       *
-       * @return 0 on success; nonzero when allocation, configuration, initial-
-       *         value, candidate, or steady-state checks fail.
+       * @return 0 on success; nonzero when the allocation or configuration
+       *         check fails.
        */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::initialize()
@@ -262,201 +253,62 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const ScalarT qext0_system = y[QEXT];
-        const ScalarT pext0_system = y[PEXT];
-        const ScalarT qext0        = this->toComponentBase(qext0_system);
-        const ScalarT pext0        = this->toComponentBase(pext0_system);
-
         const ScalarT vr = Vr();
         const ScalarT vi = Vi();
-        const ScalarT ir_system =
-            ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
-        const ScalarT ii_system =
-            ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
-        const ScalarT p_system =
-            ports_.in.template get<RepcaSignalInputs::p>().readSignal();
-        const ScalarT q_system =
-            ports_.in.template get<RepcaSignalInputs::q>().readSignal();
-        const ScalarT ir   = this->toComponentBase(ir_system);
-        const ScalarT ii   = this->toComponentBase(ii_system);
-        ScalarT       freq = static_cast<ScalarT>(ONE<RealT>);
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          freq = freq_port.readSignal();
-        }
-
-        auto is_finite = [](ScalarT value)
-        {
-          return std::isfinite(static_cast<RealT>(value));
-        };
-        if (!is_finite(vr) || !is_finite(vi) || !is_finite(ir_system)
-            || !is_finite(ii_system) || !is_finite(p_system)
-            || !is_finite(q_system) || !is_finite(freq) || !is_finite(qext0)
-            || (Freqflag_ && !is_finite(pext0)))
-        {
-          Log::error() << "Repca: initial bus, signal, and command values must be finite\n";
-          return 1;
-        }
-
-        const ScalarT p = this->toComponentBase(p_system);
-        const ScalarT q = this->toComponentBase(q_system);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT p{this->toComponentBase(p_)};
+        const ScalarT q{this->toComponentBase(q_)};
 
         const ScalarT vldc_r = vr - Rc_ * ir + Xc_ * ii;
         const ScalarT vldc_i = vi - Rc_ * ii - Xc_ * ir;
+        const ScalarT v      = std::sqrt(vr * vr + vi * vi);
+        const ScalarT vldc   = std::sqrt(vldc_r * vldc_r + vldc_i * vldc_i);
+        const ScalarT vdroop = v + Kc_ * q;
+        const ScalarT vctrl  = vcomp_on_ * vldc + vcomp_off_ * vdroop;
 
-        const ScalarT v0      = std::sqrt(vr * vr + vi * vi);
-        const ScalarT vldc0   = std::sqrt(vldc_r * vldc_r + vldc_i * vldc_i);
-        const ScalarT vdroop0 = v0 + Kc_ * q;
-        const ScalarT vctrl0  = vcomp_on_ * vldc0 + vcomp_off_ * vdroop0;
-        const ScalarT vmeas0  = vctrl0;
-        const ScalarT qmeas0  = q;
-        const ScalarT pmeas0  = p;
-        const ScalarT sfrz0   = Math::above(v0, Vfrz_);
+        const ScalarT erq    = ref_on_ * (vref_ - vctrl) + ref_off_ * (this->toComponentBase(qref_) - q);
+        const ScalarT erqdb  = Math::deadband2(erq, dbdlow_, dbdupper_);
+        const ScalarT erqlim = Math::clamp(erqdb, emin_, emax_);
+        const ScalarT qpi{this->toComponentBase(qext_)};
 
-        const ScalarT zero = static_cast<ScalarT>(ZERO<RealT>);
-        ScalarT       erq0{};
-        ScalarT       erqdb0{};
-        if (!invertClamp(zero, emin_, emax_, erqdb0)
-            || !invertDeadband(erqdb0, dbdlow_, dbdupper_, erq0))
-        {
-          Log::error() << "Repca: reactive error blocks have no finite steady input\n";
-          return 1;
-        }
-        const ScalarT erqlim0 = zero;
-        const ScalarT qpi0    = qext0;
-        const ScalarT xqlag0  = qpi0;
+        const ScalarT ef    = Math::deadband2(ScalarT{freqref_ - freq_}, fdbd1_, fdbd2_);
+        const ScalarT ep    = freq_on_ * (this->toComponentBase(pref_) - p + droop(ef, Ddn_, Dup_));
+        const ScalarT eplim = Math::clamp(ep, femin_, femax_);
+        const ScalarT ppi   = freq_on_ * this->toComponentBase(pext_) + (ONE<RealT> - freq_on_) * p;
 
-        ScalarT qpi_input0{};
-        if (!invertClamp(qpi0, Qmin_, Qmax_, qpi_input0))
-        {
-          Log::error() << "Repca: initial reactive PI output cannot be reproduced within [Qmin, Qmax]\n";
-          return 1;
-        }
-        const ScalarT xqpi0 = qpi_input0 - Kp_ * erqlim0;
+        y[VMEAS]  = vctrl;
+        y[QMEAS]  = q;
+        y[XQPI]   = qpi - Kp_ * erqlim;
+        y[XQLAG]  = qpi;
+        y[PMEAS]  = p;
+        y[XPPI]   = ppi - Kpg_ * eplim;
+        y[PREF]   = ppi;
+        y[V]      = v;
+        y[VLDC]   = vldc;
+        y[VDROOP] = vdroop;
+        y[VCTRL]  = vctrl;
+        y[SFRZ]   = Math::above(v, Vfrz_);
+        y[ERQ]    = erq;
+        y[ERQDB]  = erqdb;
+        y[ERQLIM] = erqlim;
+        y[QPI]    = qpi;
+        y[EF]     = ef;
+        y[EP]     = ep;
+        y[EPLIM]  = eplim;
+        y[PPI]    = ppi;
+        y[QEXT]   = qext_;
+        y[PEXT]   = freq_on_ * pext_;
 
-        ScalarT frequency_error0{};
-        ScalarT ep0{};
-        if (!invertDeadband(zero, fdbd1_, fdbd2_, frequency_error0)
-            || !invertClamp(zero, femin_, femax_, ep0))
-        {
-          Log::error() << "Repca: active error blocks have no finite steady input\n";
-          return 1;
-        }
-        const ScalarT ef0    = zero;
-        const ScalarT pfreq0 = droop(ef0, Ddn_, Dup_);
-        const ScalarT eplim0 = zero;
-        const ScalarT pref0  = Freqflag_ ? pext0 : pmeas0;
-        const ScalarT ppi0   = pref0;
-
-        ScalarT ppi_input0{};
-        if (!invertClamp(ppi0, Pmin_, Pmax_, ppi_input0))
-        {
-          Log::error() << "Repca: initial active PI output cannot be reproduced within [Pmin, Pmax]\n";
-          return 1;
-        }
-        const ScalarT xppi0 = ppi_input0 - Kpg_ * eplim0;
-
-        const ScalarT pext_output0 = Freqflag_ ? pext0_system : zero;
-        const ScalarT freqref0     = freq + frequency_error0;
-        ScalarT       vref0        = vmeas0;
-        ScalarT       qref0_system = q_system;
-        if (RefFlag_)
-        {
-          vref0 += erq0;
-        }
-        else
-        {
-          qref0_system = this->toSystemBase(qmeas0 + erq0);
-        }
-        const ScalarT pref0_system = p_system + this->toSystemBase(ep0 - pfreq0);
-
-        const bool candidates_are_finite =
-            is_finite(qext0_system)
-            && (!Freqflag_ || is_finite(pext0_system))
-            && is_finite(qext0)
-            && (!Freqflag_ || is_finite(pext0))
-            && is_finite(p)
-            && is_finite(q)
-            && is_finite(vldc_r)
-            && is_finite(vldc_i)
-            && is_finite(v0)
-            && is_finite(vldc0)
-            && is_finite(vdroop0)
-            && is_finite(vctrl0)
-            && is_finite(vmeas0)
-            && is_finite(qmeas0)
-            && is_finite(pmeas0)
-            && is_finite(sfrz0)
-            && is_finite(erq0)
-            && is_finite(erqdb0)
-            && is_finite(erqlim0)
-            && is_finite(qpi0)
-            && is_finite(xqlag0)
-            && is_finite(qpi_input0)
-            && is_finite(xqpi0)
-            && is_finite(ef0)
-            && is_finite(pfreq0)
-            && is_finite(ep0)
-            && is_finite(eplim0)
-            && is_finite(pref0)
-            && is_finite(ppi0)
-            && is_finite(ppi_input0)
-            && is_finite(xppi0)
-            && is_finite(pext_output0)
-            && is_finite(freqref0)
-            && is_finite(vref0)
-            && is_finite(qref0_system)
-            && is_finite(pref0_system);
-        if (!candidates_are_finite)
-        {
-          Log::error() << "Repca: derived initial values must be finite\n";
-          return 1;
-        }
-
-        y[VMEAS]  = vmeas0;
-        y[QMEAS]  = qmeas0;
-        y[XQPI]   = xqpi0;
-        y[XQLAG]  = xqlag0;
-        y[PMEAS]  = pmeas0;
-        y[XPPI]   = xppi0;
-        y[PREF]   = pref0;
-        y[V]      = v0;
-        y[VLDC]   = vldc0;
-        y[VDROOP] = vdroop0;
-        y[VCTRL]  = vctrl0;
-        y[SFRZ]   = sfrz0;
-        y[ERQ]    = erq0;
-        y[ERQDB]  = erqdb0;
-        y[ERQLIM] = erqlim0;
-        y[QPI]    = qpi0;
-        y[QEXT]   = qext0_system;
-        y[EF]     = ef0;
-        y[EP]     = ep0;
-        y[EPLIM]  = eplim0;
-        y[PPI]    = ppi0;
-        y[PEXT]   = pext_output0;
-
-        freqref_set_ = static_cast<RealT>(freqref0);
-        vref_set_    = static_cast<RealT>(vref0);
-        qref_set_    = static_cast<RealT>(qref0_system);
-        pref_set_    = static_cast<RealT>(pref0_system);
-
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          vref_port.writeValue(vref_set_);
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          pref_port.writeValue(pref_set_);
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          qref_port.writeValue(qref_set_);
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          freqref_port.writeValue(freqref_set_);
-        }
+        ports_.in.template get<RepcaSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<RepcaSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<RepcaSignalInputs::p>().writeValue(ScalarT{p_});
+        ports_.in.template get<RepcaSignalInputs::q>().writeValue(ScalarT{q_});
+        ports_.in.template get<RepcaSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<RepcaSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<RepcaSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<RepcaSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<RepcaSignalInputs::freqref>().writeValue(ScalarT{freqref_});
 
         if (Freqflag_
             && (Ddn_ != ZERO<RealT> || Dup_ != ZERO<RealT>)
@@ -524,7 +376,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        *
        */
       template <typename scalar_type, typename index_type>
@@ -540,31 +392,15 @@ namespace GridKit
         const auto QREF    = static_cast<size_t>(RepcaExternalVariables::QREF);
         const auto FREQREF = static_cast<size_t>(RepcaExternalVariables::FREQREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        ws_indices_[IR] = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
-        ws_indices_[II] = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
-        ws_indices_[P]  = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
-        ws_indices_[Q]  = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = freq_port.signalVariableIndex();
-        }
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = vref_port.signalVariableIndex();
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = pref_port.signalVariableIndex();
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = qref_port.signalVariableIndex();
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = freqref_port.signalVariableIndex();
-        }
+        ws_indices_[IR]      = ports_.in.template get<RepcaSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]      = ports_.in.template get<RepcaSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[P]       = ports_.in.template get<RepcaSignalInputs::p>().signalVariableIndex();
+        ws_indices_[Q]       = ports_.in.template get<RepcaSignalInputs::q>().signalVariableIndex();
+        ws_indices_[FREQ]    = ports_.in.template get<RepcaSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<RepcaSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<RepcaSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<RepcaSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<RepcaSignalInputs::freqref>().signalVariableIndex();
 
         return 0;
       }
@@ -572,9 +408,8 @@ namespace GridKit
       /**
        * @brief Evaluate the REPCA-owned residual rows
        *
-       * Refreshes required bus and measurement inputs, starts optional
-       * references from the values latched by initialize(), then overwrites
-       * them from attached signals. REPCA contributes no bus residual.
+       * Refreshes the bus voltages and signals. REPCA contributes no bus
+       * residual.
        */
       template <typename scalar_type, typename index_type>
       int Repca<scalar_type, index_type>::evaluateResidual()
@@ -591,37 +426,16 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF]    = vref_set_;
-        ws[PREF]    = pref_set_;
-        ws[QREF]    = qref_set_;
-        ws[FREQ]    = static_cast<ScalarT>(ONE<RealT>);
-        ws[FREQREF] = freqref_set_;
+        ws[IR]   = ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
+        ws[P]    = ports_.in.template get<RepcaSignalInputs::p>().readSignal();
+        ws[Q]    = ports_.in.template get<RepcaSignalInputs::q>().readSignal();
+        ws[FREQ] = ports_.in.template get<RepcaSignalInputs::freq>().readSignal();
 
-        ws[IR] = ports_.in.template get<RepcaSignalInputs::ir>().readSignal();
-        ws[II] = ports_.in.template get<RepcaSignalInputs::ii>().readSignal();
-        ws[P]  = ports_.in.template get<RepcaSignalInputs::p>().readSignal();
-        ws[Q]  = ports_.in.template get<RepcaSignalInputs::q>().readSignal();
-        if (auto freq_port = ports_.in.template get<RepcaSignalInputs::freq>())
-        {
-          ws[FREQ] = freq_port.readSignal();
-        }
-
-        if (auto vref_port = ports_.in.template get<RepcaSignalInputs::vref>())
-        {
-          ws[VREF] = vref_port.readSignal();
-        }
-        if (auto pref_port = ports_.in.template get<RepcaSignalInputs::pref>())
-        {
-          ws[PREF] = pref_port.readSignal();
-        }
-        if (auto qref_port = ports_.in.template get<RepcaSignalInputs::qref>())
-        {
-          ws[QREF] = qref_port.readSignal();
-        }
-        if (auto freqref_port = ports_.in.template get<RepcaSignalInputs::freqref>())
-        {
-          ws[FREQREF] = freqref_port.readSignal();
-        }
+        ws[VREF]    = ports_.in.template get<RepcaSignalInputs::vref>().readSignal();
+        ws[PREF]    = ports_.in.template get<RepcaSignalInputs::pref>().readSignal();
+        ws[QREF]    = ports_.in.template get<RepcaSignalInputs::qref>().readSignal();
+        ws[FREQREF] = ports_.in.template get<RepcaSignalInputs::freqref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -805,7 +619,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read optional parameters from model data
+       * @brief Read optional parameters and initial values from model data
        *
        * Omitted parameters retain their documented defaults. Real parameters
        * accept real and integer values and must be finite; selectors require
@@ -816,10 +630,23 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repca<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Repca");
+        const Model::ParameterReader    reader(data, "Repca");
+        const Model::InitialValueReader initial_values(data, "Repca");
 
+        qext_      = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pext_      = initial_values.readReal(InitialValue::pext).value_or(pext_);
+        ir_        = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_        = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        p_         = initial_values.readReal(InitialValue::p).value_or(p_);
+        q_         = initial_values.readReal(InitialValue::q).value_or(q_);
+        freq_      = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vref_      = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        pref_      = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_      = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        freqref_   = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
         mva_base_  = reader.readReal(Params::mva).value_or(mva_base_);
         VcompFlag_ = reader.readBool(Params::VcompFlag).value_or(VcompFlag_);
         RefFlag_   = reader.readBool(Params::RefFlag).value_or(RefFlag_);
@@ -936,163 +763,6 @@ namespace GridKit
           p_feedback_gain_ = Kig_ / Kpg_;
           p_integral_gain_ = ZERO<RealT>;
         }
-      }
-
-      /**
-       * @brief Recover an input for a requested smooth-clamp output
-       *
-       * This initialization-only helper inverts the CommonMath smooth clamp,
-       * including collapsed limits. Exact-bound requests use a 0.1 offset,
-       * leaving less than 2e-13 at CommonMath MU = 240.
-       *
-       * @param[in] output Requested smooth-clamp output.
-       * @param[in] lower Lower clamp limit.
-       * @param[in] upper Upper clamp limit.
-       * @param[out] input Recovered clamp input on success.
-       * @return true when a finite admissible input was recovered.
-       * @warning Contains conditional branching and is for initialization only;
-       *          do not use it during residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Repca<scalar_type, index_type>::invertClamp(ScalarT output, RealT lower, RealT upper, ScalarT& input) const
-      {
-        const RealT value = static_cast<RealT>(output);
-
-        if (!std::isfinite(value)
-            || !std::isfinite(lower)
-            || !std::isfinite(upper)
-            || lower > upper
-            || value < lower
-            || value > upper)
-        {
-          return false;
-        }
-
-        const RealT width = upper - lower;
-        if (width <= INITIALIZATION_TOLERANCE)
-        {
-          input = static_cast<ScalarT>(lower);
-          return true;
-        }
-
-        const RealT distance_from_lower = value - lower;
-        const RealT distance_from_upper = upper - value;
-        if (distance_from_lower <= INITIALIZATION_TOLERANCE)
-        {
-          input = static_cast<ScalarT>(lower - INITIALIZATION_LIMIT_OFFSET);
-          return true;
-        }
-        if (distance_from_upper <= INITIALIZATION_TOLERANCE)
-        {
-          input = static_cast<ScalarT>(upper + INITIALIZATION_LIMIT_OFFSET);
-          return true;
-        }
-
-        const RealT mu                    = Math::MU<RealT>;
-        const RealT scaled_lower_distance = mu * distance_from_lower;
-        const RealT scaled_upper_distance = mu * distance_from_upper;
-        const RealT log_lower             = logOneMinusExp(scaled_lower_distance);
-        const RealT log_upper             = logOneMinusExp(scaled_upper_distance);
-        const RealT correction            = (scaled_lower_distance + log_lower - log_upper) / mu;
-
-        input = static_cast<ScalarT>(lower + correction);
-        return std::isfinite(static_cast<RealT>(input));
-      }
-
-      /**
-       * @brief Recover an input for a requested smooth deadband output
-       *
-       * @param[in] output Requested deadband output.
-       * @param[in] lower Lower deadband threshold.
-       * @param[in] upper Upper deadband threshold.
-       * @param[out] input Recovered deadband input on success.
-       * @return true when a finite input was recovered.
-       * @warning Contains conditional branching and is for initialization only;
-       *          do not use it during residual evaluation.
-       */
-      template <typename scalar_type, typename index_type>
-      bool Repca<scalar_type, index_type>::invertDeadband(ScalarT output, RealT lower, RealT upper, ScalarT& input) const
-      {
-        const RealT value = static_cast<RealT>(output);
-
-        if (!std::isfinite(value)
-            || !std::isfinite(lower)
-            || !std::isfinite(upper)
-            || lower > upper)
-        {
-          return false;
-        }
-
-        const RealT midpoint = HALF<RealT> * lower + HALF<RealT> * upper;
-        if (std::abs(value) <= INITIALIZATION_TOLERANCE)
-        {
-          input = static_cast<ScalarT>(midpoint);
-          return true;
-        }
-
-        RealT lower_input = midpoint;
-        RealT upper_input = midpoint;
-        if (value < ZERO<RealT>)
-        {
-          lower_input = lower + value;
-        }
-        else
-        {
-          upper_input = upper + value;
-        }
-
-        const RealT lower_output = Math::deadband2(lower_input, lower, upper);
-        const RealT upper_output = Math::deadband2(upper_input, lower, upper);
-        if (!std::isfinite(lower_output)
-            || !std::isfinite(upper_output)
-            || lower_output - value > INITIALIZATION_TOLERANCE
-            || value - upper_output > INITIALIZATION_TOLERANCE)
-        {
-          return false;
-        }
-
-        for (std::size_t iteration = 0; iteration < 128; ++iteration)
-        {
-          const RealT mid = lower_input + HALF<RealT> * (upper_input - lower_input);
-          if (Math::deadband2(mid, lower, upper) < value)
-          {
-            lower_input = mid;
-          }
-          else
-          {
-            upper_input = mid;
-          }
-        }
-
-        const RealT result = lower_input + HALF<RealT> * (upper_input - lower_input);
-        input              = static_cast<ScalarT>(result);
-        return std::isfinite(result)
-               && std::abs(Math::deadband2(result, lower, upper) - value)
-                      <= INITIALIZATION_TOLERANCE;
-      }
-
-      /**
-       * @brief Evaluate log(1 - exp(-x)) accurately for positive x
-       *
-       * The small-x form avoids cancellation in `1 - exp(-x)`; the large-x
-       * form uses `log1p`. The two algebraically equivalent forms agree in
-       * value and first derivative at x = log(2).
-       *
-       * @param[in] x Positive argument.
-       * @return Numerically stable value of log(1 - exp(-x)).
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repca<scalar_type, index_type>::RealT
-      Repca<scalar_type, index_type>::logOneMinusExp(RealT x)
-      {
-        static constexpr auto log_two = std::numbers::ln2_v<RealT>;
-
-        if (x < log_two)
-        {
-          return log_two - HALF<RealT> * x
-                 + std::log(std::sinh(HALF<RealT> * x));
-        }
-        return std::log1p(-std::exp(-x));
       }
 
       /**

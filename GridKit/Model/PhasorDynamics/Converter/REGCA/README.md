@@ -87,8 +87,8 @@ characteristic above $V_{L1}$.
 Name       | Port   | Init    | Description
 -----------|--------|---------|------
 `bus`      | Bus    | Known   | Terminal bus voltage
-`ipcmd`    | Input  | Unknown | Active-current command input
-`iqcmd`    | Input  | Unknown | Reactive-current command input
+`ipcmd`    | Input  | Known   | Active-current command input
+`iqcmd`    | Input  | Known   | Reactive-current command input
 `ir`       | Output | Known   | Terminal-current real-component output
 `ii`       | Output | Known   | Terminal-current imaginary-component output
 `pbranch`  | Output | Known   | Branch active-power output
@@ -215,16 +215,16 @@ The initial sign of $Q^\mathrm{br}$ sets the reactive-current rate limit. Values
 ```math
 \begin{aligned}
   V_r,V_i &\leftarrow \text{terminal-bus voltage} \\
-  I_r,I_i &\leftarrow \text{state terminal current on system base}
+  I_r,I_i &\leftarrow \text{state terminal current on system base} \\
+  I_p^\mathrm{cmd},I_q^\mathrm{cmd} &\leftarrow \text{state current commands on system base}
 \end{aligned}
 ```
 
-The state `ir` and `ii` default to zero.
+These state values default to zero.
 
 ### Internal Initialization
 
-Initialization requires $V_{A1}\le V_T<V_\mathrm{hv}^{\max}$ and, with LVPL enabled, $I_p\le I_L$.
-All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) defines `iramp`.
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
@@ -234,18 +234,9 @@ All internal derivatives initialize to zero. [Appendix C](#appendix-c-iramp) def
   V_M &\leftarrow V_T \\
   I_L &\leftarrow \text{linseg}(V_T;V_{L0},V_{L1},I_{L1})
     +K_L\,\text{ramp}(V_T-V_{L1}) \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{V_T\,\text{linseg}(V_T;V_{A0},V_{A1},1)} \\
-  I_q^\mathrm{extra} &\leftarrow V_\mathrm{hv}^{\max}-V_T-\text{iramp}(V_\mathrm{hv}^{\max}-V_T) \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}+I_q^\mathrm{extra}
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{k_\mathrm{base}}
+  I_p &\leftarrow k_\mathrm{base}I_p^\mathrm{cmd} \\
+  I_q &\leftarrow k_\mathrm{base}I_q^\mathrm{cmd} \\
+  I_q^\mathrm{extra} &\leftarrow I_q-\dfrac{k_\mathrm{base}Q^\mathrm{br}}{V_T}
 \end{aligned}
 ```
 
@@ -321,14 +312,3 @@ The model evaluates this rule with the following smooth approximation:
 
 With a stationary bound ($\dot u = 0$) this reduces to the `antiwindup` of
 CommonMath restricted to its upper limit, which admits an algebraic bound $u$.
-
-## Appendix C: `iramp`
-
-For a positive smooth-ramp output $v>0$ and smoothing parameter $\mu$,
-
-```math
-\text{iramp}(v) = v+\dfrac{1}{\mu}\log(1-\exp(-\mu v))
-```
-
-This is the positive-range inverse of GridKit's smooth
-[`ramp`](../../../../CommonMath.md#ramp).

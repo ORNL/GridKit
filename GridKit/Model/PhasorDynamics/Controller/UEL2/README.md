@@ -216,10 +216,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  V_F &\leftarrow \text{excitation-system stabilizer signal or 0} \\
-  V_\mathrm{FB} &\leftarrow \text{regulator feedback signal or 0}
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_F &\leftarrow \text{state excitation-system stabilizer signal} \\
+  V_\mathrm{FB} &\leftarrow \text{state regulator feedback signal}
 \end{aligned}
 ```
 
@@ -230,27 +231,26 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_\mathrm{TF} &\leftarrow E_C \\
-  Q_\mathrm{TF} &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
-  P_\mathrm{n} &\leftarrow \dfrac{k_\mathrm{base}}{u^{K_1}}(V_r I_r + V_i I_i) \\
+  Q_T &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
+  Q_\mathrm{TF} &\leftarrow Q_T \\
+  u &\leftarrow \text{max}(V_\mathrm{TF}, u^{\min}) \\
+  u^{K_1} &\leftarrow 1 + s_{11}(u - 1) + s_{12}(u^2 - 1) \\
+  P_T &\leftarrow k_\mathrm{base}(V_r I_r + V_i I_i) \\
+  P_\mathrm{n} &\leftarrow \dfrac{P_T}{u^{K_1}} \\
   x_\mathrm{FB} &\leftarrow V_\mathrm{FB} \\
   P_\mathrm{abs} &\leftarrow \text{ramp}(P_\mathrm{n}) + \text{ramp}(-P_\mathrm{n}) \\
   Q_\mathrm{n} &\leftarrow Q_0 + \sum_{k=1}^{10} \text{linseg}(P_\mathrm{abs};\, P_{k-1}, P_k, Q_k - Q_{k-1}) \\
+  u^{K_2} &\leftarrow 1 + s_{21}(u - 1) + s_{22}(u^2 - 1) \\
   e_U &\leftarrow u^{K_2} Q_\mathrm{n} - Q_\mathrm{TF} - K_\mathrm{UF} V_F \\
   x_\mathrm{UI} &\leftarrow \begin{cases} \min(V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\min} - 0.15 - K_\mathrm{UL} e_U) & K_\mathrm{UI} > 0 \\ 0 & K_\mathrm{UI} = 0 \end{cases} \\
-  V_\mathrm{UI} &\leftarrow \text{clamp}(K_\mathrm{UL} e_U + x_\mathrm{UI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
-  x_1, x_2 &\leftarrow V_\mathrm{UI} + K_\mathrm{FB} x_\mathrm{FB} \\
-  V_\mathrm{uel} &\leftarrow \text{clamp}(x_2;\, V_\mathrm{UL}^{\min}, V_\mathrm{UL}^{\max})
+  u_\mathrm{PI} &\leftarrow K_\mathrm{UL} e_U + x_\mathrm{UI} \\
+  V_\mathrm{UI} &\leftarrow \text{clamp}(u_\mathrm{PI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
+  V_\Sigma &\leftarrow V_\mathrm{UI} + K_\mathrm{FB} x_\mathrm{FB} \\
+  x_1 &\leftarrow V_\Sigma \\
+  V_\mathrm{L1} &\leftarrow x_1 \\
+  x_2 &\leftarrow V_\mathrm{L1}
 \end{aligned}
 ```
-
-The offset 0.15 closes the smooth limiter, so the integral state starts at rest
-at its lower limit.
-
-Initialization rejects nonnegative $e_U$ with nonzero $K_\mathrm{UI}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

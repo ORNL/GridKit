@@ -136,6 +136,9 @@ namespace GridKit
       const std::vector<BusT*>& getExternalBuses() const;
 
     private:
+      /// Largest residual at zero derivatives that counts as rest
+      static constexpr RealT REST_TOLERANCE = static_cast<RealT>(1.0e-6);
+
       BusT*        findBus(IdxT bus_id);
       SignalNodeT* findSignalNode(IdxT signal_id);
       ComponentT*  findComponent(const std::string& label);
@@ -143,6 +146,7 @@ namespace GridKit
       IdxT         computeSize();
       void         bindChildren(IdxT global_offset);
       void         addMonitorsTo(MonitorT& monitor) const;
+      void         warnIfNotAtRest() const;
       void         evaluateCooJacobians();
 
       std::vector<BusT*>        buses_;

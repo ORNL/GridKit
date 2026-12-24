@@ -121,8 +121,6 @@ namespace GridKit
       /**
        * @brief Validate the CBEST configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -157,9 +155,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Cbest<scalar_type, index_type>::initialize()
@@ -176,8 +174,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(CbestInternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(CbestInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Cbest: cannot initialize with invalid configuration\n";
           return 1;
@@ -185,109 +182,36 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT qbr{qbranch_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<CbestSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT plim = Iacmaxpu_ * ec;
+        const ScalarT pac  = Math::min(Math::max(Math::clamp(pref + paux, -Pmax_, Pmax_), -plim), plim);
+        const ScalarT ip   = pac / ec;
+        const ScalarT ipl  = Math::clamp(ip, -Iacmaxpu_, Iacmaxpu_);
+        const ScalarT iq   = this->toComponentBase(qbr / ec);
+        const ScalarT verr = vref - ec + vs - Droop_ * iq;
 
-        if (auto port = ports_.in.template get<CbestSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT paux = this->toComponentBase(static_cast<RealT>(paux_set_));
-        const RealT vs   = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(paux) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr  = vr * ir + vi * ii;
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT pac  = this->toComponentBase(pbr);
-        const RealT iq   = this->toComponentBase(qbr / ec);
-        const RealT plim = Iacmaxpu_ * ec;
-
-        ret = std::abs(pac) < plim;
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial active current exceeds Iacmaxpu\n";
-          return 1;
-        }
-
-        const RealT plim1 = inverseMax(inverseMin(pac, plim, ONE<RealT>), -plim, ONE<RealT>);
-
-        ret = std::abs(plim1) < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial active power exceeds Pmax\n";
-          return 1;
-        }
-
-        const RealT ipl      = Math::clamp(pac / ec, -Iacmaxpu_, Iacmaxpu_);
-        const RealT iqmax    = std::sqrt(Math::max(Iacmaxpu_ * Iacmaxpu_ - ipl * ipl, ZERO<RealT>));
-        const RealT rate_max = (iqmax - iq) / TIME_CONSTANT_MINIMUM;
-        const RealT rate_min = (-iqmax - iq) / TIME_CONSTANT_MINIMUM;
-
-        ret = rate_min < ZERO<RealT> && rate_max > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial reactive current is outside the limits\n";
-          return 1;
-        }
-
-        const RealT y2 = inverseMax(inverseMin(ZERO<RealT>, rate_max, ONE<RealT>), rate_min, ONE<RealT>) / Kavr_;
-
-        ret = y2 > Vmin_ && y2 < Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Cbest: initial lead-lag output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1   = inverseClamp(y2, Vmin_, Vmax_);
-        const RealT x2   = x1;
-        const RealT eout = ZERO<RealT>;
-        const RealT ein  = ZERO<RealT>;
-
-        y[X1]    = x1;
-        y[X2]    = x2;
+        y[X1]    = verr;
+        y[X2]    = verr;
         y[IQ]    = iq;
-        y[EOUT]  = eout;
-        y[EIN]   = ein;
+        y[EOUT]  = ZERO<RealT>;
+        y[EIN]   = ZERO<RealT>;
         y[PAC]   = pac;
-        y[IQMAX] = iqmax;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[IQMAX] = std::sqrt(Math::max(Iacmaxpu_ * Iacmaxpu_ - ipl * ipl, ZERO<RealT>));
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        pref_set_ = this->toSystemBase(inverseClamp(plim1, -Pmax_, Pmax_) - paux);
-        if (auto port = ports_.in.template get<CbestSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        vref_set_ = x1 + ec - vs + Droop_ * iq;
-        if (auto port = ports_.in.template get<CbestSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<CbestSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<CbestSignalInputs::paux>().writeValue(ScalarT{paux_});
+        ports_.in.template get<CbestSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<CbestSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -333,7 +257,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Cbest<scalar_type, index_type>::setSignalIndices()
@@ -343,23 +267,10 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(CbestExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(CbestExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<CbestSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[PREF] = ports_.in.template get<CbestSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX] = ports_.in.template get<CbestSignalInputs::paux>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<CbestSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<CbestSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -377,27 +288,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PREF] = pref_set_;
-        ws[PAUX] = paux_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<CbestSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CbestSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[PREF] = ports_.in.template get<CbestSignalInputs::pref>().readSignal();
+        ws[PAUX] = ports_.in.template get<CbestSignalInputs::paux>().readSignal();
+        ws[VREF] = ports_.in.template get<CbestSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<CbestSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -542,79 +436,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Cbest<scalar_type, index_type>::RealT Cbest<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Cbest<scalar_type, index_type>::RealT Cbest<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Cbest<scalar_type, index_type>::RealT Cbest<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Cbest<scalar_type, index_type>::RealT Cbest<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -629,8 +451,15 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Cbest");
         const Model::ParameterReader    reader(data, "Cbest");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         Pmax_     = reader.readReal(Params::Pmax).value_or(Pmax_);
         OutEff_   = reader.readReal(Params::OutEff).value_or(OutEff_);

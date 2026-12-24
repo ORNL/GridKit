@@ -225,9 +225,10 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power} \\
-  u_B &\leftarrow \text{voltage boost switch position or 1.0}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  u_B &\leftarrow \text{state voltage boost switch position}
 \end{aligned}
 ```
 
@@ -237,28 +238,38 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{TO} &\leftarrow E_C \\
   x_1 &\leftarrow \omega \\
-  x_2 &\leftarrow \omega - s_{W1} x_1 \\
-  x_3 &\leftarrow (1 - s_{W2}) x_2 \\
+  v_1 &\leftarrow \omega - s_{W1} x_1 \\
+  x_2 &\leftarrow v_1 \\
+  v_2 &\leftarrow v_1 - s_{W2} x_2 \\
+  x_3 &\leftarrow v_2 \\
   x_4 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_5 &\leftarrow k_\mathrm{base} P_\mathrm{e} - s_{W3} x_4 \\
-  x_6 &\leftarrow K_{S2}(1 - s_{W4}) x_5 \\
-  V_\mathrm{RT} &\leftarrow x_3 + K_{S3} x_6 \\
-  x_9, \dots, x_{18} &\leftarrow V_\mathrm{RT} \\
-  x_7 &\leftarrow K_{S1}(V_\mathrm{RT} - K_{S4} x_6) \\
-  x_8 &\leftarrow x_7 \\
+  v_3 &\leftarrow k_\mathrm{base} P_\mathrm{e} - s_{W3} x_4 \\
+  x_5 &\leftarrow v_3 \\
+  v_4 &\leftarrow v_3 - s_{W4} x_5 \\
+  x_6 &\leftarrow K_{S2} v_4 \\
+  w_0 &\leftarrow x_3 + K_{S3} x_6 \\
+  x_9 &\leftarrow w_0 \\
+  w_k &\leftarrow x_{8+k} + r_k(w_{k-1} - x_{8+k}) \quad k = 1, \dots, 10 \\
+  x_{10} &\leftarrow w_1 \\
+  x_{11} &\leftarrow w_2 \\
+  x_{12} &\leftarrow w_3 \\
+  x_{13} &\leftarrow w_4 \\
+  x_{14} &\leftarrow w_5 \\
+  x_{15} &\leftarrow w_6 \\
+  x_{16} &\leftarrow w_7 \\
+  x_{17} &\leftarrow w_8 \\
+  x_{18} &\leftarrow w_9 \\
+  V_\mathrm{RT} &\leftarrow w_{10} \\
+  v_5 &\leftarrow K_{S1}(V_\mathrm{RT} - K_{S4} x_6) \\
+  x_7 &\leftarrow v_5 \\
+  v_6 &\leftarrow x_7 \\
+  x_8 &\leftarrow v_6 \\
   x_{19} &\leftarrow s_\mathrm{sw} V_K u_B \\
   x_{20} &\leftarrow x_{19} \\
-  v_B &\leftarrow s_\mathrm{sw}\,\text{min}(x_{19} - s_{d2} x_{20}, V_\mathrm{tl}) \\
-  g_C &\leftarrow 1 + s_C\left[\text{inside}(0;\, -V_\mathrm{cutoff}, V_\mathrm{cutoff}) - 1\right] \\
-  V_\mathrm{ss} &\leftarrow g_C\left[\text{clamp}(x_8;\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max}) + v_B\right]
+  V_\mathrm{TO} &\leftarrow E_C
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

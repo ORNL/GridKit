@@ -116,8 +116,6 @@ namespace GridKit
       /**
        * @brief Validate the STCON configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -150,9 +148,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stcon<scalar_type, index_type>::initialize()
@@ -169,8 +167,7 @@ namespace GridKit
         const auto II    = static_cast<size_t>(StconInternalVariables::II);
         const auto QBR   = static_cast<size_t>(StconInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stcon: cannot initialize with invalid configuration\n";
           return 1;
@@ -178,91 +175,27 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT qbr{qbranch_};
 
-        if (auto port = ports_.in.template get<StconSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT iq   = this->toComponentBase(qbr / ec);
+        const ScalarT vint = ec + Xt_ * iq;
 
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Stcon: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Stcon: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Stcon: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr   = vi * ir - vr * ii;
-        const RealT iq    = this->toComponentBase(qbr / ec);
-        const RealT vint  = ec + Xt_ * iq;
-        const RealT isens = Math::ramp(iq) + Math::ramp(-iq);
-
-        ret = isens < Imax_ - Imxeps_ && ec > vthresh_;
-        if (!ret)
-        {
-          Log::error() << "Stcon: initial current must be below Imax - Imxeps and the voltage above vthresh\n";
-          return 1;
-        }
-
-        const RealT cap  = Math::above(iq, ZERO<RealT>);
-        const RealT over = Kil_ * Math::above(isens, Imax_) * (isens - Imax_);
-        const RealT rel  = Kil_ * Math::below(isens, Imax_ - Imxeps_) * Math::above(ec, vthresh_);
-        const RealT umax = Vmax_ - cap * over / (cap * rel + (ONE<RealT> - cap) * Kil_);
-        const RealT umin = Vmin_ + (ONE<RealT> - cap) * over / ((ONE<RealT> - cap) * rel + cap * Kil_);
-
-        ret = vint > umin && vint < umax;
-        if (!ret)
-        {
-          Log::error() << "Stcon: initial inverter voltage is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        const RealT x1 = ec + R_ * iq;
-        const RealT x2 = inverseClamp(vint, umin, umax);
-        const RealT x6 = ZERO<RealT>;
-
-        y[X1]    = x1;
-        y[X2]    = x2;
-        y[UMAX]  = umax;
-        y[UMIN]  = umin;
-        y[ISENS] = isens;
-        y[X6]    = x6;
+        y[X1]    = ec + R_ * iq;
+        y[X2]    = vint;
+        y[UMAX]  = Vmax_;
+        y[UMIN]  = Vmin_;
+        y[ISENS] = Math::ramp(iq) + Math::ramp(-iq);
+        y[X6]    = ZERO<RealT>;
         y[VINT]  = vint;
         y[IQ]    = iq;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[QBR]   = qbr;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[QBR]   = qbranch_;
 
-        vref_set_ = x1 - vs;
-        if (auto port = ports_.in.template get<StconSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(this->toComponentBase(qbr));
-        if (auto port = ports_.in.template get<StconSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
+        ports_.in.template get<StconSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<StconSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<StconSignalInputs::qref>().writeValue(ScalarT{qref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -310,7 +243,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Stcon<scalar_type, index_type>::setSignalIndices()
@@ -319,19 +252,9 @@ namespace GridKit
         const auto VS   = static_cast<size_t>(StconExternalVariables::VS);
         const auto QREF = static_cast<size_t>(StconExternalVariables::QREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<StconSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<StconSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<StconSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<StconSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<StconSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[QREF] = ports_.in.template get<StconSignalInputs::qref>().signalVariableIndex();
 
         return 0;
       }
@@ -348,22 +271,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<StconSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<StconSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<StconSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<StconSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<StconSignalInputs::vs>().readSignal();
+        ws[QREF] = ports_.in.template get<StconSignalInputs::qref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -505,23 +415,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Stcon<scalar_type, index_type>::RealT Stcon<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate.
@@ -538,7 +431,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -555,6 +448,11 @@ namespace GridKit
 
         ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
         ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         R_       = reader.readNonNegative(Params::R).value_or(R_);
         Tf_      = reader.readNonNegative(Params::Tf).value_or(Tf_);
@@ -623,8 +521,6 @@ namespace GridKit
         Tf_ = std::max(Tf_, TIME_CONSTANT_MINIMUM);
 
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
-
-        Ptol_ = static_cast<RealT>(1.0e-6);
       }
 
       template <typename scalar_type, typename index_type>

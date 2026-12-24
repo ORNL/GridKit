@@ -126,6 +126,12 @@ namespace GridKit
         ScalarT& Vr();
         ScalarT& Vi();
 
+        RealT vref_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT vuel_{ZERO<RealT>};
+        RealT voel_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT VITmin_{static_cast<RealT>(0.1)};
         RealT VVTmin_{static_cast<RealT>(0.95)};
@@ -143,13 +149,6 @@ namespace GridKit
         RealT Vrefi_{ZERO<RealT>};
         RealT vuel_on_{ZERO<RealT>};
         RealT voel_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT vuel_set_{ZERO<RealT>};
-        ScalarT voel_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

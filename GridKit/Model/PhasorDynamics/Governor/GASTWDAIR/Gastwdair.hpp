@@ -118,18 +118,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
         RealT Kdroop_{static_cast<RealT>(0.04)};
         RealT Kp_{static_cast<RealT>(10.0)};
         RealT Ki_{ONE<RealT>};
@@ -167,11 +162,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT tair_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

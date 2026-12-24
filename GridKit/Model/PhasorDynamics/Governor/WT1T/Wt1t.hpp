@@ -111,6 +111,10 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        RealT speedt_{ZERO<RealT>};
+        RealT speedg_{ZERO<RealT>};
+        RealT pmech_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT H_{static_cast<RealT>(5.3)};
         RealT Damp_{ZERO<RealT>};
         RealT Htfrac_{static_cast<RealT>(0.92)};
@@ -124,10 +128,6 @@ namespace GridKit
         RealT Kshaft_{ZERO<RealT>};
         RealT damping_{ZERO<RealT>};
         RealT speed_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pmech_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

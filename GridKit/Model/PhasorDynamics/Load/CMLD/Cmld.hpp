@@ -161,13 +161,6 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
-      /// Voltage where the running curve below breakdown meets the stall curve.
-      static RealT stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall);
-
       ScalarT& Vr();
       ScalarT& Vi();
       ScalarT& Ir();
@@ -178,6 +171,11 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_a_{ZERO<RealT>};
+      RealT speed_b_{ZERO<RealT>};
+      RealT speed_c_{ZERO<RealT>};
+      RealT bf_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT Mbase_{ZERO<RealT>};
       RealT Bss_{ZERO<RealT>};
       RealT Rfdr_{static_cast<RealT>(0.04)};
@@ -301,6 +299,7 @@ namespace GridKit
       RealT MD_{ZERO<RealT>};
       RealT GstD_{ZERO<RealT>};
       RealT BstD_{ZERO<RealT>};
+      RealT KqD_{ZERO<RealT>};
       RealT Vbk_{ZERO<RealT>};
       RealT Fst_{ZERO<RealT>};
       RealT P3_{ZERO<RealT>};
@@ -319,7 +318,6 @@ namespace GridKit
       RealT WD_{ZERO<RealT>};
       RealT PoD_{ZERO<RealT>};
       RealT QoD_{ZERO<RealT>};
-      RealT VsbD_{ZERO<RealT>};
       RealT Pel0_{ZERO<RealT>};
       RealT Pst_{ZERO<RealT>};
       RealT Qst_{ZERO<RealT>};
@@ -328,9 +326,6 @@ namespace GridKit
       RealT Xf_{ZERO<RealT>};
       RealT Bf1_{ZERO<RealT>};
       RealT Bf2_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

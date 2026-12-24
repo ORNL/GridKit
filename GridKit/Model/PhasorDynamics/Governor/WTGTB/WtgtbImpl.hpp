@@ -106,8 +106,6 @@ namespace GridKit
       /**
        * @brief Validate the WTGTB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -136,9 +134,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgtb<scalar_type, index_type>::initialize()
@@ -149,8 +147,7 @@ namespace GridKit
         const auto DELTAG = static_cast<size_t>(WtgtbInternalVariables::DELTAG);
         const auto PF     = static_cast<size_t>(WtgtbInternalVariables::PF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgtb: cannot initialize with invalid configuration\n";
           return 1;
@@ -158,37 +155,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pelec>())
+        const ScalarT omegag{speedg_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+
+        if (ports_.in.template get<WtgtbSignalInputs::pmech>().connected())
         {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
+          pmech_on_ = ONE<RealT>;
         }
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        y[OMEGAT] = speedt_;
+        y[TWIST]  = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_ * compliance_ * pelec / omegag;
+        y[OMEGAG] = speedg_;
+        y[DELTAG] = ZERO<RealT>;
+        y[PF]     = pelec;
 
-        ret = std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wtgtb: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT omegat = W0_;
-        const RealT omegag = W0_;
-        const RealT twist  = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_ * compliance_ * pelec / omegag;
-        const RealT deltag = ZERO<RealT>;
-        const RealT pf     = pelec;
-
-        y[OMEGAT] = omegat;
-        y[TWIST]  = twist;
-        y[OMEGAG] = omegag;
-        y[DELTAG] = deltag;
-        y[PF]     = pf;
-
-        pmech_set_ = this->toSystemBase(pelec);
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pmech>())
-        {
-          port.writeValue(pmech_set_);
-        }
+        ports_.in.template get<WtgtbSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+        ports_.in.template get<WtgtbSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -234,7 +216,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wtgtb<scalar_type, index_type>::setSignalIndices()
@@ -242,15 +224,8 @@ namespace GridKit
         const auto PMECH = static_cast<size_t>(WtgtbExternalVariables::PMECH);
         const auto PELEC = static_cast<size_t>(WtgtbExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pmech>())
-        {
-          ws_indices_[PMECH] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[PMECH] = ports_.in.template get<WtgtbSignalInputs::pmech>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<WtgtbSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -266,17 +241,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PMECH] = pmech_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pmech>())
-        {
-          ws[PMECH] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgtbSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[PMECH] = ports_.in.template get<WtgtbSignalInputs::pmech>().readSignal();
+        ws[PELEC] = ports_.in.template get<WtgtbSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -357,7 +323,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -366,9 +332,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgtb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgtb");
+        const Model::InitialValueReader initial_values(data, "Wtgtb");
+        const Model::ParameterReader    reader(data, "Wtgtb");
+
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        speedg_ = initial_values.readReal(InitialValue::speedg).value_or(speedg_);
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         Ht_     = reader.readReal(Params::Ht).value_or(Ht_);
         Hg_     = reader.readNonNegative(Params::Hg).value_or(Hg_);

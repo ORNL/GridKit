@@ -160,9 +160,10 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  V_F &\leftarrow \text{excitation-system stabilizer signal or 0}
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_F &\leftarrow \text{state excitation-system stabilizer signal}
 \end{aligned}
 ```
 
@@ -172,22 +173,19 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_{\mathrm{UC},i} &\leftarrow K_\mathrm{UC} V_i - k_\mathrm{base} I_r \\
+  V_{\mathrm{UC},r} &\leftarrow K_\mathrm{UC} V_r + k_\mathrm{base} I_i \\
+  V_\mathrm{UC} &\leftarrow \text{min}\left(\sqrt{V_{\mathrm{UC},r}^2 + V_{\mathrm{UC},i}^2}, V_\mathrm{UC}^{\max}\right) \\
+  V_\mathrm{UR} &\leftarrow \text{min}(K_\mathrm{UR} E_C, V_\mathrm{UR}^{\max}) \\
   e_U &\leftarrow V_\mathrm{UC} - V_\mathrm{UR} - K_\mathrm{UF} V_F \\
   x_\mathrm{UI} &\leftarrow \begin{cases} \min(V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\min} - 0.15 - K_\mathrm{UL} e_U) & K_\mathrm{UI} > 0 \\ 0 & K_\mathrm{UI} = 0 \end{cases} \\
-  V_\mathrm{UI} &\leftarrow \text{clamp}(K_\mathrm{UL} e_U + x_\mathrm{UI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
-  x_1, x_2 &\leftarrow V_\mathrm{UI} \\
-  V_\mathrm{uel} &\leftarrow \text{clamp}(V_\mathrm{UI};\, V_\mathrm{UL}^{\min}, V_\mathrm{UL}^{\max})
+  u_\mathrm{PI} &\leftarrow K_\mathrm{UL} e_U + x_\mathrm{UI} \\
+  V_\mathrm{UI} &\leftarrow \text{clamp}(u_\mathrm{PI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
+  x_1 &\leftarrow V_\mathrm{UI} \\
+  V_\mathrm{L1} &\leftarrow x_1 \\
+  x_2 &\leftarrow V_\mathrm{L1}
 \end{aligned}
 ```
-
-The offset 0.15 closes the smooth limiter, so the integral state starts at rest
-at its lower limit.
-
-Initialization rejects nonnegative $e_U$ with nonzero $K_\mathrm{UI}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

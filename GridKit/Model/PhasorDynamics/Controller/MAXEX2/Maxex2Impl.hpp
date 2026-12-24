@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the MAXEX2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto VOEL = static_cast<size_t>(Maxex2InternalVariables::VOEL);
         const auto XT   = static_cast<size_t>(Maxex2InternalVariables::XT);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Maxex2: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,42 +148,18 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
 
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT uf     = ((ONE<RealT> - ifd_on_) * efd + ifd_on_ * ifd) / FieldRated_;
+        const ScalarT over   = Math::above(uf, Field1_);
+        const ScalarT tallow = Time1_ + Math::linseg(uf, Field1_, Field2_, Time2_ - Time1_) + Math::linseg(uf, Field2_, Field3_, Time3_ - Time2_);
 
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT ifd = static_cast<RealT>(ifd_set_);
+        y[VOEL] = voel_;
+        y[XT]   = over * Time1_ / (tallow * (ONE<RealT> - over));
 
-        ret = std::isfinite(efd) && std::isfinite(ifd);
-        if (!ret)
-        {
-          Log::error() << "Maxex2: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT uf     = ((ONE<RealT> - ifd_on_) * efd + ifd_on_ * ifd) / FieldRated_;
-        const RealT tallow = Time1_ + Math::linseg(uf, Field1_, Field2_, Time2_ - Time1_) + Math::linseg(uf, Field2_, Field3_, Time3_ - Time2_);
-        const RealT over   = Math::above(uf, Field1_);
-        const RealT xt     = over * Time1_ / (tallow * (ONE<RealT> - over));
-
-        ret = xt < HALF<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Maxex2: initial field exceeds the first point of the characteristic\n";
-          return 1;
-        }
-
-        const RealT voel = ZERO<RealT>;
-
-        y[VOEL] = voel;
-        y[XT]   = xt;
+        ports_.in.template get<Maxex2SignalInputs::efd>().writeValue(ScalarT{efd_});
+        ports_.in.template get<Maxex2SignalInputs::ifd>().writeValue(ScalarT{ifd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -226,7 +199,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Maxex2<scalar_type, index_type>::setSignalIndices()
@@ -234,15 +207,8 @@ namespace GridKit
         const auto EFD = static_cast<size_t>(Maxex2ExternalVariables::EFD);
         const auto IFD = static_cast<size_t>(Maxex2ExternalVariables::IFD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
+        ws_indices_[EFD] = ports_.in.template get<Maxex2SignalInputs::efd>().signalVariableIndex();
+        ws_indices_[IFD] = ports_.in.template get<Maxex2SignalInputs::ifd>().signalVariableIndex();
 
         return 0;
       }
@@ -258,17 +224,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[EFD] = efd_set_;
-        ws[IFD] = ifd_set_;
-
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Maxex2SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
+        ws[EFD] = ports_.in.template get<Maxex2SignalInputs::efd>().readSignal();
+        ws[IFD] = ports_.in.template get<Maxex2SignalInputs::ifd>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -339,7 +296,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -348,9 +305,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Maxex2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Maxex2");
+        const Model::InitialValueReader initial_values(data, "Maxex2");
+        const Model::ParameterReader    reader(data, "Maxex2");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
 
         EorIField_  = reader.readBool(Params::EorIField).value_or(EorIField_);
         FieldRated_ = reader.readReal(Params::FieldRated).value_or(FieldRated_);

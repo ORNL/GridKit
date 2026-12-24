@@ -103,8 +103,6 @@ namespace GridKit
       /**
        * @brief Validate the VAR2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Var2<scalar_type, index_type>::initialize()
@@ -151,8 +149,7 @@ namespace GridKit
         const auto QT   = static_cast<size_t>(Var2InternalVariables::QT);
         const auto VREF = static_cast<size_t>(Var2InternalVariables::VREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Var2: cannot initialize with invalid configuration\n";
           return 1;
@@ -160,58 +157,37 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vref = static_cast<RealT>(y[VREF]);
-        const RealT vtr  = static_cast<RealT>(Vr());
-        const RealT vti  = static_cast<RealT>(Vi());
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT vref{vref_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Var2SignalInputs::ir>())
+        if (ports_.in.template get<Var2SignalInputs::vuel>().connected())
         {
-          ir_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Var2SignalInputs::ii>())
+        if (ports_.in.template get<Var2SignalInputs::voel>().connected())
         {
-          ii_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Var2SignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        Voa_   = static_cast<RealT>(voel - EPSLIM_);
+        Vrefi_ = static_cast<RealT>(vref);
+        Vua_   = static_cast<RealT>(std::max(static_cast<RealT>(vuel), ZERO<RealT>) + EPSLIM_);
 
-        if (auto port = ports_.in.template get<Var2SignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        y[XI]   = ZERO<RealT>;
+        y[QT]   = vti * ir - vtr * ii;
+        y[VREF] = vref_;
 
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(vref) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Var2: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT xi = ZERO<RealT>;
-        const RealT qt = vti * ir - vtr * ii;
-        Vrefi_         = vref;
-        Vua_           = std::max(vuel, ZERO<RealT>) + EPSLIM_;
-        Voa_           = voel - EPSLIM_;
-
-        y[XI] = xi;
-        y[QT] = qt;
-
-        qref_set_ = this->toSystemBase(qt);
-        if (auto port = ports_.in.template get<Var2SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
+        ports_.in.template get<Var2SignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Var2SignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Var2SignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Var2SignalInputs::voel>().writeValue(ScalarT{voel_});
+        ports_.in.template get<Var2SignalInputs::qref>().writeValue(ScalarT{qref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -249,7 +225,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Var2<scalar_type, index_type>::setSignalIndices()
@@ -260,27 +236,11 @@ namespace GridKit
         const auto VOEL = static_cast<size_t>(Var2ExternalVariables::VOEL);
         const auto QREF = static_cast<size_t>(Var2ExternalVariables::QREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Var2SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]   = ports_.in.template get<Var2SignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<Var2SignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Var2SignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Var2SignalInputs::voel>().signalVariableIndex();
+        ws_indices_[QREF] = ports_.in.template get<Var2SignalInputs::qref>().signalVariableIndex();
 
         return 0;
       }
@@ -299,32 +259,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<Var2SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Var2SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
+        ws[IR]   = ports_.in.template get<Var2SignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<Var2SignalInputs::ii>().readSignal();
+        ws[VUEL] = ports_.in.template get<Var2SignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Var2SignalInputs::voel>().readSignal();
+        ws[QREF] = ports_.in.template get<Var2SignalInputs::qref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -411,7 +350,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -420,9 +359,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Var2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Var2");
+        const Model::InitialValueReader initial_values(data, "Var2");
+        const Model::ParameterReader    reader(data, "Var2");
+
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        qref_ = initial_values.readReal(InitialValue::qref).value_or(qref_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         VITmin_  = reader.readNonNegative(Params::VITmin).value_or(VITmin_);

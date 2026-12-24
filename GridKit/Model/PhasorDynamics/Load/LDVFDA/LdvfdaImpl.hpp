@@ -88,8 +88,6 @@ namespace GridKit
     /**
      * @brief Validate the LDVFDA configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -108,9 +106,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldvfda<scalar_type, index_type>::initialize()
@@ -123,8 +121,7 @@ namespace GridKit
       const auto IR   = static_cast<size_t>(LdvfdaInternalVariables::IR);
       const auto II   = static_cast<size_t>(LdvfdaInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldvfda: cannot initialize with invalid configuration\n";
         return 1;
@@ -132,90 +129,46 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      ret = ec > V1_;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial voltage must be above V1\n";
-        return 1;
-      }
-
-      RealT qinit = q;
+      // The load base is the initial apparent power
+      const ScalarT pinit = -(vr * ir + vi * ii);
+      const ScalarT qtot  = -(vi * ir - vr * ii);
+      ScalarT       qinit = qtot;
       if (Pfinit_ > ZERO<RealT>)
       {
-        qinit = p * std::sqrt(ONE<RealT> - Pfinit_ * Pfinit_) / Pfinit_;
+        qinit = pinit * std::sqrt(ONE<RealT> - Pfinit_ * Pfinit_) / Pfinit_;
       }
-
-      ret = qinit >= ZERO<RealT>;
-      if (!ret)
+      if (pinit <= ZERO<RealT>)
       {
-        Log::error() << "Ldvfda: initial reactive power must not be supplied to the bus unless Pfinit is set\n";
+        Log::error() << "Ldvfda: the load base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(std::hypot(static_cast<RealT>(pinit), static_cast<RealT>(qinit)) * va_system_base_));
+      const ScalarT pload = this->toComponentBase(pinit);
+      const ScalarT qload = this->toComponentBase(qinit);
 
-      this->setComponentBase(std::hypot(p, qinit) * va_system_base_);
-      const RealT p0   = this->toComponentBase(p);
-      const RealT q0   = this->toComponentBase(qinit);
-      Phi_             = Pmax_ * p0;
-      Qhi_             = Qmax_ * q0;
-      Bsh_             = this->toComponentBase(q - qinit) / (ec * ec);
-      const RealT xp   = ec;
-      const RealT xq   = ec;
-      const RealT mult = Math::linseg(ec, V0_, V1_, ONE<RealT>);
+      const ScalarT mult = Math::linseg(ec, V0_, V1_, ONE<RealT>);
+      Phi_               = static_cast<RealT>(Pmax_ * pload);
+      Pref_              = static_cast<RealT>(pload / mult);
+      const ScalarT p    = mult * Math::clamp(Pref_, ZERO<RealT>, Phi_);
+      const ScalarT vg   = Math::max(ec, V0_);
+      Qhi_               = static_cast<RealT>(Qmax_ * qload);
+      Qref_              = static_cast<RealT>(qload / mult);
+      const ScalarT q    = mult * Math::clamp(Qref_, ZERO<RealT>, Qhi_);
+      Bsh_               = static_cast<RealT>(this->toComponentBase(qtot - qinit) / (ec * ec));
 
-      ret = p0 / mult < Phi_;
-      if (!ret)
-      {
-        Log::error() << "Ldvfda: initial voltage is too close to V1\n";
-        return 1;
-      }
-
-      const RealT vg = Math::max(ec, V0_);
-      Pref_          = inverseClamp(p0 / mult, ZERO<RealT>, Phi_);
-      Qref_          = ZERO<RealT>;
-      if (q0 > ZERO<RealT>)
-      {
-        Qref_ = inverseClamp(q0 / mult, ZERO<RealT>, Qhi_);
-      }
-      const RealT g = p0 / (vg * vg);
-      const RealT b = q0 / (vg * vg);
-
-      y[XP]   = xp;
-      y[XQ]   = xq;
+      y[XP]   = ec;
+      y[XQ]   = ec;
       y[MULT] = mult;
-      y[G]    = g;
-      y[B]    = b;
-      y[IR]   = ir;
-      y[II]   = ii;
+      y[G]    = p / (vg * vg);
+      y[B]    = q / (vg * vg);
+      y[IR]   = ir_;
+      y[II]   = ii_;
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -383,24 +336,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Invert the smooth clamp strictly inside its limits
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Smooth-clamp output strictly between the limits.
-     * @param[in] lower Lower limit.
-     * @param[in] upper Upper limit.
-     * @return Input whose smooth-clamp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Ldvfda<scalar_type, index_type>::RealT Ldvfda<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -415,8 +351,9 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Ldvfda");
       const Model::ParameterReader    reader(data, "Ldvfda");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+
       K1_     = reader.readReal(Params::K1).value_or(K1_);
       T1_     = reader.readNonNegative(Params::T1).value_or(T1_);
       K2_     = reader.readReal(Params::K2).value_or(K2_);

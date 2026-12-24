@@ -94,8 +94,6 @@ namespace GridKit
     /**
      * @brief Validate the BPATYPELB configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -119,9 +117,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Bpatypelb<scalar_type, index_type>::initialize()
@@ -129,8 +127,7 @@ namespace GridKit
       const auto IR = static_cast<size_t>(BpatypelbInternalVariables::IR);
       const auto II = static_cast<size_t>(BpatypelbInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Bpatypelb: cannot initialize with invalid configuration\n";
         return 1;
@@ -138,51 +135,25 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<BpatypelbSignalInputs::freq>())
-      {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
+      const ScalarT fp = LDP_ * (freq - ONE<RealT>);
+      const ScalarT v2 = vr * vr + vi * vi;
+      const ScalarT kp = (P1_ * v2 + P2_ * ec + P3_) * (ONE<RealT> + fp);
+      Pload_           = static_cast<RealT>(-(vr * ir + vi * ii) / kp);
+      const ScalarT fq = LDQ_ * (freq - ONE<RealT>);
+      const ScalarT kq = (Q1_ * v2 + Q2_ * ec + Q3_) * (ONE<RealT> + fq);
+      Qload_           = static_cast<RealT>(-(vi * ir - vr * ii) / kq);
 
-      const RealT freq = static_cast<RealT>(freq_set_);
+      y[IR] = ir_;
+      y[II] = ii_;
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Bpatypelb: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Bpatypelb: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT v2 = ec * ec;
-      const RealT fp = LDP_ * (freq - ONE<RealT>);
-      const RealT fq = LDQ_ * (freq - ONE<RealT>);
-      const RealT kp = (P1_ * v2 + P2_ * ec + P3_) * (ONE<RealT> + fp);
-      const RealT kq = (Q1_ * v2 + Q2_ * ec + Q3_) * (ONE<RealT> + fq);
-
-      ret = kp > ZERO<RealT> && kq > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Bpatypelb: initial load factors must be positive\n";
-        return 1;
-      }
-
-      Pload_ = -(vr * ir + vi * ii) / kp;
-      Qload_ = -(vi * ir - vr * ii) / kq;
-
-      y[IR] = ir;
-      y[II] = ii;
+      ports_.in.template get<BpatypelbSignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -217,18 +188,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Bpatypelb<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(BpatypelbExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<BpatypelbSignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<BpatypelbSignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -243,12 +210,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<BpatypelbSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<BpatypelbSignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -353,7 +315,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -368,8 +330,10 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Bpatypelb");
       const Model::ParameterReader    reader(data, "Bpatypelb");
 
-      ir_  = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_  = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       P1_  = reader.readReal(Params::P1).value_or(P1_);
       P2_  = reader.readReal(Params::P2).value_or(P2_);
       P3_  = reader.readReal(Params::P3).value_or(P3_);

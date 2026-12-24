@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the ESDC4B configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -146,9 +144,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esdc4b<scalar_type, index_type>::initialize()
@@ -164,8 +162,7 @@ namespace GridKit
         const auto VR   = static_cast<size_t>(Esdc4bInternalVariables::VR);
         const auto EFD  = static_cast<size_t>(Esdc4bInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esdc4b: cannot initialize with invalid configuration\n";
           return 1;
@@ -173,125 +170,45 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT omega{speed_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::speed>())
+        if (ports_.in.template get<Esdc4bSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vs>())
+        if (ports_.in.template get<Esdc4bSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT vs    = static_cast<RealT>(vs_set_);
-        const RealT vuel  = static_cast<RealT>(vuel_set_);
-        const RealT voel  = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ve = efd / (ONE<RealT> + spd_on_ * omega);
-
-        ret = ve >= Vemin_;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: initial exciter voltage is below its minimum\n";
-          return 1;
-        }
-
-        const RealT vr = Ke_ * ve + SB_ * Math::qramp(ve - SA_);
-
-        ret = vr > ec * Vrmin_ && vr < ec * Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: initial amplifier output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xa    = inverseClamp(vr, ec * Vrmin_, ec * Vrmax_);
-        const RealT vlv   = xa / (Ka_ * ec);
-        const RealT lv_on = oel2_ * voel_on_;
-        const RealT hv_on = uel2_ * vuel_on_;
-
-        ret = lv_on == ZERO<RealT> || vlv < voel;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv = inverseMin(vlv, voel, lv_on);
-
-        ret = hv_on == ZERO<RealT> || vhv > vuel;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vpid = inverseMax(vhv, vuel, hv_on);
-
-        ret = vpid > Vrmin_ / Ka_ && vpid < Vrmax_ / Ka_;
-        if (!ret)
-        {
-          Log::error() << "Esdc4b: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT upid  = inverseClamp(vpid, Vrmin_ / Ka_, Vrmax_ / Ka_);
-        RealT       error = ZERO<RealT>;
-        if (Ki_ == ZERO<RealT>)
-        {
-          error = upid / Kp_;
-        }
-        const RealT ev = error;
-        const RealT xi = upid - Kp_ * ev;
-        const RealT xd = ev;
-        const RealT xf = ve;
-        const RealT vc = ec;
+        const ScalarT ve  = efd / (ONE<RealT> + spd_on_ * omega);
+        const ScalarT ev  = vref + vs + (ONE<RealT> - uel2_) * vuel - (ONE<RealT> - oel2_) * voel - ec;
+        const ScalarT vr  = Ke_ * ve + SB_ * Math::qramp(ve - SA_);
+        const ScalarT vlv = vr / (Ka_ * ec);
 
         y[VE]   = ve;
-        y[VC]   = vc;
-        y[XI]   = xi;
-        y[XD]   = xd;
-        y[XA]   = xa;
-        y[XF]   = xf;
+        y[VC]   = ec;
+        y[XI]   = vlv - Kp_ * ev;
+        y[XD]   = ev;
+        y[XA]   = vr;
+        y[XF]   = ve;
         y[EV]   = ev;
-        y[VPID] = vpid;
+        y[VPID] = vlv;
         y[VR]   = vr;
+        y[EFD]  = efd_;
 
-        vref_set_ = ev + vc - vs - (ONE<RealT> - uel2_) * vuel + (ONE<RealT> - oel2_) * voel;
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Esdc4bSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Esdc4bSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Esdc4bSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Esdc4bSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Esdc4bSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -339,7 +256,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Esdc4b<scalar_type, index_type>::setSignalIndices()
@@ -350,27 +267,11 @@ namespace GridKit
         const auto VUEL  = static_cast<size_t>(Esdc4bExternalVariables::VUEL);
         const auto VOEL  = static_cast<size_t>(Esdc4bExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Esdc4bSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[VREF]  = ports_.in.template get<Esdc4bSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]    = ports_.in.template get<Esdc4bSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]  = ports_.in.template get<Esdc4bSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]  = ports_.in.template get<Esdc4bSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -389,32 +290,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
-
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esdc4bSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Esdc4bSignalInputs::speed>().readSignal();
+        ws[VREF]  = ports_.in.template get<Esdc4bSignalInputs::vref>().readSignal();
+        ws[VS]    = ports_.in.template get<Esdc4bSignalInputs::vs>().readSignal();
+        ws[VUEL]  = ports_.in.template get<Esdc4bSignalInputs::vuel>().readSignal();
+        ws[VOEL]  = ports_.in.template get<Esdc4bSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -554,79 +434,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc4b<scalar_type, index_type>::RealT Esdc4b<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc4b<scalar_type, index_type>::RealT Esdc4b<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc4b<scalar_type, index_type>::RealT Esdc4b<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esdc4b<scalar_type, index_type>::RealT Esdc4b<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -635,9 +443,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esdc4b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esdc4b");
+        const Model::InitialValueReader initial_values(data, "Esdc4b");
+        const Model::ParameterReader    reader(data, "Esdc4b");
+
+        efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_  = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);

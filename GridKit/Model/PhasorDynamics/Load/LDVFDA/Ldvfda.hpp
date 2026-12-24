@@ -107,9 +107,6 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Invert the smooth clamp strictly inside its limits.
-      RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
       ScalarT& Vr();
       ScalarT& Vi();
       ScalarT& Ir();

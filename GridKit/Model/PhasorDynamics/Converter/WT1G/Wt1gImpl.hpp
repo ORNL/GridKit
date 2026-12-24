@@ -11,7 +11,6 @@
 #include <format>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -123,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the WT1G configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -154,9 +151,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt1g<scalar_type, index_type>::initialize()
@@ -172,8 +169,7 @@ namespace GridKit
         const auto PBR = static_cast<size_t>(Wt1gInternalVariables::PBR);
         const auto QBR = static_cast<size_t>(Wt1gInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt1g: cannot initialize with invalid configuration\n";
           return 1;
@@ -181,123 +177,31 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
+        const ScalarT omega{speed_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Wt1g: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT igi = this->toComponentBase(ii) + bsh_ * vr;
+        const ScalarT igr = this->toComponentBase(ir) - bsh_ * vi;
+        const ScalarT emi = vi + Ra_ * igi + Ll_ * igr;
+        const ScalarT emr = vr + Ra_ * igr - Ll_ * igi;
+        const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
+        const ScalarT w = w0 * omega;
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt1g: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT p   = this->toComponentBase(pbr);
-
-        ret = p > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt1g: initial active power must be delivered to the bus\n";
-          return 1;
-        }
-
-        RealT zr{ONE<RealT>};
-        RealT zi{ZERO<RealT>};
-        RealT yr{ZERO<RealT>};
-        RealT yi{ZERO<RealT>};
-        RealT emr{vr};
-        RealT emi{vi};
-        RealT igr{ZERO<RealT>};
-        RealT igi{ZERO<RealT>};
-
-        const RealT w0 = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_;
-
-        // Solve the steady-state circuit and return the air-gap voltage magnitude
-        auto circuit = [&](RealT speed, RealT value) -> RealT
-        {
-          const RealT w  = w0 * speed;
-          const RealT k1 = b1_ * w / (a1_ * a1_ + w * w);
-          const RealT k2 = b2_ * w / (a2_ * a2_ + w * w);
-          yr             = value / Lm_ + (k1 + k2) * w;
-          yi             = -(k1 * a1_ + k2 * a2_);
-          zr             = ONE<RealT> + Ll_ * yr + Ra_ * yi;
-          zi             = Ll_ * yi - Ra_ * yr;
-          const RealT z2 = zr * zr + zi * zi;
-          emr            = (vr * zr + vi * zi) / z2;
-          emi            = (vi * zr - vr * zi) / z2;
-          igr            = -(emr * yi + emi * yr);
-          igi            = emr * yr - emi * yi;
-          return std::hypot(emr, emi);
-        };
-
-        auto saturation = [&](RealT em) -> RealT
-        {
-          return ONE<RealT> + SB_ * Math::qramp(em - SA_) / em;
-        };
-
-        // Solve the saturated circuit and return the active power
-        auto power = [&](RealT speed) -> RealT
-        {
-          const RealT bound = TWO<RealT> * saturation(circuit(speed, ONE<RealT>)) - ONE<RealT>;
-          const RealT value = bisect(ONE<RealT>, bound, [&](RealT x)
-                                     { return x - saturation(circuit(speed, x)); });
-          circuit(speed, value);
-          return vr * igr + vi * igi;
-        };
-
-        constexpr RealT step  = static_cast<RealT>(1.0e-3);
-        RealT           upper = step;
-        while (upper < ONE<RealT> && power(upper) < p)
-        {
-          upper += step;
-        }
-
-        ret = upper < ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt1g: initial active power must not exceed the pull-out power\n";
-          return 1;
-        }
-
-        const RealT omega = bisect(upper - step, upper, [&](RealT value)
-                                   { return power(value) - p; });
-        power(omega);
-        Bsh_            = (this->toComponentBase(qbr) - (vi * igr - vr * igi)) / (ec * ec);
-        const RealT w   = w0 * omega;
-        const RealT m1  = a1_ / (a1_ * a1_ + w * w);
-        const RealT m2  = a2_ / (a2_ * a2_ + w * w);
-        const RealT e1r = m1 * (a1_ * emr - w * emi);
-        const RealT e1i = m1 * (a1_ * emi + w * emr);
-        const RealT e2r = m2 * (a2_ * emr - w * emi);
-        const RealT e2i = m2 * (a2_ * emi + w * emr);
-
-        y[E1R] = e1r;
-        y[E1I] = e1i;
-        y[E2R] = e2r;
-        y[E2I] = e2i;
+        y[E1R] = a1_ * (a1_ * emr - w * emi) / (a1_ * a1_ + w * w);
+        y[E1I] = a1_ * (a1_ * emi + w * emr) / (a1_ * a1_ + w * w);
+        y[E2R] = a2_ * (a2_ * emr - w * emi) / (a2_ * a2_ + w * w);
+        y[E2I] = a2_ * (a2_ * emi + w * emr) / (a2_ * a2_ + w * w);
         y[EMR] = emr;
         y[EMI] = emi;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
+        y[IR]  = ir_;
+        y[II]  = ii_;
+        y[PBR] = pbranch_;
+        y[QBR] = qbranch_;
 
-        omega_set_ = omega;
-        if (auto port = ports_.in.template get<Wt1gSignalInputs::speed>())
-        {
-          port.writeValue(omega_set_);
-        }
+        ports_.in.template get<Wt1gSignalInputs::speed>().writeValue(ScalarT{speed_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -341,18 +245,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt1g<scalar_type, index_type>::setSignalIndices()
       {
         const auto OMEGA = static_cast<size_t>(Wt1gExternalVariables::OMEGA);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt1gSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Wt1gSignalInputs::speed>().signalVariableIndex();
 
         return 0;
       }
@@ -367,12 +267,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-
-        if (auto port = ports_.in.template get<Wt1gSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Wt1gSignalInputs::speed>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -469,8 +364,8 @@ namespace GridKit
         f[E2I] = -e2i_dot + a2_ * (emi - e2i) + w0 * omega * e2r;
         f[EMR] = -emr + lsat * (b1_ * e1r + b2_ * e2r + igi);
         f[EMI] = -emi + lsat * (b1_ * e1i + b2_ * e2i - igr);
-        f[IR]  = -this->toComponentBase(ir) + igr + Bsh_ * vi;
-        f[II]  = -this->toComponentBase(ii) + igi - Bsh_ * vr;
+        f[IR]  = -this->toComponentBase(ir) + igr + bsh_ * vi;
+        f[II]  = -this->toComponentBase(ii) + igi - bsh_ * vr;
         f[PBR] = -pbr + vr * ir + vi * ii;
         f[QBR] = -qbr + vi * ir - vr * ii;
 
@@ -506,44 +401,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wt1g<scalar_type, index_type>::RealT Wt1g<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -558,8 +416,13 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Wt1g");
         const Model::ParameterReader    reader(data, "Wt1g");
 
-        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        bsh_     = initial_values.readReal(InitialValue::bsh).value_or(bsh_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         Ls_   = reader.readReal(Params::Ls).value_or(Ls_);
         Lp_   = reader.readReal(Params::Lp).value_or(Lp_);

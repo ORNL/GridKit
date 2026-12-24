@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the BBGOV1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -133,9 +131,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bbgov1<scalar_type, index_type>::initialize()
@@ -149,8 +147,7 @@ namespace GridKit
         const auto P6    = static_cast<size_t>(Bbgov1InternalVariables::P6);
         const auto PMECH = static_cast<size_t>(Bbgov1InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bbgov1: cannot initialize with invalid configuration\n";
           return 1;
@@ -158,64 +155,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT p4    = this->toComponentBase(pmech);
+        const ScalarT p5    = K2_ * p4;
+        const ScalarT pmeas = (ONE<RealT> - inlet_on_) * pelec + inlet_on_ * p4;
 
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Bbgov1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT p4 = this->toComponentBase(pmech);
-
-        ret = p4 > Pmin_ && p4 < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Bbgov1: initial turbine power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT p5    = K2_ * p4;
-        const RealT p6    = K3_ * p5;
-        const RealT xd    = inverseClamp(p4, Pmin_, Pmax_);
-        const RealT xi    = xd / Kd_;
-        const RealT pmeas = (ONE<RealT> - inlet_on_) * pelec + inlet_on_ * p4;
-        const RealT xg    = pmeas;
-        const RealT wdb   = Math::deadband2(Ks_ * omega, -Ks_ * fcut_, Ks_ * fcut_);
-
-        y[XG]    = xg;
+        y[XG]    = pmeas;
         y[PMEAS] = pmeas;
-        y[XI]    = xi;
-        y[XD]    = xd;
+        y[XI]    = p4 / Kd_;
+        y[XD]    = p4;
         y[P4]    = p4;
         y[P5]    = p5;
-        y[P6]    = p6;
+        y[P6]    = K3_ * p5;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(xg + wdb - paux);
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Bbgov1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Bbgov1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Bbgov1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Bbgov1SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -265,7 +224,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bbgov1<scalar_type, index_type>::setSignalIndices()
@@ -275,23 +234,10 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Bbgov1ExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Bbgov1ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Bbgov1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Bbgov1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Bbgov1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Bbgov1SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -309,27 +255,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Bbgov1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Bbgov1SignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Bbgov1SignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<Bbgov1SignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Bbgov1SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -422,24 +351,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bbgov1<scalar_type, index_type>::RealT Bbgov1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -448,9 +360,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bbgov1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bbgov1");
+        const Model::InitialValueReader initial_values(data, "Bbgov1");
+        const Model::ParameterReader    reader(data, "Bbgov1");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         fcut_   = reader.readNonNegative(Params::fcut).value_or(fcut_);

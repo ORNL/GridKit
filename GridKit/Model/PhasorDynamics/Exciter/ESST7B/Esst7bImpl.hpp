@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the ESST7B configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esst7b<scalar_type, index_type>::initialize()
@@ -156,8 +154,7 @@ namespace GridKit
         const auto VPI = static_cast<size_t>(Esst7bInternalVariables::VPI);
         const auto VR  = static_cast<size_t>(Esst7bInternalVariables::VR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esst7b: cannot initialize with invalid configuration\n";
           return 1;
@@ -165,151 +162,49 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
+        const ScalarT vscl{vscl_};
 
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vs>())
+        if (ports_.in.template get<Esst7bSignalInputs::vuel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vuel>())
+        if (ports_.in.template get<Esst7bSignalInputs::voel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT vsum    = vref + vscl + uel1_ * vuel + oel1_ * voel;
+        const ScalarT vlv1    = vsum + oel2_ * voel_on_ * (Math::min(vsum, voel) - vsum);
+        const ScalarT vhv1    = vlv1 + uel2_ * vuel_on_ * (Math::max(vlv1, vuel) - vlv1);
+        const ScalarT vrf     = Math::clamp(vhv1, Vmin_, Vmax_);
+        const ScalarT efd_max = ec * Vrmax_;
+        const ScalarT efd_min = ec * Vrmin_;
+        const ScalarT vp      = Kpa_ * (vrf + vs - ec);
+        const ScalarT xf      = Kia_ * efd;
+        const ScalarT vhv     = Math::max(vp, efd_min - Kh_ * xf);
+        const ScalarT vlv     = Math::min(vhv, efd_max - Kl_ * xf);
 
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vscl>())
-        {
-          vscl_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-        const RealT vscl = static_cast<RealT>(vscl_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel) && std::isfinite(vscl);
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT efd_min = ec * Vrmin_;
-        const RealT efd_max = ec * Vrmax_;
-        const RealT vr      = efd;
-
-        ret = vr > efd_min && vr < efd_max;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vhv2    = inverseClamp(vr, efd_min, efd_max);
-        const RealT uel_out = uel3_ * vuel_on_;
-        const RealT oel_out = oel3_ * voel_on_;
-
-        ret = uel_out == ZERO<RealT> || vhv2 > vuel;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vlv2 = inverseMax(vhv2, vuel, uel_out);
-
-        ret = oel_out == ZERO<RealT> || vlv2 < voel;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vpi    = inverseMin(vlv2, voel, oel_out);
-        const RealT xf     = Kia_ * vr;
-        const RealT xll    = vpi - xf;
-        const RealT vlv    = xll;
-        const RealT vp_min = efd_min - Kh_ * xf;
-        const RealT vp_max = efd_max - Kl_ * xf;
-
-        ret = vlv > vp_min && vlv < vp_max;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial regulator output is outside the gate limits\n";
-          return 1;
-        }
-
-        const RealT vhv = inverseMin(vlv, vp_max, ONE<RealT>);
-
-        ret = vhv > vp_min;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial regulator output is outside the gate limits\n";
-          return 1;
-        }
-
-        const RealT vp  = inverseMax(vhv, vp_min, ONE<RealT>);
-        const RealT vc  = ec;
-        const RealT xg  = vc;
-        const RealT vrf = vp / Kpa_ + vc - vs;
-
-        ret = vrf > Vmin_ && vrf < Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: initial reference signal is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vhv1    = inverseClamp(vrf, Vmin_, Vmax_);
-        const RealT uel_ref = uel2_ * vuel_on_;
-        const RealT oel_ref = oel2_ * voel_on_;
-
-        ret = uel_ref == ZERO<RealT> || vhv1 > vuel;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vlv1 = inverseMax(vhv1, vuel, uel_ref);
-
-        ret = oel_ref == ZERO<RealT> || vlv1 < voel;
-        if (!ret)
-        {
-          Log::error() << "Esst7b: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vsum = inverseMin(vlv1, voel, oel_ref);
-
-        y[VC]  = vc;
-        y[XG]  = xg;
-        y[XLL] = xll;
+        y[EFD] = efd_;
+        y[VC]  = ec;
+        y[XG]  = ec;
+        y[XLL] = vlv;
         y[XF]  = xf;
         y[VRF] = vrf;
-        y[VPI] = vpi;
-        y[VR]  = vr;
+        y[VPI] = vlv + xf;
+        y[VR]  = efd;
 
-        vref_set_ = vsum - vscl - uel1_ * vuel - oel1_ * voel;
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Esst7bSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Esst7bSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Esst7bSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Esst7bSignalInputs::voel>().writeValue(ScalarT{voel_});
+        ports_.in.template get<Esst7bSignalInputs::vscl>().writeValue(ScalarT{vscl_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -355,7 +250,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Esst7b<scalar_type, index_type>::setSignalIndices()
@@ -366,27 +261,11 @@ namespace GridKit
         const auto VOEL = static_cast<size_t>(Esst7bExternalVariables::VOEL);
         const auto VSCL = static_cast<size_t>(Esst7bExternalVariables::VSCL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vscl>())
-        {
-          ws_indices_[VSCL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Esst7bSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Esst7bSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Esst7bSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Esst7bSignalInputs::voel>().signalVariableIndex();
+        ws_indices_[VSCL] = ports_.in.template get<Esst7bSignalInputs::vscl>().signalVariableIndex();
 
         return 0;
       }
@@ -405,32 +284,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-        ws[VSCL] = vscl_set_;
-
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst7bSignalInputs::vscl>())
-        {
-          ws[VSCL] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Esst7bSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Esst7bSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Esst7bSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Esst7bSignalInputs::voel>().readSignal();
+        ws[VSCL] = ports_.in.template get<Esst7bSignalInputs::vscl>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -537,79 +395,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst7b<scalar_type, index_type>::RealT Esst7b<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst7b<scalar_type, index_type>::RealT Esst7b<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst7b<scalar_type, index_type>::RealT Esst7b<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst7b<scalar_type, index_type>::RealT Esst7b<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -618,9 +404,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esst7b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esst7b");
+        const Model::InitialValueReader initial_values(data, "Esst7b");
+        const Model::ParameterReader    reader(data, "Esst7b");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vscl_ = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Kpa_   = reader.readReal(Params::Kpa).value_or(Kpa_);

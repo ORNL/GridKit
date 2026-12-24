@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the ESST2A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -144,9 +142,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esst2a<scalar_type, index_type>::initialize()
@@ -159,8 +157,7 @@ namespace GridKit
         const auto EV  = static_cast<size_t>(Esst2aInternalVariables::EV);
         const auto VB  = static_cast<size_t>(Esst2aInternalVariables::VB);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esst2a: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,111 +165,42 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
 
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ir>())
+        if (ports_.in.template get<Esst2aSignalInputs::vuel>().connected())
         {
-          ir_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vei = Kp_ * vti + Ki_ * ir;
+        const ScalarT ver = Kp_ * vtr - Ki_ * ii;
+        const ScalarT ve  = std::sqrt(ver * ver + vei * vei + ONE<RealT> - src_on_);
+        const ScalarT ev  = vref + vs + uel_sum_ * vuel - ec;
+        const ScalarT vhv = ev + (ONE<RealT> - uel_sum_) * vuel_on_ * (Math::max(Ka_ * ev, Ka_ * vuel) / Ka_ - ev);
 
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel);
-        if (!ret)
-        {
-          Log::error() << "Esst2a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esst2a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd >= ZERO<RealT> && efd <= Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Esst2a: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ver = Kp_ * vtr - Ki_ * ii;
-        const RealT vei = Kp_ * vti + Ki_ * ir;
-        const RealT ve  = std::sqrt(ver * ver + vei * vei + ONE<RealT> - src_on_);
-        const RealT vb  = src_on_ * ve * static_cast<RealT>(rectifier(static_cast<ScalarT>(Kc_ * ifd / ve))) + ONE<RealT> - src_on_;
-
-        ret = vb > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esst2a: initial rectified source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT vr = Ke_ * efd / vb;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esst2a: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT hv_on = (ONE<RealT> - uel_sum_) * vuel_on_;
-
-        ret = hv_on == ZERO<RealT> || vr > Ka_ * vuel;
-        if (!ret)
-        {
-          Log::error() << "Esst2a: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT ev  = inverseMax(vr, Ka_ * vuel, hv_on) / Ka_;
-        const RealT xll = ev;
-        const RealT xf  = efd;
-        const RealT vc  = ec;
-
-        y[VC]  = vc;
-        y[VR]  = vr;
-        y[XF]  = xf;
-        y[XLL] = xll;
+        y[EFD] = efd_;
+        y[VC]  = ec;
+        y[VR]  = std::clamp(static_cast<RealT>(Ka_ * vhv), Vrmin_, Vrmax_);
+        y[XF]  = efd;
+        y[XLL] = ev;
         y[EV]  = ev;
-        y[VB]  = vb;
+        y[VB]  = src_on_ * ve * rectifier(Kc_ * ifd / ve) + ONE<RealT> - src_on_;
 
-        vref_set_ = ev + vc - vs - uel_sum_ * vuel;
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Esst2aSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Esst2aSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Esst2aSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Esst2aSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Esst2aSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Esst2aSignalInputs::vuel>().writeValue(ScalarT{vuel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -318,7 +246,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Esst2a<scalar_type, index_type>::setSignalIndices()
@@ -330,31 +258,12 @@ namespace GridKit
         const auto VS   = static_cast<size_t>(Esst2aExternalVariables::VS);
         const auto VUEL = static_cast<size_t>(Esst2aExternalVariables::VUEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]   = ports_.in.template get<Esst2aSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<Esst2aSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[IFD]  = ports_.in.template get<Esst2aSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Esst2aSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Esst2aSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Esst2aSignalInputs::vuel>().signalVariableIndex();
 
         return 0;
       }
@@ -374,37 +283,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esst2aSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
+        ws[IR]   = ports_.in.template get<Esst2aSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<Esst2aSignalInputs::ii>().readSignal();
+        ws[IFD]  = ports_.in.template get<Esst2aSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<Esst2aSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Esst2aSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Esst2aSignalInputs::vuel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -528,42 +412,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst2a<scalar_type, index_type>::RealT Esst2a<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Esst2a<scalar_type, index_type>::RealT Esst2a<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -572,9 +421,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esst2a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esst2a");
+        const Model::InitialValueReader initial_values(data, "Esst2a");
+        const Model::ParameterReader    reader(data, "Esst2a");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);

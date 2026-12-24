@@ -58,15 +58,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|-------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ifd`  | Input  | Known   | Machine field current
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`voel` | Input  | Known   | Over-excitation limiter input
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|-------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ifd`  | Input  | Known | Machine field current
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`vuel` | Input  | Known | Under-excitation limiter input
+`voel` | Input  | Known | Over-excitation limiter input
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -147,11 +147,12 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input}
 \end{aligned}
 ```
 
@@ -161,25 +162,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_R &\leftarrow \text{clamp}^{-1}(E_\mathrm{fd};\, V_R^{\min} - K_C I_\mathrm{fd}, V_R^{\max} - K_C I_\mathrm{fd}) \\
-  V_I &\leftarrow \dfrac{V_R}{K_A} \\
+  V_C &\leftarrow E_C \\
+  V_I &\leftarrow \text{clamp}(V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C;\, V_I^{\min}, V_I^{\max}) \\
   x_\mathrm{LL} &\leftarrow V_I \\
-  V_C &\leftarrow E_C
+  V_R &\leftarrow K_A\,x_\mathrm{LL}
 \end{aligned}
 ```
-
-Initialization rejects $E_\mathrm{fd}$ or $V_I$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow \text{clamp}^{-1}(V_I;\, V_I^{\min}, V_I^{\max}) + V_C - V_S - s_\mathrm{uel} V_\mathrm{uel} - s_\mathrm{oel} V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -87,8 +87,6 @@ namespace GridKit
     /**
      * @brief Validate the DLIGHT configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -104,9 +102,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Dlight<scalar_type, index_type>::initialize()
@@ -115,8 +113,7 @@ namespace GridKit
       const auto IR  = static_cast<size_t>(DlightInternalVariables::IR);
       const auto II  = static_cast<size_t>(DlightInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Dlight: cannot initialize with invalid configuration\n";
         return 1;
@@ -124,40 +121,20 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Dlight: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Dlight: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      ret = ec > Vbreak_;
-      if (!ret)
-      {
-        Log::error() << "Dlight: initial voltage must be above Vbreak\n";
-        return 1;
-      }
-
-      const RealT lit = Math::linseg(ec, Vext_, Vbreak_, ONE<RealT>);
-      Pload_          = -(vr * ir + vi * ii) / (lit * std::pow(ec, Pcoeff_));
-      Qload_          = -(vi * ir - vr * ii) / (lit * std::pow(ec, Qcoeff_));
+      const ScalarT v2  = vr * vr + vi * vi;
+      const ScalarT lit = Math::linseg(std::sqrt(v2), Vext_, Vbreak_, ONE<RealT>);
+      Pload_            = static_cast<RealT>(-(vr * ir + vi * ii) / (lit * std::pow(static_cast<RealT>(ec), Pcoeff_)));
+      Qload_            = static_cast<RealT>(-(vi * ir - vr * ii) / (lit * std::pow(static_cast<RealT>(ec), Qcoeff_)));
 
       y[LIT] = lit;
-      y[IR]  = ir;
-      y[II]  = ii;
+      y[IR]  = ir_;
+      y[II]  = ii_;
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -299,7 +276,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -314,8 +291,9 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Dlight");
       const Model::ParameterReader    reader(data, "Dlight");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+
       Pcoeff_ = reader.readNonNegative(Params::Pcoeff).value_or(Pcoeff_);
       Qcoeff_ = reader.readNonNegative(Params::Qcoeff).value_or(Qcoeff_);
       Vbreak_ = reader.readReal(Params::Vbreak).value_or(Vbreak_);

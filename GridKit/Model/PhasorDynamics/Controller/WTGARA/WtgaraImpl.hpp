@@ -99,8 +99,6 @@ namespace GridKit
       /**
        * @brief Validate the WTGARA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -127,17 +125,16 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgara<scalar_type, index_type>::initialize()
       {
         const auto PMECH = static_cast<size_t>(WtgaraInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgara: cannot initialize with invalid configuration\n";
           return 1;
@@ -145,25 +142,10 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        y[PMECH] = pmech_;
 
-        ret = std::isfinite(pmech);
-        if (!ret)
-        {
-          Log::error() << "Wtgara: initial values must be finite\n";
-          return 1;
-        }
-
-        theta_set_ = Theta_;
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::theta>())
-        {
-          port.writeValue(theta_set_);
-        }
-        pm0_set_ = this->toSystemBase(this->toComponentBase(pmech));
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::pm0>())
-        {
-          port.writeValue(pm0_set_);
-        }
+        ports_.in.template get<WtgaraSignalInputs::theta>().writeValue(ScalarT{theta_});
+        ports_.in.template get<WtgaraSignalInputs::pm0>().writeValue(ScalarT{pm0_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -198,7 +180,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wtgara<scalar_type, index_type>::setSignalIndices()
@@ -206,15 +188,8 @@ namespace GridKit
         const auto THETA = static_cast<size_t>(WtgaraExternalVariables::THETA);
         const auto PM0   = static_cast<size_t>(WtgaraExternalVariables::PM0);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::theta>())
-        {
-          ws_indices_[THETA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::pm0>())
-        {
-          ws_indices_[PM0] = port.signalVariableIndex();
-        }
+        ws_indices_[THETA] = ports_.in.template get<WtgaraSignalInputs::theta>().signalVariableIndex();
+        ws_indices_[PM0]   = ports_.in.template get<WtgaraSignalInputs::pm0>().signalVariableIndex();
 
         return 0;
       }
@@ -230,17 +205,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[THETA] = theta_set_;
-        ws[PM0]   = pm0_set_;
-
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::theta>())
-        {
-          ws[THETA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgaraSignalInputs::pm0>())
-        {
-          ws[PM0] = port.readSignal();
-        }
+        ws[THETA] = ports_.in.template get<WtgaraSignalInputs::theta>().readSignal();
+        ws[PM0]   = ports_.in.template get<WtgaraSignalInputs::pm0>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -297,7 +263,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -306,9 +272,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgara<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgara");
+        const Model::InitialValueReader initial_values(data, "Wtgara");
+        const Model::ParameterReader    reader(data, "Wtgara");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        theta_ = initial_values.readReal(InitialValue::theta).value_or(theta_);
+        pm0_   = initial_values.readReal(InitialValue::pm0).value_or(pm0_);
 
         Ka_      = reader.readReal(Params::Ka).value_or(Ka_);
         Theta_   = reader.readNonNegative(Params::Theta).value_or(Theta_);

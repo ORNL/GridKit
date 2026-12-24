@@ -58,6 +58,8 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
+      speed,      ///< Speed deviation
+      bsh,        ///< Shunt susceptance on component base
     };
 
     /**
@@ -118,6 +120,8 @@ namespace GridKit
             {BpainductionmotoriInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
             {BpainductionmotoriInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {BpainductionmotoriInitialValues::in_service, "boolean", "Initial service status"},
+            {BpainductionmotoriInitialValues::speed, "p.u.", "Speed deviation"},
+            {BpainductionmotoriInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
         }},
     };
 

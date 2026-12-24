@@ -165,9 +165,10 @@ None.
 
 ```math
 \begin{aligned}
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  P_\mathrm{e} &\leftarrow \text{generator electrical power or 0} \\
-  P_\mathrm{branch} &\leftarrow \text{branch active power or 0}
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state generator electrical power on system base} \\
+  P_\mathrm{branch} &\leftarrow \text{state branch active power on system base}
 \end{aligned}
 ```
 
@@ -177,15 +178,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_6, x_5 &\leftarrow u \\
-  x_\mathrm{N1}, x_\mathrm{N2}, x_2, x_4 &\leftarrow 0 \\
-  P^\mathrm{aux} &\leftarrow \dfrac{1}{k_\mathrm{base}}\,\text{clamp}(0;\, L_S^{\min}, L_S^{\max})
+  u &\leftarrow s_1 f + s_2 k_\mathrm{base}P_\mathrm{e} + s_\mathrm{flow} k_\mathrm{base}P_\mathrm{branch} \\
+  x_6 &\leftarrow u \\
+  x_5 &\leftarrow x_6 \\
+  x_\mathrm{N1} &\leftarrow 0 \\
+  x_2 &\leftarrow 0 \\
+  v_1 &\leftarrow 0 \\
+  x_4 &\leftarrow 0 \\
+  x_\mathrm{N2} &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

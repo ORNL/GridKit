@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the IEE2ST configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -134,9 +132,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Iee2st<scalar_type, index_type>::initialize()
@@ -149,8 +147,7 @@ namespace GridKit
         const auto X6  = static_cast<size_t>(Iee2stInternalVariables::X6);
         const auto VSS = static_cast<size_t>(Iee2stInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Iee2st: cannot initialize with invalid configuration\n";
           return 1;
@@ -158,52 +155,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT input1{input1_};
+        const ScalarT input2{input2_};
 
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input1>())
-        {
-          input1_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT v0 = K1_ * input1 + K2_ * input2;
+        const ScalarT v1 = KW_ * (v0 - wo_on_ * v0);
 
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input2>())
-        {
-          input2_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[X1]  = input1;
+        y[X2]  = input2;
+        y[X3]  = v0;
+        y[X4]  = v1;
+        y[X5]  = v1;
+        y[X6]  = v1;
+        y[VSS] = output_;
 
-        const RealT input1 = static_cast<RealT>(input1_set_);
-        const RealT input2 = static_cast<RealT>(input2_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(input1) && std::isfinite(input2);
-        if (!ret)
-        {
-          Log::error() << "Iee2st: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Iee2st: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT x1  = input1;
-        const RealT x2  = input2;
-        const RealT x3  = K1_ * x1 + K2_ * x2;
-        const RealT x4  = KW_ * (x3 - wo_on_ * x3);
-        const RealT x5  = x4;
-        const RealT x6  = x4;
-        const RealT cu  = ONE<RealT> + cu_on_ * (Math::below(ec, Vcu_) - ONE<RealT>);
-        const RealT cl  = ONE<RealT> + cl_on_ * (Math::above(ec, Vcl_) - ONE<RealT>);
-        const RealT vss = cu * cl * Math::clamp(x6, Lsmin_, Lsmax_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[VSS] = vss;
+        ports_.in.template get<Iee2stSignalInputs::input1>().writeValue(ScalarT{input1_});
+        ports_.in.template get<Iee2stSignalInputs::input2>().writeValue(ScalarT{input2_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -251,7 +218,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Iee2st<scalar_type, index_type>::setSignalIndices()
@@ -259,15 +226,8 @@ namespace GridKit
         const auto INPUT1 = static_cast<size_t>(Iee2stExternalVariables::INPUT1);
         const auto INPUT2 = static_cast<size_t>(Iee2stExternalVariables::INPUT2);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input1>())
-        {
-          ws_indices_[INPUT1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input2>())
-        {
-          ws_indices_[INPUT2] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT1] = ports_.in.template get<Iee2stSignalInputs::input1>().signalVariableIndex();
+        ws_indices_[INPUT2] = ports_.in.template get<Iee2stSignalInputs::input2>().signalVariableIndex();
 
         return 0;
       }
@@ -283,17 +243,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT1] = input1_set_;
-        ws[INPUT2] = input2_set_;
-
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input1>())
-        {
-          ws[INPUT1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Iee2stSignalInputs::input2>())
-        {
-          ws[INPUT2] = port.readSignal();
-        }
+        ws[INPUT1] = ports_.in.template get<Iee2stSignalInputs::input1>().readSignal();
+        ws[INPUT2] = ports_.in.template get<Iee2stSignalInputs::input2>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -389,7 +340,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -398,9 +349,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Iee2st<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Iee2st");
+        const Model::InitialValueReader initial_values(data, "Iee2st");
+        const Model::ParameterReader    reader(data, "Iee2st");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input1_ = initial_values.readReal(InitialValue::input1).value_or(input1_);
+        input2_ = initial_values.readReal(InitialValue::input2).value_or(input2_);
 
         K1_    = reader.readReal(Params::K1).value_or(K1_);
         K2_    = reader.readReal(Params::K2).value_or(K2_);

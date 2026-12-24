@@ -36,9 +36,9 @@ converter controls its bus voltage or reactive power inside a current limit.
 - The page is corrected in three places: the sign in its fallback of the
   quadratic equation, the term $V_\mathrm{set} - B$ at the To end for `RDC` =
   0, and the minimum loss, which is in kW.
-- The initial desired currents come from the limited ones by iteration:
-  $\text{limiter}^{-1}$ is the inverse of the equations of $I_{pk}$ and
-  $I_{qk}$.
+- The state file gives `idc` next to the terminal currents. The desired
+  currents start at the terminal currents, so an operating point beyond a
+  current limit is not at rest.
 - The rule $\text{sqrtramp}$ is defined in [Appendix A](#appendix-a-sqrtramp).
 
 ## Block Diagram
@@ -163,13 +163,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port  | Init    | Description
----------|-------|---------|----------------------------------------------------
-`bus1`   | Bus   | Known   | Bus-1 terminal voltage; required
-`bus2`   | Bus   | Known   | Bus-2 terminal voltage; required
-`pref`   | Input | Unknown | Active power reference of the power-controlling end
-`vqref1` | Input | Unknown | Reactive control reference of bus 1
-`vqref2` | Input | Unknown | Reactive control reference of bus 2
+Name     | Port  | Init  | Description
+---------|-------|-------|----------------------------------------------------
+`bus1`   | Bus   | Known | Bus-1 terminal voltage; required
+`bus2`   | Bus   | Known | Bus-2 terminal voltage; required
+`pref`   | Input | Known | Active power reference of the power-controlling end
+`vqref1` | Input | Known | Reactive control reference of bus 1
+`vqref2` | Input | Known | Reactive control reference of bus 2
 
 ## Model Variables
 
@@ -354,8 +354,12 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`min`](../../../../Commo
 \begin{aligned}
   V_{r1}, V_{i1} &\leftarrow \text{voltage of bus 1} \\
   V_{r2}, V_{i2} &\leftarrow \text{voltage of bus 2} \\
-  I_{r1}, I_{i1} &\leftarrow \text{current into bus 1 of the state file} \\
-  I_{r2}, I_{i2} &\leftarrow \text{current into bus 2 of the state file}
+  I_{r1}, I_{i1} &\leftarrow \text{state current into bus 1 on system base} \\
+  I_{r2}, I_{i2} &\leftarrow \text{state current into bus 2 on system base} \\
+  I_\mathrm{dc} &\leftarrow \text{state DC current from bus 1 to bus 2} \\
+  P^\mathrm{ref} &\leftarrow \text{state active power reference of the power-controlling end on system base} \\
+  X_1^\mathrm{ref} &\leftarrow \text{state reactive control reference of bus 1} \\
+  X_2^\mathrm{ref} &\leftarrow \text{state reactive control reference of bus 2}
 \end{aligned}
 ```
 
@@ -365,65 +369,60 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_{T1} &\leftarrow \sqrt[4]{E_{C1}^4 + 10^{-8}} \\
-  P_1 &\leftarrow \dfrac{V_{T1}^2}{E_{C1}^2}k_\mathrm{base}(V_{r1}I_{r1} + V_{i1}I_{i1}) \\
-  Q_1 &\leftarrow \dfrac{V_{T1}^2}{E_{C1}^2}k_\mathrm{base}(V_{i1}I_{r1} - V_{r1}I_{i1}) \\
-  V_{T2} &\leftarrow \sqrt[4]{E_{C2}^4 + 10^{-8}} \\
-  P_2 &\leftarrow \dfrac{V_{T2}^2}{E_{C2}^2}\dfrac{k_\mathrm{base}}{k_S}(V_{r2}I_{r2} + V_{i2}I_{i2}) \\
-  Q_2 &\leftarrow \dfrac{V_{T2}^2}{E_{C2}^2}\dfrac{k_\mathrm{base}}{k_S}(V_{i2}I_{r2} - V_{r2}I_{i2}) \\
-  V_{f1} &\leftarrow E_{C1} \\
-  V_{Tr1} &\leftarrow V_{r1} \\
+  I_{q1}^\mathrm{extra} &\leftarrow \text{ramp}(E_{C1} - V_1^{\max}) \\
   V_{Ti1} &\leftarrow V_{i1} \\
-  I_{q1}^\mathrm{extra} &\leftarrow V_1^{\max} - E_{C1} - \text{ramp}^{-1}(V_1^{\max} - E_{C1}) \\
-  I_{p1} &\leftarrow \dfrac{P_1}{V_{T1}} \\
-  I_{q1} &\leftarrow \dfrac{Q_1}{V_{T1}} + I_{q1}^\mathrm{extra} \\
-  I_{pd1}, I_{qd1} &\leftarrow \text{limiter}^{-1}\left(\dfrac{P_1}{V_{T1}}, \dfrac{Q_1}{V_{T1}} + I_{q1}^\mathrm{extra}\right) \\
+  V_{Tr1} &\leftarrow V_{r1} \\
+  V_{T1} &\leftarrow \sqrt[4]{(V_{Tr1}^2 + V_{Ti1}^2)^2 + 10^{-8}} \\
+  I_{q1} &\leftarrow \dfrac{V_{T1}}{E_{C1}^2}k_\mathrm{base}(V_{i1}I_{r1} - V_{r1}I_{i1}) + I_{q1}^\mathrm{extra} \\
+  Q_1 &\leftarrow V_{T1}(I_{q1} - I_{q1}^\mathrm{extra}) \\
+  I_{q2}^\mathrm{extra} &\leftarrow \text{ramp}(E_{C2} - V_2^{\max}) \\
+  V_{Ti2} &\leftarrow V_{i2} \\
+  V_{Tr2} &\leftarrow V_{r2} \\
+  V_{T2} &\leftarrow \sqrt[4]{(V_{Tr2}^2 + V_{Ti2}^2)^2 + 10^{-8}} \\
+  I_{q2} &\leftarrow \dfrac{V_{T2}}{E_{C2}^2}\dfrac{k_\mathrm{base}}{k_S}(V_{i2}I_{r2} - V_{r2}I_{i2}) + I_{q2}^\mathrm{extra} \\
+  Q_2 &\leftarrow V_{T2}(I_{q2} - I_{q2}^\mathrm{extra}) \\
+  V_{f1} &\leftarrow E_{C1} \\
+  I_{p1} &\leftarrow \dfrac{V_{T1}}{E_{C1}^2}k_\mathrm{base}(V_{r1}I_{r1} + V_{i1}I_{i1}) \\
+  I_{pd1} &\leftarrow I_{p1} \\
+  I_{qd1} &\leftarrow I_{q1} \\
+  I_{\mathrm{circ}1} &\leftarrow \text{sqrtramp}\left((I_1^{\max})^2 - (s_{Q1}I_{qd1} + s_{P1}I_{pd1})^2\right) \\
+  a_1 &\leftarrow (1 - m_1)^2I_{pd1}^2 + m_1^2I_{qd1}^2 + 10^{-9} \\
+  b_1 &\leftarrow (1 - m_1)I_{pd1}^2 + m_1 I_{qd1}^2 \\
+  c_1 &\leftarrow I_{pd1}^2 + I_{qd1}^2 - (I_1^{\max})^2 \\
   \lambda_1 &\leftarrow -\dfrac{\text{ramp}(c_1)}{b_1 + \text{sqrtramp}\left(b_1^2 - a_1\,\text{ramp}(c_1)\right) + 10^{-9}} \\
   P_{d1} &\leftarrow V_{T1}I_{pd1} \\
-  q_{\mathrm{raw}1} &\leftarrow \text{clamp}^{-1}(V_{T1}I_{qd1};\, q_1^{\min}, q_1^{\max}) \\
-  u_{Q1} &\leftarrow K_{t1}(q_{\mathrm{raw}1} - V_{T1}I_{qd1}) + K_{tp1}(I_{qd1} - I_{q1}) \\
-  x_{Q1} &\leftarrow q_{\mathrm{raw}1} - u_{Q1} \\
+  u_{Q1} &\leftarrow K_{p1}\left[\left(s_{A1} + (1 - s_{A1})k_\mathrm{base}\right)X_1^\mathrm{ref} - s_{A1}(V_{f1} + D_1 Q_1) - (1 - s_{A1})Q_1\right] \\
+  x_{Q1} &\leftarrow V_{T1}I_{qd1} - u_{Q1} \\
   V_{f2} &\leftarrow E_{C2} \\
-  V_{Tr2} &\leftarrow V_{r2} \\
-  V_{Ti2} &\leftarrow V_{i2} \\
-  I_{q2}^\mathrm{extra} &\leftarrow V_2^{\max} - E_{C2} - \text{ramp}^{-1}(V_2^{\max} - E_{C2}) \\
-  I_{p2} &\leftarrow \dfrac{P_2}{V_{T2}} \\
-  I_{q2} &\leftarrow \dfrac{Q_2}{V_{T2}} + I_{q2}^\mathrm{extra} \\
-  I_{pd2}, I_{qd2} &\leftarrow \text{limiter}^{-1}\left(\dfrac{P_2}{V_{T2}}, \dfrac{Q_2}{V_{T2}} + I_{q2}^\mathrm{extra}\right) \\
+  I_{p2} &\leftarrow \dfrac{V_{T2}}{E_{C2}^2}\dfrac{k_\mathrm{base}}{k_S}(V_{r2}I_{r2} + V_{i2}I_{i2}) \\
+  I_{pd2} &\leftarrow I_{p2} \\
+  I_{qd2} &\leftarrow I_{q2} \\
+  I_{\mathrm{circ}2} &\leftarrow \text{sqrtramp}\left((I_2^{\max})^2 - (s_{Q2}I_{qd2} + s_{P2}I_{pd2})^2\right) \\
+  a_2 &\leftarrow (1 - m_2)^2I_{pd2}^2 + m_2^2I_{qd2}^2 + 10^{-9} \\
+  b_2 &\leftarrow (1 - m_2)I_{pd2}^2 + m_2 I_{qd2}^2 \\
+  c_2 &\leftarrow I_{pd2}^2 + I_{qd2}^2 - (I_2^{\max})^2 \\
   \lambda_2 &\leftarrow -\dfrac{\text{ramp}(c_2)}{b_2 + \text{sqrtramp}\left(b_2^2 - a_2\,\text{ramp}(c_2)\right) + 10^{-9}} \\
   P_{d2} &\leftarrow V_{T2}I_{pd2} \\
-  q_{\mathrm{raw}2} &\leftarrow \text{clamp}^{-1}(V_{T2}I_{qd2};\, q_2^{\min}, q_2^{\max}) \\
-  u_{Q2} &\leftarrow K_{t2}(q_{\mathrm{raw}2} - V_{T2}I_{qd2}) + K_{tp2}(I_{qd2} - I_{q2}) \\
-  x_{Q2} &\leftarrow q_{\mathrm{raw}2} - u_{Q2} \\
+  u_{Q2} &\leftarrow K_{p2}\left[\left(s_{A2} + (1 - s_{A2})\dfrac{k_\mathrm{base}}{k_S}\right)X_2^\mathrm{ref} - s_{A2}(V_{f2} + D_2 Q_2) - (1 - s_{A2})Q_2\right] \\
+  x_{Q2} &\leftarrow V_{T2}I_{qd2} - u_{Q2} \\
   P_\mathrm{ord} &\leftarrow s_F P_{d1} + (1 - s_F)k_S P_{d2} \\
-  I_\mathrm{dc} &\leftarrow \text{root of } -P_\mathrm{ord} + k_U I_\mathrm{dc} - k_R I_\mathrm{dc}^2 - \dfrac{L_p(I_\mathrm{dc})}{S^\mathrm{base}} = 0 \\
   P_v &\leftarrow s_F k_S P_{d2} + (1 - s_F)P_{d1} \\
-  \Delta P &\leftarrow P_v + k_U I_\mathrm{dc} + \dfrac{L_v(I_\mathrm{dc})}{S^\mathrm{base}} \\
-  I_\mathrm{t} &\leftarrow \text{root of } -P_{Lv} + \Delta P - k_U I_\mathrm{t} - \dfrac{L_v(I_\mathrm{t})}{S^\mathrm{base}} = 0 \\
+  I_\mathrm{t} &\leftarrow I_\mathrm{dc} \\
   P_\mathrm{t} &\leftarrow k_U I_\mathrm{t} - k_R I_\mathrm{t}^2 - \dfrac{L_p(I_\mathrm{t})}{S^\mathrm{base}} \\
-  P_\mathrm{main} &\leftarrow \text{root of } s_\mathrm{main}P_\mathrm{main} + (1 - s_\mathrm{main})P_\mathrm{in} - P_\mathrm{ord} = 0 \\
+  P_{L1} &\leftarrow V_{T1}I_{p1} \\
+  P_{L2} &\leftarrow k_S V_{T2}I_{p2} \\
+  P_{Lp} &\leftarrow s_F P_{L1} + (1 - s_F)P_{L2} \\
+  s_\mathrm{both} &\leftarrow \text{sigmoid}(|P_\mathrm{t}| - |P_{Lp}|) \\
+  g_1 &\leftarrow \text{sigmoid}\left(\sqrt{(1 - s_{P1})I_{qd1}^2 + I_{pd1}^2 + 10^{-12}} - I_1^{\max}\right) \\
+  g_2 &\leftarrow \text{sigmoid}\left(\sqrt{(1 - s_{P2})I_{qd2}^2 + I_{pd2}^2 + 10^{-12}} - I_2^{\max}\right) \\
+  g_p &\leftarrow s_F g_1 + (1 - s_F)g_2 \\
+  g_v &\leftarrow s_F g_2 + (1 - s_F)g_1 \\
+  P_\mathrm{main} &\leftarrow k_\mathrm{base}P^\mathrm{ref} \\
   P_\mathrm{in} &\leftarrow (1 - g_p)(1 - g_v)P_\mathrm{main} + g_p(1 - g_v)P_{Lp} + (1 - g_p)g_v P_\mathrm{t} + g_p g_v\left[s_\mathrm{both}P_{Lp} + (1 - s_\mathrm{both})P_\mathrm{t}\right] \\
-  P_\mathrm{lim} &\leftarrow P_\mathrm{in}
+  P_\mathrm{lim} &\leftarrow P_\mathrm{in} \\
+  \Delta P &\leftarrow P_v + k_U I_\mathrm{dc} + \dfrac{L_v(I_\mathrm{dc})}{S^\mathrm{base}}
 \end{aligned}
 ```
-
-Initialization rejects an active power of the voltage-controlling end that
-contradicts the losses, a power beyond the maximum transfer of the DC line, a
-converter current at or above $I_k^{\max}$, a reactive control output outside
-$(q_k^{\min}, q_k^{\max})$, and a voltage at or above $V_k^{\max}$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{P_\mathrm{main}}{k_\mathrm{base}} \\
-  X_1^\mathrm{ref} &\leftarrow \dfrac{s_{A1}(V_{f1} + D_1 Q_1) + (1 - s_{A1})Q_1 + u_{Q1}/K_{p1}}{s_{A1} + (1 - s_{A1})k_\mathrm{base}} \\
-  X_2^\mathrm{ref} &\leftarrow \dfrac{s_{A2}(V_{f2} + D_2 Q_2) + (1 - s_{A2})Q_2 + u_{Q2}/K_{p2}}{s_{A2} + (1 - s_{A2})\dfrac{k_\mathrm{base}}{k_S}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

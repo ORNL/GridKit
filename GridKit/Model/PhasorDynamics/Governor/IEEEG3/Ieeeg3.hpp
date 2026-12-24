@@ -112,12 +112,13 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Tg_{static_cast<RealT>(0.2)};
         RealT Tp_{static_cast<RealT>(0.04)};
         RealT Uo_{static_cast<RealT>(0.1)};
@@ -136,11 +137,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT Tlead_{ZERO<RealT>};
         RealT Tlag_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

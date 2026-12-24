@@ -6,8 +6,8 @@ low-pressure shaft outputs.
 
 ## Notes
 
-- The steady state follows from `pmech`. The machine on `pmechlp` must be
-  dispatched at $K_\mathrm{LP} / K_\mathrm{HP}$ of that power.
+- At rest `pmechlp` relates to `pmech` as $K_2 + K_4 + K_6 + K_8$ to $K_1 + K_3
+  + K_5 + K_7$, so the two machines must be dispatched in this ratio.
 - The deadband hysteresis `Err` and the backlash `db2pu` are not modeled and
   must be zero.
 
@@ -90,7 +90,6 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{T^\mathrm{rate}} \\
   K_\mathrm{HP} &= K_1 + K_3 + K_5 + K_7 \\
-  K_\mathrm{LP} &= K_2 + K_4 + K_6 + K_8 \\
   N_\mathrm{GV}(x) &= \begin{cases} x & \text{all curve points zero} \\
   P_\mathrm{GV}^{(1)} + \displaystyle\sum_{k=1}^{4} \text{linseg}\left(x;\, G_V^{(k)}, G_V^{(k+1)}, P_\mathrm{GV}^{(k+1)} - P_\mathrm{GV}^{(k)}\right) & \text{otherwise} \end{cases} \\
   P_\mathrm{v}^{\min}, P_\mathrm{v}^{\max} &= \text{valve limits after } I_\mathrm{block}\text{, set by initialization}
@@ -99,13 +98,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|------------------------------------------------
-`speed`   | Input  | Known   | Machine speed deviation
-`pref`    | Input  | Unknown | Active-power reference
-`paux`    | Input  | Known   | Auxiliary power input
-`pmech`   | Output | Known   | High-pressure mechanical power output; required
-`pmechlp` | Output | Unknown | Low-pressure mechanical power output
+Name      | Port   | Init  | Description
+----------|--------|-------|------------------------------------------------
+`speed`   | Input  | Known | Machine speed deviation
+`pref`    | Input  | Known | Active-power reference
+`paux`    | Input  | Known | Auxiliary power input
+`pmech`   | Output | Known | High-pressure mechanical power output; required
+`pmechlp` | Output | Known | Low-pressure mechanical power output
 
 ## Model Variables
 
@@ -188,9 +187,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{state high-pressure mechanical power} \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{state low-pressure mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -200,32 +201,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{GV} &\leftarrow \dfrac{k_\mathrm{base}}{K_\mathrm{HP}} P_\mathrm{m}^\mathrm{HP} \\
-  P_\mathrm{v} &\leftarrow N_\mathrm{GV}^{-1}(P_\mathrm{GV}) \\
-  P_\mathrm{v}^{\min} &\leftarrow \begin{cases} P_\mathrm{v} & P^{\min} = 0,\ I_\mathrm{block} \in \{1, 3\} \\ P^{\min} & \text{otherwise} \end{cases} \\
-  P_\mathrm{v}^{\max} &\leftarrow \begin{cases} P_\mathrm{v} & P^{\max} = 0,\ I_\mathrm{block} \in \{2, 3\} \\ P^{\max} & \text{otherwise} \end{cases} \\
-  P_4 &\leftarrow P_\mathrm{GV} \\
-  P_5 &\leftarrow P_\mathrm{GV} \\
-  P_6 &\leftarrow P_\mathrm{GV} \\
-  P_7 &\leftarrow P_\mathrm{GV} \\
-  P_\mathrm{m}^\mathrm{LP} &\leftarrow \dfrac{K_\mathrm{LP}}{k_\mathrm{base}} P_\mathrm{GV} \\
-  x_\mathrm{LL} &\leftarrow \text{deadband1}(K\omega;\, -K D_1, K D_1)
+  \omega_\mathrm{db} &\leftarrow \text{deadband1}(K\omega;\, -K D_1, K D_1) \\
+  x_\mathrm{LL} &\leftarrow \omega_\mathrm{db} \\
+  C_\mathrm{v} &\leftarrow x_\mathrm{LL} \\
+  P_c &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - x_\mathrm{LL} \\
+  P_\mathrm{v}^{\max} &\leftarrow \begin{cases} \max(P_c, P^{\min}) & P^{\max} = 0,\ I_\mathrm{block} \in \{2, 3\} \\ P^{\max} & \text{otherwise} \end{cases} \\
+  P_\mathrm{v}^{\min} &\leftarrow \begin{cases} \min(P_c, P_\mathrm{v}^{\max}) & P^{\min} = 0,\ I_\mathrm{block} \in \{1, 3\} \\ P^{\min} & \text{otherwise} \end{cases} \\
+  P_\mathrm{v} &\leftarrow \min\left(\max\left(P_c, P_\mathrm{v}^{\min}\right), P_\mathrm{v}^{\max}\right) \\
+  P_4 &\leftarrow N_\mathrm{GV}(P_\mathrm{v}) \\
+  P_5 &\leftarrow P_4 \\
+  P_6 &\leftarrow P_5 \\
+  P_7 &\leftarrow P_6
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{GV}$ outside the gain curve and
-$P_\mathrm{v}$ outside $[P_\mathrm{v}^{\min}, P_\mathrm{v}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{v} + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o})\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A valve outside its limits starts at the nearest limit.
 
 ## Monitors
 

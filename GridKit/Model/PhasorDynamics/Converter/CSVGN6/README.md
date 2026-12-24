@@ -76,21 +76,20 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
   (D_V^{\min}, D_V^{\max}) &= \begin{cases} (-D_V, D_V) & D_V > 0 \\
-  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases} \\
-  \epsilon_P &= 10^{-6}
+  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Auxiliary voltage signal
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Auxiliary voltage signal
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -185,8 +184,10 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{auxiliary voltage signal or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state auxiliary voltage signal}
 \end{aligned}
 ```
 
@@ -196,30 +197,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  B_\mathrm{svs} &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C^2} - B_\mathrm{bias} \\
   x_1 &\leftarrow E_C \\
-  e_V &\leftarrow \text{root of } B_R' = B_\mathrm{svs} \\
-  x_2 &\leftarrow K_\mathrm{SVS}(e_V + V_S) \\
-  x_3 &\leftarrow y_1 \\
-  B_R &\leftarrow \text{clamp}(x_3;\, K_\mathrm{SVS} V_e^{\min}, K_\mathrm{SVS} V_e^{\max})
+  e_V &\leftarrow V_\mathrm{ref} - x_1 \\
+  y_e &\leftarrow K_\mathrm{SVS}(e_V + V_S) \\
+  x_2 &\leftarrow \min\left(\max\left(y_e, K_\mathrm{SVS} V^{\min}\right), K_\mathrm{SVS} V^{\max}\right) \\
+  y_1 &\leftarrow \text{clamp}(\text{leadlag}(y_e, x_2; T_{s2}, T_{s3});\, K_\mathrm{SVS} V^{\min}, K_\mathrm{SVS} V^{\max}) \\
+  x_3 &\leftarrow \min\left(\max\left(y_1, K_\mathrm{SVS} V_e^{\min}\right), K_\mathrm{SVS} V_e^{\max}\right) \\
+  B_R &\leftarrow \text{clamp}(\text{leadlag}(y_1, x_3; T_{s4}, T_{s5});\, K_\mathrm{SVS} V_e^{\min}, K_\mathrm{SVS} V_e^{\max}) \\
+  s^{\max} &\leftarrow \text{sigmoid}(K_\mathrm{SVS}(e_V - D_V^{\max})) \\
+  s^{\min} &\leftarrow \text{sigmoid}(K_\mathrm{SVS}(D_V^{\min} - e_V)) \\
+  B_R' &\leftarrow B_R + s^{\max}\left[B_p^{\max} + K_\mathrm{SD}(e_V - D_V) - B_R\right] + s^{\min}(B_p^{\min} - B_R) \\
+  B_\mathrm{svs} &\leftarrow \min\left(\max\left(B_R', B^{\min}\right), B^{\max}\right)
 \end{aligned}
 ```
 
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$B_\mathrm{svs}$ outside its limits, and $e_V$ outside the fast override
-thresholds.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + x_1
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

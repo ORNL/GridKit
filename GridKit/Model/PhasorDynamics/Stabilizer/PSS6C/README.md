@@ -191,8 +191,9 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -203,21 +204,20 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   c_1 &\leftarrow \text{clamp}(k_\mathrm{base} P_\mathrm{e};\, V_\mathrm{SI1}^{\min}, V_\mathrm{SI1}^{\max}) \\
-  c_2 &\leftarrow \text{clamp}(\omega;\, V_\mathrm{SI2}^{\min}, V_\mathrm{SI2}^{\max}) \\
   x_2 &\leftarrow c_1 \\
-  x_3, x_5 &\leftarrow K_{S2} c_2 \\
+  c_2 &\leftarrow \text{clamp}(\omega;\, V_\mathrm{SI2}^{\min}, V_\mathrm{SI2}^{\max}) \\
+  x_3 &\leftarrow K_{S2} c_2 \\
   x_4 &\leftarrow K_{S1} x_2 \\
-  x_1 &\leftarrow x_2 - x_4 \\
-  x_6, x_7, x_8, x_9 &\leftarrow 0 \\
+  x_5 &\leftarrow x_3 \\
+  v_1 &\leftarrow x_2 - x_4 - \dfrac{M_\mathrm{acc}}{T_4}(x_3 - x_5) \\
+  x_1 &\leftarrow v_1 \\
   x_{10} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  g_P &\leftarrow 1 + s_P\left[\text{above}(x_{10};\, P^\mathrm{on}) - 1\right] \\
-  V_\mathrm{ss} &\leftarrow g_P\,\text{clamp}(0;\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max})
+  x_6 &\leftarrow 0 \\
+  x_7 &\leftarrow 0 \\
+  x_8 &\leftarrow 0 \\
+  x_9 &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

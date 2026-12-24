@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the ST1C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -147,9 +145,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int St1c<scalar_type, index_type>::initialize()
@@ -166,8 +164,7 @@ namespace GridKit
         const auto VLV3 = static_cast<size_t>(St1cInternalVariables::VLV3);
         const auto EFD  = static_cast<size_t>(St1cInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "St1c: cannot initialize with invalid configuration\n";
           return 1;
@@ -175,200 +172,66 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
+        const ScalarT vscl{vscl_};
+        const ScalarT vscluel{vscluel_};
+        const ScalarT vscloel{vscloel_};
 
-        if (auto port = ports_.in.template get<St1cSignalInputs::ifd>())
+        if (ports_.in.template get<St1cSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<St1cSignalInputs::vs>())
+        if (ports_.in.template get<St1cSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<St1cSignalInputs::vuel>())
+        if (ports_.in.template get<St1cSignalInputs::vscluel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vscluel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<St1cSignalInputs::voel>())
+        if (ports_.in.template get<St1cSignalInputs::vscloel>().connected())
         {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
+          vscloel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscl>())
-        {
-          vscl_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscluel>())
-        {
-          vscluel_set_ = static_cast<RealT>(port.readSignal());
-          vscluel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscloel>())
-        {
-          vscloel_set_ = static_cast<RealT>(port.readSignal());
-          vscloel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd     = static_cast<RealT>(ifd_set_);
-        const RealT vs      = static_cast<RealT>(vs_set_);
-        const RealT vuel    = static_cast<RealT>(vuel_set_);
-        const RealT voel    = static_cast<RealT>(voel_set_);
-        const RealT vscl    = static_cast<RealT>(vscl_set_);
-        const RealT vscluel = static_cast<RealT>(vscluel_set_);
-        const RealT vscloel = static_cast<RealT>(vscloel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel) && std::isfinite(vscl) && std::isfinite(vscluel) && std::isfinite(vscloel);
-        if (!ret)
-        {
-          Log::error() << "St1c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "St1c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT efd_max = ec * Vrmax_ - Kc_ * ifd;
-        const RealT efd_min = ec * Vrmin_;
-
-        ret = efd > efd_min && efd < efd_max;
-        if (!ret)
-        {
-          Log::error() << "St1c: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vlv3     = inverseMin(inverseMax(efd, efd_min, ONE<RealT>), efd_max, ONE<RealT>);
-        const RealT sclo_on3 = scl3_ * vscloel_on_;
-        const RealT oel_on3  = oel3_ * voel_on_;
-
-        ret = sclo_on3 == ZERO<RealT> || vlv3 < vscloel;
-        if (!ret)
-        {
-          Log::error() << "St1c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vl3 = inverseMin(vlv3, vscloel, sclo_on3);
-
-        ret = oel_on3 == ZERO<RealT> || vl3 < voel;
-        if (!ret)
-        {
-          Log::error() << "St1c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv3     = inverseMin(vl3, voel, oel_on3);
-        const RealT sclu_on3 = scl3_ * vscluel_on_;
-        const RealT uel_on3  = uel3_ * vuel_on_;
-
-        ret = sclu_on3 == ZERO<RealT> || vhv3 > vscluel;
-        if (!ret)
-        {
-          Log::error() << "St1c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh3 = inverseMax(vhv3, vscluel, sclu_on3);
-
-        ret = uel_on3 == ZERO<RealT> || vh3 > vuel;
-        if (!ret)
-        {
-          Log::error() << "St1c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vsum = inverseMax(vh3, vuel, uel_on3);
-        const RealT va   = vsum - vos2_ * vs + Klr_ * Math::ramp(ifd - Ilr_);
-
-        ret = va >= VaMin_ && va <= VaMax_;
-        if (!ret)
-        {
-          Log::error() << "St1c: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vlv2     = va / Ka_;
-        const RealT xll      = vlv2;
-        const RealT xll1     = xll;
-        const RealT sclo_on2 = scl2_ * vscloel_on_;
-        const RealT oel_on2  = oel2_ * voel_on_;
-
-        ret = sclo_on2 == ZERO<RealT> || vlv2 < vscloel;
-        if (!ret)
-        {
-          Log::error() << "St1c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vl2 = inverseMin(Ka_ * vlv2, Ka_ * vscloel, sclo_on2) / Ka_;
-
-        ret = oel_on2 == ZERO<RealT> || vl2 < voel;
-        if (!ret)
-        {
-          Log::error() << "St1c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv2     = inverseMin(Ka_ * vl2, Ka_ * voel, oel_on2) / Ka_;
-        const RealT sclu_on2 = scl2_ * vscluel_on_;
-        const RealT uel_on2  = uel2_ * vuel_on_;
-
-        ret = sclu_on2 == ZERO<RealT> || vhv2 > vscluel;
-        if (!ret)
-        {
-          Log::error() << "St1c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh2 = inverseMax(Ka_ * vhv2, Ka_ * vscluel, sclu_on2) / Ka_;
-
-        ret = uel_on2 == ZERO<RealT> || vh2 > vuel;
-        if (!ret)
-        {
-          Log::error() << "St1c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vi = inverseMax(Ka_ * vh2, Ka_ * vuel, uel_on2) / Ka_;
-
-        ret = vi > ViMin_ && vi < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "St1c: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xf = vlv3;
-        const RealT vc = ec;
+        const ScalarT vi   = Math::clamp(vref + vos1_ * vs + uel1_ * vuel + oel1_ * voel + scl1_ * vscl - ec, ViMin_, ViMax_);
+        const ScalarT vh2  = vi + uel2_ * vuel_on_ * (Math::max(Ka_ * vi, Ka_ * vuel) / Ka_ - vi);
+        const ScalarT vhv2 = vh2 + scl2_ * vscluel_on_ * (Math::max(Ka_ * vh2, Ka_ * vscluel) / Ka_ - vh2);
+        const ScalarT vl2  = vhv2 + oel2_ * voel_on_ * (Math::min(Ka_ * vhv2, Ka_ * voel) / Ka_ - vhv2);
+        const ScalarT vlv2 = vl2 + scl2_ * vscloel_on_ * (Math::min(Ka_ * vl2, Ka_ * vscloel) / Ka_ - vl2);
+        const ScalarT va{std::clamp(static_cast<RealT>(Ka_ * vlv2), VaMin_, VaMax_)};
+        const ScalarT vsum = va + vos2_ * vs - Klr_ * Math::ramp(ifd - Ilr_);
+        const ScalarT vh3  = vsum + uel3_ * vuel_on_ * (Math::max(vsum, vuel) - vsum);
 
         y[VA]   = va;
-        y[VC]   = vc;
-        y[XLL]  = xll;
-        y[XLL1] = xll1;
-        y[XF]   = xf;
+        y[VC]   = ec;
+        y[XLL]  = vlv2;
+        y[XLL1] = vlv2;
+        y[XF]   = efd;
         y[VI]   = vi;
         y[VHV2] = vhv2;
         y[VLV2] = vlv2;
-        y[VHV3] = vhv3;
-        y[VLV3] = vlv3;
+        y[VHV3] = vh3 + scl3_ * vscluel_on_ * (Math::max(vh3, vscluel) - vh3);
+        y[VLV3] = efd;
+        y[EFD]  = efd_;
 
-        vref_set_ = inverseClamp(vi, ViMin_, ViMax_) + vc - vos1_ * vs - uel1_ * vuel - oel1_ * voel - scl1_ * vscl;
-        if (auto port = ports_.in.template get<St1cSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<St1cSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<St1cSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<St1cSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<St1cSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<St1cSignalInputs::voel>().writeValue(ScalarT{voel_});
+        ports_.in.template get<St1cSignalInputs::vscl>().writeValue(ScalarT{vscl_});
+        ports_.in.template get<St1cSignalInputs::vscluel>().writeValue(ScalarT{vscluel_});
+        ports_.in.template get<St1cSignalInputs::vscloel>().writeValue(ScalarT{vscloel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -414,7 +277,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int St1c<scalar_type, index_type>::setSignalIndices()
@@ -428,39 +291,14 @@ namespace GridKit
         const auto VSCLUEL = static_cast<size_t>(St1cExternalVariables::VSCLUEL);
         const auto VSCLOEL = static_cast<size_t>(St1cExternalVariables::VSCLOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<St1cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscl>())
-        {
-          ws_indices_[VSCL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscluel>())
-        {
-          ws_indices_[VSCLUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscloel>())
-        {
-          ws_indices_[VSCLOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]     = ports_.in.template get<St1cSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<St1cSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]      = ports_.in.template get<St1cSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]    = ports_.in.template get<St1cSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]    = ports_.in.template get<St1cSignalInputs::voel>().signalVariableIndex();
+        ws_indices_[VSCL]    = ports_.in.template get<St1cSignalInputs::vscl>().signalVariableIndex();
+        ws_indices_[VSCLUEL] = ports_.in.template get<St1cSignalInputs::vscluel>().signalVariableIndex();
+        ws_indices_[VSCLOEL] = ports_.in.template get<St1cSignalInputs::vscloel>().signalVariableIndex();
 
         return 0;
       }
@@ -482,47 +320,14 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]     = ifd_set_;
-        ws[VREF]    = vref_set_;
-        ws[VS]      = vs_set_;
-        ws[VUEL]    = vuel_set_;
-        ws[VOEL]    = voel_set_;
-        ws[VSCL]    = vscl_set_;
-        ws[VSCLUEL] = vscluel_set_;
-        ws[VSCLOEL] = vscloel_set_;
-
-        if (auto port = ports_.in.template get<St1cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscl>())
-        {
-          ws[VSCL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscluel>())
-        {
-          ws[VSCLUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<St1cSignalInputs::vscloel>())
-        {
-          ws[VSCLOEL] = port.readSignal();
-        }
+        ws[IFD]     = ports_.in.template get<St1cSignalInputs::ifd>().readSignal();
+        ws[VREF]    = ports_.in.template get<St1cSignalInputs::vref>().readSignal();
+        ws[VS]      = ports_.in.template get<St1cSignalInputs::vs>().readSignal();
+        ws[VUEL]    = ports_.in.template get<St1cSignalInputs::vuel>().readSignal();
+        ws[VOEL]    = ports_.in.template get<St1cSignalInputs::voel>().readSignal();
+        ws[VSCL]    = ports_.in.template get<St1cSignalInputs::vscl>().readSignal();
+        ws[VSCLUEL] = ports_.in.template get<St1cSignalInputs::vscluel>().readSignal();
+        ws[VSCLOEL] = ports_.in.template get<St1cSignalInputs::vscloel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -641,79 +446,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename St1c<scalar_type, index_type>::RealT St1c<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename St1c<scalar_type, index_type>::RealT St1c<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename St1c<scalar_type, index_type>::RealT St1c<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename St1c<scalar_type, index_type>::RealT St1c<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -722,9 +455,21 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void St1c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "St1c");
+        const Model::InitialValueReader initial_values(data, "St1c");
+        const Model::ParameterReader    reader(data, "St1c");
+
+        efd_     = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_     = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_    = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_    = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vscl_    = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        vscluel_ = initial_values.readReal(InitialValue::vscluel).value_or(vscluel_);
+        vscloel_ = initial_values.readReal(InitialValue::vscloel).value_or(vscloel_);
 
         OEL_   = reader.readInteger(Params::OEL).value_or(OEL_);
         UEL_   = reader.readInteger(Params::UEL).value_or(UEL_);

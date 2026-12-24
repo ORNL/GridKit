@@ -78,7 +78,8 @@ Omitted parameters default to the typical value.
   G_V^{(k)} &< G_V^{(k+1)} \quad k \in \{0, \ldots, 4\} \\
   P_\mathrm{GV}^{(k)} &\le P_\mathrm{GV}^{(k+1)} \quad k \in \{0, \ldots, 4\}, \quad P_\mathrm{GV}^{(0)} < P_\mathrm{GV}^{(5)} \\
   G_V^{(0)} &\le G^{\min}, \quad G^{\max} \le G_V^{(5)} \\
-  D_L &\le 0 \le D_H
+  D_L &\le 0 \le D_H \\
+  R_\mathrm{perm} &> 0
 \end{aligned}
 ```
 
@@ -97,12 +98,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -187,9 +188,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -199,30 +201,20 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  H &\leftarrow H_\mathrm{dam} \\
-  g &\leftarrow \text{root of } k_\mathrm{base}P_\mathrm{m} = A_\mathrm{t}H\left(\sqrt{H}\,N_\mathrm{GV}(g) - q_\mathrm{NL}\right) \text{ in } [G^{\min}, G^{\max}] \\
-  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}(g) \\
-  q &\leftarrow \sqrt{H}\,P_\mathrm{GV} \\
-  c &\leftarrow g \\
   \omega_\mathrm{H} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
-  x_\mathrm{n} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega_\mathrm{H};\, -f^\mathrm{sys}D_\omega, f^\mathrm{sys}D_\omega) \\
-  x_\mathrm{f} &\leftarrow 0
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega_\mathrm{H};\, -f^\mathrm{sys}D_\omega, f^\mathrm{sys}D_\omega) \\
+  c &\leftarrow \min\left(\max\left(\dfrac{k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_\mathrm{db}}{R_\mathrm{perm}}, G^{\min}\right), G^{\max}\right) \\
+  g &\leftarrow c \\
+  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}(g) \\
+  x_\mathrm{n} &\leftarrow \omega_\mathrm{db} \\
+  e_\mathrm{f} &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - x_\mathrm{n} - R_\mathrm{perm}c \\
+  x_\mathrm{f} &\leftarrow e_\mathrm{f} \\
+  H &\leftarrow H_\mathrm{dam} \\
+  q &\leftarrow \sqrt{H}\,P_\mathrm{GV}
 \end{aligned}
 ```
 
-Initialization rejects a nonzero initial $\omega$ and a power that no gate in
-$[G^{\min}, G^{\max}]$ gives.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(x_\mathrm{n} + R_\mathrm{perm}c) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A gate outside its limits starts at the nearest limit.
 
 ## Monitors
 

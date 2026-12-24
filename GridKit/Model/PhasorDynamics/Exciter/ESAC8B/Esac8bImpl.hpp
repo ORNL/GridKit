@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the ESAC8B configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -142,9 +140,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Esac8b<scalar_type, index_type>::initialize()
@@ -157,8 +155,7 @@ namespace GridKit
         const auto EV   = static_cast<size_t>(Esac8bInternalVariables::EV);
         const auto VPID = static_cast<size_t>(Esac8bInternalVariables::VPID);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Esac8b: cannot initialize with invalid configuration\n";
           return 1;
@@ -166,83 +163,39 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vs>())
+        if (ports_.in.template get<Esac8bSignalInputs::vuel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vuel>())
+        if (ports_.in.template get<Esac8bSignalInputs::voel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT ev   = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        const ScalarT vr   = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT vpid = vr / Ka_;
 
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Esac8b: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esac8b: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Esac8b: initial field voltage must be nonnegative\n";
-          return 1;
-        }
-
-        const RealT vr = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Esac8b: initial amplifier output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vpid  = vr / Ka_;
-        RealT       error = ZERO<RealT>;
-        if (Kir_ == ZERO<RealT>)
-        {
-          error = vpid / Kpr_;
-        }
-        const RealT ev = error;
-        const RealT xi = vpid - Kpr_ * ev;
-        const RealT xd = ev;
-        const RealT vc = ec;
-
-        y[VC]   = vc;
-        y[XD]   = xd;
-        y[XI]   = xi;
+        y[EFD]  = efd_;
+        y[VC]   = ec;
+        y[XD]   = ev;
+        y[XI]   = vpid - Kpr_ * ev;
         y[VR]   = vr;
         y[EV]   = ev;
         y[VPID] = vpid;
 
-        vref_set_ = ev + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Esac8bSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Esac8bSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Esac8bSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Esac8bSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -288,7 +241,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Esac8b<scalar_type, index_type>::setSignalIndices()
@@ -298,23 +251,10 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Esac8bExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Esac8bExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Esac8bSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Esac8bSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Esac8bSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Esac8bSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -332,27 +272,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Esac8bSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Esac8bSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Esac8bSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Esac8bSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Esac8bSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -458,7 +381,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -467,9 +390,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Esac8b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Esac8b");
+        const Model::InitialValueReader initial_values(data, "Esac8b");
+        const Model::ParameterReader    reader(data, "Esac8b");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Kpr_   = reader.readReal(Params::Kpr).value_or(Kpr_);

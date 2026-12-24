@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the IEEEG1PID configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -143,9 +141,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieeeg1pid<scalar_type, index_type>::initialize()
@@ -161,8 +159,7 @@ namespace GridKit
         const auto PMECH   = static_cast<size_t>(Ieeeg1pidInternalVariables::PMECH);
         const auto PMECHLP = static_cast<size_t>(Ieeeg1pidInternalVariables::PMECHLP);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieeeg1pid: cannot initialize with invalid configuration\n";
           return 1;
@@ -170,104 +167,52 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech   = static_cast<RealT>(y[PMECH]);
-        const RealT pmechlp = static_cast<RealT>(y[PMECHLP]);
+        const ScalarT pmech{pmech_};
+        const ScalarT pmechlp{pmechlp_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT peleclp{this->toComponentBase(peleclp_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb = Math::deadband2(kw_ * omega, kw_ * dbL_, kw_ * dbH_) / kw_;
+        const ScalarT xdr = Droop_ * (pelec + peleclp);
+        const ScalarT err = pref + paux - xdr - wdb;
+        const ScalarT php = this->toComponentBase(pmech) + losshp_;
+        const ScalarT plp = this->toComponentBase(pmechlp) + losslp_;
+        const ScalarT p5  = php + plp;
 
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>())
-        {
-          peleclp_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega   = static_cast<RealT>(omega_set_);
-        const RealT pelec   = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT peleclp = this->toComponentBase(static_cast<RealT>(peleclp_set_));
-        const RealT paux    = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(pmechlp) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(peleclp) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Ieeeg1pid: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT php = this->toComponentBase(pmech) + losshp_;
-        const RealT plp = this->toComponentBase(pmechlp) + losslp_;
-        const RealT p5  = php + plp;
-
-        ret = p5 > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieeeg1pid: initial turbine power must be positive\n";
-          return 1;
-        }
-
-        khinit_ = php / (khp_ * p5);
+        khinit_ = static_cast<RealT>(php / (khp_ * p5));
         klinit_ = ZERO<RealT>;
         if (klp_ > ZERO<RealT>)
         {
-          klinit_ = plp / (klp_ * p5);
+          klinit_ = static_cast<RealT>(plp / (klp_ * p5));
         }
 
-        ret = klp_ > ZERO<RealT> || plp == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieeeg1pid: K2 + K4 + K6 + K8 must be positive for a low-pressure power\n";
-          return 1;
-        }
+        const ScalarT pv = p5 / Pthrot_;
 
-        const RealT p6 = p5;
-        const RealT p7 = p5;
-        const RealT p8 = p5;
-        const RealT pv = p5 / Pthrot_;
-
-        ret = pv >= Pmin_ && pv <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieeeg1pid: initial valve opening is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ucv = pv + Tcv_ * inverseClamp(ZERO<RealT>, Uc_, Uo_);
-        RealT       xi  = ucv;
-        RealT       err = ZERO<RealT>;
+        ScalarT xi = pv;
         if (Ki_ == ZERO<RealT>)
         {
-          xi  = ZERO<RealT>;
-          err = ucv / Kp_;
+          xi = ZERO<RealT>;
         }
-        const RealT xd  = err;
-        const RealT xdr = Droop_ * (pelec + peleclp);
-        const RealT wdb = Math::deadband2(kw_ * omega, kw_ * dbL_, kw_ * dbH_) / kw_;
 
-        y[XDR] = xdr;
-        y[XI]  = xi;
-        y[XD]  = xd;
-        y[PV]  = pv;
-        y[P5]  = p5;
-        y[P6]  = p6;
-        y[P7]  = p7;
-        y[P8]  = p8;
+        y[XDR]     = xdr;
+        y[XI]      = xi;
+        y[XD]      = err;
+        y[PV]      = pv;
+        y[P5]      = p5;
+        y[P6]      = p5;
+        y[P7]      = p5;
+        y[P8]      = p5;
+        y[PMECH]   = pmech_;
+        y[PMECHLP] = pmechlp_;
 
-        pref_set_ = this->toSystemBase(err + xdr + wdb - paux);
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Ieeeg1pidSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Ieeeg1pidSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>().writeValue(ScalarT{peleclp_});
+        ports_.in.template get<Ieeeg1pidSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Ieeeg1pidSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -319,7 +264,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ieeeg1pid<scalar_type, index_type>::setSignalIndices()
@@ -330,27 +275,11 @@ namespace GridKit
         const auto PREF    = static_cast<size_t>(Ieeeg1pidExternalVariables::PREF);
         const auto PAUX    = static_cast<size_t>(Ieeeg1pidExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>())
-        {
-          ws_indices_[PELECLP] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]   = ports_.in.template get<Ieeeg1pidSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC]   = ports_.in.template get<Ieeeg1pidSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PELECLP] = ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<Ieeeg1pidSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]    = ports_.in.template get<Ieeeg1pidSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -369,32 +298,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]   = omega_set_;
-        ws[PELEC]   = pelec_set_;
-        ws[PELECLP] = peleclp_set_;
-        ws[PREF]    = pref_set_;
-        ws[PAUX]    = paux_set_;
-
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>())
-        {
-          ws[PELECLP] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg1pidSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA]   = ports_.in.template get<Ieeeg1pidSignalInputs::speed>().readSignal();
+        ws[PELEC]   = ports_.in.template get<Ieeeg1pidSignalInputs::pelec>().readSignal();
+        ws[PELECLP] = ports_.in.template get<Ieeeg1pidSignalInputs::peleclp>().readSignal();
+        ws[PREF]    = ports_.in.template get<Ieeeg1pidSignalInputs::pref>().readSignal();
+        ws[PAUX]    = ports_.in.template get<Ieeeg1pidSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -497,23 +405,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ieeeg1pid<scalar_type, index_type>::RealT Ieeeg1pid<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Limit the controller integrator while the valve is at its limit
        *
        * @param[in] x Integrator state.
@@ -531,7 +422,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -540,9 +431,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeeg1pid<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieeeg1pid");
+        const Model::InitialValueReader initial_values(data, "Ieeeg1pid");
+        const Model::ParameterReader    reader(data, "Ieeeg1pid");
+
+        pmech_   = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pmechlp_ = initial_values.readReal(InitialValue::pmechlp).value_or(pmechlp_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_   = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        peleclp_ = initial_values.readReal(InitialValue::peleclp).value_or(peleclp_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         Droop_   = reader.readNonNegative(Params::Droop).value_or(Droop_);
         Tdc_     = reader.readNonNegative(Params::Tdc).value_or(Tdc_);

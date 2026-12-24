@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WPIDHY configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -137,9 +134,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wpidhy<scalar_type, index_type>::initialize()
@@ -154,8 +151,7 @@ namespace GridKit
         const auto PGV   = static_cast<size_t>(WpidhyInternalVariables::PGV);
         const auto PMECH = static_cast<size_t>(WpidhyInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wpidhy: cannot initialize with invalid configuration\n";
           return 1;
@@ -163,79 +159,30 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT g{gate_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<WpidhySignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pgv  = gatePower(g);
+        const ScalarT xreg = Reg_ * (pelec - pref + paux);
+        const ScalarT err  = xreg - omega;
 
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XT]    = pgv;
+        y[XREG]  = xreg;
+        y[X1]    = err;
+        y[XI]    = ZERO<RealT>;
+        y[X2]    = ZERO<RealT>;
+        y[V]     = ZERO<RealT>;
+        y[G]     = gate_;
+        y[PGV]   = pgv;
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<WpidhySignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wpidhy: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pt = this->toComponentBase(pmech) + D_ * omega;
-
-        ret = pt > Pmin_ && pt < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Wpidhy: initial turbine power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT target      = inverseClamp(pt, Pmin_, Pmax_);
-        auto        power_error = [&](RealT gate)
-        {
-          return static_cast<RealT>(gatePower(static_cast<ScalarT>(gate))) - target;
-        };
-
-        ret = power_error(Gmin_) <= ZERO<RealT> && power_error(Gmax_) >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wpidhy: no gate position within the limits gives the initial mechanical power\n";
-          return 1;
-        }
-
-        const RealT g    = bisect(Gmin_, Gmax_, power_error);
-        const RealT pgv  = static_cast<RealT>(gatePower(static_cast<ScalarT>(g)));
-        const RealT xt   = pgv;
-        const RealT v    = inverseClamp(ZERO<RealT>, Velmin_, Velmax_);
-        const RealT x2   = v;
-        const RealT xi   = v;
-        const RealT x1   = ZERO<RealT>;
-        const RealT xreg = omega;
-
-        y[XT]   = xt;
-        y[XREG] = xreg;
-        y[X1]   = x1;
-        y[XI]   = xi;
-        y[X2]   = x2;
-        y[V]    = v;
-        y[G]    = g;
-        y[PGV]  = pgv;
-
-        pref_set_ = this->toSystemBase(pelec + paux - xreg / Reg_);
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<WpidhySignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<WpidhySignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<WpidhySignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<WpidhySignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -285,7 +232,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wpidhy<scalar_type, index_type>::setSignalIndices()
@@ -295,23 +242,10 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(WpidhyExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(WpidhyExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WpidhySignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<WpidhySignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<WpidhySignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<WpidhySignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<WpidhySignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -329,27 +263,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<WpidhySignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WpidhySignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<WpidhySignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<WpidhySignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<WpidhySignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<WpidhySignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -444,60 +361,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wpidhy<scalar_type, index_type>::RealT Wpidhy<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wpidhy<scalar_type, index_type>::RealT Wpidhy<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Evaluate the gate-to-power curve
        *
        * Sums one smooth linear segment per pair of curve points.
@@ -514,7 +377,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -523,9 +386,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wpidhy<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wpidhy");
+        const Model::InitialValueReader initial_values(data, "Wpidhy");
+        const Model::ParameterReader    reader(data, "Wpidhy");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        gate_  = initial_values.readReal(InitialValue::gate).value_or(gate_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

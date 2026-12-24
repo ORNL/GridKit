@@ -238,10 +238,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  V_F &\leftarrow \text{excitation-system stabilizer signal or 0} \\
-  V_\mathrm{FB} &\leftarrow \text{regulator feedback signal or 0}
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_F &\leftarrow \text{state excitation-system stabilizer signal} \\
+  V_\mathrm{FB} &\leftarrow \text{state regulator feedback signal}
 \end{aligned}
 ```
 
@@ -252,31 +253,35 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_\mathrm{TF} &\leftarrow E_C \\
-  Q_\mathrm{TF} &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
+  Q_T &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
+  Q_\mathrm{TF} &\leftarrow Q_T \\
+  u_\mathrm{b} &\leftarrow \text{max}(V_\mathrm{TF}, 1) + \text{min}\left(\dfrac{V_\mathrm{TF}}{V_\mathrm{bias}}, 1\right) - 1 \\
+  u &\leftarrow \text{max}(u_\mathrm{b}, u^{\min}) \\
+  u^{K_1} &\leftarrow 1 + s_{11}(u - 1) + s_{12}(u^2 - 1) \\
+  P_T &\leftarrow k_\mathrm{base}(V_r I_r + V_i I_i) \\
   P_\mathrm{n} &\leftarrow \dfrac{P_T}{u^{K_1}} \\
   x_\mathrm{FB} &\leftarrow V_\mathrm{FB} \\
   P_\mathrm{abs} &\leftarrow \text{ramp}(P_\mathrm{n}) + \text{ramp}(-P_\mathrm{n}) \\
   Q_\mathrm{n} &\leftarrow Q_0 + \sum_{k=1}^{9} \text{linseg}(P_\mathrm{abs};\, P_{k-1}, P_k, Q_k - Q_{k-1}) \\
+  F_2 &\leftarrow 1 + s_{21}(u - 1) + s_{22}(u^2 - 1) \\
   Q_\mathrm{REF} &\leftarrow F_2 Q_\mathrm{n} \\
-  x_\mathrm{adj} &\leftarrow \text{rest}(K_\mathrm{adj}, T_\mathrm{adj};\, 0.1, 1) \\
+  Q_X &\leftarrow \dfrac{1}{X_q} E_C^2 + Q_T \\
+  K_\mathrm{adj} &\leftarrow \dfrac{Q_X}{\sqrt{Q_X^2 + P_T^2 + \left(u^{\min}\right)^2}} \\
+  x_\mathrm{adj} &\leftarrow \min\left(\max\left(K_\mathrm{adj}, 0.1\right), 1\right) \\
+  K_U &\leftarrow K_\mathrm{fix} + s_\mathrm{adj}\left[\text{clamp}_\mathrm{n}(x_\mathrm{adj};\, 0.1, 1) - K_\mathrm{fix}\right] \\
   e_U &\leftarrow K_U(Q_\mathrm{REF} - Q_\mathrm{TF} - K_\mathrm{UF} V_F) \\
   x_\mathrm{UI} &\leftarrow \begin{cases} V_\mathrm{UI}^{\min} - 0.01 - K_\mathrm{UL} e_U & K_\mathrm{UI} > 0 \\ 0 & K_\mathrm{UI} = 0 \end{cases} \\
-  V_\mathrm{UI} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{UL} e_U + x_\mathrm{UI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
+  u_\mathrm{PI} &\leftarrow K_\mathrm{UL} e_U + x_\mathrm{UI} \\
+  V_\mathrm{UI} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{PI};\, V_\mathrm{UI}^{\min}, V_\mathrm{UI}^{\max}) \\
   x_1 &\leftarrow \text{rest}(V_\mathrm{UI} + K_\mathrm{FB} x_\mathrm{FB}, T_\mathrm{U2};\, V_{\mathrm{UEL}2}^{\min}, V_{\mathrm{UEL}2}^{\max}) \\
+  V_\Sigma &\leftarrow V_\mathrm{UI} + K_\mathrm{FB} x_\mathrm{FB} \\
+  u_\mathrm{L1} &\leftarrow \text{leadlag}(V_\Sigma, x_1; T_\mathrm{U1}, T_\mathrm{U2}) \\
   V_\mathrm{L1} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L1};\, V_{\mathrm{UEL}2}^{\min}, V_{\mathrm{UEL}2}^{\max}) \\
-  x_2 &\leftarrow \text{rest}(V_\mathrm{L1}, T_\mathrm{U4};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max}) \\
-  V_\mathrm{uel} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L2};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max})
+  x_2 &\leftarrow \text{rest}(V_\mathrm{L1}, T_\mathrm{U4};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max})
 \end{aligned}
 ```
 
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects nonnegative $e_U$ with nonzero $K_\mathrm{UI}$.
-
-### Output Initialization
-
-None.
+A limited state starts within its limits.
 
 ## Monitors
 

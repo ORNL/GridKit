@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the AC4C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -145,9 +143,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ac4c<scalar_type, index_type>::initialize()
@@ -159,8 +157,7 @@ namespace GridKit
         const auto VHV = static_cast<size_t>(Ac4cInternalVariables::VHV);
         const auto EFD = static_cast<size_t>(Ac4cInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ac4c: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,144 +165,57 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
+        const ScalarT vscl{vscl_};
+        const ScalarT vscluel{vscluel_};
+        const ScalarT vscloel{vscloel_};
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::ifd>())
+        if (ports_.in.template get<Ac4cSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vs>())
+        if (ports_.in.template get<Ac4cSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vuel>())
+        if (ports_.in.template get<Ac4cSignalInputs::vscluel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vscluel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::voel>())
+        if (ports_.in.template get<Ac4cSignalInputs::vscloel>().connected())
         {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
+          vscloel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscl>())
-        {
-          vscl_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vsum = vref + vs + uel1_ * vuel + oel1_ * voel + scl1_ * vscl - ec;
+        const ScalarT vi   = Math::clamp(vsum, ViMin_, ViMax_);
+        const ScalarT vh   = vi + uel2_ * vuel_on_ * (Math::max(vi, vuel) - vi);
+        const ScalarT vhv  = vh + scl2_ * vscluel_on_ * (Math::max(vh, vscluel) - vh);
+        const ScalarT vl   = vhv + oel2_ * voel_on_ * (Math::min(vhv, voel) - vhv);
+        const ScalarT vlv  = vl + scl2_ * vscloel_on_ * (Math::min(vl, vscloel) - vl);
 
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscluel>())
-        {
-          vscluel_set_ = static_cast<RealT>(port.readSignal());
-          vscluel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscloel>())
-        {
-          vscloel_set_ = static_cast<RealT>(port.readSignal());
-          vscloel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd     = static_cast<RealT>(ifd_set_);
-        const RealT vs      = static_cast<RealT>(vs_set_);
-        const RealT vuel    = static_cast<RealT>(vuel_set_);
-        const RealT voel    = static_cast<RealT>(voel_set_);
-        const RealT vscl    = static_cast<RealT>(vscl_set_);
-        const RealT vscluel = static_cast<RealT>(vscluel_set_);
-        const RealT vscloel = static_cast<RealT>(vscloel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel) && std::isfinite(vscl) && std::isfinite(vscluel) && std::isfinite(vscloel);
-        if (!ret)
-        {
-          Log::error() << "Ac4c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ceiling = Vrmax_ - Kc_ * ifd;
-
-        ret = efd > Vrmin_ && efd < ceiling;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr      = inverseClamp(efd, Vrmin_, ceiling);
-        const RealT vlv     = vr / Ka_;
-        const RealT sclo_on = scl2_ * vscloel_on_;
-        const RealT oel_on  = oel2_ * voel_on_;
-        const RealT sclu_on = scl2_ * vscluel_on_;
-        const RealT uel_on  = uel2_ * vuel_on_;
-
-        ret = sclo_on == ZERO<RealT> || vlv < vscloel;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vl = inverseMin(vlv, vscloel, sclo_on);
-
-        ret = oel_on == ZERO<RealT> || vl < voel;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv = inverseMin(vl, voel, oel_on);
-
-        ret = sclu_on == ZERO<RealT> || vhv > vscluel;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh = inverseMax(vhv, vscluel, sclu_on);
-
-        ret = uel_on == ZERO<RealT> || vh > vuel;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vi = inverseMax(vh, vuel, uel_on);
-
-        ret = vi > ViMin_ && vi < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "Ac4c: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xll = vi;
-        const RealT ev  = inverseClamp(vi, ViMin_, ViMax_);
-        const RealT vc  = ec;
-
-        y[VR]  = vr;
-        y[VC]  = vc;
-        y[XLL] = xll;
+        y[VR]  = Ka_ * vlv;
+        y[VC]  = ec;
+        y[XLL] = vi;
         y[VI]  = vi;
         y[VHV] = vhv;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vs - uel1_ * vuel - oel1_ * voel - scl1_ * vscl;
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ac4cSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Ac4cSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Ac4cSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Ac4cSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Ac4cSignalInputs::voel>().writeValue(ScalarT{voel_});
+        ports_.in.template get<Ac4cSignalInputs::vscl>().writeValue(ScalarT{vscl_});
+        ports_.in.template get<Ac4cSignalInputs::vscluel>().writeValue(ScalarT{vscluel_});
+        ports_.in.template get<Ac4cSignalInputs::vscloel>().writeValue(ScalarT{vscloel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -347,7 +257,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ac4c<scalar_type, index_type>::setSignalIndices()
@@ -361,39 +271,14 @@ namespace GridKit
         const auto VSCLUEL = static_cast<size_t>(Ac4cExternalVariables::VSCLUEL);
         const auto VSCLOEL = static_cast<size_t>(Ac4cExternalVariables::VSCLOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscl>())
-        {
-          ws_indices_[VSCL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscluel>())
-        {
-          ws_indices_[VSCLUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscloel>())
-        {
-          ws_indices_[VSCLOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]     = ports_.in.template get<Ac4cSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<Ac4cSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]      = ports_.in.template get<Ac4cSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]    = ports_.in.template get<Ac4cSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]    = ports_.in.template get<Ac4cSignalInputs::voel>().signalVariableIndex();
+        ws_indices_[VSCL]    = ports_.in.template get<Ac4cSignalInputs::vscl>().signalVariableIndex();
+        ws_indices_[VSCLUEL] = ports_.in.template get<Ac4cSignalInputs::vscluel>().signalVariableIndex();
+        ws_indices_[VSCLOEL] = ports_.in.template get<Ac4cSignalInputs::vscloel>().signalVariableIndex();
 
         return 0;
       }
@@ -415,47 +300,14 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]     = ifd_set_;
-        ws[VREF]    = vref_set_;
-        ws[VS]      = vs_set_;
-        ws[VUEL]    = vuel_set_;
-        ws[VOEL]    = voel_set_;
-        ws[VSCL]    = vscl_set_;
-        ws[VSCLUEL] = vscluel_set_;
-        ws[VSCLOEL] = vscloel_set_;
-
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscl>())
-        {
-          ws[VSCL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscluel>())
-        {
-          ws[VSCLUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac4cSignalInputs::vscloel>())
-        {
-          ws[VSCLOEL] = port.readSignal();
-        }
+        ws[IFD]     = ports_.in.template get<Ac4cSignalInputs::ifd>().readSignal();
+        ws[VREF]    = ports_.in.template get<Ac4cSignalInputs::vref>().readSignal();
+        ws[VS]      = ports_.in.template get<Ac4cSignalInputs::vs>().readSignal();
+        ws[VUEL]    = ports_.in.template get<Ac4cSignalInputs::vuel>().readSignal();
+        ws[VOEL]    = ports_.in.template get<Ac4cSignalInputs::voel>().readSignal();
+        ws[VSCL]    = ports_.in.template get<Ac4cSignalInputs::vscl>().readSignal();
+        ws[VSCLUEL] = ports_.in.template get<Ac4cSignalInputs::vscluel>().readSignal();
+        ws[VSCLOEL] = ports_.in.template get<Ac4cSignalInputs::vscloel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -555,79 +407,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac4c<scalar_type, index_type>::RealT Ac4c<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac4c<scalar_type, index_type>::RealT Ac4c<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac4c<scalar_type, index_type>::RealT Ac4c<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac4c<scalar_type, index_type>::RealT Ac4c<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -636,9 +416,21 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ac4c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ac4c");
+        const Model::InitialValueReader initial_values(data, "Ac4c");
+        const Model::ParameterReader    reader(data, "Ac4c");
+
+        efd_     = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_     = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_    = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_    = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vscl_    = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        vscluel_ = initial_values.readReal(InitialValue::vscluel).value_or(vscluel_);
+        vscloel_ = initial_values.readReal(InitialValue::vscloel).value_or(vscloel_);
 
         OEL_   = reader.readInteger(Params::OEL).value_or(OEL_);
         UEL_   = reader.readInteger(Params::UEL).value_or(UEL_);

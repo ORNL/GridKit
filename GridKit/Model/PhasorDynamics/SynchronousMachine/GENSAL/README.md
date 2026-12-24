@@ -62,8 +62,8 @@ System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage and current-balance residuals
-`pmech` | Input  | Unknown | Mechanical-power input; held constant when unconnected
-`efd`   | Input  | Unknown | Field-voltage input; held constant when unconnected
+`pmech` | Input  | Known   | Mechanical-power input; constant when unconnected
+`efd`   | Input  | Known   | Field-voltage input; constant when unconnected
 `speed` | Output | Known   | Machine speed-deviation output
 
 ## Model Variables
@@ -163,9 +163,8 @@ I_i^{\mathrm{bus}}
 
 ## Initialization
 
-The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
-zero. The remaining variables are initialized from the steady-state GENSAL
-equations.
+The state gives $V_r$, $V_i$, $I_r$, $I_i$, $P_\mathrm{m}$, and $E_{\mathrm{fd}}$.
+The remaining variables are initialized from the steady-state GENSAL equations.
 
 ```math
 \begin{aligned}
@@ -180,9 +179,7 @@ equations.
   \psi'_d &\leftarrow \psi''_d-(X''_d-X_\ell)I_d\\
   E'_q &\leftarrow \psi'_d+X_{d2}I_d\\
   k_{\mathrm{sat}} &\leftarrow S_B q(E'_q-S_A)\\
-  T_\mathrm{e} &\leftarrow (\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d\\
-  P_\mathrm{m} &\leftarrow \dfrac{S^\mathrm{base}}{S^\mathrm{sys}} T_\mathrm{e}\\
-  E_{\mathrm{fd}} &\leftarrow E'_q+X_{d1}(I_d+X_{d3}(E'_q-\psi'_d-X_{d2}I_d))+E'_q k_{\mathrm{sat}}
+  T_\mathrm{e} &\leftarrow (\psi''_d-I_dX''_d)I_q-(\psi''_q-I_qX''_d)I_d
 \end{aligned}
 ```
 

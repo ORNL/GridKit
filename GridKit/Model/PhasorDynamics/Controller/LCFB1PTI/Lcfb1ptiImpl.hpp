@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the LCFB1PTI configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::initialize()
@@ -144,8 +142,7 @@ namespace GridKit
         const auto ERR  = static_cast<size_t>(Lcfb1ptiInternalVariables::ERR);
         const auto PREF = static_cast<size_t>(Lcfb1ptiInternalVariables::PREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Lcfb1pti: cannot initialize with invalid configuration\n";
           return 1;
@@ -153,42 +150,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pref = static_cast<RealT>(y[PREF]);
+        const ScalarT pref{pref_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT freq{freq_};
+        const ScalarT pmwset{this->toComponentBase(pmwset_)};
 
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ep = power_on_ * (pmwset - bias_on_ * Fb_ * (ONE<RealT> - freq) - pelec);
+        Pref0_           = static_cast<RealT>(this->toComponentBase(pref));
 
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[PF]   = pelec;
+        y[XI]   = ZERO<RealT>;
+        y[ERR]  = emax_ * Math::clamp(Math::deadband2(ep / emax_, -db_ / emax_, db_ / emax_), -ONE<RealT>, ONE<RealT>);
+        y[PREF] = pref_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT freq  = static_cast<RealT>(freq_set_);
-
-        ret = std::isfinite(pref) && std::isfinite(pelec) && std::isfinite(freq);
-        if (!ret)
-        {
-          Log::error() << "Lcfb1pti: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pf  = pelec;
-        const RealT xi  = ZERO<RealT>;
-        const RealT err = ZERO<RealT>;
-        Pref0_          = this->toComponentBase(pref);
-
-        y[PF]  = pf;
-        y[XI]  = xi;
-        y[ERR] = err;
-
-        pmwset_set_ = this->toSystemBase(pf + bias_on_ * Fb_ * (ONE<RealT> - freq));
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          port.writeValue(pmwset_set_);
-        }
+        ports_.in.template get<Lcfb1ptiSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Lcfb1ptiSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>().writeValue(ScalarT{pmwset_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -228,7 +205,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Lcfb1pti<scalar_type, index_type>::setSignalIndices()
@@ -237,19 +214,9 @@ namespace GridKit
         const auto FREQ   = static_cast<size_t>(Lcfb1ptiExternalVariables::FREQ);
         const auto PMWSET = static_cast<size_t>(Lcfb1ptiExternalVariables::PMWSET);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          ws_indices_[PMWSET] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC]  = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[FREQ]   = ports_.in.template get<Lcfb1ptiSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[PMWSET] = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>().signalVariableIndex();
 
         return 0;
       }
@@ -266,22 +233,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC]  = pelec_set_;
-        ws[FREQ]   = freq_set_;
-        ws[PMWSET] = pmwset_set_;
-
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>())
-        {
-          ws[PMWSET] = port.readSignal();
-        }
+        ws[PELEC]  = ports_.in.template get<Lcfb1ptiSignalInputs::pelec>().readSignal();
+        ws[FREQ]   = ports_.in.template get<Lcfb1ptiSignalInputs::freq>().readSignal();
+        ws[PMWSET] = ports_.in.template get<Lcfb1ptiSignalInputs::pmwset>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -354,7 +308,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -363,9 +317,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Lcfb1pti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Lcfb1pti");
+        const Model::InitialValueReader initial_values(data, "Lcfb1pti");
+        const Model::ParameterReader    reader(data, "Lcfb1pti");
+
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        freq_   = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pmwset_ = initial_values.readReal(InitialValue::pmwset).value_or(pmwset_);
 
         mva_               = reader.readReal(Params::mva).value_or(mva_);
         Type_              = reader.readInteger(Params::Type).value_or(Type_);

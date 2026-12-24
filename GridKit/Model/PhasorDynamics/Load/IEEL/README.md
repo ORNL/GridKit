@@ -124,8 +124,8 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -139,12 +139,6 @@ All internal derivatives initialize to zero.
   Q_\mathrm{load} &\leftarrow -\dfrac{V_i I_r - V_r I_i}{(a_4 V^{n_4} + a_5 V^{n_5} + a_6 V^{n_6})\left[1 + a_8(f - 1)\right]}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive denominator above.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

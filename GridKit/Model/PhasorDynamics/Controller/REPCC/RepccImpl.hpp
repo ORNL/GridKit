@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -111,8 +110,6 @@ namespace GridKit
       /**
        * @brief Validate the REPCC configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -174,9 +171,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Repcc<scalar_type, index_type>::initialize()
@@ -199,8 +196,7 @@ namespace GridKit
         const auto QEXT  = static_cast<size_t>(RepccInternalVariables::QEXT);
         const auto PEXT  = static_cast<size_t>(RepccInternalVariables::PEXT);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Repcc: cannot initialize with invalid configuration\n";
           return 1;
@@ -208,247 +204,94 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT qext = static_cast<RealT>(y[QEXT]);
-        const RealT pext = static_cast<RealT>(y[PEXT]);
-        const RealT vtr  = static_cast<RealT>(Vr());
-        const RealT vti  = static_cast<RealT>(Vi());
-        const RealT ec   = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT qext{qext_};
+        const ScalarT pext{pext_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT pmw{this->toComponentBase(p_)};
+        const ScalarT qmv{this->toComponentBase(q_)};
+        const ScalarT freq{freq_};
+        const ScalarT vaux{vaux_};
+        const ScalarT qaux{this->toComponentBase(qaux_)};
+        const ScalarT vref{vref_};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT qpratio{qpratio_};
+        const ScalarT pref{this->toComponentBase(pref_)};
 
-        if (auto port = ports_.in.template get<RepccSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::p>())
-        {
-          pmw_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::q>())
-        {
-          qmv_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::vaux>())
-        {
-          vaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::qaux>())
-        {
-          qaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT pmw  = this->toComponentBase(static_cast<RealT>(pmw_set_));
-        const RealT qmv  = this->toComponentBase(static_cast<RealT>(qmv_set_));
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vaux = static_cast<RealT>(vaux_set_);
-        const RealT qaux = this->toComponentBase(static_cast<RealT>(qaux_set_));
-        const RealT paux = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(qext) && std::isfinite(pext) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(pmw) && std::isfinite(qmv) && std::isfinite(freq) && std::isfinite(vaux) && std::isfinite(qaux) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT qrl     = this->toComponentBase(qext);
-        const RealT plag    = this->toComponentBase(pext);
+        const ScalarT vci   = vti - Rc_ * ii - Xc_ * ir;
+        const ScalarT vcr   = vtr - Rc_ * ir + Xc_ * ii;
+        const ScalarT vldc  = std::sqrt(vcr * vcr + vci * vci);
+        const ScalarT qcomp = Kc_ * qmv;
+        const ScalarT qset  = Math::clamp(qref, Qrefmin_, Qrefmax_);
         W0_                 = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT vcr     = vtr - Rc_ * ir + Xc_ * ii;
-        const RealT vci     = vti - Rc_ * ii - Xc_ * ir;
-        const RealT vldc    = std::sqrt(vcr * vcr + vci * vci);
-        const RealT vmeas   = vldc;
-        const RealT vreg    = ec;
-        const RealT qcomp   = Kc_ * qmv;
-        const RealT qmeas   = qmv;
-        const RealT pmeas   = pmw;
-        const RealT fmeas   = freq - Tfrq_ / W0_ * inverseClamp(ZERO<RealT>, W0_ * frmin_, W0_ * frmax_);
-        const RealT vctrl   = comp_on_ * vmeas + (ONE<RealT> - comp_on_) * (vreg + qcomp);
-        const RealT qtarget = qrl + Trl_ * inverseClamp(ZERO<RealT>, qvrmin_, qvrmax_);
+        const ScalarT qrl   = this->toComponentBase(qext);
+        const ScalarT plag  = this->toComponentBase(pext);
 
-        ret = !QVFlag_ || (qtarget > Qvmin_ && qtarget < Qvmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial reactive-power command is outside Qvmin and Qvmax\n";
-          return 1;
-        }
-
-        RealT xpiq = Math::clamp(qtarget, Qvmin_, Qvmax_);
+        ScalarT xpiq = Math::clamp(qrl, Qvmin_, Qvmax_);
         if (QVFlag_)
         {
-          xpiq = inverseClamp(qtarget, Qvmin_, Qvmax_);
-        }
-        const RealT qpi    = Math::clamp(xpiq, Qvmin_, Qvmax_);
-        const RealT xqlag  = qpi;
-        const RealT erq    = inverseDeadband(inverseClamp(ZERO<RealT>, emin_, emax_), -dbd_, dbd_);
-        const RealT vlevel = vctrl + erq - vaux;
-
-        ret = v_on_ == ZERO<RealT> || !QVFlag_ || (vlevel > Vrefmin_ && vlevel < Vrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial voltage reference is outside Vrefmin and Vrefmax\n";
-          return 1;
+          xpiq = qrl;
         }
 
-        RealT qset   = qmeas + erq - qaux;
-        RealT qlevel = qset + Trl_ * inverseClamp(ZERO<RealT>, dqrefmin_, dqrefmax_);
-        if (!QVFlag_ || q_on_ == ZERO<RealT>)
-        {
-          qset = Math::clamp(qlevel, Qrefmin_, Qrefmax_) - (qlevel - qset);
-        }
+        const ScalarT vctrl = comp_on_ * vldc + (ONE<RealT> - comp_on_) * (ec + qcomp);
+        const ScalarT erq   = v_on_ * (Math::clamp(vref, Vrefmin_, Vrefmax_) + vaux - vctrl) + q_on_ * (qset + qaux - qmv) + pf_on_ * (Math::clamp(qpratio, rmin_, rmax_) * std::abs(pmw) - qmv);
+        const ScalarT eql   = qv_on_ * Math::clamp(Math::deadband2(erq, -dbd_, dbd_), emin_, emax_);
+        const ScalarT qpi   = Math::clamp(Kp_ * eql + xpiq, Qvmin_, Qvmax_);
 
-        ret = q_on_ == ZERO<RealT> || !QVFlag_ || (qlevel > Qrefmin_ && qlevel < Qrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial reactive-power reference is outside Qrefmin and Qrefmax\n";
-          return 1;
-        }
-
-        ret = pf_on_ == ZERO<RealT> || !QVFlag_ || pmeas != ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcc: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        RealT ratio = ZERO<RealT>;
-        if (pmeas != ZERO<RealT>)
-        {
-          ratio = (qmeas + erq) / std::abs(pmeas);
-        }
-
-        ret = pf_on_ == ZERO<RealT> || !QVFlag_ || (ratio > rmin_ && ratio < rmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial ratio of reactive to active power is outside the power-factor limits\n";
-          return 1;
-        }
-
-        const RealT erp     = inverseClamp(ZERO<RealT>, femin_, femax_);
-        const RealT ptarget = plag + Tlag_ * inverseClamp(ZERO<RealT>, Prmin_, Prmax_);
-
-        ret = !Freqflag_ || (ptarget > Pmin_ && ptarget < Pmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcc: initial active-power command is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        RealT psum = pmeas + erp;
-        RealT xpip = Math::clamp(pmeas, Lmin_, Lmax_);
+        ScalarT psum = pmw;
+        ScalarT xpip = Math::clamp(pmw, Lmin_, Lmax_);
         if (Freqflag_)
         {
-          RealT output = ptarget;
+          ScalarT output = plag;
           if (Ffwrd_Flag_)
           {
-            output = inverseClamp(ptarget, Pmin_, Pmax_) - psum;
+            output = plag - psum;
           }
-          ret = output > Lmin_ && output < Lmax_;
-          if (!ret)
-          {
-            Log::error() << "Repcc: initial active-loop output is outside its limits\n";
-            return 1;
-          }
-          xpip = inverseClamp(output, Lmin_, Lmax_);
+          xpip = output;
           if (!Pefd_Flag_)
           {
-            const RealT error = xpip / Kpg_;
-            ret               = error > femin_ && error < femax_;
-            if (!ret)
-            {
-              Log::error() << "Repcc: initial active-loop error is outside femin and femax\n";
-              return 1;
-            }
-            psum = inverseClamp(error, femin_, femax_);
-            xpip = ZERO<RealT>;
+            const ScalarT error = xpip / Kpg_;
+            psum                = error;
+            xpip                = ZERO<RealT>;
           }
         }
-        const RealT ppi     = Math::clamp(Kpg_ * freq_on_ * Math::clamp(psum - pe_on_ * pmeas, femin_, femax_) + xpip, Lmin_, Lmax_);
-        const RealT pset    = psum - paux;
-        const RealT ferror  = inverseDeadband(inverseClamp(ZERO<RealT>, W0_ * dfmin_, W0_ * dfmax_), W0_ * fdbd1_, W0_ * fdbd2_) / W0_;
-        RealT       voltage = vctrl;
-        if (QVFlag_ && v_on_ > ZERO<RealT>)
-        {
-          voltage = inverseClamp(vlevel, Vrefmin_, Vrefmax_);
-        }
-        RealT reactive = qlevel;
-        RealT quotient = ratio;
-        if (QVFlag_ && q_on_ > ZERO<RealT>)
-        {
-          reactive = inverseClamp(qlevel, Qrefmin_, Qrefmax_);
-        }
-        if (QVFlag_ && pf_on_ > ZERO<RealT>)
-        {
-          quotient = inverseClamp(ratio, rmin_, rmax_);
-        }
 
-        y[VMEAS] = vmeas;
-        y[QMEAS] = qmeas;
+        const ScalarT epl = freq_on_ * Math::clamp(psum - pe_on_ * pmw, femin_, femax_);
+
+        y[VMEAS] = vldc;
+        y[QMEAS] = qmv;
         y[XPIQ]  = xpiq;
-        y[XQLAG] = xqlag;
-        y[PMEAS] = pmeas;
+        y[XQLAG] = qpi;
+        y[PMEAS] = pmw;
         y[XPIP]  = xpip;
         y[PLAG]  = plag;
         y[QCOMP] = qcomp;
-        y[VREG]  = vreg;
-        y[FMEAS] = fmeas;
-        y[PSET]  = pset;
+        y[VREG]  = ec;
+        y[FMEAS] = freq;
+        y[PSET]  = pref;
         y[QSET]  = qset;
         y[QRL]   = qrl;
         y[QPI]   = qpi;
-        y[PPI]   = ppi;
+        y[PPI]   = Math::clamp(Kpg_ * epl + xpip, Lmin_, Lmax_);
+        y[QEXT]  = qext_;
+        y[PEXT]  = pext_;
 
-        vref_set_ = voltage;
-        if (auto port = ports_.in.template get<RepccSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(reactive);
-        if (auto port = ports_.in.template get<RepccSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        qpratio_set_ = quotient;
-        if (auto port = ports_.in.template get<RepccSignalInputs::qpratio>())
-        {
-          port.writeValue(qpratio_set_);
-        }
-        pref_set_ = this->toSystemBase(pset + Trl_ * inverseClamp(ZERO<RealT>, dprmin_, dprmax_));
-        if (auto port = ports_.in.template get<RepccSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        freqref_set_ = fmeas + ferror;
-        if (auto port = ports_.in.template get<RepccSignalInputs::freqref>())
-        {
-          port.writeValue(freqref_set_);
-        }
+        ports_.in.template get<RepccSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<RepccSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<RepccSignalInputs::p>().writeValue(ScalarT{p_});
+        ports_.in.template get<RepccSignalInputs::q>().writeValue(ScalarT{q_});
+        ports_.in.template get<RepccSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<RepccSignalInputs::vaux>().writeValue(ScalarT{vaux_});
+        ports_.in.template get<RepccSignalInputs::qaux>().writeValue(ScalarT{qaux_});
+        ports_.in.template get<RepccSignalInputs::paux>().writeValue(ScalarT{paux_});
+        ports_.in.template get<RepccSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<RepccSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<RepccSignalInputs::qpratio>().writeValue(ScalarT{qpratio_});
+        ports_.in.template get<RepccSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<RepccSignalInputs::freqref>().writeValue(ScalarT{freqref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -510,7 +353,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Repcc<scalar_type, index_type>::setSignalIndices()
@@ -529,59 +372,19 @@ namespace GridKit
         const auto PREF    = static_cast<size_t>(RepccExternalVariables::PREF);
         const auto FREQREF = static_cast<size_t>(RepccExternalVariables::FREQREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RepccSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::p>())
-        {
-          ws_indices_[PMW] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::q>())
-        {
-          ws_indices_[QMV] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::vaux>())
-        {
-          ws_indices_[VAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qaux>())
-        {
-          ws_indices_[QAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qpratio>())
-        {
-          ws_indices_[QPRATIO] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]      = ports_.in.template get<RepccSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]      = ports_.in.template get<RepccSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[PMW]     = ports_.in.template get<RepccSignalInputs::p>().signalVariableIndex();
+        ws_indices_[QMV]     = ports_.in.template get<RepccSignalInputs::q>().signalVariableIndex();
+        ws_indices_[FREQ]    = ports_.in.template get<RepccSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VAUX]    = ports_.in.template get<RepccSignalInputs::vaux>().signalVariableIndex();
+        ws_indices_[QAUX]    = ports_.in.template get<RepccSignalInputs::qaux>().signalVariableIndex();
+        ws_indices_[PAUX]    = ports_.in.template get<RepccSignalInputs::paux>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<RepccSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<RepccSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[QPRATIO] = ports_.in.template get<RepccSignalInputs::qpratio>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<RepccSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<RepccSignalInputs::freqref>().signalVariableIndex();
 
         return 0;
       }
@@ -608,72 +411,19 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]      = ir_set_;
-        ws[II]      = ii_set_;
-        ws[PMW]     = pmw_set_;
-        ws[QMV]     = qmv_set_;
-        ws[FREQ]    = freq_set_;
-        ws[VAUX]    = vaux_set_;
-        ws[QAUX]    = qaux_set_;
-        ws[PAUX]    = paux_set_;
-        ws[VREF]    = vref_set_;
-        ws[QREF]    = qref_set_;
-        ws[QPRATIO] = qpratio_set_;
-        ws[PREF]    = pref_set_;
-        ws[FREQREF] = freqref_set_;
-
-        if (auto port = ports_.in.template get<RepccSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::p>())
-        {
-          ws[PMW] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::q>())
-        {
-          ws[QMV] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::vaux>())
-        {
-          ws[VAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qaux>())
-        {
-          ws[QAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::qpratio>())
-        {
-          ws[QPRATIO] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepccSignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
+        ws[IR]      = ports_.in.template get<RepccSignalInputs::ir>().readSignal();
+        ws[II]      = ports_.in.template get<RepccSignalInputs::ii>().readSignal();
+        ws[PMW]     = ports_.in.template get<RepccSignalInputs::p>().readSignal();
+        ws[QMV]     = ports_.in.template get<RepccSignalInputs::q>().readSignal();
+        ws[FREQ]    = ports_.in.template get<RepccSignalInputs::freq>().readSignal();
+        ws[VAUX]    = ports_.in.template get<RepccSignalInputs::vaux>().readSignal();
+        ws[QAUX]    = ports_.in.template get<RepccSignalInputs::qaux>().readSignal();
+        ws[PAUX]    = ports_.in.template get<RepccSignalInputs::paux>().readSignal();
+        ws[VREF]    = ports_.in.template get<RepccSignalInputs::vref>().readSignal();
+        ws[QREF]    = ports_.in.template get<RepccSignalInputs::qref>().readSignal();
+        ws[QPRATIO] = ports_.in.template get<RepccSignalInputs::qpratio>().readSignal();
+        ws[PREF]    = ports_.in.template get<RepccSignalInputs::pref>().readSignal();
+        ws[FREQREF] = ports_.in.template get<RepccSignalInputs::freqref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -835,23 +585,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcc<scalar_type, index_type>::RealT Repcc<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth asymmetric frequency-droop response
        *
        * @param[in] error Frequency error after the deadband.
@@ -866,65 +599,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Repcc<scalar_type, index_type>::RealT Repcc<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth offset deadband
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Deadband output.
-       * @param[in] lower Lower deadband threshold.
-       * @param[in] upper Upper deadband threshold.
-       * @return Input whose deadband output equals @p value; the center of the deadband for a zero output.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcc<scalar_type, index_type>::RealT Repcc<scalar_type, index_type>::inverseDeadband(RealT value, RealT lower, RealT upper)
-      {
-        if (std::abs(value) <= static_cast<RealT>(1.0e-12))
-        {
-          return std::midpoint(lower, upper);
-        }
-        return bisect(lower - std::abs(value) - ONE<RealT>, upper + std::abs(value) + ONE<RealT>, [=](RealT x)
-                      { return Math::deadband2(x, lower, upper) - value; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -933,9 +608,27 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repcc<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Repcc");
+        const Model::InitialValueReader initial_values(data, "Repcc");
+        const Model::ParameterReader    reader(data, "Repcc");
+
+        qext_    = initial_values.readReal(InitialValue::qext).value_or(qext_);
+        pext_    = initial_values.readReal(InitialValue::pext).value_or(pext_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        p_       = initial_values.readReal(InitialValue::p).value_or(p_);
+        q_       = initial_values.readReal(InitialValue::q).value_or(q_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vaux_    = initial_values.readReal(InitialValue::vaux).value_or(vaux_);
+        qaux_    = initial_values.readReal(InitialValue::qaux).value_or(qaux_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        qpratio_ = initial_values.readReal(InitialValue::qpratio).value_or(qpratio_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
 
         Pefd_Flag_  = reader.readBool(Params::Pefd_Flag).value_or(Pefd_Flag_);
         Ffwrd_Flag_ = reader.readBool(Params::Ffwrd_Flag).value_or(Ffwrd_Flag_);

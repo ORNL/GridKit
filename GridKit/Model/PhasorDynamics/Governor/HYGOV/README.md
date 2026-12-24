@@ -55,7 +55,7 @@ A valid HYGOV parameter set must satisfy the following conditions:
   T^\mathrm{rate} &> 0 \\
   T_\mathrm{r}, T_\mathrm{f}, T_\mathrm{g}, T_\mathrm{w}, T_{\mathrm{np}}
     &\ge 0 \\
-  R_{\mathrm{temp}}
+  R_{\mathrm{perm}}, R_{\mathrm{temp}}
     &> 0 \\
   T_\mathrm{n}
     &\ge 0 \\
@@ -76,19 +76,12 @@ A valid HYGOV parameter set must satisfy the following conditions:
     \quad k\in\{0,\ldots,4\} \\
   P_{\mathrm{GV}}^{(k)}
     &\le P_{\mathrm{GV}}^{(k+1)}
-    \quad k\in\{0,\ldots,4\} \\
-  G_V^{(0)} \le G^{\min}
-    &< G^{\max} \le G_V^{(5)} \\
-  P_\mathrm{m}(G_V^{(5)}) - P_\mathrm{m}(G_V^{(0)})
-    &> \epsilon_{\mathrm{init}}
+    \quad k\in\{0,\ldots,4\}
 \end{aligned}
 ```
 
 Real-valued parameters, `Known` initial values, power bases, and base-conversion
 ratios must be finite. The bases and ratios must also be positive.
-
-The final condition uses the steady mechanical power and tolerance defined
-under [Internal Initialization](#internal-initialization).
 
 ### Model Derived Parameters
 
@@ -123,14 +116,13 @@ $S^\mathrm{sys}$ is the system power base in VA.
 Name    | Port   | Init    | Description
 --------|--------|---------|------
 `speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power/load reference
+`pref`  | Input  | Known   | Active-power/load reference
 `paux`  | Input  | Known   | Auxiliary power input
 `pmech` | Output | Known   | Mechanical power output
 
-`Known` values are seeded before initialization and preserved. `Unknown` inputs
-are initialized in attached signal storage or held constant when unattached. The
-`pmech` output must be assigned. The signal inputs are optional. Unattached
-`speed` and `paux` inputs default to zero.
+The `pmech` output must be assigned. The signal inputs are optional. Unattached
+`speed` and `paux` inputs default to zero. An unattached `pref` keeps its
+initial value.
 
 ## Model Variables
 
@@ -250,81 +242,54 @@ None.
 ```math
 \begin{aligned}
   \omega
-    &\leftarrow \text{machine speed deviation} \\
+    &\leftarrow \text{state speed deviation} \\
   P_\mathrm{m}
-    &\leftarrow \text{machine mechanical power on system base} \\
+    &\leftarrow \text{state mechanical power on system base} \\
   P^\mathrm{aux}
-    &\leftarrow \text{auxiliary power input on system base}
+    &\leftarrow \text{state auxiliary power on system base} \\
+  P^\mathrm{ref}
+    &\leftarrow \text{state load reference on system base}
 \end{aligned}
 ```
-
-Initialization never replaces the system-base value held in $P_\mathrm{m}$.
 
 ### Internal Initialization
 
-Initialization requires an exactly zero speed deviation, $\omega = 0$.
-Restart initialization of a moving machine is not supported. All internal
-derivatives are set to zero.
-
-Initialization solves the gate at the configured dam head over
-$[G^{\min},G^{\max}]$, using the same smooth $N_{\mathrm{GV}}$ curve as the
-residual. The gate limits and dam head are not changed. PowerWorld's default
-`Modify Limits and Run` would widen them instead.
+All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  H
-    &\leftarrow H_{\mathrm{dam}} \\
-  g
-    &\leftarrow \text{gate in } [G^{\min},G^{\max}] \text{ satisfying} \\
-  &\qquad k_{\mathrm{base}}P_\mathrm{m}
-    = A_\mathrm{t} H\left(\sqrt{H}\,N_{\mathrm{GV}}(g) - q_{\mathrm{NL}}\right) \\
-  P_{\mathrm{GV}}
-    &\leftarrow N_{\mathrm{GV}}(g) \\
-  q
-    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
-  c
-    &\leftarrow g \\
   \omega_{\mathrm{db}}
     &\leftarrow \text{deadband1}\!(\omega;\, -D_{\omega}, D_{\omega}) \\
+  c
+    &\leftarrow
+      \min\!\left(\max\!\left(
+        \dfrac{k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega_{\mathrm{db}}}{R_{\mathrm{perm}}},\,
+        G^{\min}\right),\, G^{\max}\right) \\
+  g
+    &\leftarrow c \\
+  P_{\mathrm{GV}}
+    &\leftarrow N_{\mathrm{GV}}(g) \\
+  H
+    &\leftarrow H_{\mathrm{dam}} \\
+  q
+    &\leftarrow \sqrt{H}\,P_{\mathrm{GV}} \\
   x_\mathrm{n}
     &\leftarrow \omega_{\mathrm{db}} \\
-  x_\mathrm{f}
-    &\leftarrow 0 \\
   e_f
-    &\leftarrow 0 \\
-  f_c
-    &\leftarrow 0 \\
-  r_c
-    &\leftarrow 0
-\end{aligned}
-```
-
-A mechanical power up to
-$\epsilon_{\mathrm{init}} = 100\,\epsilon_{\mathrm{mach}}$ outside the range
-reached on $[G^{\min},G^{\max}]$ initializes at the nearer gate limit with a
-mechanical-power residual up to $\epsilon_{\mathrm{init}}$. A value farther
-outside is rejected. All other accepted values initialize with every residual
-at machine rounding.
-
-Every check resolves before state or signals are written, so a rejected
-initialization leaves them unchanged.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref}
     &\leftarrow
-      \dfrac{1}{k_{\mathrm{base}}}
-      \left[
-        e_f
-        - k_{\mathrm{base}}P^\mathrm{aux}
-        + \omega_{\mathrm{db}}
-        + R_{\mathrm{perm}}c
-      \right]
+      k_{\mathrm{base}}(P^\mathrm{ref} + P^\mathrm{aux})
+      - \omega_{\mathrm{db}}
+      - R_{\mathrm{perm}}c \\
+  x_\mathrm{f}
+    &\leftarrow e_f \\
+  f_c
+    &\leftarrow \dfrac{e_f}{R_{\mathrm{temp}}T_\mathrm{r}} \\
+  r_c
+    &\leftarrow \text{clamp}(f_c;\, -V_{\mathrm{elm}}, V_{\mathrm{elm}})
 \end{aligned}
 ```
+
+A gate outside its limits starts at the nearest limit.
 
 ## Monitors
 

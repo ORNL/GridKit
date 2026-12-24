@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <set>
@@ -840,8 +841,6 @@ namespace GridKit
         gentra->getPorts().connect(gentradata, signal_nodes_);
       }
 
-      // Add REECB after its current-command and feedback producers because
-      // components initialize in insertion order.
       for (const auto& reecbdata : data.reecb)
       {
         auto* reecb = new Reecb<ScalarT, IdxT>(reecbdata);
@@ -1569,8 +1568,6 @@ namespace GridKit
         wsieg1->getPorts().connect(wsieg1data, signal_nodes_);
       }
 
-      // Add IEEEST stabilizers before exciters that consume their output during
-      // initialization.
       for (const auto& stabdata : data.stabilizer)
       {
         auto* stabilizer = new Ieeest<ScalarT, IdxT>(stabdata);
@@ -3012,8 +3009,6 @@ namespace GridKit
         urst5t->getPorts().connect(urst5tdata, signal_nodes_);
       }
 
-      // Add REPCA plant controllers after the signal producers they read at
-      // initialization
       for (const auto& repcadata : data.repca)
       {
         auto* repca = new Repca<ScalarT, IdxT>(repcadata);
@@ -3504,11 +3499,8 @@ namespace GridKit
      * @pre Bus variables are written before component variables in the
      * system variable vector.
      *
-     * Buses must be initialized before other components, because other
-     * components may write to buses during the initialization.
-     *
-     * Also, generators may write to control devices (e.g. governors,
-     * exciters, etc.) during the initialization.
+     * Each component initializes from its own initial values and the bus
+     * voltages, so only the buses must come first.
      *
      * @todo Implement writing to system vectors in a thread-safe way.
      *
@@ -3548,7 +3540,61 @@ namespace GridKit
         }
       }
 
+      // allocate() initializes once before the system is allocated
+      if (allocated_ && !is_subsystem_ && status == 0)
+      {
+        evaluateResidual();
+        warnIfNotAtRest();
+      }
+
       return status;
+    }
+
+    /**
+     * @brief Warn about each bus and component that does not start at rest
+     *
+     * The state file gives the initial values. A missing, inconsistent, or
+     * infeasible value leaves a residual at zero derivatives.
+     *
+     * @pre evaluateResidual() has been called after initialization.
+     */
+    template <typename scalar_type, typename index_type>
+    void SystemModel<scalar_type, index_type>::warnIfNotAtRest() const
+    {
+      const auto warn = [](const auto& model, const std::string& label)
+      {
+        const auto* residual = model.getResidual().getData();
+
+        RealT largest{0};
+        for (IdxT i = 0; i < model.getResidual().getSize() && std::isfinite(largest); ++i)
+        {
+          const RealT value = std::abs(static_cast<RealT>(residual[i]));
+          if (!(value <= largest))
+          {
+            largest = value;
+          }
+        }
+
+        if (!(largest <= REST_TOLERANCE))
+        {
+          Log::warning() << label << " does not start at rest, largest residual " << largest << '\n';
+        }
+      };
+
+      for (const auto& bus : buses_)
+      {
+        warn(*bus, std::format("Bus {}", bus->busID()));
+      }
+
+      for (size_t i = 0; i < components_.size(); ++i)
+      {
+        warn(*components_[i], component_labels_[i]);
+      }
+
+      for (const auto& subsystem : subsystems_)
+      {
+        subsystem->warnIfNotAtRest();
+      }
     }
 
     /**

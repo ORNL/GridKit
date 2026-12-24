@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the STAB3 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -126,9 +124,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stab3<scalar_type, index_type>::initialize()
@@ -138,8 +136,7 @@ namespace GridKit
         const auto X3  = static_cast<size_t>(Stab3InternalVariables::X3);
         const auto VSS = static_cast<size_t>(Stab3InternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stab3: cannot initialize with invalid configuration\n";
           return 1;
@@ -147,30 +144,17 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Stab3SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        Pref_            = static_cast<RealT>(pelec);
+        const ScalarT x2 = pelec - Pref_;
 
-        ret = std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Stab3: initial values must be finite\n";
-          return 1;
-        }
-
-        Pref_           = pelec;
-        const RealT x1  = pelec;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = ZERO<RealT>;
-        const RealT vss = ZERO<RealT>;
-
-        y[X1]  = x1;
+        y[X1]  = pelec;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[VSS] = vss;
+        y[X3]  = x2;
+        y[VSS] = output_;
+
+        ports_.in.template get<Stab3SignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -212,18 +196,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Stab3<scalar_type, index_type>::setSignalIndices()
       {
         const auto PELEC = static_cast<size_t>(Stab3ExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Stab3SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC] = ports_.in.template get<Stab3SignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -238,12 +218,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Stab3SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[PELEC] = ports_.in.template get<Stab3SignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -311,7 +286,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -320,9 +295,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Stab3<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Stab3");
+        const Model::InitialValueReader initial_values(data, "Stab3");
+        const Model::ParameterReader    reader(data, "Stab3");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         Tt_   = reader.readNonNegative(Params::Tt).value_or(Tt_);

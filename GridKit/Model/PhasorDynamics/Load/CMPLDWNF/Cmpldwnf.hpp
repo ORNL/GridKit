@@ -171,13 +171,6 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
-      /// Voltage where the running curve below breakdown meets the stall curve.
-      static RealT stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall);
-
       ScalarT& Vr();
       ScalarT& Vi();
       ScalarT& Ir();
@@ -188,6 +181,11 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_a_{ZERO<RealT>};
+      RealT speed_b_{ZERO<RealT>};
+      RealT speed_c_{ZERO<RealT>};
+      RealT speed_d_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT FmA_{static_cast<RealT>(0.2)};
       RealT FmB_{static_cast<RealT>(0.1)};
       RealT FmC_{static_cast<RealT>(0.1)};
@@ -314,6 +312,7 @@ namespace GridKit
       RealT GstA_{ZERO<RealT>};
       RealT BstA_{ZERO<RealT>};
       RealT RstA_{ZERO<RealT>};
+      RealT KqA_{ZERO<RealT>};
       RealT Vc1A_{ZERO<RealT>};
       RealT Vc2A_{ZERO<RealT>};
       RealT Th1A_{ZERO<RealT>};
@@ -331,6 +330,7 @@ namespace GridKit
       RealT GstB_{ZERO<RealT>};
       RealT BstB_{ZERO<RealT>};
       RealT RstB_{ZERO<RealT>};
+      RealT KqB_{ZERO<RealT>};
       RealT Vc1B_{ZERO<RealT>};
       RealT Vc2B_{ZERO<RealT>};
       RealT Th1B_{ZERO<RealT>};
@@ -348,6 +348,7 @@ namespace GridKit
       RealT GstC_{ZERO<RealT>};
       RealT BstC_{ZERO<RealT>};
       RealT RstC_{ZERO<RealT>};
+      RealT KqC_{ZERO<RealT>};
       RealT Vc1C_{ZERO<RealT>};
       RealT Vc2C_{ZERO<RealT>};
       RealT Th1C_{ZERO<RealT>};
@@ -365,6 +366,7 @@ namespace GridKit
       RealT GstD_{ZERO<RealT>};
       RealT BstD_{ZERO<RealT>};
       RealT RstD_{ZERO<RealT>};
+      RealT KqD_{ZERO<RealT>};
       RealT Vc1D_{ZERO<RealT>};
       RealT Vc2D_{ZERO<RealT>};
       RealT Th1D_{ZERO<RealT>};
@@ -391,29 +393,22 @@ namespace GridKit
       RealT TloadA_{ZERO<RealT>};
       RealT PoA_{ZERO<RealT>};
       RealT QoA_{ZERO<RealT>};
-      RealT VsbA_{ZERO<RealT>};
       RealT WB_{ZERO<RealT>};
       RealT TloadB_{ZERO<RealT>};
       RealT PoB_{ZERO<RealT>};
       RealT QoB_{ZERO<RealT>};
-      RealT VsbB_{ZERO<RealT>};
       RealT WC_{ZERO<RealT>};
       RealT TloadC_{ZERO<RealT>};
       RealT PoC_{ZERO<RealT>};
       RealT QoC_{ZERO<RealT>};
-      RealT VsbC_{ZERO<RealT>};
       RealT WD_{ZERO<RealT>};
       RealT TloadD_{ZERO<RealT>};
       RealT PoD_{ZERO<RealT>};
       RealT QoD_{ZERO<RealT>};
-      RealT VsbD_{ZERO<RealT>};
       RealT Pel0_{ZERO<RealT>};
       RealT Pst_{ZERO<RealT>};
       RealT Qst_{ZERO<RealT>};
       RealT Bsh_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

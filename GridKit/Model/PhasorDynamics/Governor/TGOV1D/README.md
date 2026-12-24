@@ -62,11 +62,11 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Governor reference
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Governor reference
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -137,8 +137,9 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state governor reference on system base}
 \end{aligned}
 ```
 
@@ -153,20 +154,6 @@ All internal derivatives initialize to zero.
   x_\mathrm{turb} &\leftarrow P_\mathrm{v}
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{v}$ outside $[P_\mathrm{v}^{\min},
-P_\mathrm{v}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(\omega_\mathrm{db} + R P_\mathrm{v})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

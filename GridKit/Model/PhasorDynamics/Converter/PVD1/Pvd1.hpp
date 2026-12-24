@@ -140,15 +140,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth high-value gate.
-        RealT inverseMax(RealT value, RealT other, RealT on) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
         ScalarT& Vr();
         ScalarT& Vi();
         ScalarT& Ir();
@@ -159,6 +150,13 @@ namespace GridKit
 
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT freqref_{ONE<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         bool  Pqflag_{false};
         RealT Xc_{ZERO<RealT>};
@@ -190,13 +188,6 @@ namespace GridKit
         RealT pprio_{ZERO<RealT>};
         RealT Vtmin_{ZERO<RealT>};
         RealT W0_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT freqref_set_{ONE<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

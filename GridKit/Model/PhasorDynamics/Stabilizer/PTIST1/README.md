@@ -166,9 +166,10 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state stabilizer signal} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -178,17 +179,25 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  E_r &\leftarrow V_r - X_q k_\mathrm{base} I_i \\
+  x_4 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
+  x_5 &\leftarrow x_4 \\
   E_i &\leftarrow V_i + X_q k_\mathrm{base} I_r \\
+  E_r &\leftarrow V_r - X_q k_\mathrm{base} I_i \\
   x_1 &\leftarrow \text{atan2}(E_i, E_r) \\
-  x_4, x_5 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_2, x_3, x_6, x_7, y, V_\mathrm{ss} &\leftarrow 0
+  e_c &\leftarrow E_r \cos x_1 + E_i \sin x_1 \\
+  e_s &\leftarrow E_i \cos x_1 - E_r \sin x_1 \\
+  \delta_1 &\leftarrow 2\arctan\left(\dfrac{e_s}{\sqrt{e_s^2 + e_c^2 + 10^{-12}} + e_c}\right) \\
+  \omega_0 &\leftarrow 2\pi f^\mathrm{sys} \\
+  x_2 &\leftarrow \dfrac{1}{\omega_0 \Delta T_c} \delta_1 \\
+  x_3 &\leftarrow x_2 \\
+  P_\mathrm{a} &\leftarrow 0 \\
+  x_6 &\leftarrow 0 \\
+  v_6 &\leftarrow 0 \\
+  x_7 &\leftarrow 0 \\
+  v_7 &\leftarrow 0 \\
+  y &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

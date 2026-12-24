@@ -8,9 +8,8 @@ torque control, and the power response rate limit.
 
 - Turbine and generator speeds are absolute per unit, not deviations. Pitch
   angles are in degrees.
-- `pord` is set by the electrical controller, which must initialize first.
-- The initial pitch is `PIMin` and the initial wind speed follows from the
-  initial power; it is written to `vwind`. `Spdwl` is therefore not used.
+- The electrical controller reads `pord`.
+- `Spdwl` is not used. The state file gives the initial wind speed `vwind`.
 - The active power control is not modeled: `Apcflg` must be 0, as in
   PowerWorld.
 - WindINERTIA and WindFREE have no block in Fig. 1: `Kwi` and `wfflg` must be
@@ -130,14 +129,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`pelec`  | Input  | Known   | Electrical power; required
-`pdbr`   | Input  | Known   | Power of the dynamic braking resistor
-`vwind`  | Input  | Unknown | Wind speed
-`pord`   | Output | Known   | Active-power order output; required
-`speedt` | Output | Known   | Turbine speed output, absolute per unit
-`speedg` | Output | Known   | Generator speed output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`pelec`  | Input  | Known | Electrical power; required
+`pdbr`   | Input  | Known | Power of the dynamic braking resistor
+`vwind`  | Input  | Known | Wind speed
+`pord`   | Output | Known | Active-power order output; required
+`speedt` | Output | Known | Turbine speed output, absolute per unit
+`speedg` | Output | Known | Generator speed output, absolute per unit
 
 ## Model Variables
 
@@ -237,9 +236,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{ord} &\leftarrow \text{active-power order} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  P_\mathrm{dbr} &\leftarrow \text{power of the dynamic braking resistor or 0}
+  P_\mathrm{ord} &\leftarrow \text{state active-power order} \\
+  \omega_t &\leftarrow \text{state turbine speed output, absolute per unit} \\
+  \omega_g &\leftarrow \text{state generator speed output, absolute per unit} \\
+  \theta &\leftarrow \text{state blade pitch angle} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  P_\mathrm{dbr} &\leftarrow \text{state power of the dynamic braking resistor on system base} \\
+  v_w &\leftarrow \text{state wind speed}
 \end{aligned}
 ```
 
@@ -249,42 +252,24 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \omega_\mathrm{ref} &\leftarrow -0.67(k_\mathrm{base}P_\mathrm{e})^2 + 1.42k_\mathrm{base}P_\mathrm{e} + 0.51 \\
-  \omega_t &\leftarrow \omega_\mathrm{ref} \\
-  \omega_g &\leftarrow \omega_\mathrm{ref} \\
-  P_\mathrm{load} &\leftarrow k_\mathrm{base}(P_\mathrm{e} + P_\mathrm{dbr}) \\
-  P_\mathrm{m} &\leftarrow \dfrac{P_\mathrm{load}}{k_\mathrm{base}} \\
-  \theta_\mathrm{shaft} &\leftarrow \begin{cases} \dfrac{P_\mathrm{load}}{K_\mathrm{tg}\omega_g} & N_\mathrm{mass} = 2 \\ 0 & N_\mathrm{mass} = 1 \end{cases} \\
-  \theta &\leftarrow \theta^{\min} \\
-  v &\leftarrow \text{root of } \dfrac{\rho A_r}{2}v_w^3 C_p\left(\dfrac{K_b\omega_t}{v_w}, \theta\right) = P_\mathrm{load} \text{ with } 4 < \dfrac{K_b\omega_t}{v_w} < 13 \\
-  \lambda &\leftarrow \dfrac{K_b\omega_t}{v} \\
-  P_r &\leftarrow k_\mathrm{base}P_\mathrm{ord} \\
-  P_\mathrm{o} &\leftarrow \text{min}^{-1}(P_r;\, P_\mathrm{stl}) \\
-  x_w &\leftarrow \text{ramp}(P_\mathrm{o} - P_\mathrm{stl}) \\
-  x_T &\leftarrow \dfrac{P_\mathrm{o}}{\omega_g} \\
+  \lambda &\leftarrow \dfrac{K_b\omega_t}{v_w} \\
+  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}} \dfrac{\rho A_r}{2}v_w^3 C_p(\lambda, \theta) \\
+  P_\mathrm{o} &\leftarrow k_\mathrm{base}P^\mathrm{ord} \\
+  e_P &\leftarrow P_\mathrm{o} - P_\mathrm{stl} \\
+  x_w &\leftarrow \text{ramp}(e_P) \\
   x_c &\leftarrow -0.15 \\
-  \theta_\mathrm{cmd} &\leftarrow \theta \\
-  x_p &\leftarrow \text{clamp}^{-1}(\theta;\, \theta^{\min}, \theta^{\max})
+  \omega_\mathrm{ref} &\leftarrow -0.67(k_\mathrm{base}P_\mathrm{e})^2 + 1.42k_\mathrm{base}P_\mathrm{e} + 0.51 \\
+  e_\omega &\leftarrow \omega_g - \omega_\mathrm{ref} \\
+  x_T &\leftarrow \dfrac{P_\mathrm{o}}{\omega_g} - K_\mathrm{ptrq}e_\omega \\
+  x_p &\leftarrow \theta - K_\mathrm{pp}e_\omega \\
+  \theta_\mathrm{cmd} &\leftarrow \text{clamp}(x_p + K_\mathrm{pp}e_\omega;\, \theta^{\min}, \theta^{\max}) + \text{clamp}(x_c + K_\mathrm{pc}e_P;\, 0, \theta^{\max}) \\
+  P_\mathrm{load} &\leftarrow k_\mathrm{base}(P_\mathrm{e} + P_\mathrm{dbr}) \\
+  \theta_\mathrm{shaft} &\leftarrow \begin{cases} \dfrac{P_\mathrm{load}}{K_\mathrm{tg}\omega_g} & N_\mathrm{mass} = 2 \\ 0 & N_\mathrm{mass} = 1 \end{cases}
 \end{aligned}
 ```
 
-The offset $-0.15$ closes the smooth limit, so $x_c$ starts at rest at its
-lower limit. The pitch at its limit is inverted $10^{-12}$ inside it.
-
-Initialization rejects a power without a wind speed, $P_\mathrm{o} >
-P_\mathrm{stl}$, and $P_\mathrm{o}$ outside $[P^{\min}_\mathrm{W},
-P^{\max}_\mathrm{W}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  v_w &\leftarrow v
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

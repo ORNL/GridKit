@@ -107,6 +107,7 @@ namespace GridKit
         pelec,  ///< Electrical power
         pdbr,   ///< Power of the dynamic braking resistor
         vwind,  ///< Wind speed
+        theta,  ///< Blade pitch angle
       };
 
       /**
@@ -215,6 +216,7 @@ namespace GridKit
               {WndtgeInitialValues::pelec, "p.u.", "Electrical power"},
               {WndtgeInitialValues::pdbr, "p.u.", "Power of the dynamic braking resistor"},
               {WndtgeInitialValues::vwind, "m/s", "Wind speed"},
+              {WndtgeInitialValues::theta, "deg", "Blade pitch angle"},
           }},
       };
 

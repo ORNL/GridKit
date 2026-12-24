@@ -17,7 +17,7 @@ blade servo with deadbands, and a nonlinear single-penstock turbine.
 - With `tbd` of zero the first blade block is the hysteresis of Fig. 1 with a
   lag of $\epsilon_T$.
 - PowerWorld raises `hdam` or moves `gmax` and `gmin` to accept an initial
-  power. The model rejects such an operating point.
+  power. The model does not, and such an operating point is not at rest.
 - Curve points after the first with a `gv` of zero or less are skipped. The
   curves are constant beyond their end points.
 
@@ -150,14 +150,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`freq`  | Input  | Known   | Bus frequency
-`pelec` | Input  | Known   | Machine electrical power
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary active-power signal
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`freq`  | Input  | Known | Bus frequency
+`pelec` | Input  | Known | Machine electrical power
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary active-power signal
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -261,11 +261,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  f &\leftarrow \text{bus frequency or 1.0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary active-power signal or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  g &\leftarrow \text{state gate position} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  f &\leftarrow \text{state bus frequency} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary active-power signal on system base}
 \end{aligned}
 ```
 
@@ -275,39 +277,24 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  H &\leftarrow H_\mathrm{dam} \\
-  g &\leftarrow \text{root of } k_\mathrm{base}P_\mathrm{m} = H_\mathrm{dam}N_P\left(\sqrt{H_\mathrm{dam}}\,N_A(g)\right) - D_\mathrm{turb}\omega g \text{ in } [G^{\min}, G^{\max}] \\
-  v &\leftarrow \text{clamp}^{-1}(0;\, v^{\min}, V_\mathrm{elm}) \\
-  g_C &\leftarrow g + \dfrac{1}{K_G}v \\
+  v &\leftarrow 0 \\
+  g_C &\leftarrow g \\
   b_C &\leftarrow N_B(g_C) \\
-  b_H, b_B &\leftarrow b_C \\
-  a_F &\leftarrow N_A(g) \\
-  q &\leftarrow \sqrt{H_\mathrm{dam}}\,a_F \\
-  P_T &\leftarrow N_P(q) \\
-  u_I &\leftarrow \text{clamp}^{-1}(g_C;\, G^{\min}, G^{\max}) \\
+  b_H &\leftarrow b_c \\
+  b_B &\leftarrow b_H \\
+  a_F &\leftarrow \text{max}\left(g\left[B_\mathrm{GV}^{\min} + (1 - B_\mathrm{GV}^{\min})b_B\right], A_F^{\min}\right) \\
   x_\mathrm{e} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   x_\omega &\leftarrow \omega + s_f(f - 1 - \omega) \\
   x_D &\leftarrow x_\omega \\
-  e_P &\leftarrow s_D R_e x_\mathrm{e} \\
-  x_I &\leftarrow u_I - K_P e_P \\
-  x_R &\leftarrow x_\omega + e_P + (1 - s_D)R_g g_C - k_\mathrm{base}P^\mathrm{aux}
+  x_R &\leftarrow k_\mathrm{base}P^\mathrm{ref} \\
+  e_\omega &\leftarrow x_R + (1 - s_R)(k_\mathrm{base}P^\mathrm{ref} - x_R) + k_\mathrm{base}P^\mathrm{aux} - x_\omega \\
+  e_P &\leftarrow e_\omega - (1 - s_D)R_g g_C \\
+  x_I &\leftarrow g_c - K_P e_P \\
+  H &\leftarrow H_\mathrm{dam} \\
+  q &\leftarrow \sqrt{H_\mathrm{dam}}\,a_F \\
+  P_T &\leftarrow N_P(q)
 \end{aligned}
 ```
-
-Initialization rejects a power that no gate in $[G^{\min}, G^{\max}]$ gives, a
-gate below $B_\mathrm{uf}$ when $B_\mathrm{uv} = 0$, and $g_C$ or $u_I$ outside
-$(G^{\min}, G^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}x_R
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

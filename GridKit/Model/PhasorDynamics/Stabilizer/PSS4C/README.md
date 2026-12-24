@@ -340,8 +340,9 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -351,41 +352,67 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  x_{32} &\leftarrow -k_\mathrm{base} P_\mathrm{e} \\
   x_{21} &\leftarrow \omega \\
-  x_{20}, x_{23}, x_{25} &\leftarrow 0 \\
+  x_{20} &\leftarrow 0 \\
+  x_{23} &\leftarrow 0 \\
+  x_{25} &\leftarrow 0 \\
+  \delta_{20} &\leftarrow 0 \\
+  n_1 &\leftarrow x_{21} + D_\mathrm{LI} x_{20} + C_\mathrm{LI} \delta_{20} - s_\mathrm{LI1} x_{23} \\
+  \Delta\omega_\mathrm{LI} &\leftarrow n_1 - s_\mathrm{LI2} x_{25} \\
+  x_2 &\leftarrow K_{L1} \Delta\omega_\mathrm{LI} \\
+  v_2 &\leftarrow K_{L11} x_2 + \dfrac{T_{L1}}{T_{L2}}(K_{L1} \Delta\omega_\mathrm{LI} - x_2) \\
+  x_3 &\leftarrow v_2 \\
+  v_3 &\leftarrow x_3 \\
+  x_4 &\leftarrow v_3 \\
+  x_5 &\leftarrow K_{L2} \Delta\omega_\mathrm{LI} \\
+  v_5 &\leftarrow K_{L17} x_5 + \dfrac{T_{L7}}{T_{L8}}(K_{L2} \Delta\omega_\mathrm{LI} - x_5) \\
+  x_6 &\leftarrow v_5 \\
+  v_6 &\leftarrow x_6 \\
+  x_7 &\leftarrow v_6 \\
+  x_8 &\leftarrow K_{I1} \Delta\omega_\mathrm{LI} \\
+  v_8 &\leftarrow K_{I11} x_8 + \dfrac{T_{I1}}{T_{I2}}(K_{I1} \Delta\omega_\mathrm{LI} - x_8) \\
+  x_9 &\leftarrow v_8 \\
+  v_9 &\leftarrow x_9 \\
+  x_{10} &\leftarrow v_9 \\
+  x_{11} &\leftarrow K_{I2} \Delta\omega_\mathrm{LI} \\
+  v_{11} &\leftarrow K_{I17} x_{11} + \dfrac{T_{I7}}{T_{I8}}(K_{I2} \Delta\omega_\mathrm{LI} - x_{11}) \\
+  x_{12} &\leftarrow v_{11} \\
+  v_{12} &\leftarrow x_{12} \\
+  x_{13} &\leftarrow v_{12} \\
+  x_{33} &\leftarrow K_{\mathrm{VL},1} \Delta\omega_\mathrm{LI} \\
+  v_{33} &\leftarrow K_{\mathrm{VL},11} x_{33} + \dfrac{T_{\mathrm{VL},1}}{T_{\mathrm{VL},2}}(K_{\mathrm{VL},1} \Delta\omega_\mathrm{LI} - x_{33}) \\
+  x_{34} &\leftarrow v_{33} \\
+  v_{34} &\leftarrow x_{34} \\
+  x_{35} &\leftarrow v_{34} \\
+  x_{36} &\leftarrow K_{\mathrm{VL},2} \Delta\omega_\mathrm{LI} \\
+  v_{36} &\leftarrow K_{\mathrm{VL},17} x_{36} + \dfrac{T_{\mathrm{VL},7}}{T_{\mathrm{VL},8}}(K_{\mathrm{VL},2} \Delta\omega_\mathrm{LI} - x_{36}) \\
+  x_{37} &\leftarrow v_{36} \\
+  v_{37} &\leftarrow x_{37} \\
+  x_{38} &\leftarrow v_{37} \\
   x_{22} &\leftarrow B_\mathrm{LI1} \omega \\
   x_{24} &\leftarrow B_\mathrm{LI2} \omega \\
-  \Delta\omega_\mathrm{LI} &\leftarrow \omega \\
-  x_{32} &\leftarrow -k_\mathrm{base} P_\mathrm{e} \\
   x_{27} &\leftarrow x_{32} \\
-  x_1, x_{26}, x_{28}, x_{29}, x_{30}, x_{31}, \Delta\omega_\mathrm{H} &\leftarrow 0 \\
-  x_2 &\leftarrow K_{L1} \Delta\omega_\mathrm{LI} \\
-  x_3, x_4 &\leftarrow K_{L11} x_2 \\
-  x_5 &\leftarrow K_{L2} \Delta\omega_\mathrm{LI} \\
-  x_6, x_7 &\leftarrow K_{L17} x_5 \\
-  V_L &\leftarrow \text{clamp}(K_L(x_4 - x_7);\, V_L^{\min}, V_L^{\max}) \\
-  x_8 &\leftarrow K_{I1} \Delta\omega_\mathrm{LI} \\
-  x_9, x_{10} &\leftarrow K_{I11} x_8 \\
-  x_{11} &\leftarrow K_{I2} \Delta\omega_\mathrm{LI} \\
-  x_{12}, x_{13} &\leftarrow K_{I17} x_{11} \\
-  V_I &\leftarrow \text{clamp}(K_I(x_{10} - x_{13});\, V_I^{\min}, V_I^{\max}) \\
-  x_{14} &\leftarrow K_{H1} \Delta\omega_\mathrm{H} \\
-  x_{15}, x_{16} &\leftarrow K_{H11} x_{14} \\
-  x_{17} &\leftarrow K_{H2} \Delta\omega_\mathrm{H} \\
-  x_{18}, x_{19} &\leftarrow K_{H17} x_{17} \\
-  V_H &\leftarrow \text{clamp}(K_H(x_{16} - x_{19});\, V_H^{\min}, V_H^{\max}) \\
-  x_{33} &\leftarrow K_{\mathrm{VL},1} \Delta\omega_\mathrm{LI} \\
-  x_{34}, x_{35} &\leftarrow K_{\mathrm{VL},11} x_{33} \\
-  x_{36} &\leftarrow K_{\mathrm{VL},2} \Delta\omega_\mathrm{LI} \\
-  x_{37}, x_{38} &\leftarrow K_{\mathrm{VL},17} x_{36} \\
-  V_\mathrm{VL} &\leftarrow \text{clamp}(K_\mathrm{VL}(x_{35} - x_{38});\, V_\mathrm{VL}^{\min}, V_\mathrm{VL}^{\max}) \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}(V_\mathrm{VL} + V_L + V_I + V_H;\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max})
+  x_{26} &\leftarrow 0 \\
+  x_1 &\leftarrow 0 \\
+  x_{28} &\leftarrow 0 \\
+  x_{29} &\leftarrow 0 \\
+  x_{30} &\leftarrow 0 \\
+  x_{31} &\leftarrow 0 \\
+  n_3 &\leftarrow 0 \\
+  \Delta\omega_\mathrm{H} &\leftarrow 0 \\
+  x_{14} &\leftarrow 0 \\
+  v_{14} &\leftarrow 0 \\
+  x_{15} &\leftarrow 0 \\
+  v_{15} &\leftarrow 0 \\
+  x_{16} &\leftarrow 0 \\
+  x_{17} &\leftarrow 0 \\
+  v_{17} &\leftarrow 0 \\
+  x_{18} &\leftarrow 0 \\
+  v_{18} &\leftarrow 0 \\
+  x_{19} &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

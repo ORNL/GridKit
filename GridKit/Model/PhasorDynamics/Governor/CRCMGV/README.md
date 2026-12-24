@@ -74,15 +74,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`speed`   | Input  | Known   | High-pressure machine speed deviation
-`speedlp` | Input  | Known   | Low-pressure machine speed deviation
-`pref`    | Input  | Unknown | High-pressure power reference
-`preflp`  | Input  | Unknown | Low-pressure power reference
-`pmech`   | Output | Known   | High-pressure mechanical power output; required
-`pmechlp` | Output | Known   | Low-pressure mechanical power output; required
+Name      | Port   | Init  | Description
+----------|--------|-------|------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`speed`   | Input  | Known | High-pressure machine speed deviation
+`speedlp` | Input  | Known | Low-pressure machine speed deviation
+`pref`    | Input  | Known | High-pressure power reference
+`preflp`  | Input  | Known | Low-pressure power reference
+`pmech`   | Output | Known | High-pressure mechanical power output; required
+`pmechlp` | Output | Known | Low-pressure mechanical power output; required
 
 ## Model Variables
 
@@ -173,10 +173,12 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical power} \\
-  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{low-pressure mechanical power} \\
-  \omega^\mathrm{HP} &\leftarrow \text{high-pressure machine speed deviation or 0} \\
-  \omega^\mathrm{LP} &\leftarrow \text{low-pressure machine speed deviation or 0}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{state high-pressure mechanical power} \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{state low-pressure mechanical power} \\
+  \omega^\mathrm{HP} &\leftarrow \text{state high-pressure machine speed deviation} \\
+  \omega^\mathrm{LP} &\leftarrow \text{state low-pressure machine speed deviation} \\
+  P^\mathrm{ref,HP} &\leftarrow \text{state high-pressure power reference on system base} \\
+  P^\mathrm{ref,LP} &\leftarrow \text{state low-pressure power reference on system base}
 \end{aligned}
 ```
 
@@ -186,33 +188,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \delta_\omega &\leftarrow E_C^2(\omega^\mathrm{HP} - \omega^\mathrm{LP}) \\
-  x_\mathrm{T}^\mathrm{HP} &\leftarrow k_\mathrm{base}P_\mathrm{m}^\mathrm{HP} + D_\mathrm{H}^\mathrm{HP}\delta_\omega \\
-  P_4^\mathrm{HP} &\leftarrow x_\mathrm{T}^\mathrm{HP} \\
-  P_3^\mathrm{HP} &\leftarrow x_\mathrm{T}^\mathrm{HP} \\
   x_\omega^\mathrm{HP} &\leftarrow \dfrac{\omega^\mathrm{HP}}{R^\mathrm{HP}} \\
-  x_\mathrm{T}^\mathrm{LP} &\leftarrow k_\mathrm{LP}k_\mathrm{base}P_\mathrm{m}^\mathrm{LP} - D_\mathrm{H}^\mathrm{LP}\delta_\omega \\
-  P_4^\mathrm{LP} &\leftarrow x_\mathrm{T}^\mathrm{LP} \\
-  P_3^\mathrm{LP} &\leftarrow x_\mathrm{T}^\mathrm{LP} \\
-  x_\omega^\mathrm{LP} &\leftarrow \dfrac{\omega^\mathrm{HP}}{R^\mathrm{LP}}
+  P_3^\mathrm{HP} &\leftarrow \text{clamp}(k_\mathrm{base}P^\mathrm{ref,HP} - x_\omega^\mathrm{HP};\, 0, P^{\max,\mathrm{HP}}) \\
+  P_4^\mathrm{HP} &\leftarrow P_3^\mathrm{HP} \\
+  x_\mathrm{T}^\mathrm{HP} &\leftarrow P_4^\mathrm{HP} \\
+  x_\omega^\mathrm{LP} &\leftarrow \dfrac{\omega^\mathrm{HP}}{R^\mathrm{LP}} \\
+  P_3^\mathrm{LP} &\leftarrow \text{clamp}(k_\mathrm{LP}k_\mathrm{base}P^\mathrm{ref,LP} - x_\omega^\mathrm{LP};\, 0, P^{\max,\mathrm{LP}}) \\
+  P_4^\mathrm{LP} &\leftarrow P_3^\mathrm{LP} \\
+  x_\mathrm{T}^\mathrm{LP} &\leftarrow P_4^\mathrm{LP}
 \end{aligned}
 ```
-
-Initialization rejects $x_\mathrm{T}^\mathrm{HP}$ outside $(0,
-P^{\max,\mathrm{HP}})$ and $x_\mathrm{T}^\mathrm{LP}$ outside $(0,
-P^{\max,\mathrm{LP}})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref,HP} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[\text{clamp}^{-1}(P_3^\mathrm{HP};\, 0, P^{\max,\mathrm{HP}}) + x_\omega^\mathrm{HP}\right] \\
-  P^\mathrm{ref,LP} &\leftarrow \dfrac{1}{k_\mathrm{LP}k_\mathrm{base}}\left[\text{clamp}^{-1}(P_3^\mathrm{LP};\, 0, P^{\max,\mathrm{LP}}) + x_\omega^\mathrm{LP}\right]
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the CELIN configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -154,9 +152,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Celin<scalar_type, index_type>::initialize()
@@ -178,8 +176,7 @@ namespace GridKit
         const auto IE    = static_cast<size_t>(CelinInternalVariables::IE);
         const auto EFD   = static_cast<size_t>(CelinInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Celin: cannot initialize with invalid configuration\n";
           return 1;
@@ -187,78 +184,29 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<CelinSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<CelinSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<CelinSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Celin: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT e   = efd / NomEFD_;
-        const RealT ie  = KE2_ * e + SB_ * Math::qramp(e - SA_);
-        const RealT ief = ie;
-
-        ret = ief > Iefmin_ && ief < Iefmax1_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial exciter field current is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ue = (ONE<RealT> + Xp_) * ie;
-
-        ret = ue > ec * Upmin_ && ue < ec * Upmax_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial exciter supply voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xe = inverseClamp(ue, ec * Upmin_, ec * Upmax_);
-        const RealT vr = xe / KETB_;
-
-        ret = vr > Upmin_ && vr < Upmax_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial field-current regulator output is outside the limits\n";
-          return 1;
-        }
+        const ScalarT vss  = Math::clamp(vs, -Psslim_, Psslim_);
+        const ScalarT xb   = (vti * ir - vtr * ii) / ec;
+        const ScalarT xw   = (vtr * ir + vti * ii) / ec;
+        const ScalarT ev   = vref + vss + Alpha_ * xw + Beta_ * xb - ec;
+        const ScalarT ureg = Math::clamp(K1_ * ev, -TWO<RealT> * KIEC_, TWO<RealT> * KIEC_);
+        const ScalarT e    = efd / NomEFD_;
+        const ScalarT ie   = KE2_ * e + SB_ * Math::qramp(e - SA_);
+        const ScalarT ue   = (ONE<RealT> + Xp_) * ie;
+        const ScalarT vr   = ue / KETB_;
 
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed  = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        RealT       minimum = ZERO<RealT>;
-        RealT       maximum = ZERO<RealT>;
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
+        ScalarT       minimum{ZERO<RealT>};
+        ScalarT       maximum{ZERO<RealT>};
         if (T13_ > ZERO<RealT>)
         {
           minimum = -closed;
@@ -267,70 +215,42 @@ namespace GridKit
         {
           maximum = closed;
         }
-        const RealT xmin  = minimum;
-        const RealT xmax  = maximum;
-        const RealT imin  = Math::clamp(K3_ * (Iefmin_ - ief) + xmin, ZERO<RealT>, limit_);
-        const RealT imax  = Math::clamp(K4_ * (Iefmax1_ - ief) + xmax, -limit_, ZERO<RealT>);
-        const RealT ieref = inverseClamp(vr, Upmin_, Upmax_) / K21_ + ief - imin - imax;
 
-        ret = ieref > LIMMIN_PID1_ && ieref < LIMMAX_PID1_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial field-current reference is outside the limits\n";
-          return 1;
-        }
+        const ScalarT emax  = Iefmax1_ - ie;
+        const ScalarT imax  = Math::clamp(K4_ * emax + maximum, -limit_, ZERO<RealT>);
+        const ScalarT emin  = Iefmin_ - ie;
+        const ScalarT imin  = Math::clamp(K3_ * emin + minimum, ZERO<RealT>, limit_);
+        const ScalarT ieref = vr / K21_ + ie - imin - imax;
 
-        const RealT deriv    = Math::clamp(ZERO<RealT>, LIMMIN_PID1_, LIMMAX_PID1_);
-        const RealT usum     = inverseClamp(ieref, LIMMIN_PID1_, LIMMAX_PID1_) - deriv;
-        RealT       integral = usum;
+        const ScalarT deriv{Math::clamp(ZERO<RealT>, LIMMIN_PID1_, LIMMAX_PID1_)};
+        const ScalarT usum     = ieref - deriv;
+        ScalarT       integral = usum;
         if (T11_ == ZERO<RealT>)
         {
           integral = ZERO<RealT>;
         }
-        const RealT xi   = integral;
-        const RealT ureg = usum - integral;
-
-        ret = xi >= ZERO<RealT> && xi <= Iefmax2_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial voltage-regulator integrator output is outside the limits\n";
-          return 1;
-        }
-
-        ret = std::abs(ureg) < TWO<RealT> * KIEC_;
-        if (!ret)
-        {
-          Log::error() << "Celin: initial voltage-regulator input is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xd = ureg;
-        const RealT vc = ec;
-        const RealT xw = (vtr * ir + vti * ii) / ec;
-        const RealT xb = (vti * ir - vtr * ii) / ec;
-        const RealT ev = inverseClamp(ureg, -TWO<RealT> * KIEC_, TWO<RealT> * KIEC_) / K1_;
 
         y[E]     = e;
-        y[VC]    = vc;
+        y[VC]    = ec;
         y[XW]    = xw;
         y[XB]    = xb;
-        y[XD]    = xd;
-        y[XI]    = xi;
-        y[XE]    = xe;
-        y[XMIN]  = xmin;
-        y[XMAX]  = xmax;
-        y[IEF]   = ief;
+        y[XD]    = ureg;
+        y[XI]    = integral;
+        y[XE]    = ue;
+        y[XMIN]  = minimum;
+        y[XMAX]  = maximum;
+        y[IEF]   = ie;
         y[UREG]  = ureg;
         y[IEREF] = ieref;
         y[VR]    = vr;
         y[UE]    = ue;
         y[IE]    = ie;
+        y[EFD]   = efd_;
 
-        vref_set_ = ev + vc - Alpha_ * xw - Beta_ * xb - Math::clamp(vs, -Psslim_, Psslim_);
-        if (auto port = ports_.in.template get<CelinSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<CelinSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<CelinSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<CelinSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<CelinSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -386,7 +306,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Celin<scalar_type, index_type>::setSignalIndices()
@@ -396,23 +316,10 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(CelinExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(CelinExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<CelinSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]   = ports_.in.template get<CelinSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<CelinSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<CelinSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<CelinSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -430,27 +337,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<CelinSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<CelinSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[IR]   = ports_.in.template get<CelinSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<CelinSignalInputs::ii>().readSignal();
+        ws[VREF] = ports_.in.template get<CelinSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<CelinSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -600,24 +490,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Celin<scalar_type, index_type>::RealT Celin<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -626,9 +499,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Celin<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Celin");
+        const Model::InitialValueReader initial_values(data, "Celin");
+        const Model::ParameterReader    reader(data, "Celin");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         mva_         = reader.readReal(Params::mva).value_or(mva_);
         TR1_         = reader.readNonNegative(Params::TR1).value_or(TR1_);

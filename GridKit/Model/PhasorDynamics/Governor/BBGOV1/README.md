@@ -74,13 +74,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -164,10 +164,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -180,26 +181,12 @@ All internal derivatives initialize to zero.
   P_4 &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
   P_5 &\leftarrow K_2 P_4 \\
   P_6 &\leftarrow K_3 P_5 \\
-  x_D &\leftarrow \text{clamp}^{-1}(P_4;\, P^{\min}, P^{\max}) \\
-  x_\mathrm{I} &\leftarrow \dfrac{x_D}{K_D} \\
   P^\mathrm{meas} &\leftarrow (1 - s_\mathrm{t})k_\mathrm{base}P_\mathrm{e} + s_\mathrm{t}P_4 \\
-  x_G &\leftarrow P^\mathrm{meas} \\
-  \omega_\mathrm{db} &\leftarrow \text{deadband2}(K_S\omega;\, -K_S f_\mathrm{cut}, K_S f_\mathrm{cut})
+  x_D &\leftarrow P_4 \\
+  x_\mathrm{I} &\leftarrow \dfrac{x_D}{K_D} \\
+  x_G &\leftarrow P^\mathrm{meas}
 \end{aligned}
 ```
-
-Initialization rejects $P_4$ outside $(P^{\min}, P^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[x_G + \omega_\mathrm{db}\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

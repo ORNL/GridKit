@@ -7,8 +7,8 @@ turbine on one generator.
 ## Notes
 
 - `pref` is LSet and `pmwset` is MWSet in Fig. 1.
-- The initial `pmech` is split so that the steam turbine is in equilibrium with
-  the exhaust heat of the gas turbine.
+- The state file gives the gas-turbine part `pgas` of `pmech`. At rest the
+  steam turbine is in equilibrium with the exhaust heat of the gas turbine.
 - The three controllers use the non-windup form of IEEE 421.5-2016 Fig. E.8(b).
   Each integral state follows the selected fuel demand $F_\mathrm{v}$ through a
   lag of proportional over integral gain, so an idle controller rests at
@@ -158,14 +158,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------
-`speed`  | Input  | Known   | Machine speed deviation
-`pelec`  | Input  | Known   | Machine electrical power
-`pref`   | Input  | Unknown | Active-power reference
-`pmwset` | Input  | Unknown | Outer loop power setpoint
-`paux`   | Input  | Known   | Auxiliary pressure signal
-`pmech`  | Output | Known   | Mechanical power output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------
+`speed`  | Input  | Known | Machine speed deviation
+`pelec`  | Input  | Known | Machine electrical power
+`pref`   | Input  | Known | Active-power reference
+`pmwset` | Input  | Known | Outer loop power setpoint
+`paux`   | Input  | Known | Auxiliary pressure signal
+`pmech`  | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -286,10 +286,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary pressure signal or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  z_1 &\leftarrow \text{state gas turbine power on component base} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{mw} &\leftarrow \text{state outer loop power setpoint on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary pressure signal on system base}
 \end{aligned}
 ```
 
@@ -299,52 +302,34 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\Sigma &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  p_\mathrm{a} &\leftarrow \dfrac{k_\mathrm{base}}{k_\mathrm{ST}}P^\mathrm{aux} \\
-  z_1 &\leftarrow z_1 \text{ with } z_1 + k_\mathrm{ST}q_t(z_1) = P_\Sigma \\
-  q &\leftarrow Q_g(z_1) + Q_s \\
-  v &\leftarrow 1 - d \text{ with } P_\mathrm{t} = P^{\min} - p_\mathrm{a} + e(d) \\
-  P_\mathrm{t} &\leftarrow P_\mathrm{t} \text{ with } v P_\mathrm{t} + B_v\sqrt{P_\mathrm{t}} = q \\
+  q_t &\leftarrow \dfrac{1}{k_\mathrm{ST}}(k_\mathrm{base}P_\mathrm{m} - z_1) \\
+  P_\mathrm{t} &\leftarrow \max\left(P^{\min} - \dfrac{k_\mathrm{base}}{k_\mathrm{ST}}P^\mathrm{aux}, q_t\right) \\
+  v &\leftarrow \dfrac{q_t}{P_\mathrm{t}} \\
   x_\mathrm{I} &\leftarrow v \\
-  x_\mathrm{ST} &\leftarrow v P_\mathrm{t} \\
-  P_\mathrm{d} &\leftarrow P_\mathrm{t} + K_m q^2 \\
+  x_\mathrm{ST} &\leftarrow q_t \\
   z_2 &\leftarrow 0 \\
-  W_\mathrm{f} &\leftarrow \dfrac{z_1}{K_\mathrm{T}} + W_\mathrm{fo} \\
-  V &\leftarrow \dfrac{W_\mathrm{f}}{F_\mathrm{m}} \\
+  V &\leftarrow \dfrac{1}{F_\mathrm{m}}\left(\dfrac{z_1}{K_\mathrm{T}} + W_\mathrm{fo}\right) \\
   F_\mathrm{v} &\leftarrow V \\
-  x_H &\leftarrow \dfrac{W_\mathrm{f}}{F(1 + \omega)} \\
+  W_\mathrm{f} &\leftarrow F_\mathrm{m}V \\
+  h &\leftarrow \dfrac{W_\mathrm{f}}{F(1 + \omega)} \\
+  x_H &\leftarrow h \\
   T_\mathrm{ex} &\leftarrow x_H \\
-  x_\omega &\leftarrow \omega \\
   x_G &\leftarrow \begin{cases} F_\mathrm{v} & K_\mathrm{IG} > 0 \\ 0 & \text{otherwise} \end{cases} \\
   x_A &\leftarrow \begin{cases} F_\mathrm{v} & K_\mathrm{IA} > 0 \\ 0 & \text{otherwise} \end{cases} \\
   x_T &\leftarrow \begin{cases} F_\mathrm{v} & K_\mathrm{IT} > 0 \\ 0 & \text{otherwise} \end{cases} \\
-  u_\mathrm{AT} &\leftarrow \text{min}\left(x_A + K_\mathrm{PA}a_\mathrm{set}, x_T + K_\mathrm{PT}(T_\mathrm{lim} - T_\mathrm{ex})\right) \\
-  e_G &\leftarrow \dfrac{1}{K_\mathrm{PG}}\left[\text{min}^{-1}\left(\text{clamp}^{-1}(F_\mathrm{v};\, F^{\min}, F^{\max});\, u_\mathrm{AT}\right) - x_G\right] \\
-  x_D &\leftarrow e_G \\
   x_\mathrm{e} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  x_\mathrm{MW} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{clamp}^{-1}(0;\, f^\mathrm{sys}r_f^{\min}, f^\mathrm{sys}r_f^{\max})
+  x_\mathrm{MW} &\leftarrow 0 \\
+  u_\mathrm{MW} &\leftarrow K_\mathrm{MWP}(k_\mathrm{base}P^\mathrm{mw} - x_\mathrm{e}) + x_\mathrm{MW} \\
+  r_f &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{clamp}(f^\mathrm{sys}u_\mathrm{MW};\, f^\mathrm{sys}r_f^{\min}, f^\mathrm{sys}r_f^{\max}) \\
+  e_G &\leftarrow N_E\left(k_\mathrm{base}P^\mathrm{ref} + r_f - R_P x_\mathrm{e} - R_V F_\mathrm{v} - \omega\right) \\
+  x_D &\leftarrow e_G \\
+  q &\leftarrow q_t + B_v\sqrt{\text{ramp}(P_\mathrm{t})} \\
+  P_\mathrm{d} &\leftarrow P_\mathrm{t} + K_m q^2 \\
+  x_\omega &\leftarrow \omega
 \end{aligned}
 ```
 
-Here $e(d) = \dfrac{1}{K_p}\left[\text{clamp}^{-1}(1 - d;\, 0, 1) - (1 -
-d)\right]$ is the pressure error at which the limited controller rests at $1 -
-d$. It is 0 while the valve regulates and positive at full opening.
-
-Initialization rejects $V$ or $F_\mathrm{v}$ outside its limits, an active
-acceleration or temperature control, and $|e_G| \ge E^{\max}$, and a power for
-which no steady split exists.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[N_E^{-1}(e_G) + R_P x_\mathrm{e} + R_V F_\mathrm{v} + \omega\right] \\
-  P^\mathrm{mw} &\leftarrow \dfrac{x_\mathrm{e}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A fully open steam valve starts at the sliding pressure $q_t$.
 
 ## Monitors
 

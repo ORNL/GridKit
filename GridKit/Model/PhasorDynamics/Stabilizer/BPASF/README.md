@@ -163,8 +163,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  u &\leftarrow \text{shaft slip, frequency deviation, or accelerating power or 0} \\
-  e_\mathrm{ts} &\leftarrow \text{input signal without a transducer or 0}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  u &\leftarrow \text{state shaft slip, frequency deviation, or accelerating power} \\
+  e_\mathrm{ts} &\leftarrow \text{state input signal without a transducer}
 \end{aligned}
 ```
 
@@ -174,19 +175,19 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{TO} &\leftarrow E_C \\
   x_1 &\leftarrow u \\
-  x_2 &\leftarrow 0 \\
-  x_3 &\leftarrow K_{QS}(x_1 + e_\mathrm{ts}) \\
-  x_4, x_5, x_6 &\leftarrow (1 - s_Q) x_3 \\
-  g_C &\leftarrow 1 + s_C\left[\text{inside}(0;\, -V_\mathrm{cutoff}, V_\mathrm{cutoff}) - 1\right] \\
-  V_\mathrm{ss} &\leftarrow g_C\,\text{clamp}(x_6;\, V_S^{\min}, V_S^{\max})
+  V_\mathrm{TO} &\leftarrow E_C \\
+  x_2 &\leftarrow K_{QV}(V_\mathrm{TO} - E_C) \\
+  v_0 &\leftarrow K_{QS}(x_1 + e_\mathrm{ts}) - x_2 \\
+  x_3 &\leftarrow v_0 \\
+  v_1 &\leftarrow v_0 - s_Q x_3 \\
+  x_4 &\leftarrow v_1 \\
+  v_2 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_2 \\
+  v_3 &\leftarrow x_5 \\
+  x_6 &\leftarrow v_3
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the EXST1PTI configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +137,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exst1pti<scalar_type, index_type>::initialize()
@@ -153,8 +151,7 @@ namespace GridKit
         const auto VI  = static_cast<size_t>(Exst1ptiInternalVariables::VI);
         const auto EFD = static_cast<size_t>(Exst1ptiInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exst1pti: cannot initialize with invalid configuration\n";
           return 1;
@@ -162,85 +159,37 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::ifd>())
+        if (ports_.in.template get<Exst1ptiSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vs>())
+        if (ports_.in.template get<Exst1ptiSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT vi = Math::clamp(vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec, ViMin_, ViMax_);
 
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exst1pti: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exst1pti: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT efd_max = ec * Vrmax_ - Kc_ * ifd;
-        const RealT efd_min = ec * Vrmin_ - Kc_ * ifd;
-
-        ret = efd > efd_min && efd < efd_max;
-        if (!ret)
-        {
-          Log::error() << "Exst1pti: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va = inverseClamp(efd, efd_min, efd_max);
-        const RealT vi = va / Ka_;
-
-        ret = vi > ViMin_ && vi < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "Exst1pti: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xll = vi;
-        const RealT xf  = va;
-        const RealT vc  = ec;
-
-        y[VA]  = va;
-        y[VC]  = vc;
-        y[XLL] = xll;
-        y[XF]  = xf;
+        y[VA]  = efd;
+        y[VC]  = ec;
+        y[XLL] = vi;
+        y[XF]  = efd;
         y[VI]  = vi;
+        y[EFD] = efd_;
 
-        vref_set_ = inverseClamp(vi, ViMin_, ViMax_) + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Exst1ptiSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Exst1ptiSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Exst1ptiSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Exst1ptiSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Exst1ptiSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -284,7 +233,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exst1pti<scalar_type, index_type>::setSignalIndices()
@@ -295,27 +244,11 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Exst1ptiExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Exst1ptiExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<Exst1ptiSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Exst1ptiSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Exst1ptiSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Exst1ptiSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Exst1ptiSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -334,32 +267,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exst1ptiSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<Exst1ptiSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<Exst1ptiSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Exst1ptiSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Exst1ptiSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Exst1ptiSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -450,24 +362,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exst1pti<scalar_type, index_type>::RealT Exst1pti<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -476,9 +371,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exst1pti<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exst1pti");
+        const Model::InitialValueReader initial_values(data, "Exst1pti");
+        const Model::ParameterReader    reader(data, "Exst1pti");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         ViMax_ = reader.readReal(Params::ViMax).value_or(ViMax_);

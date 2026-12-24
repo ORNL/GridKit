@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BPAEA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +137,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpaea<scalar_type, index_type>::initialize()
@@ -154,8 +152,7 @@ namespace GridKit
         const auto EV  = static_cast<size_t>(BpaeaInternalVariables::EV);
         const auto VFE = static_cast<size_t>(BpaeaInternalVariables::VFE);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpaea: cannot initialize with invalid configuration\n";
           return 1;
@@ -163,57 +160,24 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev = vref + vs - ec;
+        const ScalarT va = Ka_ * ev;
 
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Bpaea: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Bpaea: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vfe = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
-        const RealT vr  = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpaea: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va = vr;
-        const RealT ev = va / Ka_;
-        const RealT xf = efd;
-        const RealT vc = ec;
-
-        y[VC]  = vc;
+        y[EFD] = efd_;
+        y[VC]  = ec;
         y[VA]  = va;
-        y[VR]  = vr;
-        y[XF]  = xf;
+        y[VR]  = std::clamp(static_cast<RealT>(va), Vrmin_, Vrmax_);
+        y[XF]  = efd;
         y[EV]  = ev;
-        y[VFE] = vfe;
+        y[VFE] = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
 
-        vref_set_ = ev + vc - vs;
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<BpaeaSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<BpaeaSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -259,7 +223,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpaea<scalar_type, index_type>::setSignalIndices()
@@ -267,15 +231,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(BpaeaExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(BpaeaExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<BpaeaSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<BpaeaSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -291,17 +248,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpaeaSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<BpaeaSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<BpaeaSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -390,7 +338,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -399,9 +347,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpaea<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpaea");
+        const Model::InitialValueReader initial_values(data, "Bpaea");
+        const Model::ParameterReader    reader(data, "Bpaea");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Ka_    = reader.readReal(Params::Ka).value_or(Ka_);

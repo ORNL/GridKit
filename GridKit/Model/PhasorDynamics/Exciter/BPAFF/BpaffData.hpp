@@ -87,6 +87,7 @@ namespace GridKit
         ifd,  ///< Machine field current
         vs,   ///< Stabilizer input signal
         vref, ///< Voltage-control reference
+        ve,   ///< Alternator voltage behind commutation
       };
 
       /**
@@ -176,6 +177,7 @@ namespace GridKit
               {BpaffInitialValues::ifd, "p.u.", "Machine field current"},
               {BpaffInitialValues::vs, "p.u.", "Stabilizer input signal"},
               {BpaffInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {BpaffInitialValues::ve, "p.u.", "Alternator voltage behind commutation"},
           }},
       };
 

@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WT4T configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt4t<scalar_type, index_type>::initialize()
@@ -143,8 +141,7 @@ namespace GridKit
         const auto DP   = static_cast<size_t>(Wt4tInternalVariables::DP);
         const auto PORD = static_cast<size_t>(Wt4tInternalVariables::PORD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt4t: cannot initialize with invalid configuration\n";
           return 1;
@@ -152,52 +149,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pord = static_cast<RealT>(y[PORD]);
+        const ScalarT pord{pord_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT reference = pelec + paux;
+        const ScalarT dp        = reference - this->toComponentBase(pord);
 
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[PF]   = pelec;
+        y[XI]   = dp;
+        y[XF]   = dp;
+        y[DP]   = dp;
+        y[PORD] = pord_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pord) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wt4t: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pf        = pelec;
-        const RealT reference = pf + paux;
-        const RealT dp        = reference - this->toComponentBase(pord);
-
-        ret = dp > dPmn_ && dp < dPmx_;
-        if (!ret)
-        {
-          Log::error() << "Wt4t: initial regulator output is outside dPmn and dPmx\n";
-          return 1;
-        }
-
-        const RealT xi = inverseClamp(dp, dPmn_, dPmx_);
-        const RealT xf = dp;
-
-        y[PF] = pf;
-        y[XI] = xi;
-        y[XF] = xf;
-        y[DP] = dp;
-
-        pref_set_ = this->toSystemBase(reference);
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Wt4tSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Wt4tSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Wt4tSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -239,7 +206,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt4t<scalar_type, index_type>::setSignalIndices()
@@ -248,19 +215,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Wt4tExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Wt4tExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC] = ports_.in.template get<Wt4tSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Wt4tSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Wt4tSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -277,22 +234,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt4tSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[PELEC] = ports_.in.template get<Wt4tSignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<Wt4tSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Wt4tSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -370,24 +314,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt4t<scalar_type, index_type>::RealT Wt4t<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -396,9 +323,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt4t<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt4t");
+        const Model::InitialValueReader initial_values(data, "Wt4t");
+        const Model::ParameterReader    reader(data, "Wt4t");
+
+        pord_  = initial_values.readReal(InitialValue::pord).value_or(pord_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         MWCap_ = reader.readReal(Params::MWCap).value_or(MWCap_);
         Tpw_   = reader.readNonNegative(Params::Tpw).value_or(Tpw_);

@@ -121,8 +121,6 @@ namespace GridKit
       /**
        * @brief Validate the WT3G1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -151,9 +149,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3g1<scalar_type, index_type>::initialize()
@@ -167,8 +165,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(Wt3g1InternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(Wt3g1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3g1: cannot initialize with invalid configuration\n";
           return 1;
@@ -176,52 +173,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT eqcmd{eqcmd_};
+        const ScalarT ipcmd{this->toComponentBase(ipcmd_)};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Wt3g1: initial values must be finite\n";
-          return 1;
-        }
+        y[EQ]    = eqcmd;
+        y[IP]    = ipcmd;
+        y[XPLL]  = ZERO<RealT>;
+        y[DELTA] = std::atan2(vi, vr);
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3g1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr   = vr * ir + vi * ii;
-        const RealT qbr   = vi * ir - vr * ii;
-        const RealT delta = std::atan2(vi, vr);
-        const RealT xpll  = ZERO<RealT>;
-        const RealT ip    = this->toComponentBase(pbr / ec);
-        const RealT eq    = ec + Lpp_ * this->toComponentBase(qbr / ec);
-
-        y[EQ]    = eq;
-        y[IP]    = ip;
-        y[XPLL]  = xpll;
-        y[DELTA] = delta;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
-
-        eqcmd_set_ = eq;
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::eqcmd>())
-        {
-          port.writeValue(eqcmd_set_);
-        }
-        ipcmd_set_ = this->toSystemBase(ip);
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
+        ports_.in.template get<Wt3g1SignalInputs::eqcmd>().writeValue(ScalarT{eqcmd_});
+        ports_.in.template get<Wt3g1SignalInputs::ipcmd>().writeValue(ScalarT{ipcmd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -265,7 +232,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt3g1<scalar_type, index_type>::setSignalIndices()
@@ -273,15 +240,8 @@ namespace GridKit
         const auto EQCMD = static_cast<size_t>(Wt3g1ExternalVariables::EQCMD);
         const auto IPCMD = static_cast<size_t>(Wt3g1ExternalVariables::IPCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::eqcmd>())
-        {
-          ws_indices_[EQCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
+        ws_indices_[EQCMD] = ports_.in.template get<Wt3g1SignalInputs::eqcmd>().signalVariableIndex();
+        ws_indices_[IPCMD] = ports_.in.template get<Wt3g1SignalInputs::ipcmd>().signalVariableIndex();
 
         return 0;
       }
@@ -297,17 +257,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[EQCMD] = eqcmd_set_;
-        ws[IPCMD] = ipcmd_set_;
-
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::eqcmd>())
-        {
-          ws[EQCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3g1SignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
+        ws[EQCMD] = ports_.in.template get<Wt3g1SignalInputs::eqcmd>().readSignal();
+        ws[IPCMD] = ports_.in.template get<Wt3g1SignalInputs::ipcmd>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -437,7 +388,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -452,8 +403,13 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Wt3g1");
         const Model::ParameterReader    reader(data, "Wt3g1");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        eqcmd_   = initial_values.readReal(InitialValue::eqcmd).value_or(eqcmd_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Lpp_    = reader.readReal(Params::Lpp).value_or(Lpp_);
         Kpll_   = reader.readNonNegative(Params::Kpll).value_or(Kpll_);

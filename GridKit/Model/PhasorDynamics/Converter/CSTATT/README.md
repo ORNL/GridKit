@@ -62,21 +62,20 @@ warning. Every other condition is a configuration error.
 
 ```math
 \begin{aligned}
-  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
-  \epsilon_P &= 10^{-6}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Auxiliary voltage signal
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Auxiliary voltage signal
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -171,8 +170,10 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`leadlag`](../../../../C
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{auxiliary voltage signal or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state auxiliary voltage signal}
 \end{aligned}
 ```
 
@@ -182,28 +183,14 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   I_q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
-  E &\leftarrow \text{root of the } I_q \text{ equation} \\
-  y_2 &\leftarrow \text{root of } \dot E = 0 \\
-  x_1 &\leftarrow \text{clamp}^{-1}(y_2;\, V^{\min}, V^{\max}) \\
-  x_2 &\leftarrow x_1
+  e_V &\leftarrow V_\mathrm{ref} - E_C - V_S - D I_q \\
+  x_1 &\leftarrow e_V \\
+  y_1 &\leftarrow x_1 \\
+  x_2 &\leftarrow y_1 \\
+  E &\leftarrow E_C + X_t I_q
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base and
-$I_q$ or $E$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow x_1 + E_C + V_S + D I_q
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

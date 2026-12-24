@@ -308,8 +308,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component}
+  V_\mathrm{scl} &\leftarrow \text{state stator current limiter} \\
+  V_\mathrm{SCLuel} &\leftarrow \text{state output of the underexcited branch} \\
+  V_\mathrm{SCLoel} &\leftarrow \text{state output of the overexcited branch} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base}
 \end{aligned}
 ```
 
@@ -319,43 +322,40 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  I_\mathrm{PU}, I_\mathrm{PO} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_r I_r + V_i I_i) \\
-  I_\mathrm{QU}, I_\mathrm{QO} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
+  I_\mathrm{PO} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_r I_r + V_i I_i) \\
+  I_\mathrm{QO} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
+  I_\mathrm{PU} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_r I_r + V_i I_i) \\
+  I_\mathrm{QU} &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
   V_\mathrm{TF} &\leftarrow E_C \\
   I_\mathrm{pu} &\leftarrow \sqrt{k_\mathrm{base}^2\left(I_r^2 + I_i^2\right) + I_{\min}^2} \\
+  I_\mathrm{ERRinv2} &\leftarrow \text{clamp}\left(K_2\left[\left(\dfrac{I_\mathrm{pu}}{I_\mathrm{TF}}\right)^{c_2} - 1\right];\, V_\mathrm{INV}^{\min}, V_\mathrm{INV}^{\max}\right) \\
+  s_F &\leftarrow \text{above}(I_\mathrm{pu};\, I_\mathrm{TF}) \\
+  W &\leftarrow F_\mathrm{RU} + s_F(F_\mathrm{RD} - F_\mathrm{RU}) + I_\mathrm{ERRinv2} \\
   T_\mathrm{lim} &\leftarrow \begin{cases} \max\left(T^{\min} - 0.01, \dfrac{W}{K_\mathrm{FB}}\right) & K_\mathrm{FB} > 0 \\ T^{\min} - 0.01 & K_\mathrm{FB} = 0 \end{cases} \\
   I_\mathrm{ref} &\leftarrow I_\mathrm{inst} + 0.01 \\
   I_\mathrm{ref,f} &\leftarrow r(I_\mathrm{ref}, K_\mathrm{Pref} I_\mathrm{PO}) \\
+  I_\mathrm{ACTO} &\leftarrow \sqrt{K_\mathrm{IPOEL}^2 I_\mathrm{PO}^2 + K_\mathrm{IQOEL}^2 I_\mathrm{QO}^2 + I_{\min}^2} \\
   e_\mathrm{O} &\leftarrow \text{max}\left(I_\mathrm{Qmin} - K_\mathrm{IQOEL} I_\mathrm{QO}, V_\mathrm{Tmin} - V_\mathrm{TF}, I_\mathrm{ref,f} - I_\mathrm{ACTO}\right) \\
+  I_\mathrm{ACTU} &\leftarrow \sqrt{K_\mathrm{IPUEL}^2 I_\mathrm{PU}^2 + K_\mathrm{IQUEL}^2 I_\mathrm{QU}^2 + I_{\min}^2} \\
   e_\mathrm{U} &\leftarrow \text{min}\left(I_\mathrm{Qmax} - K_\mathrm{IQUEL} I_\mathrm{QU}, I_\mathrm{ACTU} - \text{min}(I_\mathrm{instU}, I_\mathrm{ref,f})\right) \\
   x_\mathrm{DO} &\leftarrow e_\mathrm{O} \\
+  x_\mathrm{DU} &\leftarrow e_\mathrm{U} \\
   x_\mathrm{IO} &\leftarrow \begin{cases} V_{\mathrm{OEL}3}^{\max} + 0.01 - K_\mathrm{POEL} e_\mathrm{O} & K_\mathrm{IOEL} > 0 \\ 0 & K_\mathrm{IOEL} = 0 \end{cases} \\
-  V_\mathrm{PIDO} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{POEL} e_\mathrm{O} + x_\mathrm{IO};\, V_{\mathrm{OEL}3}^{\min}, V_{\mathrm{OEL}3}^{\max}) \\
+  u_\mathrm{PIDO} &\leftarrow K_\mathrm{POEL} e_\mathrm{O} + x_\mathrm{IO} + \dfrac{K_\mathrm{DOEL}}{T_\mathrm{DOEL}}(e_\mathrm{O} - x_\mathrm{DO}) \\
+  V_\mathrm{PIDO} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{PIDO};\, V_{\mathrm{OEL}3}^{\min}, V_{\mathrm{OEL}3}^{\max}) \\
   x_\mathrm{L2O} &\leftarrow \text{rest}(V_\mathrm{PIDO}, T_\mathrm{B2OEL};\, V_{\mathrm{OEL}2}^{\min}, V_{\mathrm{OEL}2}^{\max}) \\
+  u_\mathrm{L2O} &\leftarrow \text{leadlag}(V_\mathrm{PIDO}, x_\mathrm{L2O}; T_\mathrm{C2OEL}, T_\mathrm{B2OEL}) \\
   V_\mathrm{L2O} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L2O};\, V_{\mathrm{OEL}2}^{\min}, V_{\mathrm{OEL}2}^{\max}) \\
   x_\mathrm{L1O} &\leftarrow \text{rest}(V_\mathrm{L2O}, T_\mathrm{B1OEL};\, V_{\mathrm{OEL}1}^{\min}, V_{\mathrm{OEL}1}^{\max}) \\
-  V_\mathrm{SCLoel} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L1O};\, V_{\mathrm{OEL}1}^{\min}, V_{\mathrm{OEL}1}^{\max}) \\
-  x_\mathrm{DU} &\leftarrow e_\mathrm{U} \\
   x_\mathrm{IU} &\leftarrow \begin{cases} V_{\mathrm{UEL}3}^{\min} - 0.01 - K_\mathrm{PUEL} e_\mathrm{U} & K_\mathrm{IUEL} > 0 \\ 0 & K_\mathrm{IUEL} = 0 \end{cases} \\
-  V_\mathrm{PIDU} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{PUEL} e_\mathrm{U} + x_\mathrm{IU};\, V_{\mathrm{UEL}3}^{\min}, V_{\mathrm{UEL}3}^{\max}) \\
+  u_\mathrm{PIDU} &\leftarrow K_\mathrm{PUEL} e_\mathrm{U} + x_\mathrm{IU} + \dfrac{K_\mathrm{DUEL}}{T_\mathrm{DUEL}}(e_\mathrm{U} - x_\mathrm{DU}) \\
+  V_\mathrm{PIDU} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{PIDU};\, V_{\mathrm{UEL}3}^{\min}, V_{\mathrm{UEL}3}^{\max}) \\
   x_\mathrm{L2U} &\leftarrow \text{rest}(V_\mathrm{PIDU}, T_\mathrm{B2UEL};\, V_{\mathrm{UEL}2}^{\min}, V_{\mathrm{UEL}2}^{\max}) \\
+  u_\mathrm{L2U} &\leftarrow \text{leadlag}(V_\mathrm{PIDU}, x_\mathrm{L2U}; T_\mathrm{C2UEL}, T_\mathrm{B2UEL}) \\
   V_\mathrm{L2U} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L2U};\, V_{\mathrm{UEL}2}^{\min}, V_{\mathrm{UEL}2}^{\max}) \\
-  x_\mathrm{L1U} &\leftarrow \text{rest}(V_\mathrm{L2U}, T_\mathrm{B1UEL};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max}) \\
-  V_\mathrm{SCLuel} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L1U};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max}) \\
-  V_\mathrm{scl} &\leftarrow V_\mathrm{SCLoel} + V_\mathrm{SCLuel}
+  x_\mathrm{L1U} &\leftarrow \text{rest}(V_\mathrm{L2U}, T_\mathrm{B1UEL};\, V_{\mathrm{UEL}1}^{\min}, V_{\mathrm{UEL}1}^{\max})
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects $I_\mathrm{pu}$ at or above $I_\mathrm{TF}$, a timer
-that is not at rest below its release threshold, and a branch that limits at
-the initial current.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

@@ -12,8 +12,8 @@ outputs.
   `C3` and `K13`.
 - `B` acts on the deviation of `freq` from 1.0 p.u.
 - The fuel transport delay `Td` is not modeled and must be zero.
-- The steady state follows from `pmech`. The machine on `pmechlp` must be
-  dispatched at $K_\mathrm{LP} / K_\mathrm{HP}$ of that power.
+- At rest `pmechlp` relates to `pmech` as $K_2 + K_4 + K_6 + K_8$ to $K_1 + K_3
+  + K_5 + K_7$, so the two machines must be dispatched in this ratio.
 - The default load reference follows `pref` (`Kl` = 1, `Kmw` = 0). `Kmw` = 1
   and `Kl` = 0 give a control of the electrical power.
 
@@ -108,7 +108,6 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
   K_\mathrm{HP} &= K_1 + K_3 + K_5 + K_7 \\
-  K_\mathrm{LP} &= K_2 + K_4 + K_6 + K_8 \\
   (e^{\min}, e^{\max}) &= \begin{cases} (R^{\min}/K_{14}, R^{\max}/K_{14}) & K_{14} > 0 \\[1ex] (R^{\min}, R^{\max}) & K_{14} = 0 \end{cases} \\
   c_3 &= \text{pressure setpoint offset in effect, set by initialization}
 \end{aligned}
@@ -116,15 +115,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|------------------------------------------------
-`speed`   | Input  | Known   | High-pressure machine speed deviation
-`freq`    | Input  | Known   | Bus frequency, absolute per unit
-`pelec`   | Input  | Known   | Machine electrical power
-`pref`    | Input  | Unknown | Active-power reference
-`paux`    | Input  | Known   | Auxiliary power input
-`pmech`   | Output | Known   | High-pressure mechanical power output; required
-`pmechlp` | Output | Unknown | Low-pressure mechanical power output
+Name      | Port   | Init  | Description
+----------|--------|-------|------------------------------------------------
+`speed`   | Input  | Known | High-pressure machine speed deviation
+`freq`    | Input  | Known | Bus frequency, absolute per unit
+`pelec`   | Input  | Known | Machine electrical power
+`pref`    | Input  | Known | Active-power reference
+`paux`    | Input  | Known | Auxiliary power input
+`pmech`   | Output | Known | High-pressure mechanical power output; required
+`pmechlp` | Output | Known | Low-pressure mechanical power output
 
 ## Model Variables
 
@@ -229,11 +228,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical power} \\
-  \omega &\leftarrow \text{high-pressure machine speed deviation or 0} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{state high-pressure mechanical power} \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{state low-pressure mechanical power} \\
+  \omega &\leftarrow \text{state high-pressure machine speed deviation} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -243,41 +244,27 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  m_s &\leftarrow \dfrac{k_\mathrm{base}}{K_\mathrm{HP}}P_\mathrm{m}^\mathrm{HP} \\
-  P_5 &\leftarrow m_s \\
-  P_6 &\leftarrow m_s \\
-  P_7 &\leftarrow m_s \\
-  P_\mathrm{m}^\mathrm{LP} &\leftarrow \dfrac{K_\mathrm{LP}}{k_\mathrm{base}}m_s \\
   x_\mathrm{LL} &\leftarrow K\omega \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  P_\mathrm{T} &\leftarrow \begin{cases} P_\mathrm{set} & P_\mathrm{set} > 0 \\ P_\mathrm{SP} & P_\mathrm{set} = 0 \end{cases} \\
-  V &\leftarrow \dfrac{m_s}{P_\mathrm{T}} \\
-  P_\mathrm{O} &\leftarrow V + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o}) \\
-  P_\mathrm{dem} &\leftarrow B(f - 1) + K_\mathrm{MW}P^\mathrm{meas} + K_\mathrm{L}P_\mathrm{O} + \text{clamp}^{-1}(0;\, e^{\min}, e^{\max}) \\
+  P_\mathrm{dem} &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) \\
   c_3 &\leftarrow \begin{cases} P_\mathrm{set} - K_{13}P_\mathrm{dem} & P_\mathrm{set} > 0 \\ C_3 & P_\mathrm{set} = 0 \end{cases} \\
+  P_\mathrm{SP} &\leftarrow K_{13}P_\mathrm{dem} + c_3 \\
+  P_\mathrm{T} &\leftarrow P_\mathrm{SP} \\
+  P_\mathrm{E} &\leftarrow 0 \\
+  x_\mathrm{C} &\leftarrow 0 \\
+  m_s &\leftarrow \dfrac{k_\mathrm{base}}{K_\mathrm{HP}}P_\mathrm{m}^\mathrm{HP} \\
+  P_5 &\leftarrow m_s \\
+  P_6 &\leftarrow P_5 \\
+  P_7 &\leftarrow P_6 \\
+  V &\leftarrow \dfrac{m_s}{P_\mathrm{T}} \\
+  P_\mathrm{O} &\leftarrow V + x_\mathrm{LL} \\
   P_\mathrm{D} &\leftarrow \dfrac{P_\mathrm{T} + C_1 m_s^2}{1 + K_9 m_s^2} \\
   x_\mathrm{F} &\leftarrow m_s \\
-  x_\mathrm{W} &\leftarrow m_s \\
-  x_\mathrm{C} &\leftarrow 0 \\
-  y_\mathrm{F} &\leftarrow (1 - K_{10})m_s - K_{11}P_\mathrm{des} \\
-  x_\mathrm{I} &\leftarrow \text{clamp}^{-1}(y_\mathrm{F};\, C^{\min}, C^{\max})
+  x_\mathrm{W} &\leftarrow x_\mathrm{F} \\
+  P_\mathrm{des} &\leftarrow P_\mathrm{dem} - B(f - 1) \\
+  x_\mathrm{I} &\leftarrow (1 - K_{10})m_s - K_{11}P_\mathrm{des}
 \end{aligned}
 ```
-
-Initialization rejects $m_s \le 0$, $P_\mathrm{T} \le 0.01$, $V$ outside
-$[V^{\min}, V^{\max}]$, $P_\mathrm{O}$ outside $[L^{\min}, L^{\max}]$, and
-$y_\mathrm{F}$ outside $(C^{\min}, C^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{P_\mathrm{dem}}{k_\mathrm{base}} - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

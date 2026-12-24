@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <GridKit/Constants.hpp>
 #include <GridKit/Model/PhasorDynamics/Port.hpp>
 
 namespace GridKit
@@ -13,6 +14,8 @@ namespace GridKit
   namespace PhasorDynamics
   {
     /// Port for receiving a signal from a @ref SignalNode.
+    ///
+    /// An unconnected input keeps its initial value.
     template <typename scalar_type, typename index_type>
     class SignalIn : public Port<scalar_type, index_type>
     {
@@ -20,27 +23,34 @@ namespace GridKit
       using ScalarT = scalar_type;
       using IdxT    = index_type;
 
-      /// Read the value of the signal node if connected.
+      /// Read the value of the signal node, or of this input if unconnected.
       const ScalarT& readSignal() const
       {
-        assert(this->connected());
-        return this->signal_node_->read();
+        if (this->connected())
+        {
+          return this->signal_node_->read();
+        }
+        return value_;
       }
 
-      /// Retrieve the variable index of the connected signal node.
+      /// Retrieve the variable index of the signal node, or `INVALID_INDEX` if unconnected.
       IdxT signalVariableIndex() const
       {
-        assert(this->connected());
-        return this->signal_node_->getVariableIndex();
+        if (this->connected())
+        {
+          return this->signal_node_->getVariableIndex();
+        }
+        return INVALID_INDEX<IdxT>;
       }
 
-      /// Write a value to the connected signal node.
-      ///
-      /// @warning Use only during initialization as this violates assumptions.
+      /// Set the value of this input. A connected input reads its signal node instead.
       void writeValue(ScalarT value)
       {
-        this->signal_node_->init(value);
+        value_ = value;
       }
+
+    private:
+      ScalarT value_{0.0};
     };
   } // namespace PhasorDynamics
 } // namespace GridKit

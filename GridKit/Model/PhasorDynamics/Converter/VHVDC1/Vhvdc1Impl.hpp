@@ -99,8 +99,6 @@ namespace GridKit
       /**
        * @brief Validate the VHVDC1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -142,9 +140,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal currents
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Vhvdc1<scalar_type, index_type>::initialize()
@@ -204,8 +202,7 @@ namespace GridKit
         const auto IR2    = static_cast<size_t>(Vhvdc1InternalVariables::IR2);
         const auto II2    = static_cast<size_t>(Vhvdc1InternalVariables::II2);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Vhvdc1: cannot initialize with invalid configuration\n";
           return 1;
@@ -213,286 +210,122 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr1 = static_cast<RealT>(Vr1());
-        const RealT vi1 = static_cast<RealT>(Vi1());
-        const RealT vr2 = static_cast<RealT>(Vr2());
-        const RealT vi2 = static_cast<RealT>(Vi2());
-        const RealT ir1 = ir1_;
-        const RealT ii1 = ii1_;
-        const RealT ir2 = ir2_;
-        const RealT ii2 = ii2_;
-        const RealT ec1 = std::sqrt(vr1 * vr1 + vi1 * vi1);
-        const RealT ec2 = std::sqrt(vr2 * vr2 + vi2 * vi2);
+        const ScalarT vr1 = Vr1();
+        const ScalarT vi1 = Vi1();
+        const ScalarT ec1 = std::sqrt(vr1 * vr1 + vi1 * vi1);
+        const ScalarT vr2 = Vr2();
+        const ScalarT vi2 = Vi2();
+        const ScalarT ec2 = std::sqrt(vr2 * vr2 + vi2 * vi2);
+        const ScalarT ir1{ir1_};
+        const ScalarT ii1{ii1_};
+        const ScalarT ir2{ir2_};
+        const ScalarT ii2{ii2_};
+        const ScalarT udcref{udcref_};
+        const ScalarT vqref1{vqref1_};
+        const ScalarT vqref2{vqref2_};
 
-        ret = std::isfinite(vr1) && std::isfinite(vi1) && std::isfinite(vr2) && std::isfinite(vi2) && std::isfinite(ir1) && std::isfinite(ii1) && std::isfinite(ir2) && std::isfinite(ii2);
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial terminal values must be finite\n";
-          return 1;
-        }
+        const ScalarT i0{idc_ / ibase_};
+        const ScalarT uinv = ONE<RealT> - rline_ * i0;
+        const ScalarT ucap{ONE<RealT>};
+        const ScalarT udref = udcref / udc_;
+        const ScalarT bdc   = l_on_ * (kpc_dc_ * i0 + uinv) + (ONE<RealT> - l_on_) * udref;
+        const ScalarT vlo   = Math::min(ec1, ec2);
+        const ScalarT iqx1  = Math::ramp(ec1 - vlim1_);
+        const ScalarT iqx2  = Math::ramp(ec2 - vlim2_);
+        const ScalarT vsq1  = vr1 * vr1 + vi1 * vi1;
+        const ScalarT vtt1{std::sqrt(vsq1 * vsq1 + static_cast<RealT>(1.0e-8))};
+        const ScalarT vt1 = std::sqrt(vtt1);
+        const ScalarT p1  = vt1 * vt1 / (ec1 * ec1) * this->toComponentBase(vr1 * ir1 + vi1 * ii1);
+        const ScalarT ip1{std::sqrt(p1 * p1 + static_cast<RealT>(1.0e-12)) / vt1};
+        const ScalarT icir1 = sqrtramp((Imax_ - ip1) * (Imax_ + ip1));
+        const ScalarT qmax1 = vt1 * Math::min(iqmax3_ + kqmax2_ * Math::ramp(ip1 - Ipmax3_) + (kqmax1_ - kqmax2_) * Math::ramp(ip1 - Ipmax2_) - kqmax1_ * Math::ramp(ip1 - Ipmax1_), icir1);
+        const ScalarT qmin1 = vt1 * Math::max(iqmin3_ + kqmin2_ * Math::ramp(ip1 - Ipmin3_) + (kqmin1_ - kqmin2_) * Math::ramp(ip1 - Ipmin2_) - kqmin1_ * Math::ramp(ip1 - Ipmin1_), -icir1);
+        const ScalarT q1    = vt1 * vt1 / (ec1 * ec1) * this->toComponentBase(vi1 * ir1 - vr1 * ii1);
 
-        ret = ec1 > ZERO<RealT> && ec2 > ZERO<RealT>;
-        if (!ret)
+        pf1_on_ = ZERO<RealT>;
+        if (RefFlag_ == 2 && std::abs(p1) * this->va_component_base_ >= static_cast<RealT>(1.0e3) && std::abs(q1) <= static_cast<RealT>(10.0) * std::abs(p1))
         {
-          Log::error() << "Vhvdc1: initial bus voltages must be nonzero\n";
-          return 1;
+          pf1_on_ = ONE<RealT>;
         }
-        const RealT vt1 = std::sqrt(std::sqrt(ec1 * ec1 * ec1 * ec1 + static_cast<RealT>(1.0e-8)));
-        const RealT p1  = vt1 * vt1 / (ec1 * ec1) * this->toComponentBase(vr1 * ir1 + vi1 * ii1);
-        const RealT q1  = vt1 * vt1 / (ec1 * ec1) * this->toComponentBase(vi1 * ir1 - vr1 * ii1);
-        const RealT vt2 = std::sqrt(std::sqrt(ec2 * ec2 * ec2 * ec2 + static_cast<RealT>(1.0e-8)));
-        const RealT p2  = vt2 * vt2 / (ec2 * ec2) * this->toComponentBase(vr2 * ir2 + vi2 * ii2);
-        const RealT q2  = vt2 * vt2 / (ec2 * ec2) * this->toComponentBase(vi2 * ir2 - vr2 * ii2);
+        kq1_ = this->toComponentBase(ONE<RealT> - v_on_ - pf1_on_);
 
-        ret = p1 * p2 < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: one converter must take active power from its bus and the other must supply it\n";
-          return 1;
-        }
+        const ScalarT uref1 = v_on_ * Math::deadband2(vqref1 - ec1 - kcq_ * q1, -dbd1_, dbd1_) + (pf1_on_ * p1 + kq1_) * vqref1;
+        const ScalarT xv1   = v_on_ * q1;
+        const ScalarT qsel1 = clampMoving(kref_ * uref1 + xv1, qmin1, qmax1);
+        const ScalarT eq1   = Math::deadband2(qsel1 - q1, -dbq_, dbq_);
+        const ScalarT on1   = ONE<RealT> - b1_on_ * Math::below(ec1, Vblkf_);
+        const ScalarT xq1   = (q1 + iqx1 * vt1) / on1;
+        const ScalarT vsq2  = vr2 * vr2 + vi2 * vi2;
+        const ScalarT vtt2{std::sqrt(vsq2 * vsq2 + static_cast<RealT>(1.0e-8))};
+        const ScalarT vt2 = std::sqrt(vtt2);
+        const ScalarT p2  = vt2 * vt2 / (ec2 * ec2) * this->toComponentBase(vr2 * ir2 + vi2 * ii2);
+        const ScalarT ip2{std::sqrt(p2 * p2 + static_cast<RealT>(1.0e-12)) / vt2};
+        const ScalarT icir2 = sqrtramp((Imax_ - ip2) * (Imax_ + ip2));
+        const ScalarT qmax2 = vt2 * Math::min(iqmax3_ + kqmax2_ * Math::ramp(ip2 - Ipmax3_) + (kqmax1_ - kqmax2_) * Math::ramp(ip2 - Ipmax2_) - kqmax1_ * Math::ramp(ip2 - Ipmax1_), icir2);
+        const ScalarT qmin2 = vt2 * Math::max(iqmin3_ + kqmin2_ * Math::ramp(ip2 - Ipmin3_) + (kqmin1_ - kqmin2_) * Math::ramp(ip2 - Ipmin2_) - kqmin1_ * Math::ramp(ip2 - Ipmin1_), -icir2);
 
         rect1_ = ZERO<RealT>;
         if (p1 < ZERO<RealT>)
         {
           rect1_ = ONE<RealT>;
         }
-        const RealT prect = std::min(p1, p2);
-        const RealT pinv  = std::max(p1, p2);
-        const RealT i0    = idc_ / ibase_;
-        const RealT uinv  = ONE<RealT> - rline_ * i0;
+        const ScalarT rectified{std::min(static_cast<RealT>(p1), static_cast<RealT>(p2))};
+        const ScalarT inverted{std::max(static_cast<RealT>(p1), static_cast<RealT>(p2))};
 
-        ret = uinv > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial DC voltage of the inverter must be positive\n";
-          return 1;
-        }
+        effinv_          = static_cast<RealT>(inverted / (uinv * i0));
+        effrect_         = static_cast<RealT>(-i0 / rectified);
+        const ScalarT q2 = vt2 * vt2 / (ec2 * ec2) * this->toComponentBase(vi2 * ir2 - vr2 * ii2);
 
-        effrect_             = -i0 / prect;
-        effinv_              = pinv / (uinv * i0);
-        const RealT lossless = static_cast<RealT>(1.0 + 1.0e-6);
-
-        ret = effrect_ <= lossless && effinv_ <= lossless;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial AC powers, udc and idc need converter efficiencies up to 1\n";
-          return 1;
-        }
-
-        const RealT ucap   = ONE<RealT>;
-        const RealT urect  = ONE<RealT>;
-        const RealT iline  = i0;
-        const RealT iinv   = i0;
-        const RealT irect  = i0;
-        const RealT idcref = i0;
-        const RealT vm1    = ec1;
-        const RealT vm2    = ec2;
-        const RealT vtr1   = vr1;
-        const RealT vtr2   = vr2;
-        const RealT vti1   = vi1;
-        const RealT vti2   = vi2;
-
-        ret = (b1_on_ == ZERO<RealT> || vm1 > Vblkf_) && (b2_on_ == ZERO<RealT> || vm2 > Vblkt_);
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial bus voltages must be above the blocking voltages\n";
-          return 1;
-        }
-
-        const RealT on1 = ONE<RealT> - b1_on_ * Math::below(vm1, Vblkf_);
-        const RealT on2 = ONE<RealT> - b2_on_ * Math::below(vm2, Vblkt_);
-        const RealT on  = on1 * on2;
-
-        ret = i0 > on * ilo_ && i0 < on * ihi_;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial DC current must be between Idmin and Idmax\n";
-          return 1;
-        }
-
-        ret = l_on_ == ZERO<RealT> || (uinv > ulo_ && uinv < uhi_);
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial DC voltage of the inverter must be between Udmin and Udmax\n";
-          return 1;
-        }
-
-        RealT integralv = i0;
-        RealT integrali = uinv;
-        if (c_on_ > ZERO<RealT>)
-        {
-          integralv = inverseClamp(i0, ilo_, ihi_);
-        }
-        if (l_on_ > ZERO<RealT>)
-        {
-          integrali = inverseClamp(uinv, ulo_, uhi_);
-        }
-        const RealT xdcv = integralv;
-        const RealT xdci = integrali;
-        const RealT bdc  = l_on_ * (kpc_dc_ * i0 + xdci) + (ONE<RealT> - l_on_);
-        const RealT iraw = inverseClamp(i0 / on, ilo_, ihi_);
-
-        ret = iraw < bdc / (TWO<RealT> * adiv_);
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial DC current is beyond the maximum power transfer\n";
-          return 1;
-        }
-
-        const RealT ptr    = iraw * (bdc - adc_ * iraw);
-        const RealT pdcref = inverseMin(ptr, bdc * bdc / (static_cast<RealT>(4.0) * adiv_), ONE<RealT>);
-        const RealT vlo    = Math::min(vm1, vm2);
-        const RealT pcap   = Math::min(slope1_ * vlo + (slope2_ - slope1_) * Math::ramp(vlo - V1_) + (slope3_ - slope2_) * Math::ramp(vlo - V2_) + (slope4_ - slope3_) * Math::ramp(vlo - V3_) - slope4_ * Math::ramp(vlo - V4_) - slope5_ * (Math::ramp(vlo - V5_) - Math::ramp(vlo - V6_)), PmaxPU_);
-        const RealT order  = effinv_ * pdcref;
-
-        ret = order > Pmin_ && order < pcap;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial active power must be between Pmin and the voltage-dependent limit\n";
-          return 1;
-        }
-
-        const RealT prate = inverseClamp(order, Pmin_, pcap);
-        RealT       power = prate;
-        if (rp_on_ > ZERO<RealT>)
-        {
-          power += tdly_ * inverseClamp(ZERO<RealT>, rplo_, rphi_);
-        }
-        const RealT pm1   = p1;
-        const RealT qm1   = q1;
-        const RealT ip1   = std::sqrt(pm1 * pm1 + static_cast<RealT>(1.0e-12)) / vt1;
-        const RealT icir1 = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ip1) * (Imax_ + ip1))));
-        const RealT qmax1 = vt1 * Math::min(iqmax3_ + kqmax2_ * Math::ramp(ip1 - Ipmax3_) + (kqmax1_ - kqmax2_) * Math::ramp(ip1 - Ipmax2_) - kqmax1_ * Math::ramp(ip1 - Ipmax1_), icir1);
-        const RealT qmin1 = vt1 * Math::max(iqmin3_ + kqmin2_ * Math::ramp(ip1 - Ipmin3_) + (kqmin1_ - kqmin2_) * Math::ramp(ip1 - Ipmin2_) - kqmin1_ * Math::ramp(ip1 - Ipmin1_), -icir1);
-
-        ret = q1 > qmin1 && q1 < qmax1;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial reactive power into bus 1 must be inside the capability curve\n";
-          return 1;
-        }
-
-        ret = ec1 < vlim1_;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial voltage of bus 1 must be below its high-voltage limit\n";
-          return 1;
-        }
-
-        const RealT iqx1     = vlim1_ - ec1 - inverseRamp(vlim1_ - ec1);
-        const RealT command1 = (q1 + iqx1 * vt1) / on1;
-        const RealT qcmd1    = command1;
-
-        ret = qcmd1 > qmin1 && qcmd1 < qmax1;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial reactive command of bus 1 must be inside the capability curve\n";
-          return 1;
-        }
-
-        const RealT xq1   = inverseClamp(qcmd1, qmin1, qmax1);
-        const RealT qsel1 = q1;
-        const RealT ref1  = inverseClamp(q1, qmin1, qmax1);
-        const RealT xv1   = v_on_ * ref1;
-        const RealT eq1   = ZERO<RealT>;
-        pf1_on_           = ZERO<RealT>;
-        if (RefFlag_ == 2 && std::abs(p1) * this->va_component_base_ >= static_cast<RealT>(1.0e3) && std::abs(q1) <= static_cast<RealT>(10.0) * std::abs(p1))
-        {
-          pf1_on_ = ONE<RealT>;
-        }
-        kq1_             = this->toComponentBase(ONE<RealT> - v_on_ - pf1_on_);
-        RealT reference1 = this->toSystemBase(ref1);
-        if (v_on_ > ZERO<RealT>)
-        {
-          reference1 = vm1 + kcq_ * qm1;
-        }
-        if (pf1_on_ > ZERO<RealT>)
-        {
-          reference1 = ref1 / pm1;
-        }
-        const RealT pm2   = p2;
-        const RealT qm2   = q2;
-        const RealT ip2   = std::sqrt(pm2 * pm2 + static_cast<RealT>(1.0e-12)) / vt2;
-        const RealT icir2 = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ip2) * (Imax_ + ip2))));
-        const RealT qmax2 = vt2 * Math::min(iqmax3_ + kqmax2_ * Math::ramp(ip2 - Ipmax3_) + (kqmax1_ - kqmax2_) * Math::ramp(ip2 - Ipmax2_) - kqmax1_ * Math::ramp(ip2 - Ipmax1_), icir2);
-        const RealT qmin2 = vt2 * Math::max(iqmin3_ + kqmin2_ * Math::ramp(ip2 - Ipmin3_) + (kqmin1_ - kqmin2_) * Math::ramp(ip2 - Ipmin2_) - kqmin1_ * Math::ramp(ip2 - Ipmin1_), -icir2);
-
-        ret = q2 > qmin2 && q2 < qmax2;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial reactive power into bus 2 must be inside the capability curve\n";
-          return 1;
-        }
-
-        ret = ec2 < vlim2_;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial voltage of bus 2 must be below its high-voltage limit\n";
-          return 1;
-        }
-
-        const RealT iqx2     = vlim2_ - ec2 - inverseRamp(vlim2_ - ec2);
-        const RealT command2 = (q2 + iqx2 * vt2) / on2;
-        const RealT qcmd2    = command2;
-
-        ret = qcmd2 > qmin2 && qcmd2 < qmax2;
-        if (!ret)
-        {
-          Log::error() << "Vhvdc1: initial reactive command of bus 2 must be inside the capability curve\n";
-          return 1;
-        }
-
-        const RealT xq2   = inverseClamp(qcmd2, qmin2, qmax2);
-        const RealT qsel2 = q2;
-        const RealT ref2  = inverseClamp(q2, qmin2, qmax2);
-        const RealT xv2   = v_on_ * ref2;
-        const RealT eq2   = ZERO<RealT>;
-        pf2_on_           = ZERO<RealT>;
+        pf2_on_ = ZERO<RealT>;
         if (RefFlag_ == 2 && std::abs(p2) * this->va_component_base_ >= static_cast<RealT>(1.0e3) && std::abs(q2) <= static_cast<RealT>(10.0) * std::abs(p2))
         {
           pf2_on_ = ONE<RealT>;
         }
-        kq2_             = this->toComponentBase(ONE<RealT> - v_on_ - pf2_on_);
-        RealT reference2 = this->toSystemBase(ref2);
-        if (v_on_ > ZERO<RealT>)
-        {
-          reference2 = vm2 + kcq_ * qm2;
-        }
-        if (pf2_on_ > ZERO<RealT>)
-        {
-          reference2 = ref2 / pm2;
-        }
-        const RealT uref1 = v_on_ * static_cast<RealT>(Math::deadband2(static_cast<ScalarT>(reference1 - vm1 - kcq_ * qm1), -dbd1_, dbd1_)) + (ONE<RealT> - v_on_) * ref1;
-        const RealT uref2 = v_on_ * static_cast<RealT>(Math::deadband2(static_cast<ScalarT>(reference2 - vm2 - kcq_ * qm2), -dbd1_, dbd1_)) + (ONE<RealT> - v_on_) * ref2;
+        kq2_ = this->toComponentBase(ONE<RealT> - v_on_ - pf2_on_);
+
+        const ScalarT uref2 = v_on_ * Math::deadband2(vqref2 - ec2 - kcq_ * q2, -dbd1_, dbd1_) + (pf2_on_ * p2 + kq2_) * vqref2;
+        const ScalarT xv2   = v_on_ * q2;
+        const ScalarT qsel2 = clampMoving(kref_ * uref2 + xv2, qmin2, qmax2);
+        const ScalarT eq2   = Math::deadband2(qsel2 - q2, -dbq_, dbq_);
+        const ScalarT on2   = ONE<RealT> - b2_on_ * Math::below(ec2, Vblkt_);
+        const ScalarT xq2   = (q2 + iqx2 * vt2) / on2;
+        const ScalarT on    = on1 * on2;
+        const ScalarT iraw  = i0 / on;
+        const ScalarT ptr   = iraw * (bdc - adc_ * iraw);
+        const ScalarT disc{bdc * bdc - static_cast<RealT>(4.0) * adc_ * ptr};
+        const ScalarT root{std::sqrt(HALF<RealT> * (disc + std::sqrt(disc * disc + static_cast<RealT>(1.0e-12))))};
+        const ScalarT idcref = on * Math::clamp(TWO<RealT> * ptr / (bdc + root), ilo_, ihi_);
+        const ScalarT iinv   = l_on_ * i0 + (ONE<RealT> - l_on_) * idcref;
+        const ScalarT order  = effinv_ * ptr;
 
         y[UCAP]   = ucap;
-        y[ILINE]  = iline;
-        y[XDCV]   = xdcv;
-        y[XDCI]   = xdci;
-        y[VM1]    = vm1;
-        y[VM2]    = vm2;
+        y[ILINE]  = i0;
+        y[XDCV]   = i0;
+        y[XDCI]   = uinv;
+        y[VM1]    = ec1;
+        y[VM2]    = ec2;
         y[XV1]    = xv1;
         y[XV2]    = xv2;
-        y[PM1]    = pm1;
-        y[PM2]    = pm2;
+        y[PM1]    = p1;
+        y[PM2]    = p2;
         y[XQ1]    = xq1;
         y[XQ2]    = xq2;
-        y[QM1]    = qm1;
-        y[QM2]    = qm2;
-        y[PRATE]  = prate;
-        y[VTR1]   = vtr1;
-        y[VTR2]   = vtr2;
-        y[VTI1]   = vti1;
-        y[VTI2]   = vti2;
-        y[PCAP]   = pcap;
-        y[PDCREF] = pdcref;
+        y[QM1]    = q1;
+        y[QM2]    = q2;
+        y[PRATE]  = order;
+        y[VTR1]   = vr1;
+        y[VTR2]   = vr2;
+        y[VTI1]   = vi1;
+        y[VTI2]   = vi2;
+        y[PCAP]   = Math::min(slope1_ * vlo + (slope2_ - slope1_) * Math::ramp(vlo - V1_) + (slope3_ - slope2_) * Math::ramp(vlo - V2_) + (slope4_ - slope3_) * Math::ramp(vlo - V3_) - slope4_ * Math::ramp(vlo - V4_) - slope5_ * (Math::ramp(vlo - V5_) - Math::ramp(vlo - V6_)), PmaxPU_);
+        y[PDCREF] = ptr;
         y[BDC]    = bdc;
         y[PTR]    = ptr;
         y[IDCREF] = idcref;
         y[UINV]   = uinv;
         y[IINV]   = iinv;
-        y[URECT]  = urect;
-        y[IRECT]  = irect;
+        y[URECT]  = c_on_ * ucap + (ONE<RealT> - c_on_) * udref;
+        y[IRECT]  = c_on_ * Math::clamp(kpv_dc_ * (udref - ucap) + i0, ilo_, ihi_) + (ONE<RealT> - c_on_) * iinv;
         y[P1]     = p1;
         y[Q1]     = q1;
         y[IP1]    = ip1;
@@ -502,7 +335,7 @@ namespace GridKit
         y[QMAX1]  = qmax1;
         y[QMIN1]  = qmin1;
         y[QSEL1]  = qsel1;
-        y[QCMD1]  = qcmd1;
+        y[QCMD1]  = clampMoving(Kpq_ * eq1 + xq1, qmin1, qmax1);
         y[IQX1]   = iqx1;
         y[P2]     = p2;
         y[Q2]     = q2;
@@ -513,33 +346,17 @@ namespace GridKit
         y[QMAX2]  = qmax2;
         y[QMIN2]  = qmin2;
         y[QSEL2]  = qsel2;
-        y[QCMD2]  = qcmd2;
+        y[QCMD2]  = clampMoving(Kpq_ * eq2 + xq2, qmin2, qmax2);
         y[IQX2]   = iqx2;
-        y[IR1]    = ir1;
-        y[II1]    = ii1;
-        y[IR2]    = ir2;
-        y[II2]    = ii2;
+        y[IR1]    = ir1_;
+        y[II1]    = ii1_;
+        y[IR2]    = ir2_;
+        y[II2]    = ii2_;
 
-        pref_set_ = this->toSystemBase(power / on);
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        udcref_set_ = udc_;
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::udcref>())
-        {
-          port.writeValue(udcref_set_);
-        }
-        vqref1_set_ = reference1;
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref1>())
-        {
-          port.writeValue(vqref1_set_);
-        }
-        vqref2_set_ = reference2;
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref2>())
-        {
-          port.writeValue(vqref2_set_);
-        }
+        ports_.in.template get<Vhvdc1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Vhvdc1SignalInputs::udcref>().writeValue(ScalarT{udcref_});
+        ports_.in.template get<Vhvdc1SignalInputs::vqref1>().writeValue(ScalarT{vqref1_});
+        ports_.in.template get<Vhvdc1SignalInputs::vqref2>().writeValue(ScalarT{vqref2_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -613,7 +430,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Vhvdc1<scalar_type, index_type>::setSignalIndices()
@@ -623,23 +440,10 @@ namespace GridKit
         const auto VQREF1 = static_cast<size_t>(Vhvdc1ExternalVariables::VQREF1);
         const auto VQREF2 = static_cast<size_t>(Vhvdc1ExternalVariables::VQREF2);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::udcref>())
-        {
-          ws_indices_[UDCREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref1>())
-        {
-          ws_indices_[VQREF1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref2>())
-        {
-          ws_indices_[VQREF2] = port.signalVariableIndex();
-        }
+        ws_indices_[PREF]   = ports_.in.template get<Vhvdc1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[UDCREF] = ports_.in.template get<Vhvdc1SignalInputs::udcref>().signalVariableIndex();
+        ws_indices_[VQREF1] = ports_.in.template get<Vhvdc1SignalInputs::vqref1>().signalVariableIndex();
+        ws_indices_[VQREF2] = ports_.in.template get<Vhvdc1SignalInputs::vqref2>().signalVariableIndex();
 
         return 0;
       }
@@ -657,27 +461,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PREF]   = pref_set_;
-        ws[UDCREF] = udcref_set_;
-        ws[VQREF1] = vqref1_set_;
-        ws[VQREF2] = vqref2_set_;
-
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::udcref>())
-        {
-          ws[UDCREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref1>())
-        {
-          ws[VQREF1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Vhvdc1SignalInputs::vqref2>())
-        {
-          ws[VQREF2] = port.readSignal();
-        }
+        ws[PREF]   = ports_.in.template get<Vhvdc1SignalInputs::pref>().readSignal();
+        ws[UDCREF] = ports_.in.template get<Vhvdc1SignalInputs::udcref>().readSignal();
+        ws[VQREF1] = ports_.in.template get<Vhvdc1SignalInputs::vqref1>().readSignal();
+        ws[VQREF2] = ports_.in.template get<Vhvdc1SignalInputs::vqref2>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr1();
@@ -908,8 +695,8 @@ namespace GridKit
         f[XV2]    = -xv2_dot + awmoving(xv2, kiref_ * uref2, qmin2, qmax2);
         f[PM1]    = -pm1_dot + (p1 - pm1) / Tp_;
         f[PM2]    = -pm2_dot + (p2 - pm2) / Tp_;
-        f[XQ1]    = -xq1_dot + awmoving(xq1, rq_on_ * Math::clamp(Kiq_ * eq1 + rq0_, rqlo_, rqhi_) + (ONE<RealT> - rq_on_) * Kiq_ * eq1, qmin1, qmax1);
-        f[XQ2]    = -xq2_dot + awmoving(xq2, rq_on_ * Math::clamp(Kiq_ * eq2 + rq0_, rqlo_, rqhi_) + (ONE<RealT> - rq_on_) * Kiq_ * eq2, qmin2, qmax2);
+        f[XQ1]    = -xq1_dot + awmoving(xq1, rq_on_ * (Math::clamp(Kiq_ * eq1, rqlo_, rqhi_) - rq0_) + (ONE<RealT> - rq_on_) * Kiq_ * eq1, qmin1, qmax1);
+        f[XQ2]    = -xq2_dot + awmoving(xq2, rq_on_ * (Math::clamp(Kiq_ * eq2, rqlo_, rqhi_) - rq0_) + (ONE<RealT> - rq_on_) * Kiq_ * eq2, qmin2, qmax2);
         f[QM1]    = -qm1_dot + (q1 - qm1) / Tq_;
         f[QM2]    = -qm2_dot + (q2 - qm2) / Tq_;
         f[PRATE]  = -prate_dot + rp_on_ * Math::clamp((pacref - prate) / tdly_, rplo_, rphi_);
@@ -989,58 +776,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Vhvdc1<scalar_type, index_type>::RealT Vhvdc1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Vhvdc1<scalar_type, index_type>::RealT Vhvdc1<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Vhvdc1<scalar_type, index_type>::RealT Vhvdc1<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
@@ -1092,7 +827,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -1107,12 +842,17 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Vhvdc1");
         const Model::ParameterReader    reader(data, "Vhvdc1");
 
-        ir1_      = initial_values.readReal(InitialValue::ir1).value_or(ir1_);
-        ii1_      = initial_values.readReal(InitialValue::ii1).value_or(ii1_);
-        ir2_      = initial_values.readReal(InitialValue::ir2).value_or(ir2_);
-        ii2_      = initial_values.readReal(InitialValue::ii2).value_or(ii2_);
-        udc_      = initial_values.readReal(InitialValue::udc).value_or(udc_);
-        idc_      = initial_values.readReal(InitialValue::idc).value_or(idc_);
+        ir1_    = initial_values.readReal(InitialValue::ir1).value_or(ir1_);
+        ii1_    = initial_values.readReal(InitialValue::ii1).value_or(ii1_);
+        ir2_    = initial_values.readReal(InitialValue::ir2).value_or(ir2_);
+        ii2_    = initial_values.readReal(InitialValue::ii2).value_or(ii2_);
+        udc_    = initial_values.readReal(InitialValue::udc).value_or(udc_);
+        idc_    = initial_values.readReal(InitialValue::idc).value_or(idc_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        udcref_ = initial_values.readReal(InitialValue::udcref).value_or(udcref_);
+        vqref1_ = initial_values.readReal(InitialValue::vqref1).value_or(vqref1_);
+        vqref2_ = initial_values.readReal(InitialValue::vqref2).value_or(vqref2_);
+
         MWRate_   = reader.readReal(Params::MWRate).value_or(MWRate_);
         Rdc_      = reader.readNonNegative(Params::Rdc).value_or(Rdc_);
         L_        = reader.readNonNegative(Params::L).value_or(L_);
@@ -1280,7 +1020,7 @@ namespace GridKit
         dbq_  = dbd2_ / MWRate_;
         if (rq_on_ > ZERO<RealT> && rqlo_ < ZERO<RealT> && rqhi_ > ZERO<RealT>)
         {
-          rq0_ = inverseClamp(ZERO<RealT>, rqlo_, rqhi_);
+          rq0_ = Math::clamp(ZERO<RealT>, rqlo_, rqhi_);
         }
         iqmax1_ = std::sqrt(std::max(Imax_ * Imax_ - Ipmax1_ * Ipmax1_, ZERO<RealT>));
         iqmax2_ = std::min(Iqmax2_, std::sqrt(std::max(Imax_ * Imax_ - Ipmax2_ * Ipmax2_, ZERO<RealT>)));

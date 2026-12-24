@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the PAUXSS1A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -133,9 +131,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::initialize()
@@ -148,8 +146,7 @@ namespace GridKit
         const auto X4   = static_cast<size_t>(Pauxss1aInternalVariables::X4);
         const auto PAUX = static_cast<size_t>(Pauxss1aInternalVariables::PAUX);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pauxss1a: cannot initialize with invalid configuration\n";
           return 1;
@@ -157,47 +154,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT freq{freq_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pbranch{this->toComponentBase(pbranch_)};
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT u = freq_in_ * freq + pelec_in_ * pelec + branch_in_ * pbranch;
 
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          pbranch_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[X6]   = u;
+        y[X5]   = u;
+        y[N1]   = ZERO<RealT>;
+        y[N2]   = ZERO<RealT>;
+        y[X2]   = ZERO<RealT>;
+        y[X4]   = ZERO<RealT>;
+        y[PAUX] = paux_;
 
-        const RealT freq    = static_cast<RealT>(freq_set_);
-        const RealT pelec   = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT pbranch = this->toComponentBase(static_cast<RealT>(pbranch_set_));
-
-        ret = std::isfinite(freq) && std::isfinite(pelec) && std::isfinite(pbranch);
-        if (!ret)
-        {
-          Log::error() << "Pauxss1a: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x6   = freq_in_ * freq + pelec_in_ * pelec + branch_in_ * pbranch;
-        const RealT x5   = x6;
-        const RealT n1   = ZERO<RealT>;
-        const RealT n2   = ZERO<RealT>;
-        const RealT x2   = ZERO<RealT>;
-        const RealT x4   = ZERO<RealT>;
-        const RealT paux = this->toSystemBase(Math::clamp(ZERO<RealT>, Lsmin_, Lsmax_));
-
-        y[X6]   = x6;
-        y[X5]   = x5;
-        y[N1]   = n1;
-        y[N2]   = n2;
-        y[X2]   = x2;
-        y[X4]   = x4;
-        y[PAUX] = paux;
+        ports_.in.template get<Pauxss1aSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Pauxss1aSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Pauxss1aSignalInputs::pbranch>().writeValue(ScalarT{pbranch_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -245,7 +218,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pauxss1a<scalar_type, index_type>::setSignalIndices()
@@ -254,19 +227,9 @@ namespace GridKit
         const auto PELEC   = static_cast<size_t>(Pauxss1aExternalVariables::PELEC);
         const auto PBRANCH = static_cast<size_t>(Pauxss1aExternalVariables::PBRANCH);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          ws_indices_[PBRANCH] = port.signalVariableIndex();
-        }
+        ws_indices_[FREQ]    = ports_.in.template get<Pauxss1aSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[PELEC]   = ports_.in.template get<Pauxss1aSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PBRANCH] = ports_.in.template get<Pauxss1aSignalInputs::pbranch>().signalVariableIndex();
 
         return 0;
       }
@@ -283,22 +246,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[FREQ]    = freq_set_;
-        ws[PELEC]   = pelec_set_;
-        ws[PBRANCH] = pbranch_set_;
-
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pauxss1aSignalInputs::pbranch>())
-        {
-          ws[PBRANCH] = port.readSignal();
-        }
+        ws[FREQ]    = ports_.in.template get<Pauxss1aSignalInputs::freq>().readSignal();
+        ws[PELEC]   = ports_.in.template get<Pauxss1aSignalInputs::pelec>().readSignal();
+        ws[PBRANCH] = ports_.in.template get<Pauxss1aSignalInputs::pbranch>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -387,7 +337,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -396,9 +346,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pauxss1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pauxss1a");
+        const Model::InitialValueReader initial_values(data, "Pauxss1a");
+        const Model::ParameterReader    reader(data, "Pauxss1a");
+
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pelec_   = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         FlowDir_ = reader.readInteger(Params::FlowDir).value_or(FlowDir_);

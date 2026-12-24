@@ -134,8 +134,9 @@ None.
 
 ```math
 \begin{aligned}
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0}
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current}
 \end{aligned}
 ```
 
@@ -146,16 +147,11 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   u_F &\leftarrow \dfrac{1}{F^\mathrm{rate}}\left[(1 - s_I)E_\mathrm{fd} + s_I I_\mathrm{fd}\right] \\
-  x_T &\leftarrow \dfrac{T_1 s_F}{T(1 - s_F)} \\
-  V_\mathrm{oel} &\leftarrow 0
+  s_F &\leftarrow \text{above}(u_F;\, F_1) \\
+  T &\leftarrow T_1 + \text{linseg}(u_F;\, F_1, F_2, T_2 - T_1) + \text{linseg}(u_F;\, F_2, F_3, T_3 - T_2) \\
+  x_T &\leftarrow \dfrac{T_1 s_F}{T(1 - s_F)}
 \end{aligned}
 ```
-
-Initialization rejects $u_F$ at or above $F_1$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

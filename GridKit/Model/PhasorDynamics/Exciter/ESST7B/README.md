@@ -73,15 +73,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|-------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`voel` | Input  | Known   | Over-excitation limiter input
-`vscl` | Input  | Known   | Stator-current limiter input
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|-------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`vuel` | Input  | Known | Under-excitation limiter input
+`voel` | Input  | Known | Over-excitation limiter input
+`vscl` | Input  | Known | Stator-current limiter input
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -176,11 +176,12 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input} \\
-  V_\mathrm{scl} &\leftarrow \text{stator-current limiter input or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input} \\
+  V_\mathrm{scl} &\leftarrow \text{state stator-current limiter input}
 \end{aligned}
 ```
 
@@ -190,32 +191,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_R &\leftarrow E_\mathrm{fd} \\
-  V_\mathrm{PI} &\leftarrow \text{gate input giving } V_R \\
-  x_F &\leftarrow K_{IA} V_R \\
-  x_\mathrm{LL} &\leftarrow V_\mathrm{PI} - x_F \\
-  V_\mathrm{LV} &\leftarrow x_\mathrm{LL} \\
-  V_P &\leftarrow \text{gate input giving } V_\mathrm{LV} \\
   V_C &\leftarrow E_C \\
   x_G &\leftarrow V_C \\
-  V_\mathrm{RF} &\leftarrow \dfrac{1}{K_{PA}} V_P + V_C - V_S \\
-  V_\Sigma &\leftarrow \text{gate input giving } V_\mathrm{RF}
+  V_\Sigma &\leftarrow V_\mathrm{ref} + V_\mathrm{scl} + s_{\mathrm{uel},1} V_\mathrm{uel} + s_{\mathrm{oel},1} V_\mathrm{oel} \\
+  V_\mathrm{LV1} &\leftarrow V_\Sigma + s_\mathrm{oel} s_{\mathrm{oel},2}\left[\text{min}(V_\Sigma, V_\mathrm{oel}) - V_\Sigma\right] \\
+  V_\mathrm{HV1} &\leftarrow V_\mathrm{LV1} + s_\mathrm{uel} s_{\mathrm{uel},2}\left[\text{max}(V_\mathrm{LV1}, V_\mathrm{uel}) - V_\mathrm{LV1}\right] \\
+  V_\mathrm{RF} &\leftarrow \text{clamp}(V_\mathrm{HV1};\, V^{\min}, V^{\max}) \\
+  V_R &\leftarrow E_\mathrm{fd} \\
+  V_P &\leftarrow K_{PA}\left[V_\mathrm{RF} + V_S - x_G\right] \\
+  x_F &\leftarrow K_{IA} V_R \\
+  V_\mathrm{HV} &\leftarrow \text{max}(V_P, E_C V_R^{\min} - K_H x_F) \\
+  V_\mathrm{LV} &\leftarrow \text{min}(V_\mathrm{HV}, E_C V_R^{\max} - K_L x_F) \\
+  x_\mathrm{LL} &\leftarrow V_\mathrm{LV} \\
+  V_\mathrm{PI} &\leftarrow x_\mathrm{LL} + x_F
 \end{aligned}
 ```
-
-Initialization rejects $E_\mathrm{fd}$, $V_\mathrm{LV}$ or $V_\mathrm{RF}$
-outside its limits, and an active limiter gate.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_\Sigma - V_\mathrm{scl} - s_{\mathrm{uel},1} V_\mathrm{uel} - s_{\mathrm{oel},1} V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -67,12 +67,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -148,9 +148,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -163,22 +164,12 @@ All internal derivatives initialize to zero.
   g &\leftarrow \dfrac{k_\mathrm{base}}{a_{23}}P_\mathrm{m} \\
   x_T &\leftarrow g \\
   x_R &\leftarrow g \\
-  v &\leftarrow \text{clamp}^{-1}(0;\, U_C, U_O)
+  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega - R_\mathrm{perm}g - R_\mathrm{temp}(g - x_R) \\
+  v &\leftarrow \min\left(\max\left(\dfrac{e}{T_G}, U_C\right), U_O\right)
 \end{aligned}
 ```
 
-Initialization rejects $g$ outside $[P^{\min}, P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(\omega + R_\mathrm{perm}g + T_G v) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

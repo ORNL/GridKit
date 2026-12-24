@@ -11,7 +11,6 @@
 #include <format>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -123,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the WT2G1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -160,9 +157,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt2g1<scalar_type, index_type>::initialize()
@@ -174,8 +171,7 @@ namespace GridKit
         const auto PBR = static_cast<size_t>(Wt2g1InternalVariables::PBR);
         const auto QBR = static_cast<size_t>(Wt2g1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt2g1: cannot initialize with invalid configuration\n";
           return 1;
@@ -183,100 +179,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT igi = this->toComponentBase(ii) + bsh_ * vr;
+        const ScalarT igr = this->toComponentBase(ir) - bsh_ * vi;
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        y[EPR] = vr - Xp_ * igi;
+        y[EPI] = vi + Xp_ * igr;
+        y[IR]  = ir_;
+        y[II]  = ii_;
+        y[PBR] = pbranch_;
+        y[QBR] = qbranch_;
 
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT p   = this->toComponentBase(pbr);
-
-        ret = p > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial active power must be delivered to the bus\n";
-          return 1;
-        }
-
-        const RealT kappa    = Xp_ / dX_;
-        auto        mismatch = [&](RealT value) -> RealT
-        {
-          const RealT drop = (ONE<RealT> + kappa) * value + kappa * SB_ * Math::qramp(value - SA_);
-          const RealT turn = Xp_ * p / value;
-          return drop * drop + turn * turn - ec * ec;
-        };
-
-        const RealT lowest = std::sqrt(Xp_ * p / (ONE<RealT> + kappa));
-
-        ret = mismatch(lowest) < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial active power must be below the pull-out power\n";
-          return 1;
-        }
-
-        const RealT ep  = bisect(lowest, ec / (ONE<RealT> + kappa), mismatch);
-        const RealT a   = p * dX_ / (ep * ep);
-        const RealT dr  = ONE<RealT> + kappa * (ONE<RealT> + SB_ * Math::qramp(ep - SA_) / ep);
-        const RealT di  = kappa * a;
-        const RealT d2  = dr * dr + di * di;
-        const RealT epr = (vr * dr - vi * di) / d2;
-        const RealT epi = (vi * dr + vr * di) / d2;
-        const RealT igr = (epi - vi) / Xp_;
-        const RealT igi = (vr - epr) / Xp_;
-        Bsh_            = (this->toComponentBase(qbr) - (vi * igr - vr * igi)) / (ec * ec);
-
-        ret = p > powerSlip(Slip_1_) && p < powerSlip(Slip_5_);
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial active power is outside the power-slip curve\n";
-          return 1;
-        }
-
-        const RealT slip  = bisect(Slip_1_, Slip_5_, [this, p](RealT value)
-                                  { return powerSlip(value) - p; });
-        const RealT rotor = slip * Xr_ / a;
-
-        ret = rotor >= R_Rot_Mach_ && rotor <= R_Rot_Max_;
-        if (!ret)
-        {
-          Log::error() << "Wt2g1: initial rotor resistance is outside R_Rot_Mach and R_Rot_Max\n";
-          return 1;
-        }
-
-        y[EPR] = epr;
-        y[EPI] = epi;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
-
-        omega_set_ = slip;
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::speed>())
-        {
-          port.writeValue(omega_set_);
-        }
-        rext_set_ = rotor - R_Rot_Mach_;
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::rext>())
-        {
-          port.writeValue(rext_set_);
-        }
+        ports_.in.template get<Wt2g1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Wt2g1SignalInputs::rext>().writeValue(ScalarT{rext_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -316,7 +235,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt2g1<scalar_type, index_type>::setSignalIndices()
@@ -324,15 +243,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(Wt2g1ExternalVariables::OMEGA);
         const auto REXT  = static_cast<size_t>(Wt2g1ExternalVariables::REXT);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::rext>())
-        {
-          ws_indices_[REXT] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Wt2g1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[REXT]  = ports_.in.template get<Wt2g1SignalInputs::rext>().signalVariableIndex();
 
         return 0;
       }
@@ -348,17 +260,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[REXT]  = rext_set_;
-
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt2g1SignalInputs::rext>())
-        {
-          ws[REXT] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Wt2g1SignalInputs::speed>().readSignal();
+        ws[REXT]  = ports_.in.template get<Wt2g1SignalInputs::rext>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -443,8 +346,8 @@ namespace GridKit
 
         f[EPR] = -epr_dot + w0 * (-rho * (ksat * epr - dX_ * igi) - omega * epi);
         f[EPI] = -epi_dot + w0 * (-rho * (ksat * epi + dX_ * igr) + omega * epr);
-        f[IR]  = -this->toComponentBase(ir) + igr + Bsh_ * vi;
-        f[II]  = -this->toComponentBase(ii) + igi - Bsh_ * vr;
+        f[IR]  = -this->toComponentBase(ir) + igr + bsh_ * vi;
+        f[II]  = -this->toComponentBase(ii) + igi - bsh_ * vr;
         f[PBR] = -pbr + vr * ir + vi * ii;
         f[QBR] = -qbr + vi * ir - vr * ii;
 
@@ -480,62 +383,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wt2g1<scalar_type, index_type>::RealT Wt2g1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Power reference of the power-slip curve
-       *
-       * Used only by initialize().
-       *
-       * @param[in] slip Generator speed deviation.
-       * @return Power reference on component base.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt2g1<scalar_type, index_type>::RealT Wt2g1<scalar_type, index_type>::powerSlip(RealT slip) const
-      {
-        return Power_Ref_1_
-               + Math::linseg((slip - Slip_1_) / (Slip_2_ - Slip_1_), ZERO<RealT>, ONE<RealT>, Power_Ref_2_ - Power_Ref_1_)
-               + Math::linseg((slip - Slip_2_) / (Slip_3_ - Slip_2_), ZERO<RealT>, ONE<RealT>, Power_Ref_3_ - Power_Ref_2_)
-               + Math::linseg((slip - Slip_3_) / (Slip_4_ - Slip_3_), ZERO<RealT>, ONE<RealT>, Power_Ref_4_ - Power_Ref_3_)
-               + Math::linseg((slip - Slip_4_) / (Slip_5_ - Slip_4_), ZERO<RealT>, ONE<RealT>, Power_Ref_5_ - Power_Ref_4_);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -550,8 +398,14 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Wt2g1");
         const Model::ParameterReader    reader(data, "Wt2g1");
 
-        ir_          = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_          = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        bsh_     = initial_values.readReal(InitialValue::bsh).value_or(bsh_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        rext_    = initial_values.readReal(InitialValue::rext).value_or(rext_);
+
         mva_         = reader.readReal(Params::mva).value_or(mva_);
         Xa_          = reader.readReal(Params::Xa).value_or(Xa_);
         Xm_          = reader.readReal(Params::Xm).value_or(Xm_);

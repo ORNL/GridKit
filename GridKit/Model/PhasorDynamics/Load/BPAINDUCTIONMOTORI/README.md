@@ -16,8 +16,9 @@ motor load with a steady-state equivalent circuit and one state, the speed.
   polynomial is 1 at the initial speed.
 - The diagram prints $\omega = 1 - \omega$; the model uses the speed $1 +
   \omega = 1 - s$.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and motor reactive power.
+- The state file gives the shunt susceptance `bsh` and the initial `speed`.
+  $B_\mathrm{sh}$ supplies the difference between the initial and motor
+  reactive power.
 
 ## Block Diagram
 
@@ -150,7 +151,9 @@ $V_i$  | [p.u.] | Terminal voltage, imaginary component | Bus input
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state speed deviation} \\
+  B_\mathrm{sh} &\leftarrow \text{state shunt susceptance on component base}
 \end{aligned}
 ```
 
@@ -160,22 +163,17 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{init} &\leftarrow -k_\mathrm{base}(V_r I_r + V_i I_i) \\
-  s &\leftarrow \text{smallest root of } V_r I_{\mathrm{m},r} + V_i I_{\mathrm{m},i} = P_\mathrm{init} \\
-  \omega &\leftarrow -s \\
-  I_{\mathrm{m},r}, I_{\mathrm{m},i} &\leftarrow \text{equivalent circuit at } s \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[V_i I_{\mathrm{m},r} - V_r I_{\mathrm{m},i} + k_\mathrm{base}(V_i I_r - V_r I_i)\right] \\
+  I_{\mathrm{m},i} &\leftarrow -B_\mathrm{sh}V_r - k_\mathrm{base}I_i \\
+  I_{\mathrm{m},r} &\leftarrow B_\mathrm{sh}V_i - k_\mathrm{base}I_r \\
   C &\leftarrow 1 - A(1 + \omega)^2 - B(1 + \omega) \\
+  E_i &\leftarrow V_i - R_\mathrm{s}I_{\mathrm{m},i} - X_\mathrm{s}I_{\mathrm{m},r} \\
+  E_r &\leftarrow V_r - R_\mathrm{s}I_{\mathrm{m},r} + X_\mathrm{s}I_{\mathrm{m},i} \\
+  I_{\mathrm{r},i} &\leftarrow I_{\mathrm{m},i} + \dfrac{E_r}{X_\mathrm{m}} \\
+  I_{\mathrm{r},r} &\leftarrow I_{\mathrm{m},r} - \dfrac{E_i}{X_\mathrm{m}} \\
+  T_\mathrm{e} &\leftarrow E_r I_{\mathrm{r},r} + E_i I_{\mathrm{r},i} \\
   T_\mathrm{load} &\leftarrow T_\mathrm{e}
 \end{aligned}
 ```
-
-Initialization rejects an active power at or below the no-load loss or above
-the pull-out power.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

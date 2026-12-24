@@ -149,6 +149,11 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_{ZERO<RealT>};
+      RealT ifd_{ZERO<RealT>};
+      RealT pelec_{ZERO<RealT>};
+      RealT pmech_{ZERO<RealT>};
+      RealT efd_{ZERO<RealT>};
       RealT H_{static_cast<RealT>(3.0)};
       RealT D_{ZERO<RealT>};
       RealT Ra_{ZERO<RealT>};
@@ -191,10 +196,6 @@ namespace GridKit
       RealT SA_{ZERO<RealT>};
       RealT SB_{ZERO<RealT>};
       RealT SC_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT pmech_set_{ZERO<RealT>};
-      ScalarT efd_set_{ZERO<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

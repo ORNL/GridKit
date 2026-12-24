@@ -141,6 +141,14 @@ namespace GridKit
         RealT Se2_{0.33};    ///< Saturation parameter
         RealT Ispdlim_{0.0}; ///< Speed limit flag indicator
 
+        // Initial values
+        RealT efd_{0};
+        RealT speed_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT voel_{0};
+        RealT vref_{0};
+
         // Model Derived parameters
         RealT Ke_eff_{Ke_};
 
@@ -151,12 +159,6 @@ namespace GridKit
         // Runtime connection masks keep the summing junction Enzyme sparse-solvable
         RealT uel_on_{0};
         RealT oel_on_{0};
-
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
-        ScalarT voel_set_{0};
 
         /// Component ports
         SignalPortsT ports_;

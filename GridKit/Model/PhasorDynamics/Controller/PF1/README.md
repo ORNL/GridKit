@@ -6,8 +6,8 @@ machine power factor meets its reference within a band.
 
 ## Notes
 
-- The parameter `PFREFnorm` is replaced by the signal `pfref`, which
-  initializes to the normalized power factor of the machine.
+- The parameter `PFREFnorm` is replaced by the signal `pfref`, which is the
+  normalized power factor of the machine at rest.
 - The normalized power factor is $1 - \lvert P_T\rvert / S_T$ with the sign of
   the reactive power: 0 at unity power factor, positive when overexcited, and
   increasing with $Q_T$.
@@ -89,16 +89,16 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`ir`    | Input  | Known   | Machine terminal current, real component; required
-`ii`    | Input  | Known   | Machine terminal current, imaginary component; required
-`vuel`  | Input  | Known   | Under-excitation limiter output
-`voel`  | Input  | Known   | Over-excitation limiter output
-`vscl`  | Input  | Known   | Stator current limiter output
-`pfref` | Input  | Unknown | Normalized power factor reference
-`vref`  | Output | Known   | Exciter voltage reference output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`ir`    | Input  | Known | Machine terminal current, real component; required
+`ii`    | Input  | Known | Machine terminal current, imaginary component; required
+`vuel`  | Input  | Known | Under-excitation limiter output
+`voel`  | Input  | Known | Over-excitation limiter output
+`vscl`  | Input  | Known | Stator current limiter output
+`pfref` | Input  | Known | Normalized power factor reference
+`vref`  | Output | Known | Exciter voltage reference output; required
 
 ## Model Variables
 
@@ -188,12 +188,13 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  V_\mathrm{ref} &\leftarrow \text{exciter voltage reference} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter output} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter output} \\
-  V_\mathrm{scl} &\leftarrow \text{stator current limiter output}
+  V_\mathrm{ref} &\leftarrow \text{state exciter voltage reference} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  V_\mathrm{scl} &\leftarrow \text{state stator current limiter} \\
+  \mathrm{PF}^\mathrm{ref} &\leftarrow \text{state normalized power factor reference}
 \end{aligned}
 ```
 
@@ -210,20 +211,6 @@ All internal derivatives initialize to zero.
   V_\mathrm{scl}^\mathrm{init} &\leftarrow V_\mathrm{scl}
 \end{aligned}
 ```
-
-Initialization rejects $V_\mathrm{ref}$ outside $[V_\mathrm{ref}^{\min},
-V_\mathrm{ref}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \mathrm{PF}^\mathrm{ref} &\leftarrow \mathrm{PF}_\mathrm{n}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

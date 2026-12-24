@@ -11,8 +11,8 @@ power-slip curve.
 - The power reference stays at its end value outside the curve.
 - The proportional and integral parts share the limits $R^{\min}$ and
   $R^{\max}$.
-- Initialization follows WT2G, which sets `rext` and `speed`. `spdrot` of WT2G
-  must be 1 plus the slip at which the curve gives the initial power.
+- At rest the slip of WT2G is that at which the curve gives its electrical
+  power.
 - The rating `mva` is not inherited from the generator.
 
 ## Block Diagram
@@ -155,9 +155,9 @@ None.
 
 ```math
 \begin{aligned}
-  R_\mathrm{ext} &\leftarrow \text{external rotor resistance} \\
-  \omega &\leftarrow \text{generator speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  R_\mathrm{ext} &\leftarrow \text{state external rotor resistance} \\
+  \omega &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base}
 \end{aligned}
 ```
 
@@ -169,19 +169,14 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   \omega_\mathrm{f} &\leftarrow K_w\omega \\
   P_\mathrm{f} &\leftarrow K_p k_\mathrm{base}P_\mathrm{e} \\
+  f(\omega_\mathrm{f}) &\leftarrow P_{\mathrm{ref}1} + \sum_{k=1}^{4}\text{linseg}\left(\dfrac{\omega_\mathrm{f} - s_k}{s_{k+1} - s_k};\, 0, 1, P_{\mathrm{ref}\,k+1} - P_{\mathrm{ref}\,k}\right) \\
   e &\leftarrow P_\mathrm{f} - f(\omega_\mathrm{f}) \\
-  x_R &\leftarrow \text{clamp}^{-1}\left(\dfrac{R_\mathrm{ext} - R^{\min}}{\Delta R};\, 0, 1\right) - \dfrac{K_\mathrm{pp}}{\Delta R}e
+  x_R &\leftarrow \dfrac{R_\mathrm{ext} - R^{\min}}{\Delta R} - \dfrac{K_\mathrm{pp}}{\Delta R}e
 \end{aligned}
 ```
 
-A resistance at a limit is inverted $10^{-12}\Delta R$ inside it.
-
-Initialization rejects $|e| > 10^{-5}$ and $R_\mathrm{ext}$ outside $[R^{\min},
-R^{\max}]$.
-
-### Output Initialization
-
-None.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

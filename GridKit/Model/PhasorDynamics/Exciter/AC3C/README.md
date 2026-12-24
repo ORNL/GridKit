@@ -113,19 +113,19 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|---------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`speed`   | Input  | Known   | Machine speed deviation
-`ifd`     | Input  | Known   | Machine field current
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Stabilizer input signal
-`vuel`    | Input  | Known   | Under-excitation limiter input
-`voel`    | Input  | Known   | Over-excitation limiter input
-`vscl`    | Input  | Known   | Stator-current limiter summation input
-`vscluel` | Input  | Known   | Stator-current limiter under-excitation gate input
-`vscloel` | Input  | Known   | Stator-current limiter over-excitation gate input
-`efd`     | Output | Known   | Field-voltage output; required
+Name      | Port   | Init  | Description
+----------|--------|-------|---------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`speed`   | Input  | Known | Machine speed deviation
+`ifd`     | Input  | Known | Machine field current
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Stabilizer input signal
+`vuel`    | Input  | Known | Under-excitation limiter input
+`voel`    | Input  | Known | Over-excitation limiter input
+`vscl`    | Input  | Known | Stator-current limiter summation input
+`vscluel` | Input  | Known | Stator-current limiter under-excitation gate input
+`vscloel` | Input  | Known | Stator-current limiter over-excitation gate input
+`efd`     | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -237,15 +237,17 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input} \\
-  V_\mathrm{scl} &\leftarrow \text{stator-current limiter summation input or 0} \\
-  V_\mathrm{sclu} &\leftarrow \text{stator-current limiter under-excitation gate input} \\
-  V_\mathrm{sclo} &\leftarrow \text{stator-current limiter over-excitation gate input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_E &\leftarrow \text{state alternator voltage behind commutation} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input} \\
+  V_\mathrm{scl} &\leftarrow \text{state stator-current limiter summation input} \\
+  V_\mathrm{sclu} &\leftarrow \text{state stator-current limiter under-excitation gate input} \\
+  V_\mathrm{sclo} &\leftarrow \text{state stator-current limiter over-excitation gate input}
 \end{aligned}
 ```
 
@@ -255,38 +257,23 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{rect} &\leftarrow \dfrac{E_\mathrm{fd}}{1 + s_\mathrm{spd}\omega} \\
-  V_E &\leftarrow \text{root of } V_\mathrm{rect} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  V_\mathrm{rect} &\leftarrow V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
   V_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  V_C &\leftarrow E_C \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S + s_{\mathrm{uel},1} V_\mathrm{uel} + s_{\mathrm{oel},1} V_\mathrm{oel} + s_{\mathrm{scl},1} V_\mathrm{scl} - V_C \\
+  x_D &\leftarrow e_V \\
+  V_N &\leftarrow K_F E_\mathrm{fd} + (K_N - K_F)\,\text{ramp}(E_\mathrm{fd} - E_\mathrm{fdn}) \\
+  x_F &\leftarrow V_N \\
   E_\mathrm{FE} &\leftarrow V_\mathrm{FE} \\
   V_A &\leftarrow \dfrac{E_\mathrm{FE}}{K_R E_\mathrm{fd}} \\
-  V_\mathrm{HV} &\leftarrow \text{gate input giving } \dfrac{V_A}{K_A} \\
-  V_\mathrm{LL} &\leftarrow \text{gate input giving } V_\mathrm{HV} \\
+  V_\mathrm{HV} &\leftarrow \dfrac{V_A}{K_A} \\
+  V_\mathrm{LL} &\leftarrow V_\mathrm{HV} \\
   V_\mathrm{PID} &\leftarrow V_\mathrm{LL} \\
   x_\mathrm{LL} &\leftarrow V_\mathrm{PID} \\
-  u_\mathrm{PID} &\leftarrow \text{clamp}^{-1}(V_\mathrm{PID};\, V_\mathrm{PID}^{\min}, V_\mathrm{PID}^{\max}) \\
-  e_V &\leftarrow \begin{cases} 0 & K_\mathrm{IR} \ne 0 \\ \dfrac{u_\mathrm{PID}}{K_\mathrm{PR}} & K_\mathrm{IR} = 0 \end{cases} \\
-  x_R &\leftarrow u_\mathrm{PID} - K_\mathrm{PR} e_V \\
-  x_D &\leftarrow e_V \\
-  x_F &\leftarrow K_F E_\mathrm{fd} + (K_N - K_F)\,\text{ramp}(E_\mathrm{fd} - E_\mathrm{fdn}) \\
-  V_C &\leftarrow E_C
+  u_\mathrm{PID} &\leftarrow V_\mathrm{PID} \\
+  x_R &\leftarrow u_\mathrm{PID} - K_\mathrm{PR} e_V
 \end{aligned}
 ```
-
-Initialization rejects nonpositive $V_\mathrm{rect}$, negative $I_\mathrm{fd}$,
-$V_E$, $V_\mathrm{FE}$, $V_A$, or $V_\mathrm{PID}$ outside its limits, and an
-active limiter gate.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - s_{\mathrm{uel},1} V_\mathrm{uel} - s_{\mathrm{oel},1} V_\mathrm{oel} - s_{\mathrm{scl},1} V_\mathrm{scl}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

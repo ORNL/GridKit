@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the PTIST3 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -149,9 +147,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ptist3<scalar_type, index_type>::initialize()
@@ -171,8 +169,7 @@ namespace GridKit
         const auto YC  = static_cast<size_t>(Ptist3InternalVariables::YC);
         const auto VSS = static_cast<size_t>(Ptist3InternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ptist3: cannot initialize with invalid configuration\n";
           return 1;
@@ -180,66 +177,39 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir    = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii    = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(ir) && std::isfinite(ii) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Ptist3: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT er  = vtr - Xqp_ * ii;
-        const RealT ei  = vti + Xqp_ * ir;
-        const RealT x1  = std::atan2(ei, er);
-        const RealT x4  = pelec;
-        const RealT x5  = x4;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = ZERO<RealT>;
-        const RealT x6  = ZERO<RealT>;
-        const RealT x7  = ZERO<RealT>;
-        const RealT x8  = ZERO<RealT>;
-        const RealT x9  = ZERO<RealT>;
-        const RealT x10 = ZERO<RealT>;
-        const RealT x11 = ZERO<RealT>;
-        const RealT x12 = ZERO<RealT>;
-        const RealT yc  = ZERO<RealT>;
-        const RealT vss = ZERO<RealT>;
+        const ScalarT ei  = vti + Xqp_ * ir;
+        const ScalarT er  = vtr - Xqp_ * ii;
+        const ScalarT x1  = std::atan2(ei, er);
+        const ScalarT cth = er * std::cos(x1) + ei * std::sin(x1);
+        const ScalarT sth = ei * std::cos(x1) - er * std::sin(x1);
+        const ScalarT dth{TWO<RealT> * std::atan(sth / (std::sqrt(sth * sth + cth * cth + static_cast<RealT>(1.0e-12)) + cth))};
+        const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
+        const ScalarT x2 = dth / (DeltaTc_ * w0);
 
         y[X1]  = x1;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[X11] = x11;
-        y[X12] = x12;
-        y[YC]  = yc;
-        y[VSS] = vss;
+        y[X3]  = x2;
+        y[X4]  = pelec;
+        y[X5]  = pelec;
+        y[X6]  = ZERO<RealT>;
+        y[X7]  = ZERO<RealT>;
+        y[X8]  = ZERO<RealT>;
+        y[X9]  = ZERO<RealT>;
+        y[X10] = ZERO<RealT>;
+        y[X11] = ZERO<RealT>;
+        y[X12] = ZERO<RealT>;
+        y[YC]  = ZERO<RealT>;
+        y[VSS] = output_;
+
+        ports_.in.template get<Ptist3SignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Ptist3SignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Ptist3SignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -299,7 +269,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ptist3<scalar_type, index_type>::setSignalIndices()
@@ -308,19 +278,9 @@ namespace GridKit
         const auto II    = static_cast<size_t>(Ptist3ExternalVariables::II);
         const auto PELEC = static_cast<size_t>(Ptist3ExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]    = ports_.in.template get<Ptist3SignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]    = ports_.in.template get<Ptist3SignalInputs::ii>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Ptist3SignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -337,22 +297,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]    = ir_set_;
-        ws[II]    = ii_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ptist3SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[IR]    = ports_.in.template get<Ptist3SignalInputs::ir>().readSignal();
+        ws[II]    = ports_.in.template get<Ptist3SignalInputs::ii>().readSignal();
+        ws[PELEC] = ports_.in.template get<Ptist3SignalInputs::pelec>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -523,7 +470,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -532,9 +479,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ptist3<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ptist3");
+        const Model::InitialValueReader initial_values(data, "Ptist3");
+        const Model::ParameterReader    reader(data, "Ptist3");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         ISW_     = reader.readInteger(Params::ISW).value_or(ISW_);

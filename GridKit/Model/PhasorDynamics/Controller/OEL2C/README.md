@@ -228,9 +228,10 @@ None.
 
 ```math
 \begin{aligned}
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0} \\
-  V_\mathrm{FE} &\leftarrow \text{exciter field-current signal or 0}
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage} \\
+  V_\mathrm{FE} &\leftarrow \text{state exciter field-current signal}
 \end{aligned}
 ```
 
@@ -240,30 +241,22 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  u_F &\leftarrow s_{\mathrm{in},0} I_\mathrm{fd} + s_{\mathrm{in},1} E_\mathrm{fd} + s_{\mathrm{in},2} V_\mathrm{FE} \\
   I_\mathrm{pu} &\leftarrow K_\mathrm{SCALE} u_F \\
-  T_\mathrm{lim} &\leftarrow \begin{cases} \max\left(T^{\min} - 0.01, \dfrac{W}{K_\mathrm{FB}}\right) & K_\mathrm{FB} > 0 \\ T^{\min} - 0.01 & K_\mathrm{FB} = 0 \end{cases} \\
   I_\mathrm{ref} &\leftarrow I_\mathrm{inst} + 0.01 \\
   I_\mathrm{ref,f} &\leftarrow I_\mathrm{ref} \\
   I_\mathrm{err} &\leftarrow I_\mathrm{ref,f} - K_\mathrm{act} I_\mathrm{pu} \\
   x_\mathrm{D} &\leftarrow I_\mathrm{err} \\
+  T_\mathrm{lim} &\leftarrow \begin{cases} \max\left(T^{\min} - 0.01, \dfrac{W}{K_\mathrm{FB}}\right) & K_\mathrm{FB} > 0 \\ T^{\min} - 0.01 & K_\mathrm{FB} = 0 \end{cases} \\
   x_\mathrm{I} &\leftarrow \begin{cases} V_{\mathrm{OEL}3}^{\max} + 0.01 - K_\mathrm{POEL} I_\mathrm{err} & K_\mathrm{IOEL} > 0 \\ 0 & K_\mathrm{IOEL} = 0 \end{cases} \\
-  V_\mathrm{PID} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{POEL} I_\mathrm{err} + x_\mathrm{I};\, V_{\mathrm{OEL}3}^{\min}, V_{\mathrm{OEL}3}^{\max}) \\
+  u_\mathrm{PID} &\leftarrow K_\mathrm{POEL} I_\mathrm{err} + x_\mathrm{I} + \dfrac{K_\mathrm{DOEL}}{T_\mathrm{DOEL}}(I_\mathrm{err} - x_\mathrm{D}) \\
+  V_\mathrm{PID} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{PID};\, V_{\mathrm{OEL}3}^{\min}, V_{\mathrm{OEL}3}^{\max}) \\
   x_\mathrm{L2} &\leftarrow \text{rest}(V_\mathrm{PID}, T_\mathrm{B2OEL};\, V_{\mathrm{OEL}2}^{\min}, V_{\mathrm{OEL}2}^{\max}) \\
+  u_\mathrm{L2} &\leftarrow \text{leadlag}(V_\mathrm{PID}, x_\mathrm{L2}; T_\mathrm{C2OEL}, T_\mathrm{B2OEL}) \\
   V_\mathrm{L2} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L2};\, V_{\mathrm{OEL}2}^{\min}, V_{\mathrm{OEL}2}^{\max}) \\
-  x_\mathrm{L1} &\leftarrow \text{rest}(V_\mathrm{L2}, T_\mathrm{B1OEL};\, V_{\mathrm{OEL}1}^{\min}, V_{\mathrm{OEL}1}^{\max}) \\
-  V_\mathrm{oel} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{L1};\, V_{\mathrm{OEL}1}^{\min}, V_{\mathrm{OEL}1}^{\max})
+  x_\mathrm{L1} &\leftarrow \text{rest}(V_\mathrm{L2}, T_\mathrm{B1OEL};\, V_{\mathrm{OEL}1}^{\min}, V_{\mathrm{OEL}1}^{\max})
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects $I_\mathrm{pu}$ at or above $I_\mathrm{TF}$, and a timer
-that is not at rest below its release threshold.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

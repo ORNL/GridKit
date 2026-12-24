@@ -138,15 +138,17 @@ namespace GridKit
         /// Smooth anti-windup derivative between moving limits.
         static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         ScalarT& Vr();
         ScalarT& Vi();
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT efd_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT TR1_{static_cast<RealT>(0.01)};
         RealT TR2_{static_cast<RealT>(0.01)};
@@ -192,12 +194,6 @@ namespace GridKit
         RealT K13i_{ZERO<RealT>};
         RealT K14i_{ZERO<RealT>};
         RealT limit_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

@@ -93,6 +93,7 @@ namespace GridKit
         pelec, ///< Machine electrical power
         paux,  ///< Auxiliary power input
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -187,6 +188,7 @@ namespace GridKit
               {Hyg3InitialValues::pelec, "p.u.", "Machine electrical power"},
               {Hyg3InitialValues::paux, "p.u.", "Auxiliary power input"},
               {Hyg3InitialValues::pref, "p.u.", "Active-power reference"},
+              {Hyg3InitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

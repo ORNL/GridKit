@@ -15,8 +15,8 @@ low-pressure mechanical-power outputs.
   speed; PowerWorld lists it in Hz.
 - The deadband hysteresis `Eps` and the governor-output backlash `db2` are not
   modeled and must be zero.
-- The steady state follows from `pmech_hp`. The machine on `pmech_lp` must be
-  dispatched at $K_\mathrm{LP} / K_\mathrm{HP}$ of that power.
+- At rest `pmech_lp` relates to `pmech_hp` as $K_2 + K_4 + K_6 + K_8$ to $K_1 +
+  K_3 + K_5 + K_7$, so the two machines must be dispatched in this ratio.
 
 ## Block Diagram
 
@@ -101,7 +101,6 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{T^\mathrm{rate}} \\
   K_\mathrm{HP} &= K_1 + K_3 + K_5 + K_7 \\
-  K_\mathrm{LP} &= K_2 + K_4 + K_6 + K_8 \\
   N_\mathrm{GV}(x) &= \begin{cases} x & \text{all curve points zero} \\
   P_\mathrm{GV}^{(1)} + \displaystyle\sum_{k=1}^{5} \text{linseg}\left(x;\, G_V^{(k)}, G_V^{(k+1)}, P_\mathrm{GV}^{(k+1)} - P_\mathrm{GV}^{(k)}\right) & \text{otherwise} \end{cases}
 \end{aligned}
@@ -109,13 +108,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name       | Port   | Init    | Description
------------|--------|---------|------------------------------------------------
-`speed`    | Input  | Known   | Machine speed deviation
-`pref`     | Input  | Unknown | Governor reference
-`paux`     | Input  | Known   | Auxiliary power input
-`pmech_hp` | Output | Known   | High-pressure mechanical-power output; required
-`pmech_lp` | Output | Unknown | Low-pressure mechanical-power output
+Name       | Port   | Init  | Description
+-----------|--------|-------|------------------------------------------------
+`speed`    | Input  | Known | Machine speed deviation
+`pref`     | Input  | Known | Governor reference
+`paux`     | Input  | Known | Auxiliary power input
+`pmech_hp` | Output | Known | High-pressure mechanical-power output; required
+`pmech_lp` | Output | Known | Low-pressure mechanical-power output
 
 ## Model Variables
 
@@ -200,9 +199,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical-power output} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{state high-pressure mechanical-power} \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{state low-pressure mechanical-power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state governor reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -212,30 +213,19 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_4 &\leftarrow \dfrac{k_\mathrm{base}}{K_\mathrm{HP}} P_\mathrm{m}^\mathrm{HP} \\
-  P_\mathrm{GV} &\leftarrow N_\mathrm{GV}^{-1}(x_4) \\
-  x_5 &\leftarrow x_4 \\
-  x_6 &\leftarrow x_4 \\
-  x_7 &\leftarrow x_4 \\
-  P_\mathrm{m}^\mathrm{LP} &\leftarrow \dfrac{K_\mathrm{LP}}{k_\mathrm{base}} x_4 \\
   \omega_\mathrm{H} &\leftarrow \text{deadband2}(K\omega;\, K D_\mathrm{L}, K D_\mathrm{H}) \\
-  x_\mathrm{LL} &\leftarrow \text{deadband1}(\omega_\mathrm{H};\, -K D_\omega, K D_\omega)
+  \omega_\mathrm{db} &\leftarrow \text{deadband1}(\omega_\mathrm{H};\, -K D_\omega, K D_\omega) \\
+  x_\mathrm{LL} &\leftarrow \omega_\mathrm{db} \\
+  y_\omega &\leftarrow x_\mathrm{LL} \\
+  P_\mathrm{GV} &\leftarrow \min\left(\max\left(k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - y_\omega, P^{\min}\right), P^{\max}\right) \\
+  x_4 &\leftarrow N_\mathrm{GV}(P_\mathrm{GV}) \\
+  x_5 &\leftarrow x_4 \\
+  x_6 &\leftarrow x_5 \\
+  x_7 &\leftarrow x_6
 \end{aligned}
 ```
 
-Initialization rejects $x_4$ outside the gain curve and $P_\mathrm{GV}$ outside
-$[P^{\min}, P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{GV} + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o})\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

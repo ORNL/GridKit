@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the OEL2C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -143,9 +141,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel2c<scalar_type, index_type>::initialize()
@@ -162,8 +160,7 @@ namespace GridKit
         const auto VL    = static_cast<size_t>(Oel2cInternalVariables::VL);
         const auto VOEL  = static_cast<size_t>(Oel2cInternalVariables::VOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel2c: cannot initialize with invalid configuration\n";
           return 1;
@@ -171,109 +168,57 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ifd{ifd_};
+        const ScalarT efd{efd_};
+        const ScalarT vfe{vfe_};
 
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT uf  = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
+        const ScalarT ipu = Kscale_ * uf;
 
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::vfe>())
-        {
-          vfe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT vfe = static_cast<RealT>(vfe_set_);
-
-        ret = std::isfinite(ifd) && std::isfinite(efd) && std::isfinite(vfe);
-        if (!ret)
-        {
-          Log::error() << "Oel2c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT ipu    = Kscale_ * (ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe);
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(0.01);
+        const ScalarT closed{static_cast<RealT>(0.01)};
 
-        ret = ipu < ITFpu_;
-        if (!ret)
-        {
-          Log::error() << "Oel2c: initial current is at or above the pickup level\n";
-          return 1;
-        }
+        const ScalarT iramp = Iinst_ + closed;
+        const ScalarT ierr  = iramp - Kact_ * ipu;
 
-        const RealT rpu  = ipu / ITFpu_;
-        const RealT inv2 = Math::clamp(K2_ * static_cast<RealT>(overload(static_cast<ScalarT>(rpu), c2_)), VINVmin_, VINVmax_);
-        const RealT wt   = Fixedru_ + Math::above(ipu, ITFpu_) * (Fixedrd_ - Fixedru_) + inv2;
+        const ScalarT rpu  = ipu / ITFpu_;
+        const ScalarT inv2 = Math::clamp(K2_ * overload(rpu, c2_), VINVmin_, VINVmax_);
+        const ScalarT wt   = Fixedru_ + Math::above(ipu, ITFpu_) * (Fixedrd_ - Fixedru_) + inv2;
 
         // The timer rests at its lower limit, or where its feedback balances its input
-        RealT timer = Tmin_ - closed;
+        ScalarT timer = Tmin_ - closed;
         if (KFB_ > ZERO<RealT>)
         {
           timer = Math::max(timer, wt / KFB_);
         }
 
-        // Remainder of a smooth comparison that counts as zero
-        const RealT residue = static_cast<RealT>(1.0e-5);
-
-        ret = KFB_ > ZERO<RealT> || wt <= residue;
-        if (!ret)
-        {
-          Log::error() << "Oel2c: timer is not at rest at the initial current\n";
-          return 1;
-        }
-
-        ret = TFCL_ - timer > KZRU_ * TFCL_;
-        if (!ret)
-        {
-          Log::error() << "Oel2c: timer is above its release threshold at the initial current\n";
-          return 1;
-        }
-
-        const RealT tlim  = timer;
-        const RealT iramp = Iinst_ + closed;
-        const RealT iref  = iramp;
-        const RealT ierr  = iref - Kact_ * ipu;
-
-        ret = KIoel_ == ZERO<RealT> || ierr > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel2c: initial field signal is at or above the instantaneous limit\n";
-          return 1;
-        }
-
-        const RealT xd       = ierr;
-        RealT       integral = ZERO<RealT>;
+        ScalarT integral{ZERO<RealT>};
         if (KIoel_ > ZERO<RealT>)
         {
           integral = VOELmax3_ + closed - KPoel_ * ierr;
         }
-        const RealT xi   = integral;
-        const RealT vp   = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPoel_ * ierr + xi), VOELmin3_, VOELmax3_));
-        const RealT x2   = restingState(vp, Tb2oel_, VOELmin2_, VOELmax2_);
-        const RealT ul2  = Math::leadlag(vp, x2, TC2oel_, Tb2oel_);
-        const RealT vl   = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul2), VOELmin2_, VOELmax2_));
-        const RealT x1   = restingState(vl, TB1oel_, VOELmin1_, VOELmax1_);
-        const RealT ul1  = Math::leadlag(vl, x1, TC1oel_, TB1oel_);
-        const RealT voel = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul1), VOELmin1_, VOELmax1_));
+
+        const ScalarT upid = KPoel_ * ierr + integral;
+        const ScalarT vp   = sharpClamp(upid, VOELmin3_, VOELmax3_);
+        const ScalarT x2{restingState(static_cast<RealT>(vp), Tb2oel_, VOELmin2_, VOELmax2_)};
+        const ScalarT ul2 = Math::leadlag(vp, x2, TC2oel_, Tb2oel_);
+        const ScalarT vl  = sharpClamp(ul2, VOELmin2_, VOELmax2_);
 
         y[IPU]   = ipu;
-        y[TLIM]  = tlim;
+        y[TLIM]  = timer;
         y[IRAMP] = iramp;
-        y[IREF]  = iref;
-        y[XI]    = xi;
-        y[XD]    = xd;
+        y[IREF]  = iramp;
+        y[XI]    = integral;
+        y[XD]    = ierr;
         y[X2]    = x2;
-        y[X1]    = x1;
+        y[X1]    = restingState(static_cast<RealT>(vl), TB1oel_, VOELmin1_, VOELmax1_);
         y[VP]    = vp;
         y[VL]    = vl;
-        y[VOEL]  = voel;
+        y[VOEL]  = voel_;
+
+        ports_.in.template get<Oel2cSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Oel2cSignalInputs::efd>().writeValue(ScalarT{efd_});
+        ports_.in.template get<Oel2cSignalInputs::vfe>().writeValue(ScalarT{vfe_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -325,7 +270,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Oel2c<scalar_type, index_type>::setSignalIndices()
@@ -334,19 +279,9 @@ namespace GridKit
         const auto EFD = static_cast<size_t>(Oel2cExternalVariables::EFD);
         const auto VFE = static_cast<size_t>(Oel2cExternalVariables::VFE);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::vfe>())
-        {
-          ws_indices_[VFE] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD] = ports_.in.template get<Oel2cSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[EFD] = ports_.in.template get<Oel2cSignalInputs::efd>().signalVariableIndex();
+        ws_indices_[VFE] = ports_.in.template get<Oel2cSignalInputs::vfe>().signalVariableIndex();
 
         return 0;
       }
@@ -363,22 +298,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD] = ifd_set_;
-        ws[EFD] = efd_set_;
-        ws[VFE] = vfe_set_;
-
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel2cSignalInputs::vfe>())
-        {
-          ws[VFE] = port.readSignal();
-        }
+        ws[IFD] = ports_.in.template get<Oel2cSignalInputs::ifd>().readSignal();
+        ws[EFD] = ports_.in.template get<Oel2cSignalInputs::efd>().readSignal();
+        ws[VFE] = ports_.in.template get<Oel2cSignalInputs::vfe>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -573,7 +495,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -582,9 +504,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel2c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel2c");
+        const Model::InitialValueReader initial_values(data, "Oel2c");
+        const Model::ParameterReader    reader(data, "Oel2c");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vfe_  = initial_values.readReal(InitialValue::vfe).value_or(vfe_);
 
         OELInput_ = reader.readInteger(Params::OELInput).value_or(OELInput_);
         TC1oel_   = reader.readNonNegative(Params::TC1oel).value_or(TC1oel_);

@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the STAB1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -125,9 +123,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stab1<scalar_type, index_type>::initialize()
@@ -137,8 +135,7 @@ namespace GridKit
         const auto X3  = static_cast<size_t>(Stab1InternalVariables::X3);
         const auto VSS = static_cast<size_t>(Stab1InternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stab1: cannot initialize with invalid configuration\n";
           return 1;
@@ -146,29 +143,14 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Stab1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
 
-        const RealT omega = static_cast<RealT>(omega_set_);
+        y[X1]  = omega;
+        y[X2]  = ZERO<RealT>;
+        y[X3]  = ZERO<RealT>;
+        y[VSS] = output_;
 
-        ret = std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Stab1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x1  = omega;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = ZERO<RealT>;
-        const RealT vss = ZERO<RealT>;
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[VSS] = vss;
+        ports_.in.template get<Stab1SignalInputs::speed>().writeValue(ScalarT{speed_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -210,18 +192,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Stab1<scalar_type, index_type>::setSignalIndices()
       {
         const auto OMEGA = static_cast<size_t>(Stab1ExternalVariables::OMEGA);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Stab1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Stab1SignalInputs::speed>().signalVariableIndex();
 
         return 0;
       }
@@ -236,12 +214,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-
-        if (auto port = ports_.in.template get<Stab1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Stab1SignalInputs::speed>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -313,7 +286,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -322,9 +295,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Stab1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Stab1");
+        const Model::InitialValueReader initial_values(data, "Stab1");
+        const Model::ParameterReader    reader(data, "Stab1");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
         K_T_   = reader.readReal(Params::K_T).value_or(K_T_);
         T_     = reader.readNonNegative(Params::T).value_or(T_);

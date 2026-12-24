@@ -10,7 +10,6 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -90,8 +89,6 @@ namespace GridKit
     /**
      * @brief Validate the MOTORW configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -112,9 +109,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Motorw<scalar_type, index_type>::initialize()
@@ -129,8 +126,7 @@ namespace GridKit
       const auto IR    = static_cast<size_t>(MotorwInternalVariables::IR);
       const auto II    = static_cast<size_t>(MotorwInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Motorw: cannot initialize with invalid configuration\n";
         return 1;
@@ -138,104 +134,31 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT omega{speed_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Motorw: initial values must be finite\n";
-        return 1;
-      }
+      const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
+      const ScalarT a    = w0 * Tpo_ * omega;
+      const ScalarT mii  = -bsh_ * vr - this->toComponentBase(ii);
+      const ScalarT mir  = bsh_ * vi - this->toComponentBase(ir);
+      const ScalarT eppi = vi - Ra_ * mii - Xsrc_ * mir;
+      const ScalarT eppr = vr - Ra_ * mir + Xsrc_ * mii;
+      const ScalarT te   = eppr * mir + eppi * mii;
+      const ScalarT wr   = ONE<RealT> + omega;
+      Tload_             = static_cast<RealT>(te / std::pow(static_cast<RealT>(wr), D_ - ONE<RealT>));
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Motorw: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Motorw: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      const RealT load = this->toComponentBase(p);
-
-      const RealT w0 = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_;
-
-      RealT mir{ZERO<RealT>};
-      RealT mii{ZERO<RealT>};
-      RealT epr{ZERO<RealT>};
-      RealT epi{ZERO<RealT>};
-      RealT eppr{ZERO<RealT>};
-      RealT eppi{ZERO<RealT>};
-
-      // Solve the steady-state circuit and return the active power
-      auto power = [&](RealT slip) -> RealT
-      {
-        const RealT a  = w0 * Tpo_ * slip;
-        const RealT b  = w0 * Tk_ * slip;
-        const RealT ka = dXs_ / (ONE<RealT> + a * a);
-        const RealT kb = dXp_ / (ONE<RealT> + b * b);
-        const RealT zr = Ra_ + ka * a + kb * b;
-        const RealT zi = Xsrc_ + ka + kb;
-        const RealT z2 = zr * zr + zi * zi;
-
-        mir  = (vr * zr + vi * zi) / z2;
-        mii  = (vi * zr - vr * zi) / z2;
-        epr  = ka * (a * mir - mii);
-        epi  = ka * (a * mii + mir);
-        eppr = epr + kb * (b * mir - mii);
-        eppi = epi + kb * (b * mii + mir);
-        return vr * mir + vi * mii;
-      };
-
-      ret = power(ZERO<RealT>) < load;
-      if (!ret)
-      {
-        Log::error() << "Motorw: initial active power must exceed the no-load loss\n";
-        return 1;
-      }
-
-      constexpr RealT step  = static_cast<RealT>(1.0e-3);
-      RealT           upper = step;
-      while (upper < ONE<RealT> && power(upper) < load)
-      {
-        upper += step;
-      }
-
-      ret = upper < ONE<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Motorw: initial active power must not exceed the pull-out power\n";
-        return 1;
-      }
-
-      const RealT slip = bisect(upper - step, upper, [&](RealT value)
-                                { return power(value) - load; });
-      power(slip);
-
-      Bsh_              = ((vi * mir - vr * mii) + this->toComponentBase(vi * ir - vr * ii)) / (ec * ec);
-      Tload_            = (eppr * mir + eppi * mii) / std::pow(ONE<RealT> - slip, D_ - ONE<RealT>);
-      const RealT omega = -slip;
-
-      y[OMEGA] = omega;
-      y[EPR]   = epr;
-      y[EPI]   = epi;
+      y[OMEGA] = speed_;
+      y[EPR]   = -dXs_ * (mii + a * mir) / (ONE<RealT> + a * a);
+      y[EPI]   = dXs_ * (mir - a * mii) / (ONE<RealT> + a * a);
       y[EPPR]  = eppr;
       y[EPPI]  = eppi;
       y[MIR]   = mir;
       y[MII]   = mii;
-      y[IR]    = ir;
-      y[II]    = ii;
+      y[IR]    = ir_;
+      y[II]    = ii_;
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -375,8 +298,8 @@ namespace GridKit
       f[EPPI]  = -eppi_dot + fi + (epi - eppi + dXp_ * mir) / Tk_ + w0 * omega * eppr;
       f[MIR]   = -vr + eppr + Ra_ * mir - Xsrc_ * mii;
       f[MII]   = -vi + eppi + Ra_ * mii + Xsrc_ * mir;
-      f[IR]    = -this->toComponentBase(ir) - mir + Bsh_ * vi;
-      f[II]    = -this->toComponentBase(ii) - mii - Bsh_ * vr;
+      f[IR]    = -this->toComponentBase(ir) - mir + bsh_ * vi;
+      f[II]    = -this->toComponentBase(ii) - mii - bsh_ * vr;
 
       return 0;
     }
@@ -410,44 +333,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Bisect a bracketed nondecreasing residual to machine rounding
-     *
-     * Used only by initialize().
-     *
-     * @param[in] a Lower endpoint.
-     * @param[in] b Upper endpoint.
-     * @param[in] residual Residual callable.
-     * @return The endpoint with the smaller residual magnitude.
-     */
-    template <typename scalar_type, typename index_type>
-    template <typename FuncT>
-    typename Motorw<scalar_type, index_type>::RealT Motorw<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-    {
-      while (true)
-      {
-        const RealT mid = std::midpoint(a, b);
-        if (mid <= a || b <= mid)
-        {
-          break;
-        }
-        if (residual(mid) <= ZERO<RealT>)
-        {
-          a = mid;
-        }
-        else
-        {
-          b = mid;
-        }
-      }
-      if (std::abs(residual(a)) <= std::abs(residual(b)))
-      {
-        return a;
-      }
-      return b;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -462,8 +348,11 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Motorw");
       const Model::ParameterReader    reader(data, "Motorw");
 
-      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      bsh_   = initial_values.readReal(InitialValue::bsh).value_or(bsh_);
+
       // A missing rating leaves the zero component base that verify() rejects
       if (const auto rating = reader.readReal(Params::Mbase))
       {

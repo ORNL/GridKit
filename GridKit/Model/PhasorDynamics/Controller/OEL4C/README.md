@@ -139,8 +139,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component}
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base}
 \end{aligned}
 ```
 
@@ -152,19 +153,9 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   Q_\mathrm{TF} &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
   Q_\mathrm{err} &\leftarrow Q^\mathrm{ref} - Q_\mathrm{TF} \\
-  x_I &\leftarrow \begin{cases} 0.01 - K_P Q_\mathrm{err} & K_I > 0 \\ 0 & K_I = 0 \end{cases} \\
-  V_\mathrm{oel} &\leftarrow \text{clamp}_\mathrm{n}(x_I + K_P Q_\mathrm{err};\, V^{\min}, 0)
+  x_I &\leftarrow \begin{cases} 0.01 - K_P Q_\mathrm{err} & K_I > 0 \\ 0 & K_I = 0 \end{cases}
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects a reactive power at or above $Q^\mathrm{ref}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

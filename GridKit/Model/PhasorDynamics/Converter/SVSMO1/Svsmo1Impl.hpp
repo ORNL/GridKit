@@ -116,8 +116,6 @@ namespace GridKit
       /**
        * @brief Validate the SVSMO1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -155,9 +153,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Svsmo1<scalar_type, index_type>::initialize()
@@ -176,8 +174,7 @@ namespace GridKit
         const auto II    = static_cast<size_t>(Svsmo1InternalVariables::II);
         const auto QBR   = static_cast<size_t>(Svsmo1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Svsmo1: cannot initialize with invalid configuration\n";
           return 1;
@@ -185,109 +182,34 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT qbr{qbranch_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT blim  = UVSBmax_ + (Bmax_ - UVSBmax_) * Math::above(ec, UV1_);
+        const ScalarT bsvc  = this->toComponentBase(qbr) / (ec * ec);
+        const ScalarT vcomp = ec + ec * bsvc * (Xc1_ + nl_on_ * ((Xc3_ - Xc2_) * Math::below(ec, Vlow_) + (Xc2_ - Xc1_) * Math::below(ec, Vup_)));
+        const ScalarT berr  = -Math::deadband2(bsvc, blo_, bhi_);
+        const ScalarT vrefc = vref + slow_on_ * (Math::clamp(vref + Math::clamp(Kps_ * berr, Vrmin_, Vrmax_), Vrefmin_, Vrefmax_) - vref);
+        const ScalarT verr  = Math::clamp(vrefc + vs - vcomp, Vemin_, Vemax_);
 
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT bsvc = this->toComponentBase(qbr) / (ec * ec);
-        const RealT x1   = ec;
-        const RealT vm   = x1;
-        const RealT blim = UVSBmax_ + (Bmax_ - UVSBmax_) * Math::above(vm, UV1_);
-
-        ret = bsvc > Bmin_ && bsvc < blim;
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial susceptance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x2 = inverseClamp(bsvc, Bmin_, blim);
-
-        ret = (Bmin_ - x2) / TIME_CONSTANT_MINIMUM < -ONE<RealT> && (blim - x2) / TIME_CONSTANT_MINIMUM > ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial regulator state is outside the limits\n";
-          return 1;
-        }
-
-        const RealT bord = bsvc;
-        const RealT x5   = ZERO<RealT>;
-        const RealT berr = -Math::deadband2(bsvc, blo_, bhi_);
-
-        ret = slow_on_ * Kis_ * std::abs(berr) <= Rtol_;
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial susceptance is outside the band of the slow regulator\n";
-          return 1;
-        }
-
-        const RealT x4    = ZERO<RealT>;
-        const RealT vcomp = vm + vm * bsvc * (Xc1_ + nl_on_ * ((Xc3_ - Xc2_) * Math::below(vm, Vlow_) + (Xc2_ - Xc1_) * Math::below(vm, Vup_)));
-        const RealT vrefc = inverseClamp(ZERO<RealT>, Vemin_, Vemax_) + vcomp - vs;
-
-        ret = slow_on_ == ZERO<RealT> || (vrefc > Vrefmin_ && vrefc < Vrefmax_);
-        if (!ret)
-        {
-          Log::error() << "Svsmo1: initial reference is outside Vrefmin and Vrefmax\n";
-          return 1;
-        }
-
-        RealT reference = vrefc;
-        if (slow_on_ > ZERO<RealT>)
-        {
-          reference = inverseClamp(vrefc, Vrefmin_, Vrefmax_) - Math::clamp(Kps_ * berr, Vrmin_, Vrmax_);
-        }
-
-        y[X1]    = x1;
-        y[X2]    = x2;
+        y[X1]    = ec;
+        y[X2]    = bsvc;
         y[BSVC]  = bsvc;
-        y[X4]    = x4;
-        y[X5]    = x5;
-        y[VM]    = vm;
+        y[X4]    = ZERO<RealT>;
+        y[X5]    = verr;
+        y[VM]    = ec;
         y[VCOMP] = vcomp;
         y[VREFC] = vrefc;
         y[BLIM]  = blim;
-        y[BORD]  = bord;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[QBR]   = qbr;
+        y[BORD]  = clampMoving(Kpv_ * verr + bsvc, static_cast<ScalarT>(Bmin_), blim);
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[QBR]   = qbranch_;
 
-        vref_set_ = reference;
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Svsmo1SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Svsmo1SignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -333,7 +255,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Svsmo1<scalar_type, index_type>::setSignalIndices()
@@ -341,15 +263,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(Svsmo1ExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(Svsmo1ExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Svsmo1SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Svsmo1SignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -365,17 +280,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Svsmo1SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Svsmo1SignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Svsmo1SignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -521,23 +427,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Svsmo1<scalar_type, index_type>::RealT Svsmo1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate.
@@ -554,7 +443,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -569,8 +458,12 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Svsmo1");
         const Model::ParameterReader    reader(data, "Svsmo1");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         UVSBmax_  = reader.readReal(Params::UVSBmax).value_or(UVSBmax_);
         UV1_      = reader.readNonNegative(Params::UV1).value_or(UV1_);
@@ -664,8 +557,6 @@ namespace GridKit
         slow_on_ = static_cast<RealT>(Kps_ > ZERO<RealT> || Kis_ > ZERO<RealT>);
         bhi_     = (Bscs_ + Eps_) / mva_;
         blo_     = (Bsis_ - Eps_) / mva_;
-        Ptol_    = static_cast<RealT>(1.0e-6);
-        Rtol_    = static_cast<RealT>(1.0e-6);
       }
 
       template <typename scalar_type, typename index_type>

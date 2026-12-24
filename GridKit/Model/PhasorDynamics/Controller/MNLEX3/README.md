@@ -146,9 +146,10 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0}
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage}
 \end{aligned}
 ```
 
@@ -158,19 +159,14 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  I_P &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_r I_r + V_i I_i) \\
+  I_Q &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
   e_U &\leftarrow Q_o + B I_P - I_Q \\
-  x_M &\leftarrow \begin{cases} -0.15 & K_M e_U < -0.15(1 + T_M) \\ V_M^{\max} + 0.15 & K_M e_U > V_M^{\max} + 0.15(1 + T_M) \\ K_M e_U & \text{otherwise} \end{cases} \\
   x_F &\leftarrow E_\mathrm{fd} \\
-  V_\mathrm{uel} &\leftarrow \text{clamp}(x_M;\, 0, V_M^{\max})
+  V_F &\leftarrow 0 \\
+  x_M &\leftarrow \min\left(\max\left(K_M(e_U - V_F), -0.15\right), V_M^{\max} + 0.15\right)
 \end{aligned}
 ```
-
-The offset 0.15 closes the smooth limiter, so the lag state starts at rest
-beyond a limit that its input exceeds.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

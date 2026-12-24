@@ -71,16 +71,16 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`ifd`   | Input  | Known   | Machine field current; required
-`pelec` | Input  | Known   | Machine electrical power
-`vref`  | Input  | Unknown | Voltage-control reference
-`vs`    | Input  | Known   | Stabilizer input signal
-`vuel`  | Input  | Known   | Under-excitation limiter input
-`voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`ifd`   | Input  | Known | Machine field current; required
+`pelec` | Input  | Known | Machine electrical power
+`vref`  | Input  | Known | Voltage-control reference
+`vs`    | Input  | Known | Stabilizer input signal
+`vuel`  | Input  | Known | Under-excitation limiter input
+`voel`  | Input  | Known | Over-excitation limiter input
+`efd`   | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -175,12 +175,13 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input}
 \end{aligned}
 ```
 
@@ -191,28 +192,18 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   I_F &\leftarrow I_\mathrm{fd} \\
-  e_I &\leftarrow \dfrac{1}{V_\mathrm{PI}}\left[\text{clamp}^{-1}(E_\mathrm{fd};\, E_F^{\min}, E_F^{\max}) + X_E I_\mathrm{fd}\right] \\
-  \Delta &\leftarrow \text{root of } e_I = \Delta + V_\mathrm{PNF}\,\text{deadband1}(\Delta;\, -D_\mathrm{PNF}, D_\mathrm{PNF}) \\
-  x_R &\leftarrow I_F + \Delta \\
-  e_V &\leftarrow \dfrac{1}{V_\mathrm{PU}}(e_I - \Delta) \\
   V_C &\leftarrow E_C \\
-  x_1, x_2, x_3 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_4, x_5, V_P &\leftarrow 0
+  x_1 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
+  x_2 &\leftarrow x_1 \\
+  x_3 &\leftarrow x_2 \\
+  P_W &\leftarrow 0 \\
+  x_4 &\leftarrow 0 \\
+  x_5 &\leftarrow 0 \\
+  V_P &\leftarrow 0 \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} + V_P - V_C \\
+  x_R &\leftarrow I_F + \dfrac{1}{V_\mathrm{PI}}(E_\mathrm{fd} + X_e I_\mathrm{fd}) - V_\mathrm{PU}e_V
 \end{aligned}
 ```
-
-Initialization rejects $E_\mathrm{fd}$ outside $(E_F^{\min}, E_F^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - V_\mathrm{uel} - V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

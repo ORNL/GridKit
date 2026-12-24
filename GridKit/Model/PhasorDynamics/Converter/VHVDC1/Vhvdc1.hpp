@@ -180,15 +180,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
         /// Smooth clamp between moving limits.
         static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
 
@@ -210,6 +201,10 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pref_{ZERO<RealT>};
+        RealT udcref_{ZERO<RealT>};
+        RealT vqref1_{ZERO<RealT>};
+        RealT vqref2_{ZERO<RealT>};
         RealT ir1_{ZERO<RealT>};
         RealT ii1_{ZERO<RealT>};
         RealT ir2_{ZERO<RealT>};
@@ -333,12 +328,6 @@ namespace GridKit
         RealT rect1_{ZERO<RealT>};
         RealT effrect_{ZERO<RealT>};
         RealT effinv_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT udcref_set_{ZERO<RealT>};
-        ScalarT vqref1_set_{ZERO<RealT>};
-        ScalarT vqref2_set_{ZERO<RealT>};
 
         BusPortsT bus_ports_;
 

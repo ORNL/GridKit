@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the CCBT1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -148,9 +145,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::initialize()
@@ -180,8 +177,7 @@ namespace GridKit
         const auto FLOW  = static_cast<size_t>(Ccbt1InternalVariables::FLOW);
         const auto PMECH = static_cast<size_t>(Ccbt1InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ccbt1: cannot initialize with invalid configuration\n";
           return 1;
@@ -189,44 +185,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT valve{valve_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
+        const ScalarT y6{on6_ * Math::clamp(ZERO<RealT>, min6_, max6_)};
+
+        ScalarT xg = valve;
+        if (kigov_ == ZERO<RealT>)
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          xg = ZERO<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        vbias_            = static_cast<RealT>(valve - y6);
+        const ScalarT prh = this->toComponentBase(pmech);
 
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT prh = this->toComponentBase(pmech);
-
-        ret = prh > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial mechanical power must be positive\n";
-          return 1;
-        }
-
-        RealT press = p0_;
+        ScalarT press{p0_};
         if (prh > h2_)
         {
           press = p2_;
@@ -240,190 +214,69 @@ namespace GridKit
           press = p0_ + (p1_ - p0_) * prh / h1_;
         }
 
-        ret = press > static_cast<RealT>(0.01);
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial steam pressure must be positive\n";
-          return 1;
-        }
+        const ScalarT root = sqrtramp(press);
+        const ScalarT flow = flowArea(valve) * root;
+        pressref_          = static_cast<RealT>(press);
 
-        pressref_        = press;
-        const RealT flow = prh / press;
-        const RealT root = static_cast<RealT>(sqrtramp(static_cast<ScalarT>(press)));
-        const RealT area = flow / root;
-
-        ret = area < static_cast<RealT>(flowArea(static_cast<ScalarT>(vmax_))) && area > static_cast<RealT>(flowArea(static_cast<ScalarT>(vmin_)));
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT valve  = bisect(vmin_, vmax_, [this, area](RealT x)
-                                   { return static_cast<RealT>(flowArea(static_cast<ScalarT>(x))) - area; });
-        const RealT pdrum  = press + kp_ * flow * flow;
-        const RealT xf     = flow;
-        const RealT xw     = flow;
-        const RealT pmeas  = pelec;
-        const RealT xplm   = kplm_ * (press - plmref_ * pressref_);
-        RealT       shift1 = ZERO<RealT>;
-        RealT       x1     = ZERO<RealT>;
-        RealT       y1     = ZERO<RealT>;
-        if (on1_ > ZERO<RealT>)
-        {
-          shift1 = Ty_ * inverseClamp(ZERO<RealT>, rmin1_, rmax1_);
-          y1     = Math::clamp(ZERO<RealT>, min1_, max1_) - shift1;
-        }
-        RealT shift2 = ZERO<RealT>;
-        RealT x2     = ZERO<RealT>;
-        RealT y2     = ZERO<RealT>;
-        if (on2_ > ZERO<RealT>)
-        {
-          shift2 = Ty_ * inverseClamp(ZERO<RealT>, rmin2_, rmax2_);
-          y2     = Math::clamp(ZERO<RealT>, min2_, max2_) - shift2;
-        }
-        RealT shift3 = ZERO<RealT>;
-        RealT x3     = ZERO<RealT>;
-        RealT y3     = ZERO<RealT>;
-        if (on3_ > ZERO<RealT>)
-        {
-          shift3 = Ty_ * inverseClamp(ZERO<RealT>, rmin3_, rmax3_);
-          y3     = Math::clamp(ZERO<RealT>, min3_, max3_) - shift3;
-        }
-        RealT shift4 = ZERO<RealT>;
-        RealT x4     = ZERO<RealT>;
-        RealT y4     = ZERO<RealT>;
-        if (on4_ > ZERO<RealT>)
-        {
-          shift4 = Ty_ * inverseClamp(ZERO<RealT>, rmin4_, rmax4_);
-          y4     = Math::clamp(ZERO<RealT>, min4_, max4_) - shift4;
-        }
-        RealT shift5 = ZERO<RealT>;
-        RealT x5     = ZERO<RealT>;
-        RealT y5     = ZERO<RealT>;
-        if (on5_ > ZERO<RealT>)
-        {
-          shift5 = Ty_ * inverseClamp(ZERO<RealT>, rmin5_, rmax5_);
-          y5     = Math::clamp(ZERO<RealT>, min5_, max5_) - shift5;
-        }
-        RealT shift6 = ZERO<RealT>;
-        RealT x6     = ZERO<RealT>;
-        RealT y6     = ZERO<RealT>;
-        if (on6_ > ZERO<RealT>)
-        {
-          shift6 = Ty_ * inverseClamp(ZERO<RealT>, rmin6_, rmax6_);
-          y6     = Math::clamp(ZERO<RealT>, min6_, max6_) - shift6;
-        }
-        const RealT fuel = flow + shift4;
-
-        ret = fuel > min4_ && fuel < max4_;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial fuel demand is outside the limits of the boiler fuel controller\n";
-          return 1;
-        }
-
-        y4           = flow;
-        x4           = inverseClamp(fuel, min4_, max4_);
-        RealT demand = flow;
+        ScalarT x4     = flow;
+        ScalarT demand = flow;
         if (ki4_ == ZERO<RealT>)
         {
           demand += x4 / kp4_;
           x4      = ZERO<RealT>;
         }
-        bias_         = flow;
-        bool supplied = false;
+
+        ScalarT x2{ZERO<RealT>};
+        ScalarT x3{ZERO<RealT>};
+        ScalarT y2{on2_ * Math::clamp(ZERO<RealT>, min2_, max2_)};
+        ScalarT y3{on3_ * Math::clamp(ZERO<RealT>, min3_, max3_)};
+        bias_ = static_cast<RealT>(flow);
+        const ScalarT rest{on7_ * Math::clamp(ZERO<RealT>, min7_, max7_)};
         if (kp7_ > ZERO<RealT>)
         {
-          const RealT feed = demand - y2 - y3;
-          supplied         = feed > min7_ && feed < max7_;
-          if (supplied)
-          {
-            bias_ = flow - inverseClamp(feed, min7_, max7_) / kp7_;
-          }
+          bias_ = static_cast<RealT>(flow - (demand - y2 - y3) / kp7_);
+        }
+        else if (ki3_ > ZERO<RealT>)
+        {
+          y3 = demand - y2 - rest;
+          x3 = y3;
         }
         else
         {
-          const RealT rest = on7_ * Math::clamp(ZERO<RealT>, min7_, max7_);
-          if (ki3_ > ZERO<RealT>)
-          {
-            y3       = demand - y2 - rest;
-            supplied = y3 + shift3 > min3_ && y3 + shift3 < max3_;
-            if (supplied)
-            {
-              x3 = inverseClamp(y3 + shift3, min3_, max3_);
-            }
-          }
-          else
-          {
-            y2       = demand - y3 - rest;
-            supplied = ki2_ > ZERO<RealT> && y2 + shift2 > min2_ && y2 + shift2 < max2_;
-            if (supplied)
-            {
-              x2 = inverseClamp(y2 + shift2, min2_, max2_);
-            }
-          }
-        }
-
-        ret = supplied;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: no boiler controller can supply the initial fuel demand within its limits\n";
-          return 1;
-        }
-
-        const RealT x7 = flow - bias_;
-        vbias_         = valve - y6;
-
-        ret = valve > vmin_ && valve < vmax_;
-        if (!ret)
-        {
-          Log::error() << "Ccbt1: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        RealT xg   = inverseClamp(valve, vmin_, vmax_);
-        RealT gerr = ZERO<RealT>;
-        if (kigov_ == ZERO<RealT>)
-        {
-          gerr = xg / kpgov_;
-          xg   = ZERO<RealT>;
+          y2 = demand - y3 - rest;
+          x2 = y2;
         }
 
         y[PRH]   = prh;
-        y[VALVE] = valve;
-        y[X1]    = x1;
+        y[VALVE] = valve_;
+        y[X1]    = ZERO<RealT>;
         y[X2]    = x2;
         y[X3]    = x3;
         y[X4]    = x4;
-        y[X5]    = x5;
-        y[X6]    = x6;
-        y[Y1]    = y1;
+        y[X5]    = ZERO<RealT>;
+        y[X6]    = ZERO<RealT>;
+        y[Y1]    = on1_ * Math::clamp(ZERO<RealT>, min1_, max1_);
         y[Y2]    = y2;
         y[Y3]    = y3;
-        y[Y4]    = y4;
-        y[Y5]    = y5;
+        y[Y4]    = flow;
+        y[Y5]    = on5_ * Math::clamp(ZERO<RealT>, min5_, max5_);
         y[Y6]    = y6;
-        y[X7]    = x7;
-        y[XF]    = xf;
-        y[XW]    = xw;
-        y[PDRUM] = pdrum;
-        y[XPLM]  = xplm;
-        y[PMEAS] = pmeas;
+        y[X7]    = flow - bias_;
+        y[XF]    = flow;
+        y[XW]    = flow;
+        y[PDRUM] = press + kp_ * flow * flow;
+        y[XPLM]  = kplm_ * (press - plmref_ * pressref_);
+        y[PMEAS] = pelec;
         y[XG]    = xg;
         y[ROOT]  = root;
         y[FLOW]  = flow;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(prh - paux - kb_ * Math::deadband2(-omega, -dbd_, dbd_) - y6);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        wref_set_ = gerr + omega + rvalve_ * valve + rpelec_ * pmeas + y1 - y5 - Math::clamp(xplm, -ONE<RealT>, ZERO<RealT>);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
+        ports_.in.template get<Ccbt1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Ccbt1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Ccbt1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Ccbt1SignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<Ccbt1SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -501,7 +354,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ccbt1<scalar_type, index_type>::setSignalIndices()
@@ -512,27 +365,11 @@ namespace GridKit
         const auto WREF  = static_cast<size_t>(Ccbt1ExternalVariables::WREF);
         const auto PAUX  = static_cast<size_t>(Ccbt1ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Ccbt1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Ccbt1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Ccbt1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[WREF]  = ports_.in.template get<Ccbt1SignalInputs::wref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Ccbt1SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -551,32 +388,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[WREF]  = wref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ccbt1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Ccbt1SignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Ccbt1SignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<Ccbt1SignalInputs::pref>().readSignal();
+        ws[WREF]  = ports_.in.template get<Ccbt1SignalInputs::wref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Ccbt1SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -746,60 +562,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ccbt1<scalar_type, index_type>::RealT Ccbt1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Ccbt1<scalar_type, index_type>::RealT Ccbt1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Smooth nonnegative square root
        *
        * Differentiable at zero pressure.
@@ -831,7 +593,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -840,9 +602,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ccbt1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ccbt1");
+        const Model::InitialValueReader initial_values(data, "Ccbt1");
+        const Model::ParameterReader    reader(data, "Ccbt1");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        valve_ = initial_values.readReal(InitialValue::valve).value_or(valve_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         Trate_  = reader.readReal(Params::Trate).value_or(Trate_);
         data_   = reader.readInteger(Params::data).value_or(data_);

@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the AC7C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -165,9 +162,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ac7c<scalar_type, index_type>::initialize()
@@ -189,8 +186,7 @@ namespace GridKit
         const auto VRECT = static_cast<size_t>(Ac7cInternalVariables::VRECT);
         const auto EFD   = static_cast<size_t>(Ac7cInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ac7c: cannot initialize with invalid configuration\n";
           return 1;
@@ -198,282 +194,93 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
+        const ScalarT vscl{vscl_};
+        const ScalarT vscluel{vscluel_};
+        const ScalarT vscloel{vscloel_};
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::speed>())
+        if (ports_.in.template get<Ac7cSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ifd>())
+        if (ports_.in.template get<Ac7cSignalInputs::voel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ir>())
+        if (ports_.in.template get<Ac7cSignalInputs::vscluel>().connected())
         {
-          ir_set_ = static_cast<RealT>(port.readSignal());
+          vscluel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ii>())
+        if (ports_.in.template get<Ac7cSignalInputs::vscloel>().connected())
         {
-          ii_set_ = static_cast<RealT>(port.readSignal());
+          vscloel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vfe  = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
+        const ScalarT vei1 = gvr_ * vti + gvi_ * vtr + gir_ * ir - gii_ * ii;
+        const ScalarT ver1 = gvr_ * vtr - gvi_ * vti - gir_ * ii - gii_ * ir + gdc_;
+        const ScalarT ve1  = std::sqrt(ver1 * ver1 + vei1 * vei1);
+        const ScalarT vb   = Math::min(ve1 * rectifier(KC1_ * vfe / ve1), Vbmax_);
+        const ScalarT esum = vref + vos1_ * vs + uel1_ * vuel + oel1_ * voel + scl1_ * vscl - ec;
+        const ScalarT vh1  = esum + uel2_ * vuel_on_ * (Math::max(esum, vuel) - esum);
+        const ScalarT vhc  = ec + vh1 + scl2_ * vscluel_on_ * (Math::max(vh1, vscluel) - vh1);
+        const ScalarT vhv1 = vhc - ec;
+        const ScalarT vps  = vhv1 + vos2_ * vs;
+        const ScalarT vl1  = vps + oel2_ * voel_on_ * (Math::min(vps, voel) - vps);
+        const ScalarT ev   = vl1 + scl2_ * vscloel_on_ * (Math::min(vl1, vscloel) - vl1);
+        const ScalarT vsup = sup_on_ * vb + (ONE<RealT> - sup_on_) * Kr_ * efd;
+        const ScalarT vlva = vfe / vsup;
 
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscl>())
-        {
-          vscl_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscluel>())
-        {
-          vscluel_set_ = static_cast<RealT>(port.readSignal());
-          vscluel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscloel>())
-        {
-          vscloel_set_ = static_cast<RealT>(port.readSignal());
-          vscloel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega   = static_cast<RealT>(omega_set_);
-        const RealT ifd     = static_cast<RealT>(ifd_set_);
-        const RealT ir      = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii      = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vs      = static_cast<RealT>(vs_set_);
-        const RealT vuel    = static_cast<RealT>(vuel_set_);
-        const RealT voel    = static_cast<RealT>(voel_set_);
-        const RealT vscl    = static_cast<RealT>(vscl_set_);
-        const RealT vscluel = static_cast<RealT>(vscluel_set_);
-        const RealT vscloel = static_cast<RealT>(vscloel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(ifd) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel) && std::isfinite(vscl) && std::isfinite(vscluel) && std::isfinite(vscloel);
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vrect = efd / (ONE<RealT> + spd_on_ * omega);
-
-        ret = vrect > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        const RealT ve  = rectifierSource(vrect, KC_ * ifd);
-        const RealT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-
-        ret = ve >= Vemin_ && vfe <= Vfemax_;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial alternator voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT efe  = vfe;
-        const RealT ver1 = gvr_ * vtr - gvi_ * vti - gir_ * ii - gii_ * ir + gdc_;
-        const RealT vei1 = gvr_ * vti + gvi_ * vtr + gir_ * ir - gii_ * ii;
-        const RealT ve1  = std::sqrt(ver1 * ver1 + vei1 * vei1);
-        const RealT vb   = Math::min(ve1 * static_cast<RealT>(rectifier(static_cast<ScalarT>(KC1_ * vfe / ve1))), Vbmax_);
-
-        ret = vb > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial rectified source voltage must be positive\n";
-          return 1;
-        }
-
-        const RealT vsup = sup_on_ * vb + (ONE<RealT> - sup_on_) * Kr_ * efd;
-
-        ret = efe > -Kl_ * vfe;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial exciter field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vlva    = inverseMax(efe, -Kl_ * vfe, ONE<RealT>) / vsup;
-        const RealT sclo_on = oel4_ * voel_on_;
-
-        ret = sclo_on == ZERO<RealT> || vlva < voel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT va = inverseMin(vlva, voel, sclo_on);
-
-        ret = va > VaMin_ && va < VaMax_;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial amplifier output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ua              = inverseClamp(va, VaMin_, VaMax_);
-        RealT       amplifier_error = ZERO<RealT>;
+        ScalarT amplifier_error{ZERO<RealT>};
         if (Kia_ == ZERO<RealT>)
         {
-          amplifier_error = ua / Kpa_;
-        }
-        const RealT ea       = amplifier_error;
-        const RealT xa       = ua - Kpa_ * ea;
-        const RealT vlv2     = ea + KF1_ * efd + KF2_ * vfe;
-        const RealT sclo_on2 = scl3_ * vscloel_on_;
-        const RealT oel_on2  = oel3_ * voel_on_;
-        const RealT sclu_on2 = scl3_ * vscluel_on_;
-        const RealT uel_on2  = uel3_ * vuel_on_;
-
-        ret = sclo_on2 == ZERO<RealT> || vlv2 < vscloel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: over-excitation limiter gate is active at initialization\n";
-          return 1;
+          amplifier_error = vlva / Kpa_;
         }
 
-        const RealT vl2 = inverseMin(vlv2, vscloel, sclo_on2);
+        const ScalarT vlv2 = amplifier_error + KF1_ * efd + KF2_ * vfe;
 
-        ret = oel_on2 == ZERO<RealT> || vl2 < voel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vhv2 = inverseMin(vl2, voel, oel_on2);
-
-        ret = sclu_on2 == ZERO<RealT> || vhv2 > vscluel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh2 = inverseMax(vhv2, vscluel, sclu_on2);
-
-        ret = uel_on2 == ZERO<RealT> || vh2 > vuel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vpid = inverseMax(vh2, vuel, uel_on2);
-
-        ret = vpid > Vrmin_ && vpid < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: initial PID regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT upid  = inverseClamp(vpid, Vrmin_, Vrmax_);
-        RealT       error = ZERO<RealT>;
-        if (Kir_ == ZERO<RealT>)
-        {
-          error = upid / Kpr_;
-        }
-        const RealT ev       = error;
-        const RealT xr       = upid - Kpr_ * ev;
-        const RealT xd       = ev;
-        const RealT sclo_on1 = scl2_ * vscloel_on_;
-        const RealT oel_on1  = oel2_ * voel_on_;
-        const RealT sclu_on1 = scl2_ * vscluel_on_;
-        const RealT uel_on1  = uel2_ * vuel_on_;
-
-        ret = sclo_on1 == ZERO<RealT> || ev < vscloel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vl1 = inverseMin(ev, vscloel, sclo_on1);
-
-        ret = oel_on1 == ZERO<RealT> || vl1 < voel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: over-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vps  = inverseMin(vl1, voel, oel_on1);
-        const RealT vhv1 = vps - vos2_ * vs;
-
-        ret = sclu_on1 == ZERO<RealT> || vhv1 > vscluel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vh1 = inverseMax(vhv1, vscluel, sclu_on1);
-
-        ret = uel_on1 == ZERO<RealT> || vh1 > vuel;
-        if (!ret)
-        {
-          Log::error() << "Ac7c: under-excitation limiter gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT esum = inverseMax(vh1, vuel, uel_on1);
-        const RealT vhc  = vhv1 + ec;
-        const RealT xf   = vfe;
-        const RealT vc   = ec;
-
-        y[VE]    = ve;
-        y[VC]    = vc;
-        y[XR]    = xr;
-        y[XD]    = xd;
-        y[XF]    = xf;
-        y[XA]    = xa;
+        y[VE]    = ve_;
+        y[VC]    = ec;
+        y[XR]    = vlv2 - Kpr_ * ev;
+        y[XD]    = ev;
+        y[XF]    = vfe;
+        y[XA]    = vlva - Kpa_ * amplifier_error;
         y[VHC]   = vhc;
-        y[UPID]  = upid;
-        y[VPID]  = vpid;
-        y[VHV2]  = vhv2;
-        y[VA]    = va;
+        y[UPID]  = vlv2;
+        y[VPID]  = vlv2;
+        y[VHV2]  = vlv2;
+        y[VA]    = vlva;
         y[VB]    = vb;
-        y[EFE]   = efe;
+        y[EFE]   = vfe;
         y[VFE]   = vfe;
-        y[VRECT] = vrect;
+        y[VRECT] = ve * rectifier(KC_ * ifd / ve);
+        y[EFD]   = efd_;
 
-        vref_set_ = esum + vc - vos1_ * vs - uel1_ * vuel - oel1_ * voel - scl1_ * vscl;
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ac7cSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Ac7cSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Ac7cSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Ac7cSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Ac7cSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Ac7cSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Ac7cSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Ac7cSignalInputs::voel>().writeValue(ScalarT{voel_});
+        ports_.in.template get<Ac7cSignalInputs::vscl>().writeValue(ScalarT{vscl_});
+        ports_.in.template get<Ac7cSignalInputs::vscluel>().writeValue(ScalarT{vscluel_});
+        ports_.in.template get<Ac7cSignalInputs::vscloel>().writeValue(ScalarT{vscloel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -521,7 +328,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ac7c<scalar_type, index_type>::setSignalIndices()
@@ -538,51 +345,17 @@ namespace GridKit
         const auto VSCLUEL = static_cast<size_t>(Ac7cExternalVariables::VSCLUEL);
         const auto VSCLOEL = static_cast<size_t>(Ac7cExternalVariables::VSCLOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscl>())
-        {
-          ws_indices_[VSCL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscluel>())
-        {
-          ws_indices_[VSCLUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscloel>())
-        {
-          ws_indices_[VSCLOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]   = ports_.in.template get<Ac7cSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[IFD]     = ports_.in.template get<Ac7cSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[IR]      = ports_.in.template get<Ac7cSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]      = ports_.in.template get<Ac7cSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<Ac7cSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]      = ports_.in.template get<Ac7cSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]    = ports_.in.template get<Ac7cSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]    = ports_.in.template get<Ac7cSignalInputs::voel>().signalVariableIndex();
+        ws_indices_[VSCL]    = ports_.in.template get<Ac7cSignalInputs::vscl>().signalVariableIndex();
+        ws_indices_[VSCLUEL] = ports_.in.template get<Ac7cSignalInputs::vscluel>().signalVariableIndex();
+        ws_indices_[VSCLOEL] = ports_.in.template get<Ac7cSignalInputs::vscloel>().signalVariableIndex();
 
         return 0;
       }
@@ -607,62 +380,17 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]   = omega_set_;
-        ws[IFD]     = ifd_set_;
-        ws[IR]      = ir_set_;
-        ws[II]      = ii_set_;
-        ws[VREF]    = vref_set_;
-        ws[VS]      = vs_set_;
-        ws[VUEL]    = vuel_set_;
-        ws[VOEL]    = voel_set_;
-        ws[VSCL]    = vscl_set_;
-        ws[VSCLUEL] = vscluel_set_;
-        ws[VSCLOEL] = vscloel_set_;
-
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscl>())
-        {
-          ws[VSCL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscluel>())
-        {
-          ws[VSCLUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ac7cSignalInputs::vscloel>())
-        {
-          ws[VSCLOEL] = port.readSignal();
-        }
+        ws[OMEGA]   = ports_.in.template get<Ac7cSignalInputs::speed>().readSignal();
+        ws[IFD]     = ports_.in.template get<Ac7cSignalInputs::ifd>().readSignal();
+        ws[IR]      = ports_.in.template get<Ac7cSignalInputs::ir>().readSignal();
+        ws[II]      = ports_.in.template get<Ac7cSignalInputs::ii>().readSignal();
+        ws[VREF]    = ports_.in.template get<Ac7cSignalInputs::vref>().readSignal();
+        ws[VS]      = ports_.in.template get<Ac7cSignalInputs::vs>().readSignal();
+        ws[VUEL]    = ports_.in.template get<Ac7cSignalInputs::vuel>().readSignal();
+        ws[VOEL]    = ports_.in.template get<Ac7cSignalInputs::voel>().readSignal();
+        ws[VSCL]    = ports_.in.template get<Ac7cSignalInputs::vscl>().readSignal();
+        ws[VSCLUEL] = ports_.in.template get<Ac7cSignalInputs::vscluel>().readSignal();
+        ws[VSCLOEL] = ports_.in.template get<Ac7cSignalInputs::vscloel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -855,133 +583,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ac7c<scalar_type, index_type>::RealT Ac7c<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -990,9 +592,25 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ac7c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ac7c");
+        const Model::InitialValueReader initial_values(data, "Ac7c");
+        const Model::ParameterReader    reader(data, "Ac7c");
+
+        efd_     = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ve_      = initial_values.readReal(InitialValue::ve).value_or(ve_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ifd_     = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_    = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_    = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        vscl_    = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        vscluel_ = initial_values.readReal(InitialValue::vscluel).value_or(vscluel_);
+        vscloel_ = initial_values.readReal(InitialValue::vscloel).value_or(vscloel_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         OEL_    = reader.readInteger(Params::OEL).value_or(OEL_);

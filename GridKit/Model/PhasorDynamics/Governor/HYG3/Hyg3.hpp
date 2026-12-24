@@ -121,19 +121,18 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Evaluate the gate-to-power curve.
         __attribute__((always_inline)) inline ScalarT gatePower(ScalarT gate) const;
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT gate_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Pmax_{ONE<RealT>};
         RealT Pmin_{ZERO<RealT>};
         IdxT  Cflag_{1};
@@ -173,12 +172,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT pid_on_{ZERO<RealT>};
         RealT curve_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

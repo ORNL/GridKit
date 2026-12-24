@@ -14,8 +14,8 @@ rotor flux dynamics, air-gap saturation, and its own swing equation.
 - `Tppo` = 0 or `Lpp` = `Lp` selects a single cage.
 - The saturation points 1.0 and 1.2 p.u. of air-gap flux are assumed, as in
   WT1G.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and machine reactive power.
+- The state file gives the shunt susceptance `bsh`. $B_\mathrm{sh}$ supplies
+  the difference between the initial and machine reactive power.
 - Undervoltage tripping (`VT`, `TV`) is not modeled. `Acc`, `ndelt`, and
   `wdelt` tune the iteration and time step of the source program and are not
   parameters here.
@@ -84,15 +84,15 @@ has no effect with a single cage, where $b_2 = 0$.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`pmech`   | Input  | Unknown | Mechanical power
-`speed`   | Output | Known   | Machine speed deviation
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`pmech`   | Input  | Known | Mechanical power
+`speed`   | Output | Known | Machine speed deviation
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -192,7 +192,12 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  B_\mathrm{sh} &\leftarrow \text{state shunt susceptance on component base} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power on system base}
 \end{aligned}
 ```
 
@@ -202,29 +207,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  P &\leftarrow k_\mathrm{base}P^\mathrm{br} \\
-  \omega &\leftarrow \text{smallest root of } V_r I_{\mathrm{g},r} + V_i I_{\mathrm{g},i} = P \text{ with zero flux derivatives} \\
-  E_{\mathrm{m}r}, E_{\mathrm{m}i}, I_{\mathrm{g},r}, I_{\mathrm{g},i} &\leftarrow \text{steady-state solution at } \omega \\
-  E_{kr} + \mathrm{j}E_{ki} &\leftarrow \dfrac{a_k}{a_k - \mathrm{j}\omega_0\omega}(E_{\mathrm{m}r} + \mathrm{j}E_{\mathrm{m}i}) \quad k \in \{1, 2\} \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}Q^\mathrm{br} - (V_i I_{\mathrm{g},r} - V_r I_{\mathrm{g},i})\right] \\
-  T_\mathrm{e} &\leftarrow E_{\mathrm{m}r}I_{\mathrm{g},r} + E_{\mathrm{m}i}I_{\mathrm{g},i}
+  E_{\mathrm{m}i} &\leftarrow V_i + R_aI_{\mathrm{g},i} + L_\ell I_{\mathrm{g},r} \\
+  E_{\mathrm{m}r} &\leftarrow V_r + R_aI_{\mathrm{g},r} - L_\ell I_{\mathrm{g},i} \\
+  \omega_0 &\leftarrow 2\pi f_\mathrm{base} \\
+  w &\leftarrow \omega_0\omega \\
+  E_{kr} + \mathrm{j}E_{ki} &\leftarrow \dfrac{a_k}{a_k - \mathrm{j}w}(E_{\mathrm{m}r} + \mathrm{j}E_{\mathrm{m}i}) \quad k \in \{1, 2\}
 \end{aligned}
 ```
-
-Initialization rejects $P \le 0$ and $P$ above the pull-out power.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[(1 + \omega)T_\mathrm{e} + D\omega\right]
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

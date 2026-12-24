@@ -71,16 +71,16 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`ifd`  | Input  | Known   | Machine field current
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`ifd`  | Input  | Known | Machine field current
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`vuel` | Input  | Known | Under-excitation limiter input
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -175,12 +175,13 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input}
 \end{aligned}
 ```
 
@@ -190,28 +191,22 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_{E,i} &\leftarrow K_P V_i + K_I k_\mathrm{base} I_r \\
+  V_{E,r} &\leftarrow K_P V_r - K_I k_\mathrm{base} I_i \\
+  V_E &\leftarrow \sqrt{V_{E,r}^2 + V_{E,i}^2 + 1 - s_\mathrm{src}} \\
   V_B &\leftarrow s_\mathrm{src} V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) + 1 - s_\mathrm{src} \\
-  V_R &\leftarrow \dfrac{K_E E_\mathrm{fd}}{V_B} \\
-  e_V &\leftarrow \text{gate input giving } \dfrac{V_R}{K_A} \\
-  x_\mathrm{LL} &\leftarrow e_V \\
+  V_C &\leftarrow E_C \\
   x_F &\leftarrow E_\mathrm{fd} \\
-  V_C &\leftarrow E_C
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S + s_\Sigma V_\mathrm{uel} - V_C - V_F \\
+  x_\mathrm{LL} &\leftarrow e_V \\
+  V_\mathrm{LL} &\leftarrow x_\mathrm{LL} \\
+  V_\mathrm{HV} &\leftarrow V_\mathrm{LL} + (1 - s_\Sigma) s_\mathrm{uel}\left[\dfrac{1}{K_A}\text{max}(K_A V_\mathrm{LL}, K_A V_\mathrm{uel}) - V_\mathrm{LL}\right] \\
+  V_R &\leftarrow \min\left(\max\left(K_A V_\mathrm{HV}, V_R^{\min}\right), V_R^{\max}\right)
 \end{aligned}
 ```
 
-Initialization rejects nonpositive $V_B$, $E_\mathrm{fd}$ or $V_R$ outside its
-limits, and an active limiter gate.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - s_\Sigma V_\mathrm{uel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

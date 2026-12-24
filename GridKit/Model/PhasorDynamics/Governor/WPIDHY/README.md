@@ -76,13 +76,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power; required
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power; required
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -167,10 +167,12 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  g &\leftarrow \text{state gate position} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -180,31 +182,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_T &\leftarrow k_\mathrm{base}P_\mathrm{m} + D\omega \\
-  g &\leftarrow \text{root of } N_\mathrm{GV}(g) = \text{clamp}^{-1}(P_T;\, P^{\min}, P^{\max}) \text{ in } [G^{\min}, G^{\max}] \\
   P_\mathrm{GV} &\leftarrow N_\mathrm{GV}(g) \\
   x_T &\leftarrow P_\mathrm{GV} \\
-  v &\leftarrow \text{clamp}^{-1}(0;\, V^{\min}, V^{\max}) \\
-  x_2 &\leftarrow v \\
-  x_I &\leftarrow v \\
-  x_1 &\leftarrow 0 \\
-  x_\mathrm{reg} &\leftarrow \omega
+  v &\leftarrow 0 \\
+  x_2 &\leftarrow 0 \\
+  x_I &\leftarrow 0 \\
+  x_\mathrm{reg} &\leftarrow R_\mathrm{reg}k_\mathrm{base}(P_\mathrm{e} - P^\mathrm{ref} + P^\mathrm{aux}) \\
+  e &\leftarrow x_\mathrm{reg} - \omega \\
+  x_1 &\leftarrow e
 \end{aligned}
 ```
-
-Initialization rejects $P_T$ outside $(P^{\min}, P^{\max})$ and a power that no
-gate in $[G^{\min}, G^{\max}]$ gives.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow P_\mathrm{e} + P^\mathrm{aux} - \dfrac{x_\mathrm{reg}}{k_\mathrm{base}R_\mathrm{reg}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

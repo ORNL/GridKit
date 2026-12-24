@@ -10,8 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <limits>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -102,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the GGOV3 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -149,9 +145,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ggov3<scalar_type, index_type>::initialize()
@@ -174,8 +170,7 @@ namespace GridKit
         const auto FSR    = static_cast<size_t>(Ggov3InternalVariables::FSR);
         const auto PMECH  = static_cast<size_t>(Ggov3InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ggov3: cannot initialize with invalid configuration\n";
           return 1;
@@ -183,143 +178,64 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT ldref{this->toComponentBase(ldref_)};
+        const ScalarT omega{speed_};
 
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::paux>())
+        if (ports_.in.template get<Ggov3SignalInputs::ldref>().connected())
         {
-          paux_set_ = static_cast<RealT>(port.readSignal());
+          ldref_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::ldref>())
-        {
-          ldref_set_ = static_cast<RealT>(port.readSignal());
-          ldref_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT ldref = this->toComponentBase(static_cast<RealT>(ldref_set_));
-        const RealT omega = static_cast<RealT>(omega_set_);
-
-        ret = std::isfinite(pmech) && std::isfinite(paux) && std::isfinite(pelec) && std::isfinite(ldref) && std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Ggov3: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pmeas = pelec;
-        const RealT xacc  = omega;
-        const RealT xturb = this->toComponentBase(pmech) + damping_ * omega;
-        const RealT xact  = (xturb / Kturb_ + Wfnl_) / (ONE<RealT> + speed_on_ * omega);
-        const RealT fsr   = xact + Tact_ * inverseClamp(ZERO<RealT>, Rclose_, Ropen_);
-
-        ret = fsr > Vmin_ && fsr < Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Ggov3: initial governor request is outside the limits\n";
-          return 1;
-        }
-
-        const RealT flow   = inverseClamp(fsr, Vmin_, Vmax_);
-        const RealT xtrack = fsr;
-        const RealT fsra   = xtrack + Ka_ * Ta_ * Aset_;
-
-        ret = acc_on_ == ZERO<RealT> || flow < fsra;
-        if (!ret)
-        {
-          Log::error() << "Ggov3: acceleration control is active at initialization\n";
-          return 1;
-        }
-
-        const RealT fsrl  = inverseMin(flow, fsra, acc_on_);
-        const RealT xtemp = xact * (ONE<RealT> + speed_on_ * omega) * std::exp(exponent_ * std::log1p(omega));
-        const RealT xload = xtemp;
-        const RealT eload = (Ldref_ + ldref_on_ * (ldref - Ldref_) + paux) / Kturb_ + Wfnl_ - xload;
-
-        ret = int_load_ == ZERO<RealT> || eload > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ggov3: load limit is active at initialization\n";
-          return 1;
-        }
+        const ScalarT xturb = this->toComponentBase(pmech) + damping_ * omega;
+        const ScalarT xact  = (xturb / Kturb_ + Wfnl_) / (ONE<RealT> + speed_on_ * omega);
+        const ScalarT fuel  = xact * (ONE<RealT> + speed_on_ * omega);
+        const ScalarT texh  = fuel * std::exp(exponent_ * std::log1p(omega));
+        const ScalarT lref  = Ldref_ + ldref_on_ * (ldref - Ldref_);
+        const ScalarT eload = (lref + paux) / Kturb_ + Wfnl_ - texh;
 
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        RealT xldint = ONE<RealT> + static_cast<RealT>(36.0) / Math::MU<RealT>;
+        ScalarT xldint{ONE<RealT> + static_cast<RealT>(36.0) / Math::MU<RealT>};
         if (Kpload_ > ZERO<RealT>)
         {
-          xldint = fsr;
+          xldint = xact;
         }
         else if (int_load_ > ZERO<RealT>)
         {
-          xldint = ONE<RealT> + inverseRamp(eload);
-        }
-        const RealT fsrt = Math::min(xldint + Kpload_ * eload, ONE<RealT>);
-
-        ret = fsrl < fsrt;
-        if (!ret)
-        {
-          Log::error() << "Ggov3: load limit is active at initialization\n";
-          return 1;
+          xldint = ONE<RealT> + eload;
         }
 
-        const RealT fsrn = inverseMin(fsrl, fsrt, ONE<RealT>);
-        RealT       eg   = ZERO<RealT>;
-        RealT       xi   = fsrn;
-        if (Kpgov_ > ZERO<RealT>)
-        {
-          xi = fsr;
-          eg = (fsrn - xi) / Kpgov_;
-        }
+        const ScalarT wper = filterSpeed(omega);
+        const ScalarT yr   = pe_on_ * pelec + valve_on_ * xact + out_on_ * xact;
+        const ScalarT eg   = limitError(pref + paux - wper - R_ * yr);
 
-        ret = eg < Maxerr_;
-        if (!ret)
-        {
-          Log::error() << "Ggov3: initial governor error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xd  = eg;
-        const RealT xmw = ZERO<RealT>;
-        const RealT yr  = pe_on_ * pmeas + valve_on_ * xact + out_on_ * fsr;
-
-        y[PMEAS]  = pmeas;
-        y[XD]     = xd;
-        y[XI]     = xi;
+        y[PMEAS]  = pelec;
+        y[XD]     = eg;
+        y[XI]     = xact;
         y[XACT]   = xact;
         y[XTURB]  = xturb;
-        y[XLOAD]  = xload;
+        y[XLOAD]  = texh;
         y[XLDINT] = xldint;
-        y[XMW]    = xmw;
-        y[XACC]   = xacc;
-        y[XTEMP]  = xtemp;
-        y[XTRACK] = xtrack;
+        y[XMW]    = ZERO<RealT>;
+        y[XACC]   = omega;
+        y[XTEMP]  = texh;
+        y[XTRACK] = xact;
         y[EG]     = eg;
-        y[FSRN]   = fsrn;
-        y[FSRA]   = fsra;
-        y[FSRT]   = fsrt;
-        y[FSR]    = fsr;
+        y[FSRN]   = Kpgov_ * eg + xact;
+        y[FSRA]   = xact + Ka_ * Ta_ * Aset_;
+        y[FSRT]   = Math::min(xldint + Kpload_ * eload, ONE<RealT>);
+        y[FSR]    = xact;
+        y[PMECH]  = pmech_;
 
-        pref_set_ = this->toSystemBase(inverseError(eg) + static_cast<RealT>(filterSpeed(static_cast<ScalarT>(omega))) + R_ * yr - xmw - paux);
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        pmwset_set_ = this->toSystemBase(pmeas);
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pmwset>())
-        {
-          port.writeValue(pmwset_set_);
-        }
+        ports_.in.template get<Ggov3SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Ggov3SignalInputs::paux>().writeValue(ScalarT{paux_});
+        ports_.in.template get<Ggov3SignalInputs::pmwset>().writeValue(ScalarT{pmwset_});
+        ports_.in.template get<Ggov3SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Ggov3SignalInputs::ldref>().writeValue(ScalarT{ldref_});
+        ports_.in.template get<Ggov3SignalInputs::speed>().writeValue(ScalarT{speed_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -377,7 +293,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ggov3<scalar_type, index_type>::setSignalIndices()
@@ -389,31 +305,12 @@ namespace GridKit
         const auto LDREF  = static_cast<size_t>(Ggov3ExternalVariables::LDREF);
         const auto OMEGA  = static_cast<size_t>(Ggov3ExternalVariables::OMEGA);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pmwset>())
-        {
-          ws_indices_[PMWSET] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::ldref>())
-        {
-          ws_indices_[LDREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
+        ws_indices_[PREF]   = ports_.in.template get<Ggov3SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]   = ports_.in.template get<Ggov3SignalInputs::paux>().signalVariableIndex();
+        ws_indices_[PMWSET] = ports_.in.template get<Ggov3SignalInputs::pmwset>().signalVariableIndex();
+        ws_indices_[PELEC]  = ports_.in.template get<Ggov3SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[LDREF]  = ports_.in.template get<Ggov3SignalInputs::ldref>().signalVariableIndex();
+        ws_indices_[OMEGA]  = ports_.in.template get<Ggov3SignalInputs::speed>().signalVariableIndex();
 
         return 0;
       }
@@ -433,37 +330,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PREF]   = pref_set_;
-        ws[PAUX]   = paux_set_;
-        ws[PMWSET] = pmwset_set_;
-        ws[PELEC]  = pelec_set_;
-        ws[LDREF]  = ldref_set_;
-        ws[OMEGA]  = omega_set_;
-
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pmwset>())
-        {
-          ws[PMWSET] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::ldref>())
-        {
-          ws[LDREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ggov3SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
+        ws[PREF]   = ports_.in.template get<Ggov3SignalInputs::pref>().readSignal();
+        ws[PAUX]   = ports_.in.template get<Ggov3SignalInputs::paux>().readSignal();
+        ws[PMWSET] = ports_.in.template get<Ggov3SignalInputs::pmwset>().readSignal();
+        ws[PELEC]  = ports_.in.template get<Ggov3SignalInputs::pelec>().readSignal();
+        ws[LDREF]  = ports_.in.template get<Ggov3SignalInputs::ldref>().readSignal();
+        ws[OMEGA]  = ports_.in.template get<Ggov3SignalInputs::speed>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -599,95 +471,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ggov3<scalar_type, index_type>::RealT Ggov3<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ggov3<scalar_type, index_type>::RealT Ggov3<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ggov3<scalar_type, index_type>::RealT Ggov3<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Ggov3<scalar_type, index_type>::RealT Ggov3<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Apply the deadband and the limits to the governor error
        *
        * Evaluated on the system frequency base.
@@ -700,27 +483,6 @@ namespace GridKit
       {
         const RealT band = freq_system_base_ * Db_;
         return Math::clamp(Math::deadband2(freq_system_base_ * error, -band, band), freq_system_base_ * Minerr_, freq_system_base_ * Maxerr_) / freq_system_base_;
-      }
-
-      /**
-       * @brief Invert the deadband and the limits of the governor error
-       *
-       * Used only by initialize(). A value at rounding maps to the center of the deadband.
-       *
-       * @param[in] value Limited governor error strictly inside its limits.
-       * @return Governor error whose limited value equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ggov3<scalar_type, index_type>::RealT Ggov3<scalar_type, index_type>::inverseError(RealT value) const
-      {
-        const RealT rounding = static_cast<RealT>(1.0e3) * std::numeric_limits<RealT>::epsilon();
-        if (std::abs(value) <= rounding)
-        {
-          return ZERO<RealT>;
-        }
-        const RealT reach = Db_ + Maxerr_ - Minerr_ + ONE<RealT>;
-        return bisect(-reach, reach, [this, value](RealT error)
-                      { return static_cast<RealT>(limitError(static_cast<ScalarT>(error))) - value; });
       }
 
       /**
@@ -740,7 +502,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -749,9 +511,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ggov3<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ggov3");
+        const Model::InitialValueReader initial_values(data, "Ggov3");
+        const Model::ParameterReader    reader(data, "Ggov3");
+
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_   = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        pmwset_ = initial_values.readReal(InitialValue::pmwset).value_or(pmwset_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        ldref_  = initial_values.readReal(InitialValue::ldref).value_or(ldref_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

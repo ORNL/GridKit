@@ -200,8 +200,9 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -212,22 +213,36 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_1 &\leftarrow \omega \\
-  x_2 &\leftarrow \omega - s_{W1} x_1 \\
-  x_3 &\leftarrow (1 - s_{W2}) x_2 \\
+  v_1 &\leftarrow \omega - s_{W1} x_1 \\
+  x_2 &\leftarrow v_1 \\
+  v_2 &\leftarrow v_1 - s_{W2} x_2 \\
+  x_3 &\leftarrow v_2 \\
   x_4 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_5 &\leftarrow k_\mathrm{base} P_\mathrm{e} - s_{W3} x_4 \\
-  x_6 &\leftarrow K_{S2}(1 - s_{W4}) x_5 \\
-  V_\mathrm{RT} &\leftarrow x_3 + K_{S3} x_6 \\
-  x_9, \dots, x_{18} &\leftarrow V_\mathrm{RT} \\
-  x_7 &\leftarrow K_{S1}(V_\mathrm{RT} - K_{S4} x_6) \\
-  x_8, x_{19} &\leftarrow x_7 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}(A x_{19};\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max})
+  v_3 &\leftarrow k_\mathrm{base} P_\mathrm{e} - s_{W3} x_4 \\
+  x_5 &\leftarrow v_3 \\
+  v_4 &\leftarrow v_3 - s_{W4} x_5 \\
+  x_6 &\leftarrow K_{S2} v_4 \\
+  w_0 &\leftarrow x_3 + K_{S3} x_6 \\
+  x_9 &\leftarrow w_0 \\
+  w_k &\leftarrow x_{8+k} + r_k(w_{k-1} - x_{8+k}) \quad k = 1, \dots, 10 \\
+  x_{10} &\leftarrow w_1 \\
+  x_{11} &\leftarrow w_2 \\
+  x_{12} &\leftarrow w_3 \\
+  x_{13} &\leftarrow w_4 \\
+  x_{14} &\leftarrow w_5 \\
+  x_{15} &\leftarrow w_6 \\
+  x_{16} &\leftarrow w_7 \\
+  x_{17} &\leftarrow w_8 \\
+  x_{18} &\leftarrow w_9 \\
+  V_\mathrm{RT} &\leftarrow w_{10} \\
+  v_5 &\leftarrow K_{S1}(V_\mathrm{RT} - K_{S4} x_6) \\
+  x_7 &\leftarrow v_5 \\
+  v_6 &\leftarrow x_7 \\
+  x_8 &\leftarrow v_6 \\
+  v_7 &\leftarrow x_8 \\
+  x_{19} &\leftarrow v_7
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

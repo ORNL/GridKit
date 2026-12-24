@@ -70,14 +70,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|---------------------------------------------
-`pelec`  | Input  | Known   | Electrical power; required
-`speedg` | Input  | Known   | Generator speed, absolute per unit; required
-`pref0`  | Input  | Unknown | Active-power reference of the turbine
-`sdip`   | Input  | Known   | Voltage-dip gate
-`pref`   | Output | Known   | Active-power reference output; required
-`wref`   | Output | Known   | Speed reference output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|---------------------------------------------
+`pelec`  | Input  | Known | Electrical power; required
+`speedg` | Input  | Known | Generator speed, absolute per unit; required
+`pref0`  | Input  | Known | Active-power reference of the turbine
+`sdip`   | Input  | Known | Voltage-dip gate
+`pref`   | Output | Known | Active-power reference output; required
+`wref`   | Output | Known | Speed reference output, absolute per unit
 
 ## Model Variables
 
@@ -156,10 +156,12 @@ None.
 
 ```math
 \begin{aligned}
-  P^\mathrm{ref} &\leftarrow \text{active-power reference} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  \omega_g &\leftarrow \text{generator speed, absolute per unit} \\
-  s_\mathrm{dip} &\leftarrow \text{voltage-dip gate or 1.0}
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference output, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  \omega_g &\leftarrow \text{state generator speed, absolute per unit} \\
+  P_\mathrm{ref0} &\leftarrow \text{state active-power reference of the turbine on system base} \\
+  s_\mathrm{dip} &\leftarrow \text{state voltage-dip gate}
 \end{aligned}
 ```
 
@@ -170,28 +172,14 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  \omega_\mathrm{ref} &\leftarrow f(P_\mathrm{f}) \\
-  e &\leftarrow (1 - s_T)(\omega_g - \omega_\mathrm{ref}) \\
+  e &\leftarrow \dfrac{s_T}{\omega_g}(k_\mathrm{base}P_\mathrm{ref0} - P_\mathrm{f}) + (1 - s_T)(\omega_g - \omega_\mathrm{ref}) \\
   T_\mathrm{e} &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{ref}}{\omega_g} \\
-  x_T &\leftarrow \text{clamp}^{-1}(T_\mathrm{e};\, T_\mathrm{e}^{\min}, T_\mathrm{e}^{\max}) - K_\mathrm{pp}e
+  x_T &\leftarrow T_\mathrm{e} - K_\mathrm{pp}e
 \end{aligned}
 ```
 
-A torque at a limit is inverted $10^{-12}$ inside it.
-
-Initialization rejects nonpositive $\omega_g$, $|e| > 10^{-5}$, and
-$T_\mathrm{e}$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{ref0} &\leftarrow s_T P_\mathrm{e} + (1 - s_T)P^\mathrm{ref}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

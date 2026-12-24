@@ -57,12 +57,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -132,9 +132,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -144,25 +145,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{GV} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  x_T &\leftarrow P_\mathrm{GV} \\
   x_1 &\leftarrow K\omega \\
-  x_2 &\leftarrow x_1
+  x_2 &\leftarrow x_1 \\
+  P_\mathrm{GV} &\leftarrow \text{clamp}\left(k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - x_2;\, P^{\min}, P^{\max}\right) \\
+  x_T &\leftarrow P_\mathrm{GV}
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{GV}$ outside $(P^{\min}, P^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[\text{clamp}^{-1}(P_\mathrm{GV};\, P^{\min}, P^{\max}) + x_2\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

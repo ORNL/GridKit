@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the MNLEX2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Mnlex2<scalar_type, index_type>::initialize()
@@ -149,8 +147,7 @@ namespace GridKit
         const auto XF   = static_cast<size_t>(Mnlex2InternalVariables::XF);
         const auto VUEL = static_cast<size_t>(Mnlex2InternalVariables::VUEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Mnlex2: cannot initialize with invalid configuration\n";
           return 1;
@@ -158,60 +155,27 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vuel{vuel_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
 
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Mnlex2: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Mnlex2: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pt     = vtr * ir + vti * ii;
-        const RealT dq     = vti * ir - vtr * ii - Qo_ * ec * ec;
-        const RealT rc     = Radius_ * ec * ec;
-        const RealT eu     = dq * dq + pt * pt - rc * rc;
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        const RealT margin = closed * (ONE<RealT> + Tm_);
-        RealT       state  = Km_ * eu;
-        if (state < -margin)
-        {
-          state = -closed;
-        }
-        else if (state > Melmax_ + margin)
-        {
-          state = Melmax_ + closed;
-        }
-        const RealT xm   = state;
-        const RealT vuel = Math::clamp(xm, ZERO<RealT>, Melmax_);
-        const RealT xf   = vuel;
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
-        y[XM]   = xm;
-        y[XF]   = xf;
-        y[VUEL] = vuel;
+        const ScalarT dq = vti * ir - vtr * ii - Qo_ * ec * ec;
+        const ScalarT pt = vtr * ir + vti * ii;
+        const ScalarT rc = Radius_ * ec * ec;
+        const ScalarT eu = dq * dq + pt * pt - rc * rc;
+
+        y[XM]   = std::clamp(static_cast<RealT>(Km_ * eu), static_cast<RealT>(-closed), static_cast<RealT>(Melmax_ + closed));
+        y[XF]   = vuel;
+        y[VUEL] = vuel_;
+
+        ports_.in.template get<Mnlex2SignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Mnlex2SignalInputs::ii>().writeValue(ScalarT{ii_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -251,7 +215,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Mnlex2<scalar_type, index_type>::setSignalIndices()
@@ -259,15 +223,8 @@ namespace GridKit
         const auto IR = static_cast<size_t>(Mnlex2ExternalVariables::IR);
         const auto II = static_cast<size_t>(Mnlex2ExternalVariables::II);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
+        ws_indices_[IR] = ports_.in.template get<Mnlex2SignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<Mnlex2SignalInputs::ii>().signalVariableIndex();
 
         return 0;
       }
@@ -283,17 +240,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Mnlex2SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
+        ws[IR] = ports_.in.template get<Mnlex2SignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<Mnlex2SignalInputs::ii>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -373,7 +321,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -382,9 +330,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Mnlex2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Mnlex2");
+        const Model::InitialValueReader initial_values(data, "Mnlex2");
+        const Model::ParameterReader    reader(data, "Mnlex2");
+
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Kf2_    = reader.readNonNegative(Params::Kf2).value_or(Kf2_);

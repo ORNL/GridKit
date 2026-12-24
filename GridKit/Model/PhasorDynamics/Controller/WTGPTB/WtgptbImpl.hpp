@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WTGPTB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -133,9 +131,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::initialize()
@@ -147,8 +145,7 @@ namespace GridKit
         const auto EW       = static_cast<size_t>(WtgptbInternalVariables::EW);
         const auto THETAREF = static_cast<size_t>(WtgptbInternalVariables::THETAREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgptb: cannot initialize with invalid configuration\n";
           return 1;
@@ -156,84 +153,29 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT theta = static_cast<RealT>(y[THETA]);
+        const ScalarT theta{theta_};
+        const ScalarT omegat{speedt_};
+        const ScalarT wref{wref_};
+        const ScalarT pord{this->toComponentBase(pord_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
 
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          omegat_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ep = pord - pref;
+        const ScalarT ew = omegat - wref + Kcc_ * ep;
+        const ScalarT yc{std::clamp(ZERO<RealT>, ThetaCMin_, ThetaCMax_)};
+        const ScalarT xc{restingIntegral(static_cast<RealT>(yc), ThetaCMin_, ThetaCMax_) - Kpc_ * ep};
+        const ScalarT xw{restingIntegral(static_cast<RealT>(theta - yc), ThetaWMin_, ThetaWMax_) - Kpp_ * ew};
 
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          wref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          pord_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          pref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omegat = static_cast<RealT>(omegat_set_);
-        const RealT wref   = static_cast<RealT>(wref_set_);
-        const RealT pord   = this->toComponentBase(static_cast<RealT>(pord_set_));
-        const RealT pref   = this->toComponentBase(static_cast<RealT>(pref_set_));
-
-        ret = std::isfinite(theta) && std::isfinite(omegat) && std::isfinite(wref) && std::isfinite(pord) && std::isfinite(pref);
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = theta >= ThetaMin_ && theta <= ThetaMax_;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial pitch is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ep        = pord - pref;
-        const RealT ew        = omegat - wref + Kcc_ * ep;
-        const RealT tolerance = static_cast<RealT>(1.0e-5);
-
-        ret = Kic_ == ZERO<RealT> || std::abs(ep) <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial power order must equal the power reference\n";
-          return 1;
-        }
-
-        ret = Kip_ == ZERO<RealT> || std::abs(ew) <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial turbine speed must equal the speed reference\n";
-          return 1;
-        }
-
-        const RealT thetaref = theta + Tp_ * limiterInput(ZERO<RealT>, RThetaMin_, RThetaMax_);
-        const RealT yc       = std::clamp(ZERO<RealT>, ThetaCMin_, ThetaCMax_);
-        const RealT yw       = thetaref - yc;
-
-        ret = yw >= ThetaWMin_ && yw <= ThetaWMax_;
-        if (!ret)
-        {
-          Log::error() << "Wtgptb: initial pitch cannot be reached by the controller outputs\n";
-          return 1;
-        }
-
-        const RealT xw = limiterInput(yw, ThetaWMin_, ThetaWMax_) - Kpp_ * ew;
-        const RealT xc = limiterInput(yc, ThetaCMin_, ThetaCMax_) - Kpc_ * ep;
-
+        y[THETA]    = theta_;
         y[XW]       = xw;
         y[XC]       = xc;
         y[EP]       = ep;
         y[EW]       = ew;
-        y[THETAREF] = thetaref;
+        y[THETAREF] = Math::clamp(xw + Kpp_ * ew, ThetaWMin_, ThetaWMax_) + Math::clamp(xc + Kpc_ * ep, ThetaCMin_, ThetaCMax_);
+
+        ports_.in.template get<WtgptbSignalInputs::speedt>().writeValue(ScalarT{speedt_});
+        ports_.in.template get<WtgptbSignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<WtgptbSignalInputs::pord>().writeValue(ScalarT{pord_});
+        ports_.in.template get<WtgptbSignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -275,7 +217,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wtgptb<scalar_type, index_type>::setSignalIndices()
@@ -285,23 +227,10 @@ namespace GridKit
         const auto PORD   = static_cast<size_t>(WtgptbExternalVariables::PORD);
         const auto PREF   = static_cast<size_t>(WtgptbExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          ws_indices_[OMEGAT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          ws_indices_[PORD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGAT] = ports_.in.template get<WtgptbSignalInputs::speedt>().signalVariableIndex();
+        ws_indices_[WREF]   = ports_.in.template get<WtgptbSignalInputs::wref>().signalVariableIndex();
+        ws_indices_[PORD]   = ports_.in.template get<WtgptbSignalInputs::pord>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<WtgptbSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -319,27 +248,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGAT] = omegat_set_;
-        ws[WREF]   = wref_set_;
-        ws[PORD]   = pord_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::speedt>())
-        {
-          ws[OMEGAT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pord>())
-        {
-          ws[PORD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgptbSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
+        ws[OMEGAT] = ports_.in.template get<WtgptbSignalInputs::speedt>().readSignal();
+        ws[WREF]   = ports_.in.template get<WtgptbSignalInputs::wref>().readSignal();
+        ws[PORD]   = ports_.in.template get<WtgptbSignalInputs::pord>().readSignal();
+        ws[PREF]   = ports_.in.template get<WtgptbSignalInputs::pref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -422,27 +334,32 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp on its closed range
+       * @brief Resting state of a limited integral
        *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
+       * An integral at a limit rests just beyond it, where the smooth limiter is closed to rounding.
        *
-       * @param[in] value Smooth-clamp output on or between the limits.
+       * @param[in] value Limited value of the integral.
        * @param[in] lower Lower limit.
        * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
+       * @return State whose limited value equals @p value.
        */
       template <typename scalar_type, typename index_type>
-      typename Wtgptb<scalar_type, index_type>::RealT Wtgptb<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
+      typename Wtgptb<scalar_type, index_type>::RealT Wtgptb<scalar_type, index_type>::restingIntegral(RealT value, RealT lower, RealT upper) const
       {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
+        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
+        if (value <= lower)
+        {
+          return lower - closed;
+        }
+        if (value >= upper)
+        {
+          return upper + closed;
+        }
+        return value;
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -451,9 +368,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgptb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgptb");
+        const Model::InitialValueReader initial_values(data, "Wtgptb");
+        const Model::ParameterReader    reader(data, "Wtgptb");
+
+        theta_  = initial_values.readReal(InitialValue::theta).value_or(theta_);
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        wref_   = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pord_   = initial_values.readReal(InitialValue::pord).value_or(pord_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         Tp_        = reader.readNonNegative(Params::Tp).value_or(Tp_);
         Kpp_       = reader.readNonNegative(Params::Kpp).value_or(Kpp_);

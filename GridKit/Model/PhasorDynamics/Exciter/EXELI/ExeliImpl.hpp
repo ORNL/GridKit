@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -105,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the EXELI configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -143,9 +140,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exeli<scalar_type, index_type>::initialize()
@@ -162,8 +159,7 @@ namespace GridKit
         const auto EV  = static_cast<size_t>(ExeliInternalVariables::EV);
         const auto EFD = static_cast<size_t>(ExeliInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exeli: cannot initialize with invalid configuration\n";
           return 1;
@@ -171,93 +167,45 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<ExeliSignalInputs::ifd>())
+        if (ports_.in.template get<ExeliSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExeliSignalInputs::pelec>())
+        if (ports_.in.template get<ExeliSignalInputs::voel>().connected())
         {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
 
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<ExeliSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd   = static_cast<RealT>(ifd_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT vs    = static_cast<RealT>(vs_set_);
-        const RealT vuel  = static_cast<RealT>(vuel_set_);
-        const RealT voel  = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(pelec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exeli: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exeli: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > Efmin_ && efd < Efmax_;
-        if (!ret)
-        {
-          Log::error() << "Exeli: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT iff    = ifd;
-        const RealT ei     = (inverseClamp(efd, Efmin_, Efmax_) + Xe_ * ifd) / Vpi_;
-        const RealT offset = bisect(std::min(ei, ZERO<RealT>), std::max(ei, ZERO<RealT>), [this, ei](RealT x)
-                                    { return x + Vpnf_ * Math::deadband1(x, -Dpnf_, Dpnf_) - ei; });
-        const RealT xr     = iff + offset;
-        const RealT ev     = (ei - (xr - iff)) / Vpu_;
-        const RealT vc     = ec;
-        const RealT x1     = pelec;
-        const RealT x2     = pelec;
-        const RealT x3     = pelec;
-        const RealT x4     = ZERO<RealT>;
-        const RealT x5     = ZERO<RealT>;
-        const RealT vp     = ZERO<RealT>;
-
-        y[XR]  = xr;
-        y[VC]  = vc;
-        y[IFF] = iff;
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[VP]  = vp;
+        y[XR]  = ifd + (efd + Xe_ * ifd) / Vpi_ - Vpu_ * ev;
+        y[VC]  = ec;
+        y[IFF] = ifd;
+        y[X1]  = pelec;
+        y[X2]  = pelec;
+        y[X3]  = pelec;
+        y[X4]  = ZERO<RealT>;
+        y[X5]  = ZERO<RealT>;
+        y[VP]  = ZERO<RealT>;
         y[EV]  = ev;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vs - vuel - voel;
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<ExeliSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<ExeliSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<ExeliSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<ExeliSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<ExeliSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<ExeliSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -309,7 +257,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exeli<scalar_type, index_type>::setSignalIndices()
@@ -321,31 +269,12 @@ namespace GridKit
         const auto VUEL  = static_cast<size_t>(ExeliExternalVariables::VUEL);
         const auto VOEL  = static_cast<size_t>(ExeliExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ExeliSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]   = ports_.in.template get<ExeliSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<ExeliSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[VREF]  = ports_.in.template get<ExeliSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]    = ports_.in.template get<ExeliSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]  = ports_.in.template get<ExeliSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]  = ports_.in.template get<ExeliSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -365,37 +294,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]   = ifd_set_;
-        ws[PELEC] = pelec_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
-
-        if (auto port = ports_.in.template get<ExeliSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExeliSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]   = ports_.in.template get<ExeliSignalInputs::ifd>().readSignal();
+        ws[PELEC] = ports_.in.template get<ExeliSignalInputs::pelec>().readSignal();
+        ws[VREF]  = ports_.in.template get<ExeliSignalInputs::vref>().readSignal();
+        ws[VS]    = ports_.in.template get<ExeliSignalInputs::vs>().readSignal();
+        ws[VUEL]  = ports_.in.template get<ExeliSignalInputs::vuel>().readSignal();
+        ws[VOEL]  = ports_.in.template get<ExeliSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -507,61 +411,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Exeli<scalar_type, index_type>::RealT Exeli<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exeli<scalar_type, index_type>::RealT Exeli<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -570,9 +420,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exeli<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exeli");
+        const Model::InitialValueReader initial_values(data, "Exeli");
+        const Model::ParameterReader    reader(data, "Exeli");
+
+        efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_  = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         Tfv_   = reader.readNonNegative(Params::Tfv).value_or(Tfv_);

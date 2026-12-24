@@ -93,13 +93,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------
-`speed`  | Input  | Known   | Machine speed deviation
-`ivalve` | Input  | Known   | Intercept valve position
-`pref`   | Input  | Unknown | Active-power reference
-`paux`   | Input  | Known   | Auxiliary power input
-`pmech`  | Output | Known   | Mechanical power output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------
+`speed`  | Input  | Known | Machine speed deviation
+`ivalve` | Input  | Known | Intercept valve position
+`pref`   | Input  | Known | Active-power reference
+`paux`   | Input  | Known | Auxiliary power input
+`pmech`  | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -181,10 +181,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  v &\leftarrow \text{intercept valve position or 1.0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  v &\leftarrow \text{state intercept valve position} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -194,29 +195,19 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{v} &\leftarrow \dfrac{k_\mathrm{base}}{K_\Sigma}P_\mathrm{m} \\
+  \omega_\mathrm{db} &\leftarrow \text{deadband2}(K\omega;\, K D_\mathrm{L}, K D_\mathrm{H}) \\
+  x_\mathrm{LL} &\leftarrow \omega_\mathrm{db} \\
+  C_\mathrm{v} &\leftarrow x_\mathrm{LL} \\
+  P_\mathrm{v} &\leftarrow \min\left(\max\left(k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - C_\mathrm{v}, P^{\min}\right), P^{\max}\right) \\
   P_4 &\leftarrow P_\mathrm{v} \\
-  P_6 &\leftarrow P_\mathrm{v} \\
   F_\mathrm{IV} &\leftarrow P_\mathrm{v} \\
+  P_6 &\leftarrow F_\mathrm{IV} \\
   n_\mathrm{V} &\leftarrow N_\mathrm{V}(v) \\
-  P_\mathrm{R} &\leftarrow \dfrac{F_\mathrm{IV}}{n_\mathrm{V}} \\
-  x_\mathrm{LL} &\leftarrow \text{deadband2}(K\omega;\, K D_\mathrm{L}, K D_\mathrm{H})
+  P_\mathrm{R} &\leftarrow \dfrac{F_\mathrm{IV}}{n_\mathrm{V}}
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{v}$ outside $[P^{\min}, P^{\max}]$, a closed
-intercept valve, and $P_\mathrm{R}$ outside $[0, P_\mathrm{R}^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{v} + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o})\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

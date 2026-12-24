@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the WSIEG1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -144,9 +141,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wsieg1<scalar_type, index_type>::initialize()
@@ -160,8 +157,7 @@ namespace GridKit
         const auto PMECH   = static_cast<size_t>(Wsieg1InternalVariables::PMECH);
         const auto PMECHLP = static_cast<size_t>(Wsieg1InternalVariables::PMECHLP);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wsieg1: cannot initialize with invalid configuration\n";
           return 1;
@@ -169,76 +165,39 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb   = Math::deadband1(K_ * omega, -K_ * db1pu_, K_ * db1pu_);
+        const ScalarT power = pref + paux - wdb;
 
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wsieg1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pgv = this->toComponentBase(pmech) / khp_;
-
-        ret = curve_on_ == ZERO<RealT> || (pgv >= static_cast<RealT>(gatePower(static_cast<ScalarT>(Gv1_))) && pgv <= static_cast<RealT>(gatePower(static_cast<ScalarT>(Gv5_))));
-        if (!ret)
-        {
-          Log::error() << "Wsieg1: initial turbine power is outside the gain curve\n";
-          return 1;
-        }
-
-        const RealT pv = solveGate(pgv);
-        pvmin_         = Pmin_;
-        if (Pmin_ == ZERO<RealT> && (Iblock_ == static_cast<IdxT>(1) || Iblock_ == static_cast<IdxT>(3)))
-        {
-          pvmin_ = pv;
-        }
         pvmax_ = Pmax_;
         if (Pmax_ == ZERO<RealT> && (Iblock_ == static_cast<IdxT>(2) || Iblock_ == static_cast<IdxT>(3)))
         {
-          pvmax_ = pv;
+          pvmax_ = static_cast<RealT>(std::max(static_cast<RealT>(power), Pmin_));
         }
-
-        ret = pv >= pvmin_ && pv <= pvmax_;
-        if (!ret)
+        pvmin_ = Pmin_;
+        if (Pmin_ == ZERO<RealT> && (Iblock_ == static_cast<IdxT>(1) || Iblock_ == static_cast<IdxT>(3)))
         {
-          Log::error() << "Wsieg1: initial valve opening is outside the limits\n";
-          return 1;
+          pvmin_ = static_cast<RealT>(std::min(static_cast<RealT>(power), pvmax_));
         }
 
-        const RealT p4      = pgv;
-        const RealT p5      = pgv;
-        const RealT p6      = pgv;
-        const RealT p7      = pgv;
-        const RealT pmechlp = this->toSystemBase(klp_ * pgv);
-        const RealT xll     = Math::deadband1(K_ * omega, -K_ * db1pu_, K_ * db1pu_);
+        const ScalarT pv{std::clamp(static_cast<RealT>(power), pvmin_, pvmax_)};
+        const ScalarT p4 = gatePower(pv);
 
-        y[XLL]     = xll;
+        y[XLL]     = wdb;
         y[PV]      = pv;
         y[P4]      = p4;
-        y[P5]      = p5;
-        y[P6]      = p6;
-        y[P7]      = p7;
-        y[PMECHLP] = pmechlp;
+        y[P5]      = p4;
+        y[P6]      = p4;
+        y[P7]      = p4;
+        y[PMECH]   = pmech_;
+        y[PMECHLP] = pmechlp_;
 
-        pref_set_ = this->toSystemBase(pv + xll + T3_ * inverseClamp(ZERO<RealT>, Uc_, Uo_) - paux);
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Wsieg1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Wsieg1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Wsieg1SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -286,7 +245,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wsieg1<scalar_type, index_type>::setSignalIndices()
@@ -295,19 +254,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Wsieg1ExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Wsieg1ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Wsieg1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Wsieg1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Wsieg1SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -324,22 +273,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wsieg1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Wsieg1SignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<Wsieg1SignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Wsieg1SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -448,80 +384,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wsieg1<scalar_type, index_type>::RealT Wsieg1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the nonlinear gain curve
-       *
-       * Used only by initialize().
-       *
-       * @param[in] power Turbine power within the range of the curve.
-       * @return Valve opening whose curve value equals @p power.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wsieg1<scalar_type, index_type>::RealT Wsieg1<scalar_type, index_type>::solveGate(RealT power) const
-      {
-        if (curve_on_ == ZERO<RealT>)
-        {
-          return power;
-        }
-        return bisect(Gv1_, Gv5_, [this, power](RealT gate)
-                      { return static_cast<RealT>(gatePower(static_cast<ScalarT>(gate))) - power; });
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wsieg1<scalar_type, index_type>::RealT Wsieg1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -530,9 +393,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wsieg1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wsieg1");
+        const Model::InitialValueReader initial_values(data, "Wsieg1");
+        const Model::ParameterReader    reader(data, "Wsieg1");
+
+        pmech_   = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pmechlp_ = initial_values.readReal(InitialValue::pmechlp).value_or(pmechlp_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))
@@ -627,7 +498,6 @@ namespace GridKit
         T7_ = std::max(T7_, TIME_CONSTANT_MINIMUM);
 
         khp_                      = K1_ + K3_ + K5_ + K7_;
-        klp_                      = K2_ + K4_ + K6_ + K8_;
         const bool curve_supplied = Gv1_ != ZERO<RealT> || Gv2_ != ZERO<RealT> || Gv3_ != ZERO<RealT> || Gv4_ != ZERO<RealT> || Gv5_ != ZERO<RealT>
                                     || Pgv1_ != ZERO<RealT> || Pgv2_ != ZERO<RealT> || Pgv3_ != ZERO<RealT> || Pgv4_ != ZERO<RealT> || Pgv5_ != ZERO<RealT>;
         if (curve_supplied)

@@ -67,13 +67,15 @@ namespace GridKit
 
         using namespace GridKit::PhasorDynamics::Exciter;
 
-        auto data    = makeTestData();
+        auto data                                       = makeTestData();
+        data.initial_values[SexsPtiInitialValues::efd]  = 1.2;
+        data.initial_values[SexsPtiInitialValues::vref] = 5.12;
+
         auto exciter = SexsPti<ScalarT, IdxT>(data);
         exciter.getBusPorts().template get<SexsPtiBuses::bus>().connect(&bus);
         exciter.getPorts().out.template get<SexsPtiSignalOutputs::efd>().connect(&efd_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.verify().passed());
         exciter.initialize();
         exciter.evaluateResidual();
@@ -119,19 +121,22 @@ namespace GridKit
 
         using namespace GridKit::PhasorDynamics::Exciter;
 
-        auto data    = makeTestData();
+        auto data                                       = makeTestData();
+        data.initial_values[SexsPtiInitialValues::efd]  = 1.2;
+        data.initial_values[SexsPtiInitialValues::vs]   = 0.25;
+        data.initial_values[SexsPtiInitialValues::vref] = 4.87;
+
         auto exciter = SexsPti<ScalarT, IdxT>(data);
         exciter.getBusPorts().template get<SexsPtiBuses::bus>().connect(&bus);
         exciter.getPorts().out.template get<SexsPtiSignalOutputs::efd>().connect(&efd_node);
         exciter.getPorts().in.template get<SexsPtiSignalInputs::vs>().connect(&vs_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.verify().passed());
         exciter.initialize();
         exciter.evaluateResidual();
 
-        // vref absorbs the attached vs at initialization; later changes pass through
+        // vs enters with unit gain
         const auto* f  = exciter.getResidual().getData();
         success       *= isEqual(f[2], static_cast<ScalarT>(0.0), kTol);
 
@@ -155,7 +160,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
         ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
+        ScalarT                                   vref_value{5.32};
         ScalarT                                   vuel_value{-0.4};
         ScalarT                                   voel_value{0.2};
         IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
@@ -167,7 +172,14 @@ namespace GridKit
         vuel_node.link(&vuel_value, &vuel_index);
         voel_node.link(&voel_value, &voel_index);
 
-        auto                                            data = makeTestData();
+        using InitialValues = PhasorDynamics::Exciter::SexsPtiInitialValues;
+
+        auto data                                = makeTestData();
+        data.initial_values[InitialValues::efd]  = 1.2;
+        data.initial_values[InitialValues::vref] = 5.32;
+        data.initial_values[InitialValues::vuel] = -0.4;
+        data.initial_values[InitialValues::voel] = 0.2;
+
         PhasorDynamics::Exciter::SexsPti<ScalarT, IdxT> exciter(data);
         exciter.getBusPorts().template get<GridKit::PhasorDynamics::Exciter::SexsPtiBuses::bus>().connect(&bus);
         exciter.getPorts().out.template get<PhasorDynamics::Exciter::SexsPtiSignalOutputs::efd>().connect(&efd_node);
@@ -176,13 +188,12 @@ namespace GridKit
         exciter.getPorts().in.template get<PhasorDynamics::Exciter::SexsPtiSignalInputs::voel>().connect(&voel_node);
 
         exciter.allocate();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 
-        // vref absorbs both limiter inputs; later changes enter with unit gain.
+        // The limiter inputs enter with unit gain.
         const auto* f  = exciter.getResidual().getData();
-        success       *= isEqual(vref_node.read(), static_cast<ScalarT>(5.32), kTol);
+        success       *= isEqual(exciter.y().getData()[0], static_cast<ScalarT>(0.12), kTol);
         success       *= isEqual(f[2], static_cast<ScalarT>(0.0), kTol);
 
         vuel_value = -0.3;
@@ -193,6 +204,39 @@ namespace GridKit
         voel_value = 0.3;
         exciter.evaluateResidual();
         success *= isEqual(f[2], static_cast<ScalarT>(0.1), kTol);
+
+        return success.report(__func__);
+      }
+
+      /// A field voltage outside its limits starts at the nearest limit, which is
+      /// not a steady state
+      TestOutcome fieldVoltageLimits()
+      {
+        using namespace GridKit::PhasorDynamics::Exciter;
+
+        TestStatus success = true;
+
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        bus.allocate();
+        bus.initialize();
+
+        // The voltage error of 1 gives a field voltage of 10, above Efdmax = 5
+        auto data                                       = makeTestData();
+        data.initial_values[SexsPtiInitialValues::efd]  = 10.0;
+        data.initial_values[SexsPtiInitialValues::vref] = 6.0;
+
+        SexsPti<ScalarT, IdxT> exciter(data);
+        exciter.getBusPorts().template get<SexsPtiBuses::bus>().connect(&bus);
+
+        exciter.allocate();
+        success *= (exciter.initialize() == 0);
+        exciter.evaluateResidual();
+
+        // The anti-windup passes half of the rate (10 - 5) / Te at the limit
+        const auto* y  = exciter.y().getData();
+        const auto* f  = exciter.getResidual().getData();
+        success       *= isEqual(y[1], static_cast<ScalarT>(5.0), kTol);
+        success       *= isEqual(f[1], static_cast<ScalarT>(3.125), kTol);
 
         return success.report(__func__);
       }

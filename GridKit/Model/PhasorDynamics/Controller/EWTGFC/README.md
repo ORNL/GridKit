@@ -11,7 +11,7 @@ resistor.
   order `qext` of a separate plant controller ($Q_\mathrm{REF}$ at the -1
   contact in Fig. 1), 0 the power-factor angle or the constant reactive power
   by `pfaflg`. References of the modes not selected are ignored.
-- `pord` comes from WNDTGE, which must initialize after EWTGFC.
+- `pord` comes from WNDTGE.
 - The commands go to GEWTG with `fcflg` = 1.
 - The current limit takes a voltage-dependent reactive limit $I_q^V$ that falls
   from $I_{q0}^V$ at zero voltage to $Q^{\max}$ at 1 p.u., as in WT4E1.
@@ -111,19 +111,19 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`pelec`  | Input  | Known   | Electrical power; required
-`qelec`  | Input  | Known   | Reactive power of the generator; required
-`vref`   | Input  | Unknown | Plant voltage reference
-`qref`   | Input  | Unknown | Reactive-power reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`qext`   | Input  | Unknown | Reactive-power order of a separate plant controller
-`pord`   | Input  | Unknown | Active-power order
-`iqcmd`  | Output | Known   | Reactive-current command output; required
-`ipcmd`  | Output | Known   | Active-current command output; required
-`pdbr`   | Output | Known   | Power of the dynamic braking resistor
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`pelec`  | Input  | Known | Electrical power; required
+`qelec`  | Input  | Known | Reactive power of the generator; required
+`vref`   | Input  | Known | Plant voltage reference
+`qref`   | Input  | Known | Reactive-power reference
+`pfaref` | Input  | Known | Power-factor angle reference
+`qext`   | Input  | Known | Reactive-power order of a separate plant controller
+`pord`   | Input  | Known | Active-power order
+`iqcmd`  | Output | Known | Reactive-current command output; required
+`ipcmd`  | Output | Known | Active-current command output; required
+`pdbr`   | Output | Known | Power of the dynamic braking resistor
 
 ## Model Variables
 
@@ -233,10 +233,16 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_q^\mathrm{cmd} &\leftarrow \text{reactive-current command} \\
-  I_p^\mathrm{cmd} &\leftarrow \text{active-current command} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  Q_\mathrm{e} &\leftarrow \text{reactive power of the generator}
+  I_q^\mathrm{cmd} &\leftarrow \text{state reactive-current command} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command} \\
+  P_\mathrm{dbr} &\leftarrow \text{state power of the dynamic braking resistor} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  Q_\mathrm{e} &\leftarrow \text{state reactive power of the generator on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state plant voltage reference} \\
+  Q_\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base} \\
+  \phi_\mathrm{ref} &\leftarrow \text{state power-factor angle reference} \\
+  Q_\mathrm{ext} &\leftarrow \text{state reactive-power order of a separate plant controller on system base} \\
+  P_\mathrm{ord} &\leftarrow \text{state active-power order on system base}
 \end{aligned}
 ```
 
@@ -247,45 +253,24 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_M &\leftarrow E_C \\
-  x_\mathrm{PV} &\leftarrow 0 \\
-  P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   Q_\mathrm{f} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
+  e_V &\leftarrow \dfrac{1}{f_N}\,\text{clamp}(V_\mathrm{ref} - K_\mathrm{QD}Q_\mathrm{f} - V_M;\, e_V^{\min}, e_V^{\max}) \\
+  x_\mathrm{PV} &\leftarrow K_\mathrm{PV}e_V \\
+  P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   Q_\mathrm{cmd} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
-  Q_\mathrm{sel} &\leftarrow \text{clamp}^{-1}(Q_\mathrm{cmd};\, Q^{\min}, Q^{\max}) \\
-  x_\mathrm{IV} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q_\mathrm{sel};\, Q^{\min}, Q^{\max}) & s_1 = 1 \\ Q_\mathrm{cmd} & s_1 = 0 \end{cases} \\
-  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
+  Q_\mathrm{sel} &\leftarrow Q_\mathrm{cmd} \\
+  x_\mathrm{IV} &\leftarrow \begin{cases} Q_\mathrm{sel} & s_1 = 1 \\ Q_\mathrm{cmd} & s_1 = 0 \end{cases} \\
+  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{PV} + x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
   I_q &\leftarrow k_\mathrm{base}I_q^\mathrm{cmd} \\
   I_\mathrm{h} &\leftarrow s_\mathrm{pq}k_\mathrm{base}I_p^\mathrm{cmd} + (1 - s_\mathrm{pq})I_q \\
   I_\mathrm{circ} &\leftarrow \text{sqrtramp}\left((I_\mathrm{TD}^{\max} - I_\mathrm{h})(I_\mathrm{TD}^{\max} + I_\mathrm{h})\right) \\
+  I_q^V &\leftarrow I_{q0}^V + \text{linseg}(E_C;\, 0, 1, Q^{\max} - I_{q0}^V) \\
   I_q^{\max} &\leftarrow \text{min}\left(\text{min}\left(s_\mathrm{pq}I_\mathrm{circ} + (1 - s_\mathrm{pq})I_\mathrm{TD}^{\max}, I_q^\mathrm{hl}\right), I_q^V\right) \\
   I_p^{\max} &\leftarrow \text{min}\left(s_\mathrm{pq}I_\mathrm{TD}^{\max} + (1 - s_\mathrm{pq})I_\mathrm{circ}, I_p^\mathrm{hl}\right) \\
-  V_Q &\leftarrow \text{root of } \dot I_q = 0 \\
-  P_r &\leftarrow \text{max}(E_C, V_\mathrm{div})\,\text{min}^{-1}(k_\mathrm{base}I_p^\mathrm{cmd}, I_p^{\max}) \\
-  E_\mathrm{dbr} &\leftarrow 0 \\
-  u_\mathrm{dbr} &\leftarrow P_r - k_\mathrm{base}P_\mathrm{e} \\
-  P_\mathrm{dbr} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left(u_\mathrm{dbr}\,\text{inside}(u_\mathrm{dbr};\, 0, 1) + \text{above}(u_\mathrm{dbr};\, 1)\right)
+  V_Q &\leftarrow E_C \\
+  E_\mathrm{dbr} &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $Q_\mathrm{cmd}$ outside $(Q^{\min}, Q^{\max})$, a
-current command at or above its limit, $V_Q$ outside $[V^{\min}, V^{\max}]$,
-$\lvert u_\mathrm{dbr}\rvert > 10^{-5}$, and nonpositive $P_\mathrm{e}$ with
-$s_\phi = 1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_M + K_\mathrm{QD}Q_\mathrm{f} + \text{clamp}^{-1}(0;\, e_V^{\min}, e_V^{\max}) \\
-  Q_\mathrm{ref} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  \phi_\mathrm{ref} &\leftarrow \arctan\dfrac{Q_\mathrm{sel}}{P_M} \\
-  Q_\mathrm{ext} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  P_\mathrm{ord} &\leftarrow \dfrac{P_r}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

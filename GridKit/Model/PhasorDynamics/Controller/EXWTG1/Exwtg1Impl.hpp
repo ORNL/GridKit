@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the EXWTG1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exwtg1<scalar_type, index_type>::initialize()
@@ -144,8 +142,7 @@ namespace GridKit
         const auto XD   = static_cast<size_t>(Exwtg1InternalVariables::XD);
         const auto REXT = static_cast<size_t>(Exwtg1InternalVariables::REXT);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exwtg1: cannot initialize with invalid configuration\n";
           return 1;
@@ -153,53 +150,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT rext = static_cast<RealT>(y[REXT]);
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT wref{wref_};
+        const ScalarT rref{rref_};
 
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        // Distance beyond a limit at which the smooth limiter is closed to rounding
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ew = wref - omega;
+        const ScalarT u  = rref + Kw_ * ew;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        y[XR]   = std::clamp(static_cast<RealT>((u - Rmin_) / dR_), static_cast<RealT>(-closed), static_cast<RealT>(ONE<RealT> + closed));
+        y[XW]   = ew;
+        y[XD]   = pelec;
+        y[REXT] = rext_;
 
-        ret = std::isfinite(rext) && std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Exwtg1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = rext >= Rmin_ && rext <= Rmax_;
-        if (!ret)
-        {
-          Log::error() << "Exwtg1: initial external rotor resistance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xr = limiterInput((rext - Rmin_) / dR_, ZERO<RealT>, ONE<RealT>);
-        const RealT xw = ZERO<RealT>;
-        const RealT xd = pelec;
-
-        y[XR] = xr;
-        y[XW] = xw;
-        y[XD] = xd;
-
-        wref_set_ = omega;
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
-        rref_set_ = Rmin_ + dR_ * xr;
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::rref>())
-        {
-          port.writeValue(rref_set_);
-        }
+        ports_.in.template get<Exwtg1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Exwtg1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Exwtg1SignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<Exwtg1SignalInputs::rref>().writeValue(ScalarT{rref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -241,7 +211,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exwtg1<scalar_type, index_type>::setSignalIndices()
@@ -251,23 +221,10 @@ namespace GridKit
         const auto WREF  = static_cast<size_t>(Exwtg1ExternalVariables::WREF);
         const auto RREF  = static_cast<size_t>(Exwtg1ExternalVariables::RREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::rref>())
-        {
-          ws_indices_[RREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Exwtg1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Exwtg1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[WREF]  = ports_.in.template get<Exwtg1SignalInputs::wref>().signalVariableIndex();
+        ws_indices_[RREF]  = ports_.in.template get<Exwtg1SignalInputs::rref>().signalVariableIndex();
 
         return 0;
       }
@@ -285,27 +242,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[WREF]  = wref_set_;
-        ws[RREF]  = rref_set_;
-
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exwtg1SignalInputs::rref>())
-        {
-          ws[RREF] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Exwtg1SignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Exwtg1SignalInputs::pelec>().readSignal();
+        ws[WREF]  = ports_.in.template get<Exwtg1SignalInputs::wref>().readSignal();
+        ws[RREF]  = ports_.in.template get<Exwtg1SignalInputs::rref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -382,27 +322,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp on its closed range
-       *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exwtg1<scalar_type, index_type>::RealT Exwtg1<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -411,9 +331,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exwtg1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exwtg1");
+        const Model::InitialValueReader initial_values(data, "Exwtg1");
+        const Model::ParameterReader    reader(data, "Exwtg1");
+
+        rext_  = initial_values.readReal(InitialValue::rext).value_or(rext_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        rref_  = initial_values.readReal(InitialValue::rref).value_or(rref_);
 
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         Ta_   = reader.readNonNegative(Params::Ta).value_or(Ta_);

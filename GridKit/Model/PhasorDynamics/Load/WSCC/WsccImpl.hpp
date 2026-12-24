@@ -94,8 +94,6 @@ namespace GridKit
     /**
      * @brief Validate the WSCC configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -119,9 +117,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Wscc<scalar_type, index_type>::initialize()
@@ -129,8 +127,7 @@ namespace GridKit
       const auto IR = static_cast<size_t>(WsccInternalVariables::IR);
       const auto II = static_cast<size_t>(WsccInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Wscc: cannot initialize with invalid configuration\n";
         return 1;
@@ -138,50 +135,24 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
-      {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
+      const ScalarT fp = lpd_ * (freq - ONE<RealT>);
+      const ScalarT kp = (p1_ * ec * ec + p2_ * ec + p3_) * (ONE<RealT> + whole_ * fp) + p4_ * (ONE<RealT> + fp);
+      Pload_           = static_cast<RealT>(-(vr * ir + vi * ii) / kp);
+      const ScalarT fq = lqd_ * (freq - ONE<RealT>);
+      const ScalarT kq = (q1_ * ec * ec + q2_ * ec + q3_) * (ONE<RealT> + whole_ * fq) + q4_ * (ONE<RealT> + fq);
+      Qload_           = static_cast<RealT>(-(vi * ir - vr * ii) / kq);
 
-      const RealT freq = static_cast<RealT>(freq_set_);
+      y[IR] = ir_;
+      y[II] = ii_;
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT fp = lpd_ * (freq - ONE<RealT>);
-      const RealT fq = lqd_ * (freq - ONE<RealT>);
-      const RealT kp = (p1_ * ec * ec + p2_ * ec + p3_) * (ONE<RealT> + whole_ * fp) + p4_ * (ONE<RealT> + fp);
-      const RealT kq = (q1_ * ec * ec + q2_ * ec + q3_) * (ONE<RealT> + whole_ * fq) + q4_ * (ONE<RealT> + fq);
-
-      ret = kp > ZERO<RealT> && kq > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Wscc: initial load factors must be positive\n";
-        return 1;
-      }
-
-      Pload_ = -(vr * ir + vi * ii) / kp;
-      Qload_ = -(vi * ir - vr * ii) / kq;
-
-      y[IR] = ir;
-      y[II] = ii;
+      ports_.in.template get<WsccSignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -216,18 +187,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Wscc<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(WsccExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<WsccSignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -242,12 +209,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<WsccSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<WsccSignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -352,7 +314,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -367,8 +329,10 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Wscc");
       const Model::ParameterReader    reader(data, "Wscc");
 
-      ir_  = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_  = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       p1_  = reader.readReal(Params::p1).value_or(p1_);
       q1_  = reader.readReal(Params::q1).value_or(q1_);
       p2_  = reader.readReal(Params::p2).value_or(p2_);

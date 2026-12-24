@@ -75,12 +75,12 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`speed` | Input  | Known   | Machine speed deviation
-`vref`  | Input  | Unknown | Voltage-control reference
-`efd`   | Output | Known   | Field-voltage output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`speed` | Input  | Known | Machine speed deviation
+`vref`  | Input  | Known | Voltage-control reference
+`efd`   | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -166,8 +166,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference}
 \end{aligned}
 ```
 
@@ -177,29 +178,15 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_C &\leftarrow E_C \\
+  e_V &\leftarrow V_\mathrm{ref} - V_C \\
   V_E &\leftarrow \dfrac{E_\mathrm{fd}}{1 + s_\mathrm{spd}\omega} \\
   V_R &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) \\
-  e_V &\leftarrow 0 \\
-  s_\mathrm{R} &\leftarrow \text{above}(e_V;\, K_V) \\
   s_\mathrm{L} &\leftarrow \text{below}(e_V;\, -K_V) \\
-  V_\mathrm{RH} &\leftarrow \dfrac{V_R - s_\mathrm{R} V_R^{\max} - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{R} - s_\mathrm{L}} \\
-  V_C &\leftarrow E_C
+  s_\mathrm{R} &\leftarrow \text{above}(e_V;\, K_V) \\
+  V_\mathrm{RH} &\leftarrow \dfrac{V_R - s_\mathrm{R} V_R^{\max} - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{R} - s_\mathrm{L}}
 \end{aligned}
 ```
-
-Initialization rejects $V_\mathrm{RH}$ outside $[V_R^{\min}, V_R^{\max}]$, and
-negative $V_E$ when $s_\mathrm{lim} = 1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

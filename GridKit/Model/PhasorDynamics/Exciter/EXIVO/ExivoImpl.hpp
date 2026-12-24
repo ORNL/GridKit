@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the EXIVO configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +137,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::initialize()
@@ -155,8 +153,7 @@ namespace GridKit
         const auto V3  = static_cast<size_t>(ExivoInternalVariables::V3);
         const auto EFD = static_cast<size_t>(ExivoInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exivo: cannot initialize with invalid configuration\n";
           return 1;
@@ -164,91 +161,40 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
+        if (ports_.in.template get<ExivoSignalInputs::vuel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
+        if (ports_.in.template get<ExivoSignalInputs::voel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT ev = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        const ScalarT v3 = A6_ / (A5_ * K5_) * efd;
+        const ScalarT v1 = A4_ / (A3_ * K3_) * v3;
 
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
+        y[X1]  = v1 - K1_ * T1_ / T2_ * ev;
+        y[VC]  = ec;
+        y[X3]  = v3 - K3_ * T3_ / T4_ * v1;
+        y[X5]  = efd - K5_ * T5_ / T6_ * v3;
+        y[EV]  = ev;
+        y[V1]  = v1;
+        y[V3]  = v3;
+        y[EFD] = efd_;
 
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > VMin5_ && efd < VMax5_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u5 = inverseClamp(efd, VMin5_, VMax5_);
-        const RealT v3 = A6_ / (A5_ * K5_) * u5;
-        const RealT x5 = u5 - K5_ * T5_ / T6_ * v3;
-
-        ret = v3 > VMin3_ && v3 < VMax3_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial second stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u3 = inverseClamp(v3, VMin3_, VMax3_);
-        const RealT v1 = A4_ / (A3_ * K3_) * u3;
-        const RealT x3 = u3 - K3_ * T3_ / T4_ * v1;
-
-        ret = v1 > VMin1_ && v1 < VMax1_;
-        if (!ret)
-        {
-          Log::error() << "Exivo: initial first stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT u1 = inverseClamp(v1, VMin1_, VMax1_);
-        const RealT ev = A2_ / (A1_ * K1_) * u1;
-        const RealT x1 = u1 - K1_ * T1_ / T2_ * ev;
-        const RealT vc = ec;
-
-        y[X1] = x1;
-        y[VC] = vc;
-        y[X3] = x3;
-        y[X5] = x5;
-        y[EV] = ev;
-        y[V1] = v1;
-        y[V3] = v3;
-
-        vref_set_ = ev + vc - vs - vuel - voel;
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<ExivoSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<ExivoSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<ExivoSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<ExivoSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -292,7 +238,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exivo<scalar_type, index_type>::setSignalIndices()
@@ -302,23 +248,10 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(ExivoExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(ExivoExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<ExivoSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<ExivoSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<ExivoSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<ExivoSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -336,27 +269,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExivoSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<ExivoSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<ExivoSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<ExivoSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<ExivoSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -452,24 +368,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exivo<scalar_type, index_type>::RealT Exivo<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -478,9 +377,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exivo<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exivo");
+        const Model::InitialValueReader initial_values(data, "Exivo");
+        const Model::ParameterReader    reader(data, "Exivo");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         K1_    = reader.readReal(Params::K1).value_or(K1_);

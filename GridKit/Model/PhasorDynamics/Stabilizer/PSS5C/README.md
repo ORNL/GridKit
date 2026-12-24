@@ -190,7 +190,8 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation}
 \end{aligned}
 ```
 
@@ -200,17 +201,24 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_1, x_3, x_5, \Delta\omega_\mathrm{LI} &\leftarrow \omega \\
-  x_2, x_4, \Delta\omega_\mathrm{H}, x_{12}, x_{13} &\leftarrow 0 \\
-  x_6, \dots, x_{11} &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
-  V_b &\leftarrow \text{clamp}(0;\, V_b^{\min}, V_b^{\max}) \quad b \in \{\mathrm{VL}, \mathrm{L}, \mathrm{I}, \mathrm{H}\} \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}(V_\mathrm{VL} + V_\mathrm{L} + V_\mathrm{I} + V_\mathrm{H};\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max})
+  x_1 &\leftarrow \omega \\
+  x_3 &\leftarrow \omega \\
+  x_5 &\leftarrow \omega \\
+  x_4 &\leftarrow 0 \\
+  \Delta\omega_\mathrm{LI} &\leftarrow x_5 + D_\mathrm{LI} x_4 \\
+  x_6 &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_7 &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_8 &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_9 &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_{10} &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_{11} &\leftarrow K_F \Delta\omega_\mathrm{LI} \\
+  x_2 &\leftarrow 0 \\
+  \delta_2 &\leftarrow 0 \\
+  \Delta\omega_\mathrm{H} &\leftarrow 0 \\
+  x_{12} &\leftarrow 0 \\
+  x_{13} &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

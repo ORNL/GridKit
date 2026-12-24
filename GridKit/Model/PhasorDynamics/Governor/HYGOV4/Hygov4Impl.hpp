@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the HYGOV4 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -120,6 +117,7 @@ namespace GridKit
         checks.check(Gv0_ < Gv1_ && Gv1_ < Gv2_ && Gv2_ < Gv3_ && Gv3_ < Gv4_ && Gv4_ < Gv5_, "Gv points must be strictly increasing");
         checks.check(Pgv0_ <= Pgv1_ && Pgv1_ <= Pgv2_ && Pgv2_ <= Pgv3_ && Pgv3_ <= Pgv4_ && Pgv4_ <= Pgv5_, "Pgv points must be non-decreasing");
         checks.check(Pmin_ >= Gv0_ && (curve_on_ == ZERO<RealT> || Pmax_ <= Gv5_), "Pmin and Pmax must be within the Gv points");
+        checks.check(Rperm_ > ZERO<RealT>, "Rperm must be positive");
         checks.check(ports_.out.template get<Hygov4SignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
         auto check_attached_signal = [&]<Hygov4SignalInputs variable>(const char* name)
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Hygov4<scalar_type, index_type>::initialize()
@@ -153,8 +151,7 @@ namespace GridKit
         const auto HEAD  = static_cast<size_t>(Hygov4InternalVariables::HEAD);
         const auto PMECH = static_cast<size_t>(Hygov4InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Hygov4: cannot initialize with invalid configuration\n";
           return 1;
@@ -162,61 +159,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb = Math::deadband1(freq_system_base_ * omega, -db1_, db1_) / freq_system_base_;
+        const ScalarT g{std::clamp(static_cast<RealT>((pref + paux - wdb) / Rperm_), Pmin_, Pmax_)};
+        const ScalarT pgv = gatePower(g);
+        const ScalarT err = pref + paux - wdb - Rperm_ * g;
 
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XP]    = err;
+        y[G]     = g;
+        y[XR]    = g;
+        y[Q]     = std::sqrt(head_dam_) * pgv;
+        y[PGV]   = pgv;
+        y[HEAD]  = head_dam_;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Hygov4: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT head        = head_dam_;
-        auto        power_error = [&](RealT gate)
-        {
-          const RealT flow = std::sqrt(head_dam_) * static_cast<RealT>(gatePower(static_cast<ScalarT>(gate)));
-          return At_ * head_dam_ * (flow - Qnl_) - Dturb_ * omega * gate - this->toComponentBase(pmech);
-        };
-
-        ret = power_error(Pmin_) <= ZERO<RealT> && power_error(Pmax_) >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Hygov4: no gate position within the limits gives the initial mechanical power\n";
-          return 1;
-        }
-
-        const RealT g   = bisect(Pmin_, Pmax_, power_error);
-        const RealT pgv = static_cast<RealT>(gatePower(static_cast<ScalarT>(g)));
-        const RealT q   = std::sqrt(head_dam_) * pgv;
-        const RealT xr  = g;
-        const RealT xp  = Tg_ * inverseClamp(ZERO<RealT>, Uc_, Uo_);
-        const RealT wdb = Math::deadband1(freq_system_base_ * omega, -db1_, db1_) / freq_system_base_;
-
-        y[XP]   = xp;
-        y[G]    = g;
-        y[XR]   = xr;
-        y[Q]    = q;
-        y[PGV]  = pgv;
-        y[HEAD] = head;
-
-        pref_set_ = this->toSystemBase(wdb + Rperm_ * g + xp - paux);
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Hygov4SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Hygov4SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Hygov4SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -260,7 +222,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Hygov4<scalar_type, index_type>::setSignalIndices()
@@ -269,19 +231,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Hygov4ExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Hygov4ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Hygov4SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Hygov4SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Hygov4SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -298,22 +250,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Hygov4SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Hygov4SignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<Hygov4SignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Hygov4SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -398,60 +337,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Hygov4<scalar_type, index_type>::RealT Hygov4<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Hygov4<scalar_type, index_type>::RealT Hygov4<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Evaluate the gate-to-power curve
        *
        * Sums one smooth linear segment per pair of curve points. The identity curve continues past its last point.
@@ -472,7 +357,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -481,9 +366,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Hygov4<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Hygov4");
+        const Model::InitialValueReader initial_values(data, "Hygov4");
+        const Model::ParameterReader    reader(data, "Hygov4");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

@@ -7,8 +7,7 @@ active-current command of WT3G1.
 ## Notes
 
 - Generator speed and speed reference are absolute per unit, not deviations.
-- Initialization sets the generator speed to the power-speed curve value and
-  writes it to `speedg`, so WT3E1 must initialize before WT3T1.
+- At rest `speedg` is the value of the power-speed curve.
 - With `vltflg` = 0 the command is $V_Q - E_C$, so `Vmax` must exceed the sum
   of the internal and terminal voltages, about 2 p.u.
 - References of the modes not selected by `varflg` are ignored.
@@ -115,19 +114,19 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`pelec`  | Input  | Known   | Electrical power; required
-`qelec`  | Input  | Known   | Reactive power of the generator; required
-`speedg` | Input  | Unknown | Generator speed, absolute per unit
-`vref`   | Input  | Unknown | Plant voltage reference
-`qref`   | Input  | Unknown | Reactive power reference
-`pfaref` | Input  | Unknown | Power factor angle reference
-`eqcmd`  | Output | Known   | Internal voltage command output; required
-`ipcmd`  | Output | Known   | Active-current command output; required
-`pord`   | Output | Known   | Active-power order output
-`wref`   | Output | Known   | Speed reference output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`pelec`  | Input  | Known | Electrical power; required
+`qelec`  | Input  | Known | Reactive power of the generator; required
+`speedg` | Input  | Known | Generator speed, absolute per unit
+`vref`   | Input  | Known | Plant voltage reference
+`qref`   | Input  | Known | Reactive power reference
+`pfaref` | Input  | Known | Power factor angle reference
+`eqcmd`  | Output | Known | Internal voltage command output; required
+`ipcmd`  | Output | Known | Active-current command output; required
+`pord`   | Output | Known | Active-power order output
+`wref`   | Output | Known | Speed reference output, absolute per unit
 
 ## Model Variables
 
@@ -233,10 +232,16 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_q^\mathrm{cmd} &\leftarrow \text{internal voltage command} \\
-  I_p^\mathrm{cmd} &\leftarrow \text{active-current command} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  Q_\mathrm{e} &\leftarrow \text{reactive power of the generator}
+  E_q^\mathrm{cmd} &\leftarrow \text{state internal voltage command} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command} \\
+  P_\mathrm{ord} &\leftarrow \text{state active-power order} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference output, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  Q_\mathrm{e} &\leftarrow \text{state reactive power of the generator on system base} \\
+  \omega_g &\leftarrow \text{state generator speed, absolute per unit} \\
+  V_\mathrm{ref} &\leftarrow \text{state plant voltage reference} \\
+  Q_\mathrm{ref} &\leftarrow \text{state reactive power reference on system base} \\
+  \phi_\mathrm{ref} &\leftarrow \text{state power factor angle reference}
 \end{aligned}
 ```
 
@@ -247,40 +252,18 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_M &\leftarrow E_C \\
-  x_\mathrm{PV} &\leftarrow 0 \\
+  e_V &\leftarrow \dfrac{1}{f_N}(V_\mathrm{ref} - V_M) \\
+  x_\mathrm{PV} &\leftarrow K_\mathrm{PV}e_V \\
   P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  Q_\mathrm{cmd} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
-  Q_\mathrm{sel} &\leftarrow \text{clamp}^{-1}(Q_\mathrm{cmd};\, Q^{\min}, Q^{\max}) \\
-  x_\mathrm{IV} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q_\mathrm{sel};\, Q^{\min}, Q^{\max}) & M_\mathrm{var} = 1 \\ Q_\mathrm{cmd} & \text{otherwise} \end{cases} \\
-  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
+  x_\mathrm{IV} &\leftarrow k_\mathrm{base}Q_\mathrm{e} - x_\mathrm{PV} \\
+  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{PV} + x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
+  Q_\mathrm{cmd} &\leftarrow \text{clamp}(s_0 k_\mathrm{base}Q_\mathrm{ref} + s_1 Q_\mathrm{ord} + s_{-1}P_M\tan\phi_\mathrm{ref};\, Q^{\min}, Q^{\max}) \\
+  V_Q &\leftarrow \begin{cases} E_C & M_\mathrm{vlt} > 0 \\ E_C + E_q^\mathrm{cmd} & M_\mathrm{vlt} = 0 \end{cases} \\
   E_q &\leftarrow E_q^\mathrm{cmd} \\
-  V_Q &\leftarrow \begin{cases} \text{root of } \dot E_q = 0 & M_\mathrm{vlt} > 0 \\ E_q^\mathrm{cmd} + E_C & M_\mathrm{vlt} = 0 \end{cases} \\
-  \omega_\mathrm{ref} &\leftarrow f(k_\mathrm{rated}k_\mathrm{base}P_\mathrm{e}) \\
-  P_\mathrm{o} &\leftarrow \text{max}(E_C, V_\mathrm{div})\,\text{min}^{-1}(k_\mathrm{rated}k_\mathrm{base}I_p^\mathrm{cmd}, I_p^{\max}) \\
-  P_\mathrm{ord} &\leftarrow \dfrac{P_\mathrm{o}}{k_\mathrm{rated}k_\mathrm{base}} \\
-  x_T &\leftarrow \dfrac{1}{\omega_\mathrm{ref}}\left[P_\mathrm{o} + T_\mathrm{FP}\,\text{clamp}^{-1}(0;\, R_P^{\min}, R_P^{\max})\right]
+  P_\mathrm{o} &\leftarrow \text{max}(E_C, V_\mathrm{div})\,k_\mathrm{rated}k_\mathrm{base}I_p^\mathrm{cmd} \\
+  x_T &\leftarrow \dfrac{1}{\omega_\mathrm{ref}}\left[P_\mathrm{o}\right]
 \end{aligned}
 ```
-
-Initialization rejects $Q_\mathrm{cmd}$ outside $(Q^{\min}, Q^{\max})$, $E_q$
-outside $(E_q^{\min}, E_q^{\max})$ with $M_\mathrm{vlt} > 0$, $V_Q$ outside
-$[V^{\min}, V^{\max}]$, $P_\mathrm{o}$ outside $[P^{\min}, P^{\max}]$, an
-active current of at least $I_p^{\max}$, and nonpositive $P_\mathrm{e}$ with
-$M_\mathrm{var} = -1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega_g &\leftarrow \omega_\mathrm{ref} \\
-  V_\mathrm{ref} &\leftarrow V_M \\
-  Q_\mathrm{ref} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  \phi_\mathrm{ref} &\leftarrow \arctan\dfrac{Q_\mathrm{sel}}{P_M}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

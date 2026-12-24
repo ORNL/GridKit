@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the SCL1C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::initialize()
@@ -159,8 +157,7 @@ namespace GridKit
         const auto VUEX  = static_cast<size_t>(Scl1cInternalVariables::VUEX);
         const auto VSCL  = static_cast<size_t>(Scl1cInternalVariables::VSCL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Scl1c: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,81 +165,42 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
 
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT iq    = (vti * ir - vtr * ii) / ec;
+        const ScalarT it    = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
+        const ScalarT itinv = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
+        const ScalarT qtf   = vti * ir - vtr * ii;
+        const ScalarT iserr = signedPower(it) - ISCLim_;
+        const ScalarT act   = Math::above((ONE<RealT> - inv_on_) * iserr + inv_on_ * (itinv - ISCLim_), ZERO<RealT>);
+        const ScalarT iqk   = signedPower(iq);
+        const ScalarT eoex  = (ONE<RealT> - q_on_) * Math::min(iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(qtf, VSCLdb_);
+        const ScalarT euex  = (ONE<RealT> - q_on_) * Math::min(-iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(-qtf, VSCLdb_);
 
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT iq      = (vti * ir - vtr * ii) / ec;
-        const RealT it      = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
-        const RealT itinv   = it;
-        const RealT qtf     = vti * ir - vtr * ii;
-        const RealT iqk     = static_cast<RealT>(signedPower(static_cast<ScalarT>(iq)));
-        const RealT iserr   = static_cast<RealT>(signedPower(static_cast<ScalarT>(it))) - ISCLim_;
-        const RealT act     = Math::above((ONE<RealT> - inv_on_) * iserr + inv_on_ * (itinv - ISCLim_), ZERO<RealT>);
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed  = static_cast<RealT>(0.01);
+        const ScalarT closed{static_cast<RealT>(0.01)};
         // Remainder of a smooth comparison that counts as zero
-        const RealT residue = static_cast<RealT>(1.0e-5);
-        const RealT eoex    = (ONE<RealT> - q_on_) * Math::min(iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(qtf, VSCLdb_);
-        const RealT euex    = (ONE<RealT> - q_on_) * Math::min(-iqk - IQmin_, iserr) + q_on_ * act * iserr * Math::above(-qtf, VSCLdb_);
+        const ScalarT residue{static_cast<RealT>(1.0e-5)};
 
-        ret = KIoex_ == ZERO<RealT> || eoex <= residue;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial current is beyond the overexcited limit\n";
-          return 1;
-        }
-
-        RealT integraloex = ZERO<RealT>;
+        ScalarT xoex{ZERO<RealT>};
         if (KIoex_ > ZERO<RealT> && (q_on_ == ZERO<RealT> || eoex < -residue))
         {
-          integraloex = VSCLmin_ - closed - KPoex_ * eoex;
-        }
-        const RealT xoex = integraloex;
-        const RealT voex = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPoex_ * eoex + xoex), ZERO<RealT>, VSCLmax_));
-
-        ret = KIuex_ == ZERO<RealT> || euex <= residue;
-        if (!ret)
-        {
-          Log::error() << "Scl1c: initial current is beyond the underexcited limit\n";
-          return 1;
+          xoex = VSCLmin_ - closed - KPoex_ * eoex;
         }
 
-        RealT integraluex = ZERO<RealT>;
+        const ScalarT uoex = KPoex_ * eoex + xoex;
+
+        ScalarT xuex{ZERO<RealT>};
         if (KIuex_ > ZERO<RealT> && (q_on_ == ZERO<RealT> || euex < -residue))
         {
-          integraluex = VSCLmin_ - closed - KPuex_ * euex;
+          xuex = VSCLmin_ - closed - KPuex_ * euex;
         }
-        const RealT xuex = integraluex;
-        const RealT vuex = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPuex_ * euex + xuex), ZERO<RealT>, VSCLmax_));
-        const RealT vscl = vuex - voex;
+
+        const ScalarT uuex = KPuex_ * euex + xuex;
 
         y[IQ]    = iq;
         y[IT]    = it;
@@ -252,9 +210,12 @@ namespace GridKit
         y[QTF]   = qtf;
         y[EOEX]  = eoex;
         y[EUEX]  = euex;
-        y[VOEX]  = voex;
-        y[VUEX]  = vuex;
-        y[VSCL]  = vscl;
+        y[VOEX]  = sharpClamp(uoex, ZERO<RealT>, VSCLmax_);
+        y[VUEX]  = sharpClamp(uuex, ZERO<RealT>, VSCLmax_);
+        y[VSCL]  = vscl_;
+
+        ports_.in.template get<Scl1cSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Scl1cSignalInputs::ii>().writeValue(ScalarT{ii_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -302,7 +263,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Scl1c<scalar_type, index_type>::setSignalIndices()
@@ -310,15 +271,8 @@ namespace GridKit
         const auto IR = static_cast<size_t>(Scl1cExternalVariables::IR);
         const auto II = static_cast<size_t>(Scl1cExternalVariables::II);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
+        ws_indices_[IR] = ports_.in.template get<Scl1cSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<Scl1cSignalInputs::ii>().signalVariableIndex();
 
         return 0;
       }
@@ -334,17 +288,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Scl1cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
+        ws[IR] = ports_.in.template get<Scl1cSignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<Scl1cSignalInputs::ii>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -503,7 +448,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -512,9 +457,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Scl1c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Scl1c");
+        const Model::InitialValueReader initial_values(data, "Scl1c");
+        const Model::ParameterReader    reader(data, "Scl1c");
+
+        vscl_ = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         ISCLim_  = reader.readReal(Params::ISCLim).value_or(ISCLim_);

@@ -130,9 +130,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         ScalarT& Vr();
         ScalarT& Vi();
         ScalarT& Ir();
@@ -143,6 +140,9 @@ namespace GridKit
 
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT K_{static_cast<RealT>(100.0)};
         RealT T1_{ZERO<RealT>};
@@ -158,11 +158,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT Bc_{ZERO<RealT>};
         RealT rmin_{ZERO<RealT>};
-        RealT Ptol_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

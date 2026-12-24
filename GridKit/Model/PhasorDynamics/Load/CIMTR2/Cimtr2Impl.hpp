@@ -10,7 +10,6 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -90,8 +89,6 @@ namespace GridKit
     /**
      * @brief Validate the CIMTR2 configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -116,9 +113,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Cimtr2<scalar_type, index_type>::initialize()
@@ -133,8 +130,7 @@ namespace GridKit
       const auto IR    = static_cast<size_t>(Cimtr2InternalVariables::IR);
       const auto II    = static_cast<size_t>(Cimtr2InternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Cimtr2: cannot initialize with invalid configuration\n";
         return 1;
@@ -142,122 +138,35 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT omega{speed_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Cimtr2: initial values must be finite\n";
-        return 1;
-      }
+      const ScalarT w0{static_cast<ScalarT>(TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_)};
+      const ScalarT a    = w0 * Tk_ * omega;
+      const ScalarT mir  = bsh_ * vi - this->toComponentBase(ir);
+      const ScalarT eppi = vi - Xs_ * mir;
+      const ScalarT ni   = eppi + c1_ * dXp_ * mir;
+      const ScalarT mii  = -bsh_ * vr - this->toComponentBase(ii);
+      const ScalarT eppr = vr + Xs_ * mii;
+      const ScalarT nr   = eppr - c1_ * dXp_ * mii;
+      const ScalarT eki  = (ni + c1_ * a * nr) / (ONE<RealT> + c1_ * c1_ * a * a);
+      const ScalarT ekr  = (nr - c1_ * a * ni) / (ONE<RealT> + c1_ * c1_ * a * a);
+      const ScalarT te   = eppr * mir + eppi * mii;
+      const ScalarT wr   = ONE<RealT> + omega;
+      Tload_             = static_cast<RealT>(te / std::pow(static_cast<RealT>(wr), D_));
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Cimtr2: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Cimtr2: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      const RealT load = this->toComponentBase(p);
-
-      RealT epr{ZERO<RealT>};
-      RealT epi{ZERO<RealT>};
-      RealT ekr{ZERO<RealT>};
-      RealT eki{ZERO<RealT>};
-      RealT mir{ZERO<RealT>};
-      RealT mii{ZERO<RealT>};
-
-      const RealT w0 = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_;
-
-      // Solve the steady-state circuit and return the sub-transient voltage magnitude
-      auto circuit = [&](RealT slip, RealT sat) -> RealT
-      {
-        const RealT a   = w0 * Tp_ * slip;
-        const RealT b   = w0 * Tk_ * slip;
-        const RealT k   = ONE<RealT> / (ONE<RealT> + b * b);
-        const RealT kr  = (sat * c2_ + dXs_ * g_ * b * b) * k;
-        const RealT ki  = (dXs_ * g_ - sat * c2_) * b * k;
-        const RealT dr  = ONE<RealT> + sat * c1_ + kr;
-        const RealT di  = a + ki;
-        const RealT nr  = dXp_ * ki;
-        const RealT ni  = dXs_ - dXp_ * kr;
-        const RealT d2  = dr * dr + di * di;
-        const RealT zpr = (nr * dr + ni * di) / d2;
-        const RealT zpi = (ni * dr - nr * di) / d2;
-        const RealT zkr = (zpr + b * (zpi + dXp_)) * k;
-        const RealT zki = (zpi + dXp_ - b * zpr) * k;
-        const RealT zr  = c1_ * zpr + c2_ * zkr;
-        const RealT zi  = Xs_ + c1_ * zpi + c2_ * zki;
-        const RealT z2  = zr * zr + zi * zi;
-
-        mir = (vr * zr + vi * zi) / z2;
-        mii = (vi * zr - vr * zi) / z2;
-        epr = zpr * mir - zpi * mii;
-        epi = zpr * mii + zpi * mir;
-        ekr = zkr * mir - zki * mii;
-        eki = zkr * mii + zki * mir;
-        return std::hypot(c1_ * epr + c2_ * ekr, c1_ * epi + c2_ * eki);
-      };
-
-      auto saturation = [&](RealT epp) -> RealT
-      {
-        return SB_ * Math::qramp(epp - SA_) / epp;
-      };
-
-      // Solve the saturated circuit and return the active power
-      auto power = [&](RealT slip) -> RealT
-      {
-        const RealT upper = TWO<RealT> * saturation(circuit(slip, ZERO<RealT>));
-        const RealT sat   = bisect(ZERO<RealT>, upper, [&](RealT value)
-                                 { return value - saturation(circuit(slip, value)); });
-        circuit(slip, sat);
-        return vr * mir + vi * mii;
-      };
-
-      constexpr RealT step  = static_cast<RealT>(1.0e-3);
-      RealT           upper = step;
-      while (upper < ONE<RealT> && power(upper) < load)
-      {
-        upper += step;
-      }
-
-      ret = upper < ONE<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Cimtr2: initial active power must not exceed the pull-out power\n";
-        return 1;
-      }
-
-      const RealT slip = bisect(upper - step, upper, [&](RealT value)
-                                { return power(value) - load; });
-      power(slip);
-
-      Bsh_              = ((vi * mir - vr * mii) + this->toComponentBase(vi * ir - vr * ii)) / (ec * ec);
-      Tload_            = ((c1_ * epr + c2_ * ekr) * mir + (c1_ * epi + c2_ * eki) * mii) / std::pow(ONE<RealT> - slip, D_);
-      const RealT omega = -slip;
-
-      y[OMEGA] = omega;
-      y[EPR]   = epr;
-      y[EPI]   = epi;
+      y[OMEGA] = speed_;
+      y[EPR]   = ekr + a * eki + dXp_ * mii;
+      y[EPI]   = eki - a * ekr - dXp_ * mir;
       y[EKR]   = ekr;
       y[EKI]   = eki;
       y[MIR]   = mir;
       y[MII]   = mii;
-      y[IR]    = ir;
-      y[II]    = ii;
+      y[IR]    = ir_;
+      y[II]    = ii_;
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -401,8 +310,8 @@ namespace GridKit
       f[EKI]   = -eki_dot + exi / Tk_ + w0 * omega * ekr;
       f[MIR]   = -vr + eppr - Xs_ * mii;
       f[MII]   = -vi + eppi + Xs_ * mir;
-      f[IR]    = -this->toComponentBase(ir) - mir + Bsh_ * vi;
-      f[II]    = -this->toComponentBase(ii) - mii - Bsh_ * vr;
+      f[IR]    = -this->toComponentBase(ir) - mir + bsh_ * vi;
+      f[II]    = -this->toComponentBase(ii) - mii - bsh_ * vr;
 
       return 0;
     }
@@ -436,44 +345,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Bisect a bracketed nondecreasing residual to machine rounding
-     *
-     * Used only by initialize().
-     *
-     * @param[in] a Lower endpoint.
-     * @param[in] b Upper endpoint.
-     * @param[in] residual Residual callable.
-     * @return The endpoint with the smaller residual magnitude.
-     */
-    template <typename scalar_type, typename index_type>
-    template <typename FuncT>
-    typename Cimtr2<scalar_type, index_type>::RealT Cimtr2<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-    {
-      while (true)
-      {
-        const RealT mid = std::midpoint(a, b);
-        if (mid <= a || b <= mid)
-        {
-          break;
-        }
-        if (residual(mid) <= ZERO<RealT>)
-        {
-          a = mid;
-        }
-        else
-        {
-          b = mid;
-        }
-      }
-      if (std::abs(residual(a)) <= std::abs(residual(b)))
-      {
-        return a;
-      }
-      return b;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -488,8 +360,11 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Cimtr2");
       const Model::ParameterReader    reader(data, "Cimtr2");
 
-      ir_  = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_  = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      bsh_   = initial_values.readReal(InitialValue::bsh).value_or(bsh_);
+
       mva_ = reader.readReal(Params::mva).value_or(mva_);
       Tp_  = reader.readReal(Params::Tp).value_or(Tp_);
       Tpp_ = reader.readNonNegative(Params::Tpp).value_or(Tpp_);

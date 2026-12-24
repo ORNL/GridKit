@@ -111,15 +111,18 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp on its closed range.
-        RealT limiterInput(RealT value, RealT lower, RealT upper) const;
-
         /// Power reference of the power-slip curve.
         __attribute__((always_inline)) inline ScalarT powerSlip(ScalarT slip) const;
+
+        /// Resting state of a limited integral.
+        RealT restingIntegral(RealT value, RealT lower, RealT upper) const;
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT rext_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tw_{static_cast<RealT>(0.05)};
         RealT Kw_{ONE<RealT>};
@@ -142,10 +145,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT dR_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

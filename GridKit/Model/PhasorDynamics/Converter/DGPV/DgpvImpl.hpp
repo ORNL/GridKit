@@ -10,7 +10,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -122,8 +121,6 @@ namespace GridKit
       /**
        * @brief Validate the DGPV configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -156,9 +153,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::initialize()
@@ -169,8 +166,7 @@ namespace GridKit
         const auto PBR = static_cast<size_t>(DgpvInternalVariables::PBR);
         const auto QBR = static_cast<size_t>(DgpvInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Dgpv: cannot initialize with invalid configuration\n";
           return 1;
@@ -178,87 +174,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT freq{freq_};
 
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        W0_              = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT ff = Math::linseg(W0_ * freq, W0_ * Ft0_, W0_ * Ft1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(W0_ * freq, W0_ * Ft2_, W0_ * Ft3_, ONE<RealT>));
+        const ScalarT fv = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
 
-        const RealT freq = static_cast<RealT>(freq_set_);
+        y[CUT] = fv * ff;
+        y[IR]  = ir_;
+        y[II]  = ii_;
+        y[PBR] = pbranch_;
+        y[QBR] = qbranch_;
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-        if (!ret)
-        {
-          Log::error() << "Dgpv: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dgpv: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_             = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT fv  = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
-        const RealT ff  = Math::linseg(W0_ * freq, W0_ * Ft0_, W0_ * Ft1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(W0_ * freq, W0_ * Ft2_, W0_ * Ft3_, ONE<RealT>));
-        const RealT cut = fv * ff;
-
-        ret = cut > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dgpv: all generation is cut out at the initial voltage and frequency\n";
-          return 1;
-        }
-
-        RealT iur = this->toComponentBase(ir) / cut;
-        RealT iui = this->toComponentBase(ii) / cut;
-        if (Imax_ > ZERO<RealT>)
-        {
-          const RealT limit  = Imax_ * Imax_;
-          const RealT square = iur * iur + iui * iui;
-          ret                = square < limit;
-          if (!ret)
-          {
-            Log::error() << "Dgpv: initial terminal current exceeds Imax\n";
-            return 1;
-          }
-          if (square > ZERO<RealT>)
-          {
-            // Square of the unlimited current whose limited value is the terminal current
-            const RealT upper   = limit + Math::ramp(ZERO<RealT>) * square / (limit - square);
-            const RealT source  = bisect(square, upper, [limit, square](RealT value)
-                                        { return value * limit - square * (limit + Math::ramp(value - limit)); });
-            iur                *= std::sqrt(source / square);
-            iui                *= std::sqrt(source / square);
-          }
-        }
-        const RealT vdiv = Math::max(ec, Vtmin_);
-
-        y[CUT] = cut;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
-
-        pref_set_ = this->toSystemBase(vdiv * (vr * iur + vi * iui) / ec);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(vdiv * (vi * iur - vr * iui) / ec);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
+        ports_.in.template get<DgpvSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<DgpvSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<DgpvSignalInputs::qref>().writeValue(ScalarT{qref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -296,7 +227,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Dgpv<scalar_type, index_type>::setSignalIndices()
@@ -305,19 +236,9 @@ namespace GridKit
         const auto PREF = static_cast<size_t>(DgpvExternalVariables::PREF);
         const auto QREF = static_cast<size_t>(DgpvExternalVariables::QREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
+        ws_indices_[FREQ] = ports_.in.template get<DgpvSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[PREF] = ports_.in.template get<DgpvSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[QREF] = ports_.in.template get<DgpvSignalInputs::qref>().signalVariableIndex();
 
         return 0;
       }
@@ -334,22 +255,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[FREQ] = freq_set_;
-        ws[PREF] = pref_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<DgpvSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DgpvSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
+        ws[FREQ] = ports_.in.template get<DgpvSignalInputs::freq>().readSignal();
+        ws[PREF] = ports_.in.template get<DgpvSignalInputs::pref>().readSignal();
+        ws[QREF] = ports_.in.template get<DgpvSignalInputs::qref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -472,44 +380,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Dgpv<scalar_type, index_type>::RealT Dgpv<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -524,8 +395,14 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Dgpv");
         const Model::ParameterReader    reader(data, "Dgpv");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Imax_   = reader.readReal(Params::Imax).value_or(Imax_);
         Vt0_    = reader.readReal(Params::Vt0).value_or(Vt0_);

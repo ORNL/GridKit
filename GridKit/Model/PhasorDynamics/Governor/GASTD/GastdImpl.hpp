@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <limits>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the GASTD configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -131,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Gastd<scalar_type, index_type>::initialize()
@@ -146,8 +143,7 @@ namespace GridKit
         const auto VLV    = static_cast<size_t>(GastdInternalVariables::VLV);
         const auto PMECH  = static_cast<size_t>(GastdInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Gastd: cannot initialize with invalid configuration\n";
           return 1;
@@ -155,60 +151,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
 
-        if (auto port = ports_.in.template get<GastdSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb   = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
+        const ScalarT xflow = this->toComponentBase(pmech) + Dturb_ * wdb;
+        const ScalarT vtemp = At_ + Kt_ * (At_ - xflow);
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-
-        ret = std::isfinite(pmech) && std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Gastd: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT wdb      = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
-        const RealT xflow    = this->toComponentBase(pmech) + Dturb_ * wdb;
-        // Rounding of the base conversion at a limit
-        const RealT rounding = static_cast<RealT>(4.0) * std::numeric_limits<RealT>::epsilon();
-
-        ret = xflow >= Vmin_ - rounding && xflow <= Vmax_ + rounding;
-        if (!ret)
-        {
-          Log::error() << "Gastd: initial fuel flow is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xvalve = xflow;
-        const RealT xtemp  = xflow;
-        const RealT vtemp  = At_ + Kt_ * (At_ - xtemp);
-
-        ret = s_valve_ == ZERO<RealT> || vtemp > xflow;
-        if (!ret)
-        {
-          Log::error() << "Gastd: initial fuel flow is at or above the temperature limit\n";
-          return 1;
-        }
-
-        const RealT vload = inverseMin(xflow, vtemp, s_valve_);
-        const RealT vlv   = Math::min(vload, vtemp);
-
-        y[XVALVE] = xvalve;
+        y[XVALVE] = xflow;
         y[XFLOW]  = xflow;
-        y[XTEMP]  = xtemp;
-        y[VLOAD]  = vload;
+        y[XTEMP]  = xflow;
+        y[VLOAD]  = xflow;
         y[VTEMP]  = vtemp;
-        y[VLV]    = vlv;
+        y[VLV]    = Math::min(xflow, vtemp);
+        y[PMECH]  = pmech_;
 
-        pref_set_ = this->toSystemBase(vload + wdb / R_);
-        if (auto port = ports_.in.template get<GastdSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<GastdSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<GastdSignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -250,7 +209,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Gastd<scalar_type, index_type>::setSignalIndices()
@@ -258,15 +217,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(GastdExternalVariables::OMEGA);
         const auto PREF  = static_cast<size_t>(GastdExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<GastdSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GastdSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<GastdSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<GastdSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -282,17 +234,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-
-        if (auto port = ports_.in.template get<GastdSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GastdSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<GastdSignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<GastdSignalInputs::pref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -373,42 +316,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastd<scalar_type, index_type>::RealT Gastd<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastd<scalar_type, index_type>::RealT Gastd<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -417,9 +325,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Gastd<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Gastd");
+        const Model::InitialValueReader initial_values(data, "Gastd");
+        const Model::ParameterReader    reader(data, "Gastd");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         R_     = reader.readReal(Params::R).value_or(R_);
         T1_    = reader.readNonNegative(Params::T1).value_or(T1_);

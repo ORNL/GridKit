@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the TGOV5 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -145,9 +142,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Tgov5<scalar_type, index_type>::initialize()
@@ -168,8 +165,7 @@ namespace GridKit
         const auto PMECH   = static_cast<size_t>(Tgov5InternalVariables::PMECH);
         const auto PMECHLP = static_cast<size_t>(Tgov5InternalVariables::PMECHLP);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Tgov5: cannot initialize with invalid configuration\n";
           return 1;
@@ -177,134 +173,48 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT freq{freq_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT xll    = K_ * omega;
+        const ScalarT demand = pref + paux;
 
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT freq  = static_cast<RealT>(freq_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(freq) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT ms = this->toComponentBase(pmech) / khp_;
-
-        ret = ms > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial steam flow must be positive\n";
-          return 1;
-        }
-
-        const RealT p5       = ms;
-        const RealT p6       = ms;
-        const RealT p7       = ms;
-        const RealT pmechlp  = this->toSystemBase(klp_ * ms);
-        const RealT xll      = K_ * omega;
-        const RealT pmeas    = pelec;
-        const RealT offset   = B_ * (freq - ONE<RealT>) +Kmw_ * pmeas + inverseClamp(ZERO<RealT>, elo_, ehi_);
-        const RealT lead     = xll + T3_ * inverseClamp(ZERO<RealT>, Uc_, Uo_);
-        const auto  demanded = [this, ms, lead, offset](RealT pressure)
-        { return offset + Kl_ * (ms / pressure + lead); };
-
-        RealT pt = Psp_;
-        if (Psp_ == ZERO<RealT>)
-        {
-          const RealT upper = ONE<RealT> + std::abs(C3_ + K13_ * demanded(ONE<RealT>));
-          pt                = bisect(ZERO<RealT>, upper, [this, &demanded](RealT pressure)
-                      { return pressure - C3_ - K13_ * demanded(pressure); });
-        }
-
-        ret = pt > static_cast<RealT>(0.01);
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial throttle pressure must be positive\n";
-          return 1;
-        }
-
-        const RealT valve = ms / pt;
-
-        ret = valve >= Vmin_ && valve <= Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial valve position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT po = valve + lead;
-
-        ret = po >= Lmin_ && po <= Lmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial load reference is outside the limits\n";
-          return 1;
-        }
-
-        const RealT demand = demanded(pt);
-        pset_              = C3_;
+        pset_ = C3_;
         if (Psp_ > ZERO<RealT>)
         {
-          pset_ = Psp_ - K13_ * demand;
-        }
-        const RealT pd   = (pt + C1_ * ms * ms) / (ONE<RealT> + K9_ * ms * ms);
-        const RealT xf   = ms;
-        const RealT xw   = ms;
-        const RealT xc   = ZERO<RealT>;
-        const RealT fuel = ms - K10_ * ms - K11_ * (demand - B_ * (freq - ONE<RealT>) );
-
-        ret = fuel > Cmin_ && fuel < Cmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov5: initial pressure controller output is outside the limits\n";
-          return 1;
+          pset_ = static_cast<RealT>(Psp_ - K13_ * demand);
         }
 
-        const RealT xi = inverseClamp(fuel, Cmin_, Cmax_);
+        const ScalarT psp     = K13_ * demand + pset_;
+        const ScalarT ms      = this->toComponentBase(pmech) / khp_;
+        const ScalarT valve   = ms / psp;
+        const ScalarT desired = demand - B_ * (freq - ONE<RealT>);
 
         y[VALVE]   = valve;
         y[XLL]     = xll;
         y[MS]      = ms;
-        y[P5]      = p5;
-        y[P6]      = p6;
-        y[P7]      = p7;
-        y[PMEAS]   = pmeas;
-        y[PO]      = po;
-        y[XF]      = xf;
-        y[XW]      = xw;
-        y[XC]      = xc;
-        y[XI]      = xi;
-        y[PD]      = pd;
-        y[PMECHLP] = pmechlp;
+        y[P5]      = ms;
+        y[P6]      = ms;
+        y[P7]      = ms;
+        y[PMEAS]   = pelec;
+        y[PO]      = valve + xll;
+        y[XF]      = ms;
+        y[XW]      = ms;
+        y[XC]      = ZERO<RealT>;
+        y[XI]      = ms - K10_ * ms - K11_ * desired;
+        y[PD]      = (psp + C1_ * ms * ms) / (ONE<RealT> + K9_ * ms * ms);
+        y[PMECH]   = pmech_;
+        y[PMECHLP] = pmechlp_;
 
-        pref_set_ = this->toSystemBase(demand - paux);
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Tgov5SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Tgov5SignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Tgov5SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Tgov5SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Tgov5SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -366,7 +276,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Tgov5<scalar_type, index_type>::setSignalIndices()
@@ -377,27 +287,11 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Tgov5ExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Tgov5ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Tgov5SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[FREQ]  = ports_.in.template get<Tgov5SignalInputs::freq>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Tgov5SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Tgov5SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Tgov5SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -416,32 +310,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[FREQ]  = freq_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov5SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Tgov5SignalInputs::speed>().readSignal();
+        ws[FREQ]  = ports_.in.template get<Tgov5SignalInputs::freq>().readSignal();
+        ws[PELEC] = ports_.in.template get<Tgov5SignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<Tgov5SignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Tgov5SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -569,61 +442,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Tgov5<scalar_type, index_type>::RealT Tgov5<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Tgov5<scalar_type, index_type>::RealT Tgov5<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -632,9 +451,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov5<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Tgov5");
+        const Model::InitialValueReader initial_values(data, "Tgov5");
+        const Model::ParameterReader    reader(data, "Tgov5");
+
+        pmech_   = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pmechlp_ = initial_values.readReal(InitialValue::pmechlp).value_or(pmechlp_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        pelec_   = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         K_       = reader.readNonNegative(Params::K).value_or(K_);
@@ -753,7 +582,6 @@ namespace GridKit
         this->setComponentBase(mva_ * static_cast<RealT>(1.0e6));
 
         khp_ = K1_ + K3_ + K5_ + K7_;
-        klp_ = K2_ + K4_ + K6_ + K8_;
         if (K14_ > ZERO<RealT>)
         {
           elo_ = Rmin_ / K14_;

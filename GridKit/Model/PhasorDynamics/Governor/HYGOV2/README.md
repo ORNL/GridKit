@@ -75,12 +75,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -164,9 +164,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -177,27 +178,17 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   g &\leftarrow \dfrac{k_\mathrm{base}}{P^{\max}}P_\mathrm{m} \\
-  x_G &\leftarrow \text{clamp}^{-1}(g;\, G^{\min}, G^{\max}) \\
   x_T &\leftarrow g \\
   x_R &\leftarrow g \\
-  x_I, x_A, x_V &\leftarrow 0 \\
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H)
+  x_G &\leftarrow g \\
+  x_I &\leftarrow 0 \\
+  x_A &\leftarrow 0 \\
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
+  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - K_P\omega_\mathrm{db} - x_I - R g - R_\mathrm{temp}(g - x_R) \\
+  u_A &\leftarrow x_A + \dfrac{K_A T_1}{T_3}e \\
+  x_V &\leftarrow u_A
 \end{aligned}
 ```
-
-Initialization rejects a nonzero initial $\omega$ unless $K_I = 0$ and $g$
-outside $(G^{\min}, G^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(K_P\omega_\mathrm{db} + R g) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

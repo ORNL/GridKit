@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the PSSSB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Psssb<scalar_type, index_type>::initialize()
@@ -168,8 +166,7 @@ namespace GridKit
         const auto VRT = static_cast<size_t>(PsssbInternalVariables::VRT);
         const auto VSS = static_cast<size_t>(PsssbInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Psssb: cannot initialize with invalid configuration\n";
           return 1;
@@ -177,89 +174,47 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT boost{boost_};
 
-        if (auto port = ports_.in.template get<PsssbSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT v1  = omega - tw1_on_ * omega;
+        const ScalarT v2  = v1 - tw2_on_ * v1;
+        const ScalarT v3  = pelec - tw3_on_ * pelec;
+        const ScalarT v4  = v3 - tw4_on_ * v3;
+        const ScalarT x6  = Ks2_ * v4;
+        const ScalarT w0  = v2 + Ks3_ * x6;
+        const ScalarT v5  = Ks1_ * (w0 - Ks4_ * x6);
+        const ScalarT x19 = sw_on_ * Vk_ * boost;
+        Vto_              = static_cast<RealT>(ec);
 
-        if (auto port = ports_.in.template get<PsssbSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<PsssbSignalInputs::boost>())
-        {
-          boost_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT boost = static_cast<RealT>(boost_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(boost);
-        if (!ret)
-        {
-          Log::error() << "Psssb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Psssb: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        Vto_            = ec;
-        const RealT x1  = omega;
-        const RealT x2  = omega - tw1_on_ * x1;
-        const RealT x3  = x2 - tw2_on_ * x2;
-        const RealT x4  = pelec;
-        const RealT x5  = pelec - tw3_on_ * x4;
-        const RealT x6  = Ks2_ * (x5 - tw4_on_ * x5);
-        const RealT vrt = x3 + Ks3_ * x6;
-        const RealT x9  = vrt;
-        const RealT x10 = vrt;
-        const RealT x11 = vrt;
-        const RealT x12 = vrt;
-        const RealT x13 = vrt;
-        const RealT x14 = vrt;
-        const RealT x15 = vrt;
-        const RealT x16 = vrt;
-        const RealT x17 = vrt;
-        const RealT x18 = vrt;
-        const RealT x7  = Ks1_ * (vrt - Ks4_ * x6);
-        const RealT x8  = x7;
-        const RealT x19 = sw_on_ * Vk_ * boost;
-        const RealT x20 = x19;
-        const RealT vb  = sw_on_ * Math::min(x19 - tb_on_ * x20, Vtl_);
-        const RealT cut = ONE<RealT> + cut_on_ * (Math::inside(ZERO<RealT>, -Vcutoff_, Vcutoff_) - ONE<RealT>);
-        const RealT vss = cut * (Math::clamp(x8, Vstmin_, Vstmax_) + vb);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
+        y[X1]  = omega;
+        y[X2]  = v1;
+        y[X3]  = v2;
+        y[X4]  = pelec;
+        y[X5]  = v3;
         y[X6]  = x6;
-        y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[X11] = x11;
-        y[X12] = x12;
-        y[X13] = x13;
-        y[X14] = x14;
-        y[X15] = x15;
-        y[X16] = x16;
-        y[X17] = x17;
-        y[X18] = x18;
+        y[X7]  = v5;
+        y[X8]  = v5;
+        y[X9]  = w0;
+        y[X10] = w0;
+        y[X11] = w0;
+        y[X12] = w0;
+        y[X13] = w0;
+        y[X14] = w0;
+        y[X15] = w0;
+        y[X16] = w0;
+        y[X17] = w0;
+        y[X18] = w0;
         y[X19] = x19;
-        y[X20] = x20;
-        y[VRT] = vrt;
-        y[VSS] = vss;
+        y[X20] = x19;
+        y[VRT] = w0;
+        y[VSS] = output_;
+
+        ports_.in.template get<PsssbSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<PsssbSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<PsssbSignalInputs::boost>().writeValue(ScalarT{boost_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -335,7 +290,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Psssb<scalar_type, index_type>::setSignalIndices()
@@ -344,19 +299,9 @@ namespace GridKit
         const auto PELEC = static_cast<size_t>(PsssbExternalVariables::PELEC);
         const auto BOOST = static_cast<size_t>(PsssbExternalVariables::BOOST);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<PsssbSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<PsssbSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<PsssbSignalInputs::boost>())
-        {
-          ws_indices_[BOOST] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<PsssbSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<PsssbSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[BOOST] = ports_.in.template get<PsssbSignalInputs::boost>().signalVariableIndex();
 
         return 0;
       }
@@ -373,22 +318,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[BOOST] = boost_set_;
-
-        if (auto port = ports_.in.template get<PsssbSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<PsssbSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<PsssbSignalInputs::boost>())
-        {
-          ws[BOOST] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<PsssbSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<PsssbSignalInputs::pelec>().readSignal();
+        ws[BOOST] = ports_.in.template get<PsssbSignalInputs::boost>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -580,7 +512,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -589,9 +521,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Psssb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Psssb");
+        const Model::InitialValueReader initial_values(data, "Psssb");
+        const Model::ParameterReader    reader(data, "Psssb");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        boost_  = initial_values.readReal(InitialValue::boost).value_or(boost_);
 
         mva_     = reader.readReal(Params::mva).value_or(mva_);
         M_       = reader.readInteger(Params::M).value_or(M_);

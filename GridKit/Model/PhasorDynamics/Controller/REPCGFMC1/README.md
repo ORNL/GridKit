@@ -131,23 +131,23 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|----------------------------------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`p`       | Input  | Known   | Branch active power; required
-`q`       | Input  | Known   | Branch reactive power; required
-`freq`    | Input  | Known   | Bus frequency
-`vinv`    | Input  | Known   | Terminal voltage magnitude of the inverter
-`paux`    | Input  | Known   | Auxiliary active-power signal
-`qaux`    | Input  | Known   | Auxiliary reactive-power signal
-`vref`    | Input  | Unknown | Site voltage reference
-`qref`    | Input  | Unknown | Site reactive-power reference
-`pref`    | Input  | Unknown | Site active-power reference
-`freqref` | Input  | Unknown | Site frequency reference
-`vrefgfm` | Output | Known   | Voltage reference of the grid-forming branch; required
-`wrefgfm` | Output | Known   | Frequency reference of the grid-forming branch, absolute per unit; required
-`pcmdgfl` | Output | Known   | Active-power command of the grid-following branch; required
-`qcmdgfl` | Output | Known   | Reactive-power command of the grid-following branch; required
+Name      | Port   | Init  | Description
+----------|--------|-------|----------------------------------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`p`       | Input  | Known | Branch active power; required
+`q`       | Input  | Known | Branch reactive power; required
+`freq`    | Input  | Known | Bus frequency
+`vinv`    | Input  | Known | Terminal voltage magnitude of the inverter
+`paux`    | Input  | Known | Auxiliary active-power signal
+`qaux`    | Input  | Known | Auxiliary reactive-power signal
+`vref`    | Input  | Known | Site voltage reference
+`qref`    | Input  | Known | Site reactive-power reference
+`pref`    | Input  | Known | Site active-power reference
+`freqref` | Input  | Known | Site frequency reference
+`vrefgfm` | Output | Known | Voltage reference of the grid-forming branch; required
+`wrefgfm` | Output | Known | Frequency reference of the grid-forming branch, absolute per unit; required
+`pcmdgfl` | Output | Known | Active-power command of the grid-following branch; required
+`qcmdgfl` | Output | Known | Reactive-power command of the grid-following branch; required
 
 ## Model Variables
 
@@ -261,16 +261,20 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  V_\mathrm{GFM}^\mathrm{ref} &\leftarrow \text{voltage reference of the grid-forming branch} \\
-  \omega_\mathrm{GFM}^\mathrm{ref} &\leftarrow \text{frequency reference of the grid-forming branch} \\
-  P_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{active-power command of the grid-following branch} \\
-  Q_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{reactive-power command of the grid-following branch} \\
-  P &\leftarrow \text{branch active power} \\
-  Q &\leftarrow \text{branch reactive power} \\
-  f &\leftarrow \text{bus frequency or 1.0} \\
-  V_\mathrm{inv} &\leftarrow \text{terminal voltage magnitude of the inverter or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary active-power signal or 0} \\
-  Q^\mathrm{aux} &\leftarrow \text{auxiliary reactive-power signal or 0}
+  V_\mathrm{GFM}^\mathrm{ref} &\leftarrow \text{state voltage reference of the grid-forming branch} \\
+  \omega_\mathrm{GFM}^\mathrm{ref} &\leftarrow \text{state frequency reference of the grid-forming branch, absolute per unit} \\
+  P_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{state active-power command of the grid-following branch} \\
+  Q_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{state reactive-power command of the grid-following branch} \\
+  P &\leftarrow \text{state branch active power on system base} \\
+  Q &\leftarrow \text{state branch reactive power on system base} \\
+  f &\leftarrow \text{state bus frequency} \\
+  V_\mathrm{inv} &\leftarrow \text{state terminal voltage magnitude of the inverter} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary active-power signal on system base} \\
+  Q^\mathrm{aux} &\leftarrow \text{state auxiliary reactive-power signal on system base} \\
+  V_\mathrm{site}^\mathrm{ref} &\leftarrow \text{state site voltage reference} \\
+  Q_\mathrm{site}^\mathrm{ref} &\leftarrow \text{state site reactive-power reference on system base} \\
+  P_\mathrm{site}^\mathrm{ref} &\leftarrow \text{state site active-power reference on system base} \\
+  f_\mathrm{site}^\mathrm{ref} &\leftarrow \text{state site frequency reference}
 \end{aligned}
 ```
 
@@ -285,44 +289,25 @@ All internal derivatives initialize to zero.
   V_\mathrm{lag} &\leftarrow V_\mathrm{inv}^\mathrm{meas} \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P \\
   Q^\mathrm{meas} &\leftarrow k_\mathrm{base}Q \\
-  f^\mathrm{meas} &\leftarrow f - \dfrac{T_\mathrm{frq}}{\omega_0}\text{clamp}^{-1}(0;\, \omega_0 R_f^{\min}, \omega_0 R_f^{\max}) \\
-  f_\mathrm{site}^\mathrm{ref} &\leftarrow f^\mathrm{meas} + \dfrac{1}{2}(D_{f\mathrm{L}} + D_{f\mathrm{H}}) \\
-  P_\mathrm{target} &\leftarrow P^\mathrm{meas} + \text{clamp}^{-1}(0;\, \Delta P^{\min}, \Delta P^{\max}) \\
-  Q_\mathrm{target} &\leftarrow Q^\mathrm{meas} + \text{clamp}^{-1}(0;\, \Delta Q^{\min}, \Delta Q^{\max}) \\
+  e_V &\leftarrow s_\mathrm{V}\,\text{clamp}(V_\mathrm{site}^\mathrm{ref} - V_\mathrm{site}^\mathrm{meas};\, V_\mathrm{err}^{\min}, V_\mathrm{err}^{\max}) \\
+  x_\mathrm{pvc} &\leftarrow \min\left(\max\left(K_\mathrm{pvc}\,\text{deadband2}(e_V;\, D_{V\mathrm{L}}, D_{V\mathrm{H}}), Q_\mathrm{vc}^{\min}\right), Q_\mathrm{vc}^{\max}\right) \\
+  x_\mathrm{ivc} &\leftarrow \begin{cases} Q^\mathrm{meas} - k_\mathrm{base}Q^\mathrm{aux} - x_\mathrm{pvc} & s_\mathrm{V} = 1, K_\mathrm{ivc} > 0 \\ 0 & \text{otherwise} \end{cases} \\
+  Q_\mathrm{target} &\leftarrow \text{clamp}\left(s_\mathrm{V}\,\text{clamp}(x_\mathrm{pvc} + x_\mathrm{ivc};\, Q_\mathrm{vc}^{\min}, Q_\mathrm{vc}^{\max}) + (1 - s_\mathrm{V})k_\mathrm{base}Q_\mathrm{site}^\mathrm{ref} + k_\mathrm{base}Q^\mathrm{aux};\, Q_\mathrm{ref}^{\min}, Q_\mathrm{ref}^{\max}\right) \\
+  f^\mathrm{meas} &\leftarrow f - \dfrac{T_\mathrm{frq}}{\omega_0}0 \\
+  s_f &\leftarrow \text{above}(V_\mathrm{site}^\mathrm{meas};\, V_\mathrm{fth}) \\
+  \Delta\omega &\leftarrow s_f\omega_0(f_\mathrm{site}^\mathrm{ref} - f^\mathrm{meas}) \\
+  P_\mathrm{droop} &\leftarrow \text{clamp}\left(\dfrac{1}{\omega_0}\text{droop}\left(\text{deadband2}(\Delta\omega;\, \omega_0 D_{f\mathrm{L}}, \omega_0 D_{f\mathrm{H}}); D_\mathrm{dn}, D_\mathrm{up}\right);\, P_\mathrm{freq}^{\min}, P_\mathrm{freq}^{\max}\right) \\
+  P_\mathrm{target} &\leftarrow \text{clamp}(P_\mathrm{droop} + k_\mathrm{base}P_\mathrm{site}^\mathrm{ref} + k_\mathrm{base}P^\mathrm{aux};\, P_\mathrm{ref}^{\min}, P_\mathrm{ref}^{\max}) \\
   R_L &\leftarrow \begin{cases} R_\mathrm{loss} & R_\mathrm{loss} > 0 \\ \dfrac{k_\mathrm{base}P_\mathrm{GFL}^\mathrm{cmd} - P_\mathrm{target}}{P_\mathrm{target}^2 + Q_\mathrm{target}^2} & \text{otherwise} \end{cases} \\
   X_L &\leftarrow \begin{cases} X_\mathrm{loss} & X_\mathrm{loss} > 0 \\ \dfrac{k_\mathrm{base}Q_\mathrm{GFL}^\mathrm{cmd} - Q_\mathrm{target}}{P_\mathrm{target}^2 + Q_\mathrm{target}^2} & \text{otherwise} \end{cases} \\
-  x_\mathrm{ip} &\leftarrow k_\mathrm{base}P_\mathrm{GFL}^\mathrm{cmd} - P_\mathrm{target} - R_L(P_\mathrm{target}^2 + Q_\mathrm{target}^2) \\
-  x_\mathrm{iq} &\leftarrow k_\mathrm{base}Q_\mathrm{GFL}^\mathrm{cmd} - Q_\mathrm{target} - X_L(P_\mathrm{target}^2 + Q_\mathrm{target}^2) \\
   V_\mathrm{sel} &\leftarrow s_\mathrm{Vref}V_\mathrm{GFM} + (1 - s_\mathrm{Vref})V_\mathrm{lag} \\
-  \Delta V &\leftarrow \text{clamp}^{-1}(V_\mathrm{GFM}^\mathrm{ref};\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}) - V_\mathrm{sel} \\
-  Q_\Sigma &\leftarrow \text{clamp}^{-1}(Q_\mathrm{target};\, Q_\mathrm{ref}^{\min}, Q_\mathrm{ref}^{\max}) - k_\mathrm{base}Q^\mathrm{aux} \\
-  e_V &\leftarrow \begin{cases} \text{deadband2}^{-1}\left(\dfrac{1}{K_\mathrm{pvc}}\text{clamp}^{-1}(Q_\Sigma;\, Q_\mathrm{vc}^{\min}, Q_\mathrm{vc}^{\max});\, D_{V\mathrm{L}}, D_{V\mathrm{H}}\right) & s_\mathrm{V} = 1, K_\mathrm{ivc} = 0 \\ 0 & \text{otherwise} \end{cases} \\
-  x_\mathrm{pvc} &\leftarrow K_\mathrm{pvc}\,\text{deadband2}(e_V;\, D_{V\mathrm{L}}, D_{V\mathrm{H}}) \\
-  x_\mathrm{ivc} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q_\Sigma;\, Q_\mathrm{vc}^{\min}, Q_\mathrm{vc}^{\max}) - x_\mathrm{pvc} & s_\mathrm{V} = 1, K_\mathrm{ivc} > 0 \\ 0 & \text{otherwise} \end{cases}
+  \Delta V &\leftarrow V_\mathrm{GFM}^\mathrm{ref} - V_\mathrm{sel} \\
+  x_\mathrm{ip} &\leftarrow k_\mathrm{base}P_\mathrm{GFL}^\mathrm{cmd} - P_\mathrm{target} - R_L(P_\mathrm{target}^2 + Q_\mathrm{target}^2) \\
+  x_\mathrm{iq} &\leftarrow k_\mathrm{base}Q_\mathrm{GFL}^\mathrm{cmd} - Q_\mathrm{target} - X_L(P_\mathrm{target}^2 + Q_\mathrm{target}^2)
 \end{aligned}
 ```
 
-With $P^2 + Q^2$ of the site at or below $10^{-6}$ the calculated $R_L$ and
-$X_L$ are zero.
-
-Initialization rejects $P_\mathrm{target}$, $Q_\mathrm{target}$,
-$V_\mathrm{GFM}^\mathrm{ref}$, $x_\mathrm{ip}$, $x_\mathrm{iq}$, or the site
-voltage control outside its limits, $E_C$ at or below $V_\mathrm{fth}$, and
-$\omega_\mathrm{GFM}^\mathrm{ref}$ different from the measured frequency.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{site}^\mathrm{ref} &\leftarrow V_\mathrm{site}^\mathrm{meas} + \text{clamp}^{-1}(e_V;\, V_\mathrm{err}^{\min}, V_\mathrm{err}^{\max}) \\
-  Q_\mathrm{site}^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}Q_\Sigma \\
-  P_\mathrm{site}^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[\text{clamp}^{-1}(P_\mathrm{target};\, P_\mathrm{ref}^{\min}, P_\mathrm{ref}^{\max}) - P_\mathrm{droop}\right] - P^\mathrm{aux} \\
-  f_\mathrm{site}^\mathrm{ref} &\leftarrow f^\mathrm{meas} + \dfrac{1}{2}(D_{f\mathrm{L}} + D_{f\mathrm{H}})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

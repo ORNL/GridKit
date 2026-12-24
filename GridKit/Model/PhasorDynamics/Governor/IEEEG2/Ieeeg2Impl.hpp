@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the IEEEG2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -129,9 +127,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieeeg2<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto PGV   = static_cast<size_t>(Ieeeg2InternalVariables::PGV);
         const auto PMECH = static_cast<size_t>(Ieeeg2InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieeeg2: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,51 +148,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT x1  = K_ * omega;
+        const ScalarT pgv = Math::clamp(pref + paux - x1, Pmin_, Pmax_);
 
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XT]    = pgv;
+        y[X1]    = x1;
+        y[X2]    = x1;
+        y[PGV]   = pgv;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Ieeeg2: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pgv = this->toComponentBase(pmech);
-
-        ret = pgv > Pmin_ && pgv < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieeeg2: initial gate power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xt = pgv;
-        const RealT x1 = K_ * omega;
-        const RealT x2 = x1;
-
-        y[XT]  = xt;
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[PGV] = pgv;
-
-        pref_set_ = this->toSystemBase(inverseClamp(pgv, Pmin_, Pmax_) + x2 - paux);
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Ieeeg2SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Ieeeg2SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Ieeeg2SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -237,7 +205,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ieeeg2<scalar_type, index_type>::setSignalIndices()
@@ -246,19 +214,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(Ieeeg2ExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(Ieeeg2ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Ieeeg2SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Ieeeg2SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<Ieeeg2SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -275,22 +233,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieeeg2SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Ieeeg2SignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<Ieeeg2SignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<Ieeeg2SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -365,24 +310,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ieeeg2<scalar_type, index_type>::RealT Ieeeg2<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -391,9 +319,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeeg2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieeeg2");
+        const Model::InitialValueReader initial_values(data, "Ieeeg2");
+        const Model::ParameterReader    reader(data, "Ieeeg2");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

@@ -142,13 +142,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         ScalarT& Vr();
         ScalarT& Vi();
         ScalarT& Ir();
@@ -159,6 +152,11 @@ namespace GridKit
 
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT vs_{ZERO<RealT>};
+        RealT vsi1_{ZERO<RealT>};
+        RealT vsi2_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Ts1_{static_cast<RealT>(0.02)};
         RealT Vemax_{static_cast<RealT>(0.5)};
@@ -204,13 +202,6 @@ namespace GridKit
         RealT dvhi_{ZERO<RealT>};
         RealT dvlo_{ZERO<RealT>};
         RealT prop_{ZERO<RealT>};
-        RealT Ptol_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT vs_set_{ZERO<RealT>};
-        ScalarT vsi1_set_{ZERO<RealT>};
-        ScalarT vsi2_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

@@ -63,12 +63,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -144,9 +144,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -157,24 +158,14 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   g &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  x_T &\leftarrow g \\
   x_d &\leftarrow g \\
-  v &\leftarrow \text{clamp}^{-1}(0;\, \dot{P}^\mathrm{down}, \dot{P}^\mathrm{up})
+  e &\leftarrow R\left[k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - g\right] - K_1\omega - D_d(g - x_d) \\
+  v &\leftarrow \min\left(\max\left(\dfrac{e}{T_G}, \dot{P}^\mathrm{down}\right), \dot{P}^\mathrm{up}\right) \\
+  x_T &\leftarrow g
 \end{aligned}
 ```
 
-Initialization rejects $g$ outside $[0, P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[g + \dfrac{1}{R}(K_1\omega + T_G v)\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

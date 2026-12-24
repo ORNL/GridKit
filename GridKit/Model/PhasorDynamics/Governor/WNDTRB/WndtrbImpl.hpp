@@ -101,8 +101,6 @@ namespace GridKit
       /**
        * @brief Validate the WNDTRB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wndtrb<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto FP    = static_cast<size_t>(WndtrbInternalVariables::FP);
         const auto PMECH = static_cast<size_t>(WndtrbInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wndtrb: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,43 +148,20 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT wref{wref_};
 
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ew = omega - wref;
+        const ScalarT fp = this->toComponentBase(pmech) / Pwo_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-
-        ret = std::isfinite(pmech) && std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Wndtrb: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT xr = ZERO<RealT>;
-        const RealT fp = this->toComponentBase(pmech) / Pwo_;
-
-        ret = fp >= ZERO<RealT> && fp <= ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wndtrb: initial mechanical power must be between 0 and Pwo\n";
-          return 1;
-        }
-
-        const RealT theta = std::acos(fp) * static_cast<RealT>(180.0) / std::numbers::pi_v<RealT>;
-
-        y[XR]    = xr;
-        y[THETA] = theta;
+        y[XR]    = ew;
+        y[THETA] = std::acos(fp) * static_cast<RealT>(180.0) / std::numbers::pi_v<RealT>;
         y[FP]    = fp;
+        y[PMECH] = pmech_;
 
-        wref_set_ = omega;
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
+        ports_.in.template get<WndtrbSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<WndtrbSignalInputs::wref>().writeValue(ScalarT{wref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -229,7 +203,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wndtrb<scalar_type, index_type>::setSignalIndices()
@@ -237,15 +211,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(WndtrbExternalVariables::OMEGA);
         const auto WREF  = static_cast<size_t>(WndtrbExternalVariables::WREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<WndtrbSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[WREF]  = ports_.in.template get<WndtrbSignalInputs::wref>().signalVariableIndex();
 
         return 0;
       }
@@ -261,17 +228,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[WREF]  = wref_set_;
-
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WndtrbSignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<WndtrbSignalInputs::speed>().readSignal();
+        ws[WREF]  = ports_.in.template get<WndtrbSignalInputs::wref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -344,7 +302,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -353,9 +311,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wndtrb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wndtrb");
+        const Model::InitialValueReader initial_values(data, "Wndtrb");
+        const Model::ParameterReader    reader(data, "Wndtrb");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

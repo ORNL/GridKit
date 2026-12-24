@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the IEEET5 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +137,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieeet5<scalar_type, index_type>::initialize()
@@ -152,8 +150,7 @@ namespace GridKit
         const auto EV  = static_cast<size_t>(Ieeet5InternalVariables::EV);
         const auto VR  = static_cast<size_t>(Ieeet5InternalVariables::VR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieeet5: cannot initialize with invalid configuration\n";
           return 1;
@@ -161,47 +158,20 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
 
-        ret = std::isfinite(efd) && std::isfinite(ec);
-        if (!ret)
-        {
-          Log::error() << "Ieeet5: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT vr = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT contact{Math::sigmoid(-Kv_)};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieeet5: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vr      = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
-        const RealT contact = Math::sigmoid(-Kv_);
-        const RealT vrh     = (vr - contact * (Vrmax_ + Vrmin_)) / (ONE<RealT> - TWO<RealT> * contact);
-
-        ret = vrh >= Vrmin_ && vrh <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieeet5: initial rheostat setting is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ev = ZERO<RealT>;
-        const RealT vc = ec;
-
-        y[VC]  = vc;
-        y[VRH] = vrh;
-        y[EV]  = ev;
+        y[EFD] = efd_;
+        y[VC]  = ec;
+        y[VRH] = (vr - contact * (Vrmax_ + Vrmin_)) / (ONE<RealT> - TWO<RealT> * contact);
+        y[EV]  = vref - ec;
         y[VR]  = vr;
 
-        vref_set_ = ev + vc;
-        if (auto port = ports_.in.template get<Ieeet5SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ieeet5SignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -243,18 +213,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ieeet5<scalar_type, index_type>::setSignalIndices()
       {
         const auto VREF = static_cast<size_t>(Ieeet5ExternalVariables::VREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieeet5SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Ieeet5SignalInputs::vref>().signalVariableIndex();
 
         return 0;
       }
@@ -269,12 +235,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-
-        if (auto port = ports_.in.template get<Ieeet5SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Ieeet5SignalInputs::vref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -354,7 +315,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -363,9 +324,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieeet5<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieeet5");
+        const Model::InitialValueReader initial_values(data, "Ieeet5");
+        const Model::ParameterReader    reader(data, "Ieeet5");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
 
         Trh_   = reader.readReal(Params::Trh).value_or(Trh_);
         Kv_    = reader.readReal(Params::Kv).value_or(Kv_);

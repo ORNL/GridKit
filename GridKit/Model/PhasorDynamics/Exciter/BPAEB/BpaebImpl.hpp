@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BPAEB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpaeb<scalar_type, index_type>::initialize()
@@ -157,8 +155,7 @@ namespace GridKit
         const auto VFE  = static_cast<size_t>(BpaebInternalVariables::VFE);
         const auto EFD  = static_cast<size_t>(BpaebInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpaeb: cannot initialize with invalid configuration\n";
           return 1;
@@ -166,68 +163,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vfe = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT ev  = vref + vs - ec;
 
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Bpaeb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Bpaeb: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > ZERO<RealT> && efd < Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpaeb: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT efdp = inverseClamp(efd, ZERO<RealT>, Efdmax_);
-        const RealT vfe  = Ke_ * efdp + SB_ * Math::qramp(efdp - SA_);
-        const RealT vr   = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpaeb: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va  = vr;
-        const RealT ev  = va / Ka_;
-        const RealT xf1 = vr;
-        const RealT xf  = vr;
-        const RealT vc  = ec;
-
-        y[EFDP] = efdp;
-        y[VC]   = vc;
-        y[VA]   = va;
-        y[VR]   = vr;
-        y[XF]   = xf;
-        y[XF1]  = xf1;
+        y[EFDP] = efd;
+        y[VC]   = ec;
+        y[VA]   = Ka_ * ev;
+        y[VR]   = vfe;
+        y[XF]   = vfe;
+        y[XF1]  = vfe;
         y[EV]   = ev;
         y[VFE]  = vfe;
+        y[EFD]  = efd_;
 
-        vref_set_ = ev + vc - vs;
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<BpaebSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<BpaebSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -275,7 +230,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpaeb<scalar_type, index_type>::setSignalIndices()
@@ -283,15 +238,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(BpaebExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(BpaebExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<BpaebSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<BpaebSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -307,17 +255,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpaebSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<BpaebSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<BpaebSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -413,24 +352,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bpaeb<scalar_type, index_type>::RealT Bpaeb<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -439,9 +361,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpaeb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpaeb");
+        const Model::InitialValueReader initial_values(data, "Bpaeb");
+        const Model::ParameterReader    reader(data, "Bpaeb");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         Tr_     = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);

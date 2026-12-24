@@ -77,14 +77,14 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|-------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`voel` | Input  | Known   | Over-excitation limiter input
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|-------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`vuel` | Input  | Known | Under-excitation limiter input
+`voel` | Input  | Known | Over-excitation limiter input
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -171,10 +171,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input}
 \end{aligned}
 ```
 
@@ -184,27 +185,14 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_C &\leftarrow E_C \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C \\
+  x_D &\leftarrow e_V \\
   V_R &\leftarrow K_E E_\mathrm{fd} + S_B\,\text{qramp}(E_\mathrm{fd} - S_A) \\
   V_\mathrm{PID} &\leftarrow \dfrac{V_R}{K_A} \\
-  e_V &\leftarrow \begin{cases} 0 & K_\mathrm{IR} \ne 0 \\ \dfrac{V_\mathrm{PID}}{K_\mathrm{PR}} & K_\mathrm{IR} = 0 \end{cases} \\
-  x_I &\leftarrow V_\mathrm{PID} - K_\mathrm{PR} e_V \\
-  x_D &\leftarrow e_V \\
-  V_C &\leftarrow E_C
+  x_I &\leftarrow V_\mathrm{PID} - K_\mathrm{PR} e_V
 \end{aligned}
 ```
-
-Initialization rejects negative $E_\mathrm{fd}$ and $V_R$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S - s_\mathrm{uel} V_\mathrm{uel} - s_\mathrm{oel} V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

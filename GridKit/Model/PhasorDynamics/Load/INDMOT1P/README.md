@@ -207,8 +207,10 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state speed deviation} \\
+  \psi &\leftarrow \text{state rotor flux magnitude} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -218,23 +220,25 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{init} &\leftarrow -k_\mathrm{base}(V_r I_r + V_i I_i) \\
-  s &\leftarrow \text{smallest root of } E_C(I_{dsR} + I_{qsR}) = P_\mathrm{init} \text{ with zero flux derivatives at } 1 + \omega = f - s \\
-  \omega &\leftarrow f - s - 1 \\
-  \psi_{fR}, \psi_{fI}, \psi_{bR}, \psi_{bI}, I_{dsR}, I_{dsI}, I_{qsR}, I_{qsI} &\leftarrow \text{steady-state solution at } s \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}(V_i I_r - V_r I_i) - E_C(I_{dsI} + I_{qsI})\right] \\
-  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{A(1 + \omega)^2 + (B + B_\mathrm{pgas})(1 + \omega) + C_0 + D(1 + \omega)^E} \\
-  \omega_\mathrm{d} &\leftarrow \omega
+  k_\mathrm{sat} &\leftarrow 1 + A_\mathrm{sat}\,\text{qramp}(\psi - B_\mathrm{sat}) \\
+  K_f, K_b &\leftarrow \dfrac{X_m}{k_\mathrm{sat} + \mathrm{j}\tau(f - 1 - \omega)},\ \dfrac{X_m}{k_\mathrm{sat} + \mathrm{j}\tau(f + 1 + \omega)} \\
+  U, W &\leftarrow \dfrac{f k_r}{2}(K_f + K_b),\ \dfrac{f k_r}{2}(K_f - K_b) \\
+  Z_d, Z_q &\leftarrow R_{ds} + \mathrm{j}(X_{ds} + U),\ R_{qs} + \mathrm{j}(X_{qc} + n^2 U) \\
+  I_{dsR} + \mathrm{j}I_{dsI} &\leftarrow \dfrac{E_C(Z_q - nW)}{Z_d Z_q + n^2 W^2} \\
+  I_{qsR} + \mathrm{j}I_{qsI} &\leftarrow \dfrac{E_C(Z_d + nW)}{Z_d Z_q + n^2 W^2} \\
+  I_{bI} &\leftarrow \dfrac{1}{2}(I_{dsI} + n I_{qsR}) \\
+  I_{bR} &\leftarrow \dfrac{1}{2}(I_{dsR} - n I_{qsI}) \\
+  \psi_{fR} + \mathrm{j}\psi_{fI} &\leftarrow K_f(I_{fR} + \mathrm{j}I_{fI}) \\
+  \psi_{bR} + \mathrm{j}\psi_{bI} &\leftarrow K_b(I_{bR} + \mathrm{j}I_{bI}) \\
+  I_{fI} &\leftarrow \dfrac{1}{2}(I_{dsI} - n I_{qsR}) \\
+  I_{fR} &\leftarrow \dfrac{1}{2}(I_{dsR} + n I_{qsI}) \\
+  \omega_\mathrm{d} &\leftarrow \omega \\
+  I_{sI} &\leftarrow I_{dsI} + I_{qsI} \\
+  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}(V_i I_r - V_r I_i) - E_C I_{sI}\right] \\
+  T_\mathrm{e} &\leftarrow 2k_r(I_{fI}\psi_{fR} - I_{fR}\psi_{fI} - I_{bI}\psi_{bR} + I_{bR}\psi_{bI}) \\
+  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{A(1 + \omega)^2 + (B + B_\mathrm{pgas})(1 + \omega) + C_0 + D(1 + \omega)^E}
 \end{aligned}
 ```
-
-Initialization rejects an active power at or below the no-load loss, one above
-the pull-out power, a nonpositive $T_\mathrm{e}$, and a load torque polynomial
-that is not positive at the initial speed.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

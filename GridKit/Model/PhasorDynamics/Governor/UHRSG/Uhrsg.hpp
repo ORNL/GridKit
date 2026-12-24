@@ -121,16 +121,17 @@ namespace GridKit
         /// Evaluate the heat curve of the gas turbine power.
         __attribute__((always_inline)) inline ScalarT exhaustHeat(ScalarT power) const;
 
-        /// Pressure error at which the controller rests a given distance below full opening.
-        RealT pressureMargin(RealT shortfall) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT psource1_{ZERO<RealT>};
+        RealT psource2_{ZERO<RealT>};
+        RealT psource3_{ZERO<RealT>};
+        RealT psource4_{ZERO<RealT>};
+        RealT psource5_{ZERO<RealT>};
+        RealT psource6_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Pgt1_{ZERO<RealT>};
         RealT Qgt1_{ZERO<RealT>};
         RealT Pgt2_{ZERO<RealT>};
@@ -167,15 +168,6 @@ namespace GridKit
         RealT psource4_on_{ZERO<RealT>};
         RealT psource5_on_{ZERO<RealT>};
         RealT psource6_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT psource1_set_{ZERO<RealT>};
-        ScalarT psource2_set_{ZERO<RealT>};
-        ScalarT psource3_set_{ZERO<RealT>};
-        ScalarT psource4_set_{ZERO<RealT>};
-        ScalarT psource5_set_{ZERO<RealT>};
-        ScalarT psource6_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -120,6 +120,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        RealT output_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
         RealT KVL_{static_cast<RealT>(0.5)};
         RealT FVL_{static_cast<RealT>(0.01)};
         RealT VVVLmax_{static_cast<RealT>(0.05)};
@@ -162,9 +164,6 @@ namespace GridKit
         RealT TH1_{ZERO<RealT>};
         RealT TH2_{ZERO<RealT>};
         RealT TH3_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -10,7 +10,7 @@ curve.
   here because models exchange only signals; both copies must be equal.
 - Slip is the generator speed deviation, positive when generating.
 - The power reference stays at its end value outside the curve.
-- Initialization follows WT2G1, which sets `rext` and `speed`.
+- At rest the slip of WT2G1 is that of the curve at its electrical power.
 - The rating `mva` is not inherited from the generator.
 
 ## Block Diagram
@@ -152,9 +152,9 @@ None.
 
 ```math
 \begin{aligned}
-  R_\mathrm{ext} &\leftarrow \text{external rotor resistance} \\
-  \omega &\leftarrow \text{generator speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  R_\mathrm{ext} &\leftarrow \text{state external rotor resistance} \\
+  \omega &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base}
 \end{aligned}
 ```
 
@@ -166,19 +166,14 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   \omega_\mathrm{f} &\leftarrow \omega \\
   P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  f(\omega_\mathrm{f}) &\leftarrow P_{\mathrm{ref}1} + \sum_{k=1}^{4}\text{linseg}\left(\dfrac{\omega_\mathrm{f} - s_k}{s_{k+1} - s_k};\, 0, 1, P_{\mathrm{ref}\,k+1} - P_{\mathrm{ref}\,k}\right) \\
   e &\leftarrow P_\mathrm{f} - f(\omega_\mathrm{f}) \\
-  x_R &\leftarrow \text{clamp}^{-1}\left(\dfrac{R_\mathrm{ext} - R^{\min}}{\Delta R};\, 0, 1\right) - \dfrac{K_P}{\Delta R}e
+  x_R &\leftarrow \dfrac{R_\mathrm{ext} - R^{\min}}{\Delta R} - \dfrac{K_p}{\Delta R}e
 \end{aligned}
 ```
 
-A resistance at a limit is inverted $10^{-12}\Delta R$ inside it.
-
-Initialization rejects $|e| > 10^{-5}$ and $R_\mathrm{ext}$ outside $[R^{\min},
-R^{\max}]$.
-
-### Output Initialization
-
-None.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

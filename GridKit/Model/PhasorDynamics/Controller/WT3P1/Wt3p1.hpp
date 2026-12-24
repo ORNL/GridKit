@@ -116,12 +116,16 @@ namespace GridKit
         /// Smooth anti-windup derivative above a fixed lower bound.
         static __attribute__((always_inline)) inline ScalarT awmin(ScalarT x, ScalarT f, RealT xmin);
 
-        /// Invert the smooth clamp on its closed range.
-        RealT limiterInput(RealT value, RealT lower, RealT upper) const;
+        /// Resting state of a limited integral.
+        RealT restingIntegral(RealT value, RealT lower, RealT upper) const;
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT theta_{ZERO<RealT>};
+        RealT speedt_{ONE<RealT>};
+        RealT wref_{ONE<RealT>};
+        RealT pord_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Tp_{static_cast<RealT>(0.3)};
         RealT Kpp_{static_cast<RealT>(150.0)};
@@ -132,11 +136,6 @@ namespace GridKit
         RealT ThetaMax_{static_cast<RealT>(27.0)};
         RealT RThetaMax_{static_cast<RealT>(10.0)};
         RealT Pset_{ONE<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omegat_set_{ONE<RealT>};
-        ScalarT wref_set_{ONE<RealT>};
-        ScalarT pord_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

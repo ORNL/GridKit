@@ -73,15 +73,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`ipcmd`   | Input  | Unknown | Active-current command
-`iqcmd`   | Input  | Unknown | Reactive-current command
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`ipcmd`   | Input  | Known | Active-current command
+`iqcmd`   | Input  | Known | Reactive-current command
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -186,7 +186,11 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`max`](../../../../Commo
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command on system base} \\
+  I_q^\mathrm{cmd} &\leftarrow \text{state reactive-current command on system base}
 \end{aligned}
 ```
 
@@ -196,38 +200,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
+  V_M &\leftarrow E_C \\
   s_q^{\max} &\leftarrow \begin{cases} 1 & Q^\mathrm{br} > 0 \land R_q^{\max} > 0 \\ 0 & \text{otherwise} \end{cases} \\
   s_q^{\min} &\leftarrow \begin{cases} 1 & Q^\mathrm{br} < 0 \land R_q^{\min} < 0 \\ 0 & \text{otherwise} \end{cases} \\
-  V_M &\leftarrow E_C \\
   I_d &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C} \\
+  I_{td} &\leftarrow I_d \\
   I_q &\leftarrow -\dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
-  I_d^{\max} &\leftarrow s_\mathrm{DQ} I^{\max} + (1 - s_\mathrm{DQ})\text{sqrtramp}\left((I^{\max} - I_q)(I^{\max} + I_q)\right) \\
-  I_q^{\max} &\leftarrow (1 - s_\mathrm{DQ}) I^{\max} + s_\mathrm{DQ}\text{sqrtramp}\left((I^{\max} - I_d)(I^{\max} + I_d)\right) \\
-  I_{td} &\leftarrow \text{clamp}^{-1}(I_d;\, -I_d^{\max}, I_d^{\max}) \\
-  I_{tq} &\leftarrow \text{clamp}^{-1}(I_q;\, -I_q^{\max}, I_q^{\max}) \\
-  E_d &\leftarrow E_C + R_e I_{td} - X_e I_{tq} \\
-  E_q &\leftarrow R_e I_{tq} + X_e I_{td} \\
+  I_{tq} &\leftarrow I_q \\
+  k_R &\leftarrow 1 + s_R\left[\text{max}(V_M, V_M^{\min}) - 1\right] \\
   x_P &\leftarrow k_R I_{td} \\
-  I_Q &\leftarrow -I_{tq}
+  I_P &\leftarrow \dfrac{x_P}{k_R} \\
+  I_Q &\leftarrow -I_{tq} \\
+  E_d &\leftarrow E_C + R_e I_P + X_e I_Q \\
+  E_q &\leftarrow X_e I_P - R_e I_Q
 \end{aligned}
 ```
-
-Initialization rejects a terminal current magnitude of at least $I^{\max}$ on
-component base.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_{td}}{k_\mathrm{base}} \\
-  I_q^\mathrm{cmd} &\leftarrow \dfrac{I_Q}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

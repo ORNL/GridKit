@@ -229,8 +229,9 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -241,26 +242,41 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   c_1 &\leftarrow \text{clamp}(\omega;\, V_\mathrm{SI1}^{\min}, V_\mathrm{SI1}^{\max}) \\
-  c_2 &\leftarrow \text{clamp}(k_\mathrm{base} P_\mathrm{e};\, V_\mathrm{SI2}^{\min}, V_\mathrm{SI2}^{\max}) \\
   x_1 &\leftarrow c_1 \\
-  x_2 &\leftarrow c_1 - s_{W1} x_1 \\
-  x_3 &\leftarrow (1 - s_{W2}) x_2 \\
+  v_1 &\leftarrow c_1 - s_{W1} x_1 \\
+  x_2 &\leftarrow v_1 \\
+  v_2 &\leftarrow v_1 - s_{W2} x_2 \\
+  x_3 &\leftarrow v_2 \\
+  c_2 &\leftarrow \text{clamp}(k_\mathrm{base} P_\mathrm{e};\, V_\mathrm{SI2}^{\min}, V_\mathrm{SI2}^{\max}) \\
   x_4 &\leftarrow c_2 \\
-  x_5 &\leftarrow c_2 - s_{W3} x_4 \\
-  x_6 &\leftarrow K_{S2}(1 - s_{W4}) x_5 \\
-  V_\mathrm{RT} &\leftarrow x_3 + K_{S3} x_6 \\
-  x_9, \dots, x_{18} &\leftarrow V_\mathrm{RT} \\
-  x_7 &\leftarrow K_{S1}(V_\mathrm{RT} - x_6) \\
-  x_8, x_{19}, x_{20} &\leftarrow x_7 \\
-  x_{21} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  g_P &\leftarrow 1 + s_P\left[\text{above}(x_{21};\, P^\mathrm{on}) - 1\right] \\
-  V_\mathrm{ss} &\leftarrow g_P\,\text{clamp}(x_7;\, V_\mathrm{ST}^{\min}, V_\mathrm{ST}^{\max})
+  v_3 &\leftarrow c_2 - s_{W3} x_4 \\
+  x_5 &\leftarrow v_3 \\
+  v_4 &\leftarrow v_3 - s_{W4} x_5 \\
+  x_6 &\leftarrow K_{S2} v_4 \\
+  w_0 &\leftarrow x_3 + K_{S3} x_6 \\
+  x_9 &\leftarrow w_0 \\
+  w_k &\leftarrow x_{8+k} + r_k(w_{k-1} - x_{8+k}) \quad k = 1, \dots, 10 \\
+  x_{10} &\leftarrow w_1 \\
+  x_{11} &\leftarrow w_2 \\
+  x_{12} &\leftarrow w_3 \\
+  x_{13} &\leftarrow w_4 \\
+  x_{14} &\leftarrow w_5 \\
+  x_{15} &\leftarrow w_6 \\
+  x_{16} &\leftarrow w_7 \\
+  x_{17} &\leftarrow w_8 \\
+  x_{18} &\leftarrow w_9 \\
+  V_\mathrm{RT} &\leftarrow w_{10} \\
+  v_5 &\leftarrow K_{S1}(V_\mathrm{RT} - x_6) \\
+  x_7 &\leftarrow v_5 \\
+  v_6 &\leftarrow x_7 \\
+  x_8 &\leftarrow v_6 \\
+  v_7 &\leftarrow x_8 \\
+  x_{20} &\leftarrow v_7 \\
+  v_8 &\leftarrow x_{20} \\
+  x_{19} &\leftarrow v_8 \\
+  x_{21} &\leftarrow k_\mathrm{base} P_\mathrm{e}
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

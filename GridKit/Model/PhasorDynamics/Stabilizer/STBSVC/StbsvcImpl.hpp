@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the STBSVC configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -126,9 +124,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::initialize()
@@ -140,8 +138,7 @@ namespace GridKit
         const auto X5  = static_cast<size_t>(StbsvcInternalVariables::X5);
         const auto VSS = static_cast<size_t>(StbsvcInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Stbsvc: cannot initialize with invalid configuration\n";
           return 1;
@@ -149,39 +146,21 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          input1_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT input1{input1_};
+        const ScalarT input2{input2_};
 
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          input2_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT input1 = static_cast<RealT>(input1_set_);
-        const RealT input2 = static_cast<RealT>(input2_set_);
-
-        ret = std::isfinite(input1) && std::isfinite(input2);
-        if (!ret)
-        {
-          Log::error() << "Stbsvc: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x1  = Ks1_ * input1;
-        const RealT x2  = x1;
-        const RealT x3  = Ks2_ * input2;
-        const RealT x4  = x3;
-        const RealT x5  = x2 + x4;
-        const RealT vss = Math::clamp(Ks3_ * KW_ * (x5 - wo_on_ * x5), -Vscs_, Vscs_);
+        const ScalarT x1 = Ks1_ * input1;
+        const ScalarT x3 = Ks2_ * input2;
 
         y[X1]  = x1;
-        y[X2]  = x2;
+        y[X2]  = x1;
         y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[VSS] = vss;
+        y[X4]  = x3;
+        y[X5]  = x1 + x3;
+        y[VSS] = output_;
+
+        ports_.in.template get<StbsvcSignalInputs::input1>().writeValue(ScalarT{input1_});
+        ports_.in.template get<StbsvcSignalInputs::input2>().writeValue(ScalarT{input2_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -227,7 +206,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Stbsvc<scalar_type, index_type>::setSignalIndices()
@@ -235,15 +214,8 @@ namespace GridKit
         const auto INPUT1 = static_cast<size_t>(StbsvcExternalVariables::INPUT1);
         const auto INPUT2 = static_cast<size_t>(StbsvcExternalVariables::INPUT2);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          ws_indices_[INPUT1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          ws_indices_[INPUT2] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT1] = ports_.in.template get<StbsvcSignalInputs::input1>().signalVariableIndex();
+        ws_indices_[INPUT2] = ports_.in.template get<StbsvcSignalInputs::input2>().signalVariableIndex();
 
         return 0;
       }
@@ -259,17 +231,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT1] = input1_set_;
-        ws[INPUT2] = input2_set_;
-
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input1>())
-        {
-          ws[INPUT1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<StbsvcSignalInputs::input2>())
-        {
-          ws[INPUT2] = port.readSignal();
-        }
+        ws[INPUT1] = ports_.in.template get<StbsvcSignalInputs::input1>().readSignal();
+        ws[INPUT2] = ports_.in.template get<StbsvcSignalInputs::input2>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -351,7 +314,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -360,9 +323,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Stbsvc<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Stbsvc");
+        const Model::InitialValueReader initial_values(data, "Stbsvc");
+        const Model::ParameterReader    reader(data, "Stbsvc");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input1_ = initial_values.readReal(InitialValue::input1).value_or(input1_);
+        input2_ = initial_values.readReal(InitialValue::input2).value_or(input2_);
 
         Ks1_  = reader.readReal(Params::Ks1).value_or(Ks1_);
         Ts7_  = reader.readNonNegative(Params::Ts7).value_or(Ts7_);

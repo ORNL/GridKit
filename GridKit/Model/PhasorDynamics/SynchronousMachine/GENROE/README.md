@@ -76,16 +76,16 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-------------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`pmech` | Input  | Unknown | Mechanical power input
-`efd`   | Input  | Unknown | Field-voltage input
-`speed` | Output | Known   | Machine speed deviation
-`ifd`   | Output | Known   | Machine field current
-`pelec` | Output | Known   | Electrical power output
-`ir`    | Output | Known   | Terminal-current real component
-`ii`    | Output | Known   | Terminal-current imaginary component
+Name    | Port   | Init  | Description
+--------|--------|-------|-------------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`pmech` | Input  | Known | Mechanical power input
+`efd`   | Input  | Known | Field-voltage input
+`speed` | Output | Known | Machine speed deviation
+`ifd`   | Output | Known | Machine field current
+`pelec` | Output | Known | Electrical power output
+`ir`    | Output | Known | Terminal-current real component
+`ii`    | Output | Known | Terminal-current imaginary component
 
 ## Model Variables
 
@@ -189,7 +189,12 @@ $E_\mathrm{fd}$ | [p.u.] | Field-voltage input                   | Signal port `
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power input on system base} \\
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage input}
 \end{aligned}
 ```
 
@@ -204,33 +209,18 @@ All internal derivatives initialize to zero.
   k_\mathrm{sat} &\leftarrow S_{10}(\psi'')^{n_\mathrm{sat}} \\
   X_q^\mathrm{s} &\leftarrow X''_d + \dfrac{X_q - X''_d}{1 + X_{qd}k_\mathrm{sat}} \\
   \delta &\leftarrow \arg\left(V_r + \mathrm{j}V_i + (R_\mathrm{a} + \mathrm{j}X_q^\mathrm{s})I^\mathrm{m}\right) \\
-  \omega &\leftarrow 0 \\
   I_d &\leftarrow k_\mathrm{base}(I_r\sin\delta - I_i\cos\delta) \\
   I_q &\leftarrow k_\mathrm{base}(I_r\cos\delta + I_i\sin\delta) \\
   V_q^\mathrm{t} &\leftarrow V_r\cos\delta + V_i\sin\delta \\
   \psi''_d &\leftarrow V_q^\mathrm{t} + R_\mathrm{a}I_q + X''_d I_d \\
   \psi''_q &\leftarrow -\dfrac{X_q - X''_d}{1 + X_{qd}k_\mathrm{sat}} I_q \\
+  T_\mathrm{e} &\leftarrow \psi''_d I_q - \psi''_q I_d \\
   \psi'_d &\leftarrow \psi''_d - (X''_d - X_\ell)I_d \\
   E'_q &\leftarrow \psi'_d + X_{d2}I_d \\
   E'_d &\leftarrow X_{q1}I_q + X_{qd}\psi''_q k_\mathrm{sat} \\
-  \psi'_q &\leftarrow E'_d + X_{q2}I_q \\
-  T_\mathrm{e} &\leftarrow \psi''_d I_q - \psi''_q I_d \\
-  I_\mathrm{fd} &\leftarrow E'_q + X_{d1}I_d + \psi''_d k_\mathrm{sat} \\
-  P_\mathrm{e} &\leftarrow V_r I_r + V_i I_i
+  \psi'_q &\leftarrow E'_d + X_{q2}I_q
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}} T_\mathrm{e} \\
-  E_\mathrm{fd} &\leftarrow I_\mathrm{fd}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

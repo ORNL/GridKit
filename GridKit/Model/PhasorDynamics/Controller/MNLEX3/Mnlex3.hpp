@@ -128,6 +128,10 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT vuel_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Kf2_{ZERO<RealT>};
         RealT Tf2_{ONE<RealT>};
@@ -136,11 +140,6 @@ namespace GridKit
         RealT Melmax_{static_cast<RealT>(0.2)};
         RealT Qo_{static_cast<RealT>(-0.4)};
         RealT B_{static_cast<RealT>(0.2)};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT efd_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

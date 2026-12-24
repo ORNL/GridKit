@@ -10,8 +10,6 @@ turbine mass and a generator mass on a flexible shaft. It also covers WT2T.
 - `Damp` acts in the one-mass model only, as in Fig. 1.
 - WT2T has the same parameters without `Trate`; `Trate` is then the rating of
   the generator.
-- The generator sets the initial speed through `speedg` and must initialize
-  first.
 - The generator angle ramps while the generator speed differs from its initial
   value; no other equation uses it.
 
@@ -63,12 +61,12 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|---------------------------
-`pmech`  | Input  | Unknown | Mechanical power
-`pelec`  | Input  | Known   | Electrical power; required
-`speedt` | Output | Known   | Turbine speed deviation
-`speedg` | Output | Known   | Generator speed deviation
+Name     | Port   | Init  | Description
+---------|--------|-------|---------------------------
+`pmech`  | Input  | Known | Mechanical power
+`pelec`  | Input  | Known | Electrical power; required
+`speedt` | Output | Known | Turbine speed deviation
+`speedg` | Output | Known | Generator speed deviation
 
 ## Model Variables
 
@@ -139,8 +137,10 @@ None.
 
 ```math
 \begin{aligned}
-  \omega_g &\leftarrow \text{generator speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  \omega_t &\leftarrow \text{state turbine speed deviation} \\
+  \omega_g &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power on system base} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base}
 \end{aligned}
 ```
 
@@ -151,26 +151,11 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   \omega_0 &\leftarrow \omega_g \\
-  \omega_t &\leftarrow \omega_g \\
-  P_\mathrm{load} &\leftarrow k_\mathrm{base}P_\mathrm{e} + D_1\omega_g \\
-  T_\mathrm{load} &\leftarrow \dfrac{P_\mathrm{load}}{1 + \omega_g} \\
+  T_\mathrm{load} &\leftarrow \dfrac{1}{1 + \omega_g}(k_\mathrm{base}P_\mathrm{e} + D_1\omega_g) \\
   \theta_\mathrm{shaft} &\leftarrow \begin{cases} \dfrac{\omega_\mathrm{base}}{K_\mathrm{shaft}}T_\mathrm{load} & s_2 = 1 \\ 0 & s_2 = 0 \end{cases} \\
   \delta_g &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $\omega_g \le -1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \dfrac{P_\mathrm{load}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

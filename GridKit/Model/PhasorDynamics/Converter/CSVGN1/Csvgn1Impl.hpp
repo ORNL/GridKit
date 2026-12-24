@@ -116,8 +116,6 @@ namespace GridKit
       /**
        * @brief Validate the CSVGN1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -147,9 +145,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Csvgn1<scalar_type, index_type>::initialize()
@@ -161,8 +159,7 @@ namespace GridKit
         const auto II  = static_cast<size_t>(Csvgn1InternalVariables::II);
         const auto QBR = static_cast<size_t>(Csvgn1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Csvgn1: cannot initialize with invalid configuration\n";
           return 1;
@@ -170,65 +167,22 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT verr = K_ * (ec - vref - vs);
+        const ScalarT y2   = Math::clamp(verr, Vmin_, Vmax_);
 
-        const RealT vs = static_cast<RealT>(vs_set_);
+        y[X1]  = verr;
+        y[X2]  = verr;
+        y[X3]  = std::clamp(static_cast<RealT>(y2), rmin_, ONE<RealT>);
+        y[IR]  = ir_;
+        y[II]  = ii_;
+        y[QBR] = qbranch_;
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Csvgn1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Csvgn1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Csvgn1: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT x3  = Bc_ - this->toComponentBase(qbr) / (ec * ec);
-
-        ret = x3 > rmin_ && x3 < ONE<RealT> && x3 > Vmin_ && x3 < Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Csvgn1: initial reactor susceptance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1 = inverseClamp(x3, Vmin_, Vmax_);
-        const RealT x2 = x1;
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[QBR] = qbr;
-
-        vref_set_ = ec - vs - x1 / K_;
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Csvgn1SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Csvgn1SignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -270,7 +224,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Csvgn1<scalar_type, index_type>::setSignalIndices()
@@ -278,15 +232,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(Csvgn1ExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(Csvgn1ExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Csvgn1SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Csvgn1SignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -302,17 +249,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Csvgn1SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Csvgn1SignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Csvgn1SignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -434,24 +372,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Csvgn1<scalar_type, index_type>::RealT Csvgn1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -466,8 +387,12 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Csvgn1");
         const Model::ParameterReader    reader(data, "Csvgn1");
 
-        ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         K_     = reader.readReal(Params::K).value_or(K_);
         T1_    = reader.readNonNegative(Params::T1).value_or(T1_);
@@ -537,7 +462,6 @@ namespace GridKit
 
         Bc_   = CBase_ / mva_;
         rmin_ = Rmin_ / mva_;
-        Ptol_ = static_cast<RealT>(1.0e-6);
       }
 
       template <typename scalar_type, typename index_type>

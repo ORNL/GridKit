@@ -19,8 +19,9 @@ fraction that follows the terminal voltage.
   reconnection through the [logistic
   function](../../../../CommonMath.md#logistic-function) $\sigma$.
 - Motor starting (`Tnom`) is not modeled.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and motor reactive power.
+- The state file gives the shunt susceptance `bsh` and the initial `speed`.
+  $B_\mathrm{sh}$ supplies the difference between the initial and motor
+  reactive power.
 
 ## Block Diagram
 
@@ -206,8 +207,10 @@ Functions: [`linseg`](../../../../CommonMath.md#linear-segment).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state speed deviation} \\
+  B_\mathrm{sh} &\leftarrow \text{state shunt susceptance on component base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -219,21 +222,21 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   V_\mathrm{m} &\leftarrow E_C \\
   \phi &\leftarrow \text{linseg}(V_\mathrm{m};\, V_\mathrm{2off}, V_\mathrm{1off}, 1) \\
-  P_\mathrm{init} &\leftarrow -\dfrac{k_\mathrm{base}}{\phi}(V_r I_r + V_i I_i) \\
-  s &\leftarrow \text{smallest root of } V_r I_{\mathrm{m},r} + V_i I_{\mathrm{m},i} = P_\mathrm{init} \text{ with zero flux derivatives} \\
-  \omega &\leftarrow -s \\
-  E'_r, E'_i, E_{\mathrm{k},r}, E_{\mathrm{k},i}, I_{\mathrm{m},r}, I_{\mathrm{m},i} &\leftarrow \text{steady-state solution at } s \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[V_i I_{\mathrm{m},r} - V_r I_{\mathrm{m},i} + \dfrac{k_\mathrm{base}}{\phi}(V_i I_r - V_r I_i)\right] \\
+  a &\leftarrow \tau_2\omega \\
+  I_{\mathrm{m},i} &\leftarrow -B_\mathrm{sh}V_r - \dfrac{k_\mathrm{base}}{\phi}I_i \\
+  I_{\mathrm{m},r} &\leftarrow B_\mathrm{sh}V_i - \dfrac{k_\mathrm{base}}{\phi}I_r \\
+  E''_i &\leftarrow \dfrac{1}{f}(V_i - R_\mathrm{a}I_{\mathrm{m},i} - X'' I_{\mathrm{m},r}) \\
+  n_i &\leftarrow E''_i + c_1\Delta X' I_{\mathrm{m},r} \\
+  E''_r &\leftarrow \dfrac{1}{f}(V_r - R_\mathrm{a}I_{\mathrm{m},r} + X'' I_{\mathrm{m},i}) \\
+  n_r &\leftarrow E''_r - c_1\Delta X' I_{\mathrm{m},i} \\
+  E_{\mathrm{k},i} &\leftarrow \dfrac{n_i + c_1 a n_r}{1 + c_1^2 a^2} \\
+  E_{\mathrm{k},r} &\leftarrow \dfrac{n_r - c_1 a n_i}{1 + c_1^2 a^2} \\
+  E'_i &\leftarrow E_{\mathrm{k},i} - a E_{\mathrm{k},r} - \Delta X' I_{\mathrm{m},r} \\
+  E'_r &\leftarrow E_{\mathrm{k},r} + a E_{\mathrm{k},i} + \Delta X' I_{\mathrm{m},i} \\
+  T_\mathrm{e} &\leftarrow E''_r I_{\mathrm{m},r} + E''_i I_{\mathrm{m},i} \\
   T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{(1 + \omega)^{E_\mathrm{trq}}}
 \end{aligned}
 ```
-
-Initialization rejects an active power at or below the no-load loss or above
-the pull-out power, and $E_C \le V_\mathrm{1off}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

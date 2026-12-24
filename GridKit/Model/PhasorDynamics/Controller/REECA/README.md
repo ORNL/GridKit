@@ -132,17 +132,17 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`speed`  | Input  | Known   | Generator speed deviation
-`pe`     | Input  | Known   | Active power of the converter; required
-`qgen`   | Input  | Known   | Reactive power of the converter; required
-`qext`   | Input  | Unknown | Reactive-power reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`pref`   | Input  | Unknown | Active-power reference
-`iqcmd`  | Output | Known   | Reactive-current command output; required
-`ipcmd`  | Output | Known   | Active-current command output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`speed`  | Input  | Known | Generator speed deviation
+`pe`     | Input  | Known | Active power of the converter; required
+`qgen`   | Input  | Known | Reactive power of the converter; required
+`qext`   | Input  | Known | Reactive-power reference
+`pfaref` | Input  | Known | Power-factor angle reference
+`pref`   | Input  | Known | Active-power reference
+`iqcmd`  | Output | Known | Reactive-current command output; required
+`ipcmd`  | Output | Known | Active-current command output; required
 
 ## Model Variables
 
@@ -260,11 +260,14 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_\mathrm{q}^\mathrm{cmd} &\leftarrow \text{reactive-current command} \\
-  I_\mathrm{p}^\mathrm{cmd} &\leftarrow \text{active-current command} \\
-  \omega &\leftarrow \text{generator speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{active power of the converter} \\
-  Q_\mathrm{gen} &\leftarrow \text{reactive power of the converter}
+  I_\mathrm{q}^\mathrm{cmd} &\leftarrow \text{state reactive-current command} \\
+  I_\mathrm{p}^\mathrm{cmd} &\leftarrow \text{state active-current command} \\
+  \omega &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state active power of the converter on system base} \\
+  Q_\mathrm{gen} &\leftarrow \text{state reactive power of the converter on system base} \\
+  Q_\mathrm{ext} &\leftarrow \text{state reactive-power reference} \\
+  \phi_\mathrm{pf}^\mathrm{ref} &\leftarrow \text{state power-factor angle reference} \\
+  P_\mathrm{ref} &\leftarrow \text{state active-power reference on system base}
 \end{aligned}
 ```
 
@@ -278,6 +281,7 @@ All internal derivatives initialize to zero.
   P_\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   V_\mathrm{ref0} &\leftarrow E_C \quad \text{if } V_\mathrm{ref0} = 0 \\
   I_\mathrm{qv} &\leftarrow \text{clamp}\left(K_\mathrm{qv}\,\text{deadband2}(V_\mathrm{ref0} - V_\mathrm{meas};\, D_\mathrm{bd1}, D_\mathrm{bd2});\, I_\mathrm{qinj}^{\min}, I_\mathrm{qinj}^{\max}\right) \\
+  s_\mathrm{dip} &\leftarrow \text{outside}(E_C;\, V_\mathrm{dip}, V_\mathrm{up}) \\
   I_\mathrm{qinj} &\leftarrow s_\mathrm{dip}I_\mathrm{qv} \\
   I_\mathrm{h} &\leftarrow s_\mathrm{PQ}k_\mathrm{base}I_\mathrm{p}^\mathrm{cmd} + (1 - s_\mathrm{PQ})k_\mathrm{base}I_\mathrm{q}^\mathrm{cmd} \\
   I_\mathrm{circ} &\leftarrow \text{sqrtramp}\left((I^{\max} - I_\mathrm{h})(I^{\max} + I_\mathrm{h})\right) \\
@@ -285,38 +289,22 @@ All internal derivatives initialize to zero.
   I_\mathrm{p}^\mathrm{VDL} &\leftarrow I_{\mathrm{p},1}^{\max} + \sum_{k=1}^{3} \text{linseg}\left(V_\mathrm{meas};\, V_{\mathrm{p},k}, V_{\mathrm{p},k+1}, I_{\mathrm{p},k+1}^{\max} - I_{\mathrm{p},k}^{\max}\right) \\
   I_\mathrm{q}^{\max} &\leftarrow \text{min}\left(s_\mathrm{PQ}I_\mathrm{circ} + (1 - s_\mathrm{PQ})I^{\max}, I_\mathrm{q}^\mathrm{VDL}\right) \\
   I_\mathrm{p}^{\max} &\leftarrow \text{min}\left(s_\mathrm{PQ}I^{\max} + (1 - s_\mathrm{PQ})I_\mathrm{circ}, I_\mathrm{p}^\mathrm{VDL}\right) \\
-  I_\mathrm{q}^\mathrm{raw} &\leftarrow \text{clamp}^{-1}(k_\mathrm{base}I_\mathrm{q}^\mathrm{cmd};\, -I_\mathrm{q}^{\max}, I_\mathrm{q}^{\max}) \\
-  P_\mathrm{ord} &\leftarrow V_\mathrm{meas}^\mathrm{safe}\,\text{clamp}^{-1}(k_\mathrm{base}I_\mathrm{p}^\mathrm{cmd};\, 0, I_\mathrm{p}^{\max}) \\
+  Q_\mathrm{ref} &\leftarrow s_\mathrm{pf}P_\mathrm{meas}\tan\phi_\mathrm{pf}^\mathrm{ref} + (1 - s_\mathrm{pf})\left[s_\mathrm{dir} + (1 - s_\mathrm{dir})k_\mathrm{base}\right]Q_\mathrm{ext} \\
+  I_\mathrm{q}^\mathrm{raw} &\leftarrow k_\mathrm{base}I_\mathrm{q}^\mathrm{cmd} \\
+  V_\mathrm{meas}^\mathrm{safe} &\leftarrow \text{max}(V_\mathrm{meas}, V_\mathrm{div}) \\
+  P_\mathrm{ord} &\leftarrow V_\mathrm{meas}^\mathrm{safe}\,k_\mathrm{base}I_\mathrm{p}^\mathrm{cmd} \\
   I_\mathrm{q}^\mathrm{ctl} &\leftarrow I_\mathrm{q}^\mathrm{raw} - I_\mathrm{qinj} \\
-  Q_\mathrm{ref} &\leftarrow \begin{cases} V_\mathrm{meas}^\mathrm{safe}I_\mathrm{q}^\mathrm{ctl} & s_Q = 0 \\ \text{clamp}^{-1}(V_\mathrm{meas};\, V^{\min}, V^{\max}) - V_\mathrm{ref1} & s_\mathrm{dir} = 1 \\ \text{clamp}^{-1}(k_\mathrm{base}Q_\mathrm{gen};\, Q^{\min}, Q^{\max}) & s_{QV} = 1 \end{cases} \\
   Q_V &\leftarrow (1 - s_Q)I_\mathrm{q}^\mathrm{ctl} \\
-  x_\mathrm{PIQ} &\leftarrow \begin{cases} \text{clamp}^{-1}(V_\mathrm{meas};\, V^{\min}, V^{\max}) & s_{QV} = 1 \\ \text{clamp}(V_\mathrm{meas};\, V^{\min}, V^{\max}) & s_{QV} = 0 \end{cases} \\
-  x_\mathrm{PIV} &\leftarrow s_Q\,\text{clamp}^{-1}(I_\mathrm{q}^\mathrm{ctl};\, -I_\mathrm{q}^{\max}, I_\mathrm{q}^{\max}) \\
-  V_\mathrm{PIQ} &\leftarrow \text{clamp}(x_\mathrm{PIQ};\, V^{\min}, V^{\max}) \\
-  I_\mathrm{qbase} &\leftarrow \text{clamp}(x_\mathrm{PIV};\, -I_\mathrm{q}^{\max}, I_\mathrm{q}^{\max}) \\
-  k_P &\leftarrow 1 + s_P\omega
+  x_\mathrm{PIQ} &\leftarrow \begin{cases} V_\mathrm{meas} & s_{QV} = 1 \\ \text{clamp}(V_\mathrm{meas};\, V^{\min}, V^{\max}) & s_{QV} = 0 \end{cases} \\
+  e_Q &\leftarrow s_{QV}\left[\text{clamp}(Q_\mathrm{ref};\, Q^{\min}, Q^{\max}) - k_\mathrm{base}Q_\mathrm{gen}\right] \\
+  u_Q &\leftarrow K_\mathrm{qp}e_Q + x_\mathrm{PIQ} \\
+  V_\mathrm{PIQ} &\leftarrow \text{clamp}(u_Q;\, V^{\min}, V^{\max}) \\
+  x_\mathrm{PIV} &\leftarrow s_Q\,I_\mathrm{q}^\mathrm{ctl} \\
+  e_\mathrm{PIV} &\leftarrow s_{QV}V_\mathrm{PIQ} + s_\mathrm{dir}\,\text{clamp}(Q_\mathrm{ref} + V_\mathrm{ref1};\, V^{\min}, V^{\max}) - s_Q V_\mathrm{meas} \\
+  u_V &\leftarrow K_\mathrm{vp}e_\mathrm{PIV} + x_\mathrm{PIV} \\
+  I_\mathrm{qbase} &\leftarrow \text{clamp}(u_V;\, -I_\mathrm{q}^{\max}, I_\mathrm{q}^{\max})
 \end{aligned}
 ```
-
-Initialization rejects a current command at or beyond its limit,
-$P_\mathrm{ord}$ outside $[P^{\min}, P^{\max}]$, $V_\mathrm{meas}$ outside
-$(V^{\min}, V^{\max})$ or $|I_\mathrm{q}^\mathrm{ctl}|$ at or above
-$I_\mathrm{q}^{\max}$ with $s_Q = 1$, $Q_\mathrm{gen}$ outside $(Q^{\min},
-Q^{\max})$ with $s_{QV} = 1$, zero $P_\mathrm{e}$ with $s_\mathrm{pf} = 1$ and
-nonzero $Q_\mathrm{ref}$, and nonpositive $k_P$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  Q_\mathrm{ext} &\leftarrow \dfrac{Q_\mathrm{ref}}{s_\mathrm{dir} + (1 - s_\mathrm{dir})k_\mathrm{base}} \\
-  \phi_\mathrm{pf}^\mathrm{ref} &\leftarrow \arctan\dfrac{Q_\mathrm{ref}}{P_\mathrm{meas}} \\
-  P_\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}k_P}\left[P_\mathrm{ord} + T_\mathrm{pord}\,\text{clamp}^{-1}(0;\, R_P^{\min}, R_P^{\max})\right]
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

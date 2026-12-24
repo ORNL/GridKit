@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the OEL3C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -134,9 +132,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::initialize()
@@ -146,8 +144,7 @@ namespace GridKit
         const auto EF    = static_cast<size_t>(Oel3cInternalVariables::EF);
         const auto VOEL  = static_cast<size_t>(Oel3cInternalVariables::VOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel3c: cannot initialize with invalid configuration\n";
           return 1;
@@ -155,52 +152,24 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ifd{ifd_};
+        const ScalarT efd{efd_};
+        const ScalarT vfe{vfe_};
 
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          vfe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT efd = static_cast<RealT>(efd_set_);
-        const RealT vfe = static_cast<RealT>(vfe_set_);
-
-        ret = std::isfinite(ifd) && std::isfinite(efd) && std::isfinite(vfe);
-        if (!ret)
-        {
-          Log::error() << "Oel3c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT xtf = Kscale_ * (ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe);
-        const RealT ef  = Koel_ * static_cast<RealT>(powerK1(static_cast<ScalarT>(ITFpu_)) - powerK1(static_cast<ScalarT>(xtf)));
-
-        ret = ef > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel3c: initial field signal is at or above the pickup level\n";
-          return 1;
-        }
+        const ScalarT uf  = ifd_on_ * ifd + efd_on_ * efd + vfe_on_ * vfe;
+        const ScalarT xtf = Kscale_ * uf;
 
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        const RealT vioel  = VOELmax1_ + closed;
-        const RealT vi     = vioel + cap_on_ * (Math::min(vioel, VOELmax1_) - vioel);
-        const RealT voel   = Math::clamp(vi, VOELmin2_, VOELmax2_);
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
         y[XTF]   = xtf;
-        y[VIOEL] = vioel;
-        y[EF]    = ef;
-        y[VOEL]  = voel;
+        y[VIOEL] = VOELmax1_ + closed;
+        y[EF]    = Koel_ * (powerK1(static_cast<ScalarT>(ITFpu_)) - powerK1(xtf));
+        y[VOEL]  = voel_;
+
+        ports_.in.template get<Oel3cSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Oel3cSignalInputs::efd>().writeValue(ScalarT{efd_});
+        ports_.in.template get<Oel3cSignalInputs::vfe>().writeValue(ScalarT{vfe_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -240,7 +209,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Oel3c<scalar_type, index_type>::setSignalIndices()
@@ -249,19 +218,9 @@ namespace GridKit
         const auto EFD = static_cast<size_t>(Oel3cExternalVariables::EFD);
         const auto VFE = static_cast<size_t>(Oel3cExternalVariables::VFE);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          ws_indices_[VFE] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD] = ports_.in.template get<Oel3cSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[EFD] = ports_.in.template get<Oel3cSignalInputs::efd>().signalVariableIndex();
+        ws_indices_[VFE] = ports_.in.template get<Oel3cSignalInputs::vfe>().signalVariableIndex();
 
         return 0;
       }
@@ -278,22 +237,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD] = ifd_set_;
-        ws[EFD] = efd_set_;
-        ws[VFE] = vfe_set_;
-
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel3cSignalInputs::vfe>())
-        {
-          ws[VFE] = port.readSignal();
-        }
+        ws[IFD] = ports_.in.template get<Oel3cSignalInputs::ifd>().readSignal();
+        ws[EFD] = ports_.in.template get<Oel3cSignalInputs::efd>().readSignal();
+        ws[VFE] = ports_.in.template get<Oel3cSignalInputs::vfe>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -381,7 +327,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -390,9 +336,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel3c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel3c");
+        const Model::InitialValueReader initial_values(data, "Oel3c");
+        const Model::ParameterReader    reader(data, "Oel3c");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vfe_  = initial_values.readReal(InitialValue::vfe).value_or(vfe_);
 
         OELInput_ = reader.readInteger(Params::OELInput).value_or(OELInput_);
         ITFpu_    = reader.readReal(Params::ITFpu).value_or(ITFpu_);

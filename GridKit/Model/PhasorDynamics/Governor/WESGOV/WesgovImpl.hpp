@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WESGOV configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -134,9 +132,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::initialize()
@@ -147,8 +145,7 @@ namespace GridKit
         const auto PT    = static_cast<size_t>(WesgovInternalVariables::PT);
         const auto PMECH = static_cast<size_t>(WesgovInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wesgov: cannot initialize with invalid configuration\n";
           return 1;
@@ -156,50 +153,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pt = this->toComponentBase(pmech);
+        const ScalarT ku = Kp_ * (pref + paux - Droop_ * pelec) - Math::deadband2(Kp_ * omega, Kp_ * dbL_, Kp_ * dbH_);
 
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Wesgov: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pt    = this->toComponentBase(pmech);
-        const RealT valve = pt;
-        const RealT xi    = pt;
-        const RealT pmeas = pelec;
-        const RealT udb   = Math::deadband2(Kp_ * omega, Kp_ * dbL_, Kp_ * dbH_);
-
-        y[PMEAS] = pmeas;
-        y[XI]    = xi;
-        y[VALVE] = valve;
+        y[PMEAS] = pelec;
+        y[XI]    = pt;
+        y[VALVE] = ku + pt;
         y[PT]    = pt;
+        y[PMECH] = pmech_;
 
-        pref_set_ = this->toSystemBase(Droop_ * pmeas + udb / Kp_ - paux);
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<WesgovSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<WesgovSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<WesgovSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<WesgovSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -243,7 +215,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wesgov<scalar_type, index_type>::setSignalIndices()
@@ -253,23 +225,10 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(WesgovExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(WesgovExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<WesgovSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<WesgovSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<WesgovSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<WesgovSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -287,27 +246,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<WesgovSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WesgovSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<WesgovSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<WesgovSignalInputs::pelec>().readSignal();
+        ws[PREF]  = ports_.in.template get<WesgovSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<WesgovSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -387,7 +329,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -396,9 +338,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wesgov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wesgov");
+        const Model::InitialValueReader initial_values(data, "Wesgov");
+        const Model::ParameterReader    reader(data, "Wesgov");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         DeltaTC_ = reader.readReal(Params::DeltaTC).value_or(DeltaTC_);
         DeltaTP_ = reader.readReal(Params::DeltaTP).value_or(DeltaTP_);

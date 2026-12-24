@@ -203,9 +203,10 @@ None.
 
 ```math
 \begin{aligned}
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0} \\
-  V_\mathrm{FE} &\leftarrow \text{exciter field-current signal or 0}
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage} \\
+  V_\mathrm{FE} &\leftarrow \text{state exciter field-current signal}
 \end{aligned}
 ```
 
@@ -215,29 +216,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  u_F &\leftarrow s_{\mathrm{in},0} I_\mathrm{fd} + s_{\mathrm{in},1} E_\mathrm{fd} + s_{\mathrm{in},2} V_\mathrm{FE} \\
   I_\mathrm{pu} &\leftarrow K_\mathrm{SCALE1} u_F \\
   V_\mathrm{FE,f} &\leftarrow K_\mathrm{SCALE2} V_\mathrm{FE} \\
   x_\mathrm{LL} &\leftarrow I_\mathrm{pu} \\
   x_T &\leftarrow -0.01 \\
-  e_\mathrm{I} &\leftarrow I_\mathrm{ref1} + s_\mathrm{ref}(I_\mathrm{ref2} - I_\mathrm{ref1}) - K I_\mathrm{pu} \\
+  s_\mathrm{ref} &\leftarrow \sigma\left(k_T(x_T - I_\mathrm{FD}^{\lim})\right) \\
+  e_\mathrm{I} &\leftarrow I_\mathrm{ref1} + s_\mathrm{ref}(I_\mathrm{ref2} - I_\mathrm{ref1}) - K\,x_\mathrm{LL} \\
   x_\mathrm{PI} &\leftarrow \begin{cases} V_\mathrm{OEL}^{\max} + 0.01 - K_\mathrm{POEL} e_\mathrm{I} & K_\mathrm{IOEL} > 0 \\ 0 & K_\mathrm{IOEL} = 0 \end{cases} \\
+  u_\mathrm{PI} &\leftarrow x_\mathrm{PI} + K_\mathrm{POEL} e_\mathrm{I} \\
   V_\mathrm{PI} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{PI};\, V_\mathrm{OEL}^{\min}, V_\mathrm{OEL}^{\max}) \\
   x_\mathrm{V} &\leftarrow \begin{cases} V_\mathrm{VFE}^{\max} + 0.01 - K_\mathrm{PVFE} e_\mathrm{V} & K_\mathrm{IVFE} > 0 \text{ and } e_\mathrm{V} > 0 \\ V_\mathrm{VFE}^{\min} - 0.01 - K_\mathrm{PVFE} e_\mathrm{V} & K_\mathrm{IVFE} > 0 \text{ and } e_\mathrm{V} < 0 \\ 0 & \text{otherwise} \end{cases} \\
-  V_\mathrm{V} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{V};\, V_\mathrm{VFE}^{\min}, V_\mathrm{VFE}^{\max}) \\
-  V_\mathrm{oel} &\leftarrow V_\mathrm{free} + s_\mathrm{act}(V_\mathrm{PI} - V_\mathrm{free})
+  u_\mathrm{V} &\leftarrow x_\mathrm{V} + K_\mathrm{PVFE} e_\mathrm{V} \\
+  V_\mathrm{V} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{V};\, V_\mathrm{VFE}^{\min}, V_\mathrm{VFE}^{\max})
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects $I_\mathrm{pu}^{K_1}$ at or above $I_\mathrm{FDpu}$, $K
-I_\mathrm{pu}$ at or above $I_\mathrm{ref1}$, and with `SW1` at 2 an exciter
-field current at or above $V_\mathrm{FEref}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

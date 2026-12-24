@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BASOEL2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -141,9 +139,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Basoel2<scalar_type, index_type>::initialize()
@@ -159,8 +157,7 @@ namespace GridKit
         const auto VTOP = static_cast<size_t>(Basoel2InternalVariables::VTOP);
         const auto VOEL = static_cast<size_t>(Basoel2InternalVariables::VOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Basoel2: cannot initialize with invalid configuration\n";
           return 1;
@@ -168,75 +165,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vfe{vfe_};
+        const ScalarT freq{freq_};
+        const ScalarT vref{vref_};
 
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::efd>())
-        {
-          efd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT uf = efd_on_ * efd + ifd_on_ * ifd + vfe_on_ * vfe;
 
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vfe>())
-        {
-          vfe_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vref>())
-        {
-          vref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT efd  = static_cast<RealT>(efd_set_);
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vfe  = static_cast<RealT>(vfe_set_);
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vref = static_cast<RealT>(vref_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(efd) && std::isfinite(ifd) && std::isfinite(vfe) && std::isfinite(freq) && std::isfinite(vref);
-        if (!ret)
-        {
-          Log::error() << "Basoel2: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Basoel2: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT oels = efd_on_ * efd + ifd_on_ * ifd + vfe_on_ * vfe;
-
-        ret = oel_on_ == ZERO<RealT> || oels < static_cast<RealT>(0.998) * OEL3_;
-        if (!ret)
-        {
-          Log::error() << "Basoel2: initial field signal is at or above the continuous level\n";
-          return 1;
-        }
-
-        const RealT fs     = freq;
-        const RealT vtf    = ec;
-        const RealT vtop   = vref;
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(0.01);
-        const RealT lim1   = Math::sigmoid(sharp_ * (oels - DROP_ * OEL1_));
-        const RealT lim2   = Math::sigmoid(sharp_ * (oels - DROP_ * OEL2_));
-        const RealT lim3   = Math::sigmoid(sharp_ * (oels - DROP_ * OEL3_));
+        const ScalarT closed{static_cast<RealT>(0.01)};
+        const ScalarT lim1 = Math::sigmoid(sharp_ * (uf - DROP_ * OEL1_));
+        const ScalarT lim2 = Math::sigmoid(sharp_ * (uf - DROP_ * OEL2_));
+        const ScalarT lim3 = Math::sigmoid(sharp_ * (uf - DROP_ * OEL3_));
 
         // Only a disabled limiter can start above a level
-        RealT timer1 = -closed;
-        RealT timer2 = -closed;
-        RealT timer3 = -closed;
+        ScalarT timer1 = -closed;
+        ScalarT timer2 = -closed;
+        ScalarT timer3 = -closed;
         if (lim1 > HALF<RealT>)
         {
           timer1 = TWO<RealT> + closed;
@@ -249,40 +196,39 @@ namespace GridKit
         {
           timer3 = TWO<RealT> + closed;
         }
-        const RealT x1       = timer1;
-        const RealT x2       = timer2;
-        const RealT x3       = timer3;
-        const RealT ref2     = OEL1_ + Math::sigmoid(sharp_ * (x2 - static_cast<RealT>(0.99))) * (OEL2_ - OEL1_);
-        const RealT iref     = ref2 + Math::sigmoid(sharp_ * (x3 - static_cast<RealT>(0.99))) * (OEL3_ - ref2);
-        const RealT ef       = Kp_ * (oels - iref);
-        RealT       integral = ZERO<RealT>;
+
+        const ScalarT act3{Math::sigmoid(sharp_ * (timer3 - static_cast<RealT>(0.99)))};
+        const ScalarT act2{Math::sigmoid(sharp_ * (timer2 - static_cast<RealT>(0.99)))};
+        const ScalarT ref2 = OEL1_ + act2 * (OEL2_ - OEL1_);
+        const ScalarT iref = ref2 + act3 * (OEL3_ - ref2);
+        const ScalarT ef   = Kp_ * (uf - iref);
+
+        ScalarT integral{ZERO<RealT>};
         if (Ki_ > ZERO<RealT> && ef < ZERO<RealT>)
         {
           integral = -closed;
         }
         if (Ki_ > ZERO<RealT> && ef > ZERO<RealT>)
         {
-          integral = vtop + closed;
+          integral = vref + closed;
         }
-        const RealT xi   = integral;
-        const RealT act1 = Math::sigmoid(sharp_ * (x1 - static_cast<RealT>(0.99)));
-        const RealT act2 = Math::sigmoid(sharp_ * (x2 - static_cast<RealT>(0.99)));
-        const RealT act3 = Math::sigmoid(sharp_ * (x3 - static_cast<RealT>(0.99)));
-        const RealT gate = oel_on_ * (ONE<RealT> - (ONE<RealT> - act1) * (ONE<RealT> - act2) * (ONE<RealT> - act3));
-        const RealT vlim = Math::min(Math::ramp(ef + xi), vtop);
-        const RealT vhz  = vhz_on_ * Math::min(Math::max(KVHz_ * fs, VHzmin_) - vtf, ZERO<RealT>);
-        const RealT voel = vhz - gate * vlim;
 
-        y[OELS] = oels;
-        y[XI]   = xi;
-        y[FS]   = fs;
-        y[X1]   = x1;
-        y[X2]   = x2;
-        y[X3]   = x3;
-        y[VTF]  = vtf;
+        y[OELS] = uf;
+        y[XI]   = integral;
+        y[FS]   = freq;
+        y[X1]   = timer1;
+        y[X2]   = timer2;
+        y[X3]   = timer3;
+        y[VTF]  = ec;
         y[EF]   = ef;
-        y[VTOP] = vtop;
-        y[VOEL] = voel;
+        y[VTOP] = vref;
+        y[VOEL] = voel_;
+
+        ports_.in.template get<Basoel2SignalInputs::efd>().writeValue(ScalarT{efd_});
+        ports_.in.template get<Basoel2SignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Basoel2SignalInputs::vfe>().writeValue(ScalarT{vfe_});
+        ports_.in.template get<Basoel2SignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Basoel2SignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -332,7 +278,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Basoel2<scalar_type, index_type>::setSignalIndices()
@@ -343,27 +289,11 @@ namespace GridKit
         const auto FREQ = static_cast<size_t>(Basoel2ExternalVariables::FREQ);
         const auto VREF = static_cast<size_t>(Basoel2ExternalVariables::VREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::efd>())
-        {
-          ws_indices_[EFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vfe>())
-        {
-          ws_indices_[VFE] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
+        ws_indices_[EFD]  = ports_.in.template get<Basoel2SignalInputs::efd>().signalVariableIndex();
+        ws_indices_[IFD]  = ports_.in.template get<Basoel2SignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VFE]  = ports_.in.template get<Basoel2SignalInputs::vfe>().signalVariableIndex();
+        ws_indices_[FREQ] = ports_.in.template get<Basoel2SignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Basoel2SignalInputs::vref>().signalVariableIndex();
 
         return 0;
       }
@@ -382,32 +312,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[EFD]  = efd_set_;
-        ws[IFD]  = ifd_set_;
-        ws[VFE]  = vfe_set_;
-        ws[FREQ] = freq_set_;
-        ws[VREF] = vref_set_;
-
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::efd>())
-        {
-          ws[EFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vfe>())
-        {
-          ws[VFE] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Basoel2SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
+        ws[EFD]  = ports_.in.template get<Basoel2SignalInputs::efd>().readSignal();
+        ws[IFD]  = ports_.in.template get<Basoel2SignalInputs::ifd>().readSignal();
+        ws[VFE]  = ports_.in.template get<Basoel2SignalInputs::vfe>().readSignal();
+        ws[FREQ] = ports_.in.template get<Basoel2SignalInputs::freq>().readSignal();
+        ws[VREF] = ports_.in.template get<Basoel2SignalInputs::vref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -563,7 +472,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -572,9 +481,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Basoel2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Basoel2");
+        const Model::InitialValueReader initial_values(data, "Basoel2");
+        const Model::ParameterReader    reader(data, "Basoel2");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vfe_  = initial_values.readReal(InitialValue::vfe).value_or(vfe_);
+        freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
 
         OELFlag_ = reader.readInteger(Params::OELFlag).value_or(OELFlag_);
         VHzFlag_ = reader.readInteger(Params::VHzFlag).value_or(VHzFlag_);

@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the EMAC1T configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -145,9 +142,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Emac1t<scalar_type, index_type>::initialize()
@@ -164,8 +161,7 @@ namespace GridKit
         const auto VFE = static_cast<size_t>(Emac1tInternalVariables::VFE);
         const auto EFD = static_cast<size_t>(Emac1tInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Emac1t: cannot initialize with invalid configuration\n";
           return 1;
@@ -173,92 +169,44 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::ifd>())
+        if (ports_.in.template get<Emac1tSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vs>())
+        if (ports_.in.template get<Emac1tSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
+        const ScalarT ev  = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
 
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Emac1t: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Emac1t: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Emac1t: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        const RealT ve  = rectifierSource(efd, Kc_ * ifd);
-        const RealT xfe = ve;
-        const RealT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-        const RealT xf  = vfe;
-        const RealT vr  = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Emac1t: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ev  = vr / Ka_;
-        const RealT x34 = ev;
-        const RealT x56 = ev;
-        const RealT vc  = ec;
-        const RealT x12 = vc;
-
-        y[VE]  = ve;
-        y[VC]  = vc;
-        y[VR]  = vr;
-        y[X34] = x34;
-        y[XF]  = xf;
-        y[X12] = x12;
-        y[X56] = x56;
-        y[XFE] = xfe;
+        y[VE]  = ve_;
+        y[VC]  = ec;
+        y[VR]  = std::clamp(static_cast<RealT>(Ka_ * ev), Vrmin_, Vrmax_);
+        y[X34] = ev;
+        y[XF]  = vfe;
+        y[X12] = ec;
+        y[X56] = ev;
+        y[XFE] = ve;
         y[EV]  = ev;
         y[VFE] = vfe;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Emac1tSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Emac1tSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Emac1tSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Emac1tSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Emac1tSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -310,7 +258,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Emac1t<scalar_type, index_type>::setSignalIndices()
@@ -321,27 +269,11 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Emac1tExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Emac1tExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<Emac1tSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Emac1tSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Emac1tSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Emac1tSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Emac1tSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -360,32 +292,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Emac1tSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<Emac1tSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<Emac1tSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Emac1tSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Emac1tSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Emac1tSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -533,61 +444,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Emac1t<scalar_type, index_type>::RealT Emac1t<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Emac1t<scalar_type, index_type>::RealT Emac1t<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -596,9 +453,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Emac1t<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Emac1t");
+        const Model::InitialValueReader initial_values(data, "Emac1t");
+        const Model::ParameterReader    reader(data, "Emac1t");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ve_   = initial_values.readReal(InitialValue::ve).value_or(ve_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         T4_    = reader.readNonNegative(Params::T4).value_or(T4_);

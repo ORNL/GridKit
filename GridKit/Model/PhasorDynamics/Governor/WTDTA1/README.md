@@ -68,12 +68,12 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`pmech`  | Input  | Unknown | Mechanical power
-`pelec`  | Input  | Known   | Electrical power; required
-`speedt` | Output | Known   | Turbine speed output, absolute per unit
-`speedg` | Output | Known   | Generator speed output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`pmech`  | Input  | Known | Mechanical power
+`pelec`  | Input  | Known | Electrical power; required
+`speedt` | Output | Known | Turbine speed output, absolute per unit
+`speedg` | Output | Known | Generator speed output, absolute per unit
 
 ## Model Variables
 
@@ -144,7 +144,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  \omega_t &\leftarrow \text{state turbine speed output, absolute per unit} \\
+  \omega_g &\leftarrow \text{state generator speed output, absolute per unit} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power on system base} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base}
 \end{aligned}
 ```
 
@@ -154,23 +157,10 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  \omega_t &\leftarrow \omega_0 \\
-  \omega_g &\leftarrow \omega_0 \\
   \theta_\mathrm{shaft} &\leftarrow \omega_\mathrm{base}c_\mathrm{shaft}\dfrac{k_\mathrm{base}P_\mathrm{e}}{\omega_g} \\
   \delta_g &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow P_\mathrm{e}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

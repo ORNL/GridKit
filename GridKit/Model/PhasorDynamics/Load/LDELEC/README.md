@@ -127,7 +127,7 @@ Functions: [`linseg`](../../../../CommonMath.md#linear-segment).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base}
 \end{aligned}
 ```
 
@@ -142,15 +142,10 @@ All internal derivatives initialize to zero.
   k_Q &\leftarrow \begin{cases} Q / P & p_\mathrm{fel} = 0 \\ \sqrt{1 - p_\mathrm{fel}^2} / p_\mathrm{fel} & \text{otherwise} \end{cases} \\
   B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}(Q - k_Q P) \\
   P_\mathrm{el0} &\leftarrow \dfrac{P}{F_\mathrm{vl}} \\
-  G &\leftarrow \dfrac{P}{E_C^2}
+  F_\mathrm{vl} &\leftarrow \text{linseg}(E_C;\, V_{d2}, V_{d1}, 1) \\
+  G &\leftarrow \dfrac{F_\mathrm{vl} P_\mathrm{el0}}{E_C^2}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P$ and $E_C \le V_{d1}$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

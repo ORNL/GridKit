@@ -94,18 +94,18 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|---------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`freq`    | Input  | Known   | Bus frequency, absolute per unit
-`freqref` | Input  | Known   | Frequency reference, absolute per unit
-`paux`    | Input  | Known   | Auxiliary power input
-`pref`    | Input  | Unknown | Active-power reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|---------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`freq`    | Input  | Known | Bus frequency, absolute per unit
+`freqref` | Input  | Known | Frequency reference, absolute per unit
+`paux`    | Input  | Known | Auxiliary power input
+`pref`    | Input  | Known | Active-power reference
+`qref`    | Input  | Known | Reactive-power reference
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -220,10 +220,14 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  f_\mathrm{ref} &\leftarrow \text{frequency reference, absolute per unit or 1.0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  f_\mathrm{ref} &\leftarrow \text{state frequency reference, absolute per unit} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base}
 \end{aligned}
 ```
 
@@ -233,36 +237,23 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C\,\text{linseg}(E_C;\, V_{A0}, V_{A1}, 1)} \\
-  I_q^\mathrm{extra} &\leftarrow \text{root of the } I_q^\mathrm{extra} \text{ equation} \\
-  I_q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} + I_q^\mathrm{extra} \\
   f_M &\leftarrow f \\
+  V_{ci} &\leftarrow V_i + X_c k_\mathrm{base} I_r \\
+  V_{cr} &\leftarrow V_r - X_c k_\mathrm{base} I_i \\
   V_\mathrm{comp} &\leftarrow \sqrt{V_{cr}^2 + V_{ci}^2} \\
-  F &\leftarrow F_V F_f \\
-  I_p^{\lim} &\leftarrow \dfrac{I_p}{F} \\
-  I_q^{\lim} &\leftarrow \dfrac{I_q}{F} \\
+  I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C\,\text{linseg}(E_C;\, V_{A0}, V_{A1}, 1)} \\
+  I_q^\mathrm{extra} &\leftarrow 0 \\
+  I_q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} + I_q^\mathrm{extra} \\
   I_\mathrm{rem} &\leftarrow \sqrt{\text{max}\left((I^{\max})^2 - I_\mathrm{pr}^2, 0\right)} \\
-  I_p^\mathrm{u} &\leftarrow \text{root of the } I_p^{\lim} \text{ equation} \\
-  I_q^\mathrm{u} &\leftarrow \text{root of the } I_q^{\lim} \text{ equation}
+  I_p^{\max} &\leftarrow I_\mathrm{rem} + s_\mathrm{PQ}(I^{\max} - I_\mathrm{rem}) \\
+  P_\mathrm{drp} &\leftarrow \dfrac{D_\mathrm{dn}}{\omega_0}\text{min}\left(\omega_0(f_\mathrm{ref} - f_M - f_\mathrm{db}), 0\right) \\
+  V_D &\leftarrow \text{max}(E_C, V_T^{\min}) \\
+  I_p^{\lim} &\leftarrow \text{min}\left(\text{max}\left(\dfrac{1}{V_D}\left[k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) + P_\mathrm{drp}\right], 0\right), I_p^{\max}\right) \\
+  I_q^{\max} &\leftarrow I^{\max} + s_\mathrm{PQ}(I_\mathrm{rem} - I^{\max}) \\
+  Q_\mathrm{drp} &\leftarrow \text{clamp}\left(D_\mathrm{qv}\,\text{deadband2}(V_\mathrm{comp};\, V_0, V_1);\, Q^{\min}, Q^{\max}\right) \\
+  I_q^{\lim} &\leftarrow \text{min}\left(\text{max}\left(\dfrac{1}{V_D}(k_\mathrm{base} Q^\mathrm{ref} + Q_\mathrm{drp}), -I_q^{\max}\right), I_q^{\max}\right)
 \end{aligned}
 ```
-
-Initialization rejects $E_C$ outside $[V_{A1}, V_T^{\max})$, a nonpositive
-$I_p$, a zero $F$, and a current outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(V_D I_p^\mathrm{u} - P_\mathrm{drp}) - P^\mathrm{aux} \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(V_D I_q^\mathrm{u} - Q_\mathrm{drp})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

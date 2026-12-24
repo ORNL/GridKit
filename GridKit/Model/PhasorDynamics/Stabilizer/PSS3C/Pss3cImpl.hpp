@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the PSS3C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -136,9 +134,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss3c<scalar_type, index_type>::initialize()
@@ -155,8 +153,7 @@ namespace GridKit
         const auto X10 = static_cast<size_t>(Pss3cInternalVariables::X10);
         const auto VSS = static_cast<size_t>(Pss3cInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss3c: cannot initialize with invalid configuration\n";
           return 1;
@@ -164,57 +161,33 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input1>())
-        {
-          input1_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT input1{input1_};
+        const ScalarT input2{input2_};
+        const ScalarT pelec{pelec_};
 
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input2>())
-        {
-          input2_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT x3 = K1_ * input1;
+        const ScalarT x4 = K2_ * input2;
+        const ScalarT v3 = K1_ * input1 - tw1_on_ * x3;
+        const ScalarT v4 = K2_ * input2 - tw2_on_ * x4;
+        const ScalarT x5 = v3 + v4;
+        Pon_             = PSSActivation_ * static_cast<RealT>(1.0e6) / va_system_base_;
+        const ScalarT x7 = x5 - tw3_on_ * x5;
 
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT input1 = static_cast<RealT>(input1_set_);
-        const RealT input2 = static_cast<RealT>(input2_set_);
-        const RealT pelec  = static_cast<RealT>(pelec_set_);
-
-        ret = std::isfinite(input1) && std::isfinite(input2) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Pss3c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT x1  = input1;
-        const RealT x2  = input2;
-        const RealT x3  = K1_ * x1;
-        const RealT x4  = K2_ * x2;
-        const RealT x5  = x3 - tw1_on_ * x3 + x4 - tw2_on_ * x4;
-        const RealT x7  = x5 - tw3_on_ * x5;
-        const RealT x9  = x7;
-        const RealT x6  = ZERO<RealT>;
-        const RealT x8  = ZERO<RealT>;
-        Pon_            = PSSActivation_ * static_cast<RealT>(1.0e6) / va_system_base_;
-        const RealT x10 = pelec;
-        const RealT gp  = ONE<RealT> + pss_on_ * (Math::above(x10, Pon_) - ONE<RealT>);
-        const RealT vss = gp * Math::clamp(x9, Vstmin_, Vstmax_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
+        y[X1]  = input1;
+        y[X2]  = input2;
         y[X3]  = x3;
         y[X4]  = x4;
         y[X5]  = x5;
-        y[X6]  = x6;
+        y[X6]  = ZERO<RealT>;
         y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[VSS] = vss;
+        y[X8]  = ZERO<RealT>;
+        y[X9]  = x7;
+        y[X10] = pelec;
+        y[VSS] = output_;
+
+        ports_.in.template get<Pss3cSignalInputs::input1>().writeValue(ScalarT{input1_});
+        ports_.in.template get<Pss3cSignalInputs::input2>().writeValue(ScalarT{input2_});
+        ports_.in.template get<Pss3cSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -270,7 +243,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pss3c<scalar_type, index_type>::setSignalIndices()
@@ -279,19 +252,9 @@ namespace GridKit
         const auto INPUT2 = static_cast<size_t>(Pss3cExternalVariables::INPUT2);
         const auto PELEC  = static_cast<size_t>(Pss3cExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input1>())
-        {
-          ws_indices_[INPUT1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input2>())
-        {
-          ws_indices_[INPUT2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT1] = ports_.in.template get<Pss3cSignalInputs::input1>().signalVariableIndex();
+        ws_indices_[INPUT2] = ports_.in.template get<Pss3cSignalInputs::input2>().signalVariableIndex();
+        ws_indices_[PELEC]  = ports_.in.template get<Pss3cSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -308,22 +271,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT1] = input1_set_;
-        ws[INPUT2] = input2_set_;
-        ws[PELEC]  = pelec_set_;
-
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input1>())
-        {
-          ws[INPUT1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::input2>())
-        {
-          ws[INPUT2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss3cSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[INPUT1] = ports_.in.template get<Pss3cSignalInputs::input1>().readSignal();
+        ws[INPUT2] = ports_.in.template get<Pss3cSignalInputs::input2>().readSignal();
+        ws[PELEC]  = ports_.in.template get<Pss3cSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -434,7 +384,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -443,9 +393,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss3c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss3c");
+        const Model::InitialValueReader initial_values(data, "Pss3c");
+        const Model::ParameterReader    reader(data, "Pss3c");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input1_ = initial_values.readReal(InitialValue::input1).value_or(input1_);
+        input2_ = initial_values.readReal(InitialValue::input2).value_or(input2_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         K1_              = reader.readReal(Params::K1).value_or(K1_);
         T1_              = reader.readNonNegative(Params::T1).value_or(T1_);

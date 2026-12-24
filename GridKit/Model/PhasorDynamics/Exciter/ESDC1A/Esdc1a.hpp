@@ -44,11 +44,11 @@ namespace GridKit
         EFD,  ///< \f$E_{\mathrm{fd}}\f$ Algebraic field-voltage output [p.u.]
       };
 
-      /// External signal variables read or initialized by an `Esdc1a`.
+      /// External signal variables read by an `Esdc1a`.
       enum class Esdc1aExternalVariables : size_t
       {
         OMEGA, ///< \f$\omega\f$ Known machine speed deviation [p.u.]
-        VREF,  ///< \f$V_{\mathrm{ref}}\f$ Unknown voltage-control reference [p.u.]
+        VREF,  ///< \f$V_{\mathrm{ref}}\f$ Known voltage-control reference [p.u.]
         VS,    ///< \f$V_S\f$ Known stabilizer input signal [p.u.]
         VUEL,  ///< \f$V_{\mathrm{UEL}}\f$ Known under-excitation limiter input [p.u.]
       };
@@ -144,10 +144,6 @@ namespace GridKit
             ScalarT f,
             RealT   xmin);
 
-        /// Recover the input that the smooth CommonMath ramp maps to a
-        /// requested strictly positive output.
-        RealT inverseRamp(RealT ramp_output) const;
-
         ScalarT& Vr();
         ScalarT& Vi();
 
@@ -181,10 +177,12 @@ namespace GridKit
         RealT SB_{0};
         RealT Ke_eff_{Ke_};
 
-        ScalarT omega_set_{0};
-        ScalarT vref_set_{0};
-        ScalarT vs_set_{0};
-        ScalarT vuel_set_{0};
+        // Initial values
+        RealT efd_{0};
+        RealT speed_{0};
+        RealT vs_{0};
+        RealT vuel_{0};
+        RealT vref_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -126,14 +126,14 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -242,10 +242,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal}
 \end{aligned}
 ```
 
@@ -255,43 +256,30 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_C &\leftarrow E_C \\
+  V_\mathrm{ss} &\leftarrow \text{clamp}(V_S;\, -V_\mathrm{ss}^{\lim}, V_\mathrm{ss}^{\lim}) \\
+  x_B &\leftarrow k_\mathrm{base}\dfrac{V_i I_r - V_r I_i}{E_C} \\
+  x_W &\leftarrow k_\mathrm{base}\dfrac{V_r I_r + V_i I_i}{E_C} \\
+  e_V &\leftarrow V_\mathrm{ref} + V_\mathrm{ss} + \alpha x_W + \beta x_B - V_C \\
+  u_1 &\leftarrow \text{clamp}(K_1 e_V;\, -2K_\mathrm{IEC}, 2K_\mathrm{IEC}) \\
+  x_D &\leftarrow u_1 \\
   E &\leftarrow \dfrac{E_\mathrm{fd}}{E_\mathrm{fd}^\mathrm{nom}} \\
   I_E &\leftarrow K_\mathrm{E2} E + S_B\,\text{qramp}(E - S_A) \\
   I_\mathrm{ef} &\leftarrow I_E \\
   U_E &\leftarrow (1 + X_P) I_E \\
-  x_E &\leftarrow \text{clamp}^{-1}(U_E;\, E_C U_P^{\min}, E_C U_P^{\max}) \\
+  x_E &\leftarrow U_E \\
   V_R &\leftarrow \dfrac{x_E}{K_\mathrm{ETB}} \\
   x_{13} &\leftarrow \begin{cases} -0.15 & T_{13} > 0 \\ 0 & T_{13} = 0 \end{cases} \\
   x_{14} &\leftarrow \begin{cases} 0.15 & T_{14} > 0 \\ 0 & T_{14} = 0 \end{cases} \\
-  I_\mathrm{eref} &\leftarrow \dfrac{1}{K_{21}}\text{clamp}^{-1}(V_R;\, U_P^{\min}, U_P^{\max}) + I_\mathrm{ef} - I_{13} - I_{14} \\
-  u_\mathrm{sum} &\leftarrow \text{clamp}^{-1}(I_\mathrm{eref};\, I_\mathrm{PID}^{\min}, I_\mathrm{PID}^{\max}) - \text{clamp}(0;\, I_\mathrm{PID}^{\min}, I_\mathrm{PID}^{\max}) \\
-  x_{11} &\leftarrow \begin{cases} u_\mathrm{sum} & T_{11} > 0 \\ 0 & T_{11} = 0 \end{cases} \\
-  u_1 &\leftarrow u_\mathrm{sum} - x_{11} \\
-  x_D &\leftarrow u_1 \\
-  V_C &\leftarrow E_C \\
-  x_W &\leftarrow k_\mathrm{base}\dfrac{V_r I_r + V_i I_i}{E_C} \\
-  x_B &\leftarrow k_\mathrm{base}\dfrac{V_i I_r - V_r I_i}{E_C} \\
-  e_V &\leftarrow \dfrac{1}{K_1}\text{clamp}^{-1}(u_1;\, -2K_\mathrm{IEC}, 2K_\mathrm{IEC})
+  e_{14} &\leftarrow I_\mathrm{ef}^{\max} - I_\mathrm{ef} \\
+  I_{14} &\leftarrow \text{clamp}(K_4 e_{14} + x_{14};\, -I_\mathrm{lim}, 0) \\
+  e_{13} &\leftarrow I_\mathrm{ef}^{\min} - I_\mathrm{ef} \\
+  I_{13} &\leftarrow \text{clamp}(K_3 e_{13} + x_{13};\, 0, I_\mathrm{lim}) \\
+  I_\mathrm{eref} &\leftarrow \dfrac{1}{K_{21}}V_R + I_\mathrm{ef} - I_{13} - I_{14} \\
+  u_\mathrm{sum} &\leftarrow I_\mathrm{eref} - \text{clamp}(0;\, I_\mathrm{PID}^{\min}, I_\mathrm{PID}^{\max}) \\
+  x_{11} &\leftarrow \begin{cases} u_\mathrm{sum} & T_{11} > 0 \\ 0 & T_{11} = 0 \end{cases}
 \end{aligned}
 ```
-
-The offset 0.15 closes the smooth limiter, so the integrators of the
-field-current limiters start at rest beyond their limits of 0. They travel back
-through the offset before the limiters act.
-
-Initialization rejects $I_\mathrm{ef}$, $U_E$, $V_R$, $I_\mathrm{eref}$,
-$x_{11}$, or $u_1$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - \alpha x_W - \beta x_B - V_\mathrm{ss}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

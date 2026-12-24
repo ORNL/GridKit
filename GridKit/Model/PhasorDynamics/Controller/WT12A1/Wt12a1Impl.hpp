@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WT12A1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt12a1<scalar_type, index_type>::initialize()
@@ -146,8 +144,7 @@ namespace GridKit
         const auto ERR   = static_cast<size_t>(Wt12a1InternalVariables::ERR);
         const auto PC    = static_cast<size_t>(Wt12a1InternalVariables::PC);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt12a1: cannot initialize with invalid configuration\n";
           return 1;
@@ -155,58 +152,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT wref{wref_};
+        const ScalarT pref{this->toComponentBase(pref_)};
 
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT p1 = this->toComponentBase(pmech);
 
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[PF]    = pelec;
+        y[XI]    = p1;
+        y[P1]    = p1;
+        y[PMECH] = pmech_;
+        y[ERR]   = Kw_ * (wref - omega) + Kdroop_ * (pref - pelec);
+        y[PC]    = p1;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt12a1: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pf = pelec;
-        const RealT p1 = this->toComponentBase(pmech);
-        const RealT pc = p1;
-
-        ret = pc > Pimin_ && pc < Pimax_;
-        if (!ret)
-        {
-          Log::error() << "Wt12a1: initial mechanical power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT err = ZERO<RealT>;
-        const RealT xi  = inverseClamp(pc, Pimin_, Pimax_);
-
-        y[PF]  = pf;
-        y[XI]  = xi;
-        y[P1]  = p1;
-        y[ERR] = err;
-        y[PC]  = pc;
-
-        wref_set_ = omega;
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
-        pref_set_ = this->toSystemBase(pf);
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Wt12a1SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Wt12a1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Wt12a1SignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<Wt12a1SignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -250,7 +214,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt12a1<scalar_type, index_type>::setSignalIndices()
@@ -260,23 +224,10 @@ namespace GridKit
         const auto WREF  = static_cast<size_t>(Wt12a1ExternalVariables::WREF);
         const auto PREF  = static_cast<size_t>(Wt12a1ExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Wt12a1SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Wt12a1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[WREF]  = ports_.in.template get<Wt12a1SignalInputs::wref>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<Wt12a1SignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -294,27 +245,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[WREF]  = wref_set_;
-        ws[PREF]  = pref_set_;
-
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt12a1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Wt12a1SignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Wt12a1SignalInputs::pelec>().readSignal();
+        ws[WREF]  = ports_.in.template get<Wt12a1SignalInputs::wref>().readSignal();
+        ws[PREF]  = ports_.in.template get<Wt12a1SignalInputs::pref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -395,24 +329,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt12a1<scalar_type, index_type>::RealT Wt12a1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -421,9 +338,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt12a1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt12a1");
+        const Model::InitialValueReader initial_values(data, "Wt12a1");
+        const Model::ParameterReader    reader(data, "Wt12a1");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Kdroop_ = reader.readNonNegative(Params::Kdroop).value_or(Kdroop_);

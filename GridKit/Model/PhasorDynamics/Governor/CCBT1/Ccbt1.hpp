@@ -133,13 +133,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Smooth nonnegative square root.
         static __attribute__((always_inline)) inline ScalarT sqrtramp(ScalarT x);
 
@@ -149,6 +142,13 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT valve_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Trate_{static_cast<RealT>(100.0)};
         IdxT  data_{0};
         RealT rvalve_{static_cast<RealT>(0.05)};
@@ -236,13 +236,6 @@ namespace GridKit
         RealT pressref_{ZERO<RealT>};
         RealT bias_{ZERO<RealT>};
         RealT vbias_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

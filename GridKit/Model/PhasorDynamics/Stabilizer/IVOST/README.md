@@ -152,7 +152,8 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -168,16 +169,9 @@ All internal derivatives initialize to zero.
   y_3 &\leftarrow \dfrac{K_3 A_3}{A_4} V_1 \\
   x_2 &\leftarrow y_3 - \dfrac{K_3 T_3}{T_4} V_1 \\
   V_3 &\leftarrow \text{clamp}(y_3;\, V_3^{\min}, V_3^{\max}) \\
-  x_3 &\leftarrow K_5\left(\dfrac{A_5}{A_6} - \dfrac{T_5}{T_6}\right) V_3 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}\left(\dfrac{K_5 A_5}{A_6} V_3;\, V_5^{\min}, V_5^{\max}\right)
+  x_3 &\leftarrow K_5\left(\dfrac{A_5}{A_6} - \dfrac{T_5}{T_6}\right) V_3
 \end{aligned}
 ```
-
-Initialization rejects $V_1$ or $V_3$ outside its limits.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

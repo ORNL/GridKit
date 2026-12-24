@@ -244,46 +244,46 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|----------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`ir`      | Input  | Known   | Branch current, real component; required
-`ii`      | Input  | Known   | Branch current, imaginary component; required
-`p`       | Input  | Known   | Branch active power; required
-`q`       | Input  | Known   | Branch reactive power; required
-`freq`    | Input  | Known   | Bus frequency
-`vaux`    | Input  | Known   | Auxiliary voltage signal
-`qaux`    | Input  | Known   | Auxiliary reactive-power signal
-`paux`    | Input  | Known   | Auxiliary active-power signal
-`vref`    | Input  | Unknown | Voltage reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`qpratio` | Input  | Unknown | Ratio of reactive to active power
-`pref`    | Input  | Unknown | Plant active-power reference
-`freqref` | Input  | Unknown | Frequency reference
-`qref1`   | Input  | Unknown | Reactive-command reference of device 1
-`qref2`   | Input  | Unknown | Reactive-command reference of device 2
-`qref3`   | Input  | Unknown | Reactive-command reference of device 3
-`qref4`   | Input  | Unknown | Reactive-command reference of device 4
-`qref5`   | Input  | Unknown | Reactive-command reference of device 5
-`qref6`   | Input  | Unknown | Reactive-command reference of device 6
-`pref1`   | Input  | Unknown | Active-command reference of device 1
-`pref2`   | Input  | Unknown | Active-command reference of device 2
-`pref3`   | Input  | Unknown | Active-command reference of device 3
-`pref4`   | Input  | Unknown | Active-command reference of device 4
-`pref5`   | Input  | Unknown | Active-command reference of device 5
-`pref6`   | Input  | Unknown | Active-command reference of device 6
-`qo1`     | Output | Known   | Reactive-power command of device 1
-`qo2`     | Output | Known   | Reactive-power command of device 2
-`qo3`     | Output | Known   | Reactive-power command of device 3
-`qo4`     | Output | Known   | Reactive-power command of device 4
-`qo5`     | Output | Known   | Reactive-power command of device 5
-`qo6`     | Output | Known   | Reactive-power command of device 6
-`po1`     | Output | Known   | Active-power command of device 1
-`po2`     | Output | Known   | Active-power command of device 2
-`po3`     | Output | Known   | Active-power command of device 3
-`po4`     | Output | Known   | Active-power command of device 4
-`po5`     | Output | Known   | Active-power command of device 5
-`po6`     | Output | Known   | Active-power command of device 6
+Name      | Port   | Init  | Description
+----------|--------|-------|----------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`ir`      | Input  | Known | Branch current, real component; required
+`ii`      | Input  | Known | Branch current, imaginary component; required
+`p`       | Input  | Known | Branch active power; required
+`q`       | Input  | Known | Branch reactive power; required
+`freq`    | Input  | Known | Bus frequency
+`vaux`    | Input  | Known | Auxiliary voltage signal
+`qaux`    | Input  | Known | Auxiliary reactive-power signal
+`paux`    | Input  | Known | Auxiliary active-power signal
+`vref`    | Input  | Known | Voltage reference
+`qref`    | Input  | Known | Reactive-power reference
+`qpratio` | Input  | Known | Ratio of reactive to active power
+`pref`    | Input  | Known | Plant active-power reference
+`freqref` | Input  | Known | Frequency reference
+`qref1`   | Input  | Known | Reactive-command reference of device 1
+`qref2`   | Input  | Known | Reactive-command reference of device 2
+`qref3`   | Input  | Known | Reactive-command reference of device 3
+`qref4`   | Input  | Known | Reactive-command reference of device 4
+`qref5`   | Input  | Known | Reactive-command reference of device 5
+`qref6`   | Input  | Known | Reactive-command reference of device 6
+`pref1`   | Input  | Known | Active-command reference of device 1
+`pref2`   | Input  | Known | Active-command reference of device 2
+`pref3`   | Input  | Known | Active-command reference of device 3
+`pref4`   | Input  | Known | Active-command reference of device 4
+`pref5`   | Input  | Known | Active-command reference of device 5
+`pref6`   | Input  | Known | Active-command reference of device 6
+`qo1`     | Output | Known | Reactive-power command of device 1
+`qo2`     | Output | Known | Reactive-power command of device 2
+`qo3`     | Output | Known | Reactive-power command of device 3
+`qo4`     | Output | Known | Reactive-power command of device 4
+`qo5`     | Output | Known | Reactive-power command of device 5
+`qo6`     | Output | Known | Reactive-power command of device 6
+`po1`     | Output | Known | Active-power command of device 1
+`po2`     | Output | Known | Active-power command of device 2
+`po3`     | Output | Known | Active-power command of device 3
+`po4`     | Output | Known | Active-power command of device 4
+`po5`     | Output | Known | Active-power command of device 5
+`po6`     | Output | Known | Active-power command of device 6
 
 ## Model Variables
 
@@ -442,26 +442,43 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  Q_{\mathrm{o},1} &\leftarrow \text{reactive-power command of device 1} \\
-  Q_{\mathrm{o},2} &\leftarrow \text{reactive-power command of device 2} \\
-  Q_{\mathrm{o},3} &\leftarrow \text{reactive-power command of device 3} \\
-  Q_{\mathrm{o},4} &\leftarrow \text{reactive-power command of device 4} \\
-  Q_{\mathrm{o},5} &\leftarrow \text{reactive-power command of device 5} \\
-  Q_{\mathrm{o},6} &\leftarrow \text{reactive-power command of device 6} \\
-  P_{\mathrm{o},1} &\leftarrow \text{active-power command of device 1} \\
-  P_{\mathrm{o},2} &\leftarrow \text{active-power command of device 2} \\
-  P_{\mathrm{o},3} &\leftarrow \text{active-power command of device 3} \\
-  P_{\mathrm{o},4} &\leftarrow \text{active-power command of device 4} \\
-  P_{\mathrm{o},5} &\leftarrow \text{active-power command of device 5} \\
-  P_{\mathrm{o},6} &\leftarrow \text{active-power command of device 6} \\
-  I_r &\leftarrow \text{branch current, real component} \\
-  I_i &\leftarrow \text{branch current, imaginary component} \\
-  P &\leftarrow \text{branch active power} \\
-  Q &\leftarrow \text{branch reactive power} \\
-  f &\leftarrow \text{bus frequency or 1.0} \\
-  V^\mathrm{aux} &\leftarrow \text{auxiliary voltage signal or 0} \\
-  Q^\mathrm{aux} &\leftarrow \text{auxiliary reactive-power signal or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary active-power signal or 0}
+  Q_{\mathrm{o},1} &\leftarrow \text{state reactive-power command of device 1} \\
+  Q_{\mathrm{o},2} &\leftarrow \text{state reactive-power command of device 2} \\
+  Q_{\mathrm{o},3} &\leftarrow \text{state reactive-power command of device 3} \\
+  Q_{\mathrm{o},4} &\leftarrow \text{state reactive-power command of device 4} \\
+  Q_{\mathrm{o},5} &\leftarrow \text{state reactive-power command of device 5} \\
+  Q_{\mathrm{o},6} &\leftarrow \text{state reactive-power command of device 6} \\
+  P_{\mathrm{o},1} &\leftarrow \text{state active-power command of device 1} \\
+  P_{\mathrm{o},2} &\leftarrow \text{state active-power command of device 2} \\
+  P_{\mathrm{o},3} &\leftarrow \text{state active-power command of device 3} \\
+  P_{\mathrm{o},4} &\leftarrow \text{state active-power command of device 4} \\
+  P_{\mathrm{o},5} &\leftarrow \text{state active-power command of device 5} \\
+  P_{\mathrm{o},6} &\leftarrow \text{state active-power command of device 6} \\
+  I_r &\leftarrow \text{state branch current, real component on system base} \\
+  I_i &\leftarrow \text{state branch current, imaginary component on system base} \\
+  P &\leftarrow \text{state branch active power on system base} \\
+  Q &\leftarrow \text{state branch reactive power on system base} \\
+  f &\leftarrow \text{state bus frequency} \\
+  V^\mathrm{aux} &\leftarrow \text{state auxiliary voltage signal} \\
+  Q^\mathrm{aux} &\leftarrow \text{state auxiliary reactive-power signal on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary active-power signal on system base} \\
+  V^\mathrm{ref} &\leftarrow \text{state voltage reference} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base} \\
+  \rho^\mathrm{ref} &\leftarrow \text{state ratio of reactive to active power} \\
+  P_\mathrm{plant}^\mathrm{ref} &\leftarrow \text{state plant active-power reference on system base} \\
+  f^\mathrm{ref} &\leftarrow \text{state frequency reference} \\
+  Q_{\mathrm{ref},1} &\leftarrow \text{state reactive-command reference of device 1} \\
+  Q_{\mathrm{ref},2} &\leftarrow \text{state reactive-command reference of device 2} \\
+  Q_{\mathrm{ref},3} &\leftarrow \text{state reactive-command reference of device 3} \\
+  Q_{\mathrm{ref},4} &\leftarrow \text{state reactive-command reference of device 4} \\
+  Q_{\mathrm{ref},5} &\leftarrow \text{state reactive-command reference of device 5} \\
+  Q_{\mathrm{ref},6} &\leftarrow \text{state reactive-command reference of device 6} \\
+  P_{\mathrm{ref},1} &\leftarrow \text{state active-command reference of device 1} \\
+  P_{\mathrm{ref},2} &\leftarrow \text{state active-command reference of device 2} \\
+  P_{\mathrm{ref},3} &\leftarrow \text{state active-command reference of device 3} \\
+  P_{\mathrm{ref},4} &\leftarrow \text{state active-command reference of device 4} \\
+  P_{\mathrm{ref},5} &\leftarrow \text{state active-command reference of device 5} \\
+  P_{\mathrm{ref},6} &\leftarrow \text{state active-command reference of device 6}
 \end{aligned}
 ```
 
@@ -471,73 +488,36 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{ext} &\leftarrow \begin{cases} \sum_k Q_{\mathrm{o},k} & s_\mathrm{volt} = 0 \\ \dfrac{\sum_k Q_{\mathrm{o},k}}{\sum_k w_{\mathrm{Q},k}} & s_\mathrm{volt} = 1 \end{cases} \\
-  P^\mathrm{ext} &\leftarrow \sum_k P_{\mathrm{o},k} \\
-  Q_\mathrm{ref0}, P_\mathrm{ref0} &\leftarrow Q^\mathrm{ext}, P^\mathrm{ext} \\
-  Q^\mathrm{rl} &\leftarrow \dfrac{Q^\mathrm{ext}}{C_\mathrm{Q}} \\
-  P^\mathrm{lag} &\leftarrow k_\mathrm{base}P^\mathrm{ext} \\
   V^\mathrm{ldc} &\leftarrow \sqrt{(V_r - R_c k_\mathrm{base}I_r + X_c k_\mathrm{base}I_i)^2 + (V_i - R_c k_\mathrm{base}I_i - X_c k_\mathrm{base}I_r)^2} \\
   V^\mathrm{meas} &\leftarrow V^\mathrm{ldc} \\
   V_\mathrm{reg} &\leftarrow E_C \\
   Q_\mathrm{comp} &\leftarrow K_c k_\mathrm{base}Q \\
   Q^\mathrm{meas} &\leftarrow k_\mathrm{base}Q \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P \\
-  f^\mathrm{meas} &\leftarrow f - \dfrac{T_\mathrm{frq}}{\omega_0}\text{clamp}^{-1}(0;\, \omega_0 R_f^{\min}, \omega_0 R_f^{\max}) \\
+  Q_\mathrm{ref}^\mathrm{rl} &\leftarrow \text{clamp}(k_\mathrm{base}Q^\mathrm{ref};\, Q_\mathrm{ref}^{\min}, Q_\mathrm{ref}^{\max}) \\
+  P_\mathrm{plant}^\mathrm{rl} &\leftarrow k_\mathrm{base}P_\mathrm{plant}^\mathrm{ref} \\
+  Q_\mathrm{ref0}, P_\mathrm{ref0} &\leftarrow Q^\mathrm{ext}, P^\mathrm{ext} \\
+  Q^\mathrm{ext} &\leftarrow \begin{cases} \sum_k Q_{\mathrm{o},k} & s_\mathrm{volt} = 0 \\ \dfrac{\sum_k Q_{\mathrm{o},k}}{\sum_k w_{\mathrm{Q},k}} & s_\mathrm{volt} = 1 \end{cases} \\
+  P^\mathrm{ext} &\leftarrow \sum_k P_{\mathrm{o},k} \\
+  Q^\mathrm{rl} &\leftarrow \dfrac{Q^\mathrm{ext}}{C_\mathrm{Q}} \\
+  P^\mathrm{lag} &\leftarrow k_\mathrm{base}P^\mathrm{ext} \\
+  f^\mathrm{meas} &\leftarrow f \\
+  Q^\mathrm{LL} &\leftarrow Q^\mathrm{rl} \\
+  x_Q^\mathrm{PI} &\leftarrow \begin{cases} Q^\mathrm{LL} & s_\mathrm{QV} = 1 \\ \text{clamp}(Q^\mathrm{LL};\, Q_v^{\min}, Q_v^{\max}) & s_\mathrm{QV} = 0 \end{cases} \\
   V^\mathrm{ctrl} &\leftarrow s_\mathrm{comp}V^\mathrm{meas} + (1 - s_\mathrm{comp})(V_\mathrm{reg} + Q_\mathrm{comp}) \\
-  Q^\mathrm{LL} &\leftarrow Q^\mathrm{rl} + T_\mathrm{rl}\,\text{clamp}^{-1}(0;\, R_\mathrm{Q}^{\min}, R_\mathrm{Q}^{\max}) \\
-  x_Q^\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q^\mathrm{LL};\, Q_v^{\min}, Q_v^{\max}) & s_\mathrm{QV} = 1 \\ \text{clamp}(Q^\mathrm{LL};\, Q_v^{\min}, Q_v^{\max}) & s_\mathrm{QV} = 0 \end{cases} \\
-  Q^\mathrm{PI} &\leftarrow \text{clamp}(x_Q^\mathrm{PI};\, Q_v^{\min}, Q_v^{\max}) \\
+  e_Q &\leftarrow s_\mathrm{V}\left[\text{clamp}(V^\mathrm{ref};\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}) + V^\mathrm{aux} - V^\mathrm{ctrl}\right] + s_\mathrm{Q}(Q_\mathrm{ref}^\mathrm{rl} + k_\mathrm{base}Q^\mathrm{aux} - Q^\mathrm{meas}) + s_\mathrm{PF}\left[\text{clamp}(\rho^\mathrm{ref};\, r^{\min}, r^{\max})|P^\mathrm{meas}| - Q^\mathrm{meas}\right] \\
+  e_Q^\mathrm{lim} &\leftarrow s_\mathrm{QV}\,\text{clamp}\left(\text{deadband2}(e_Q;\, D_\mathrm{bd1}, D_\mathrm{bd2});\, e^{\min}, e^{\max}\right) \\
+  Q^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{p}e_Q^\mathrm{lim} + x_Q^\mathrm{PI};\, Q_v^{\min}, Q_v^{\max}) \\
   x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
-  e_Q &\leftarrow \text{deadband2}^{-1}\left(\text{clamp}^{-1}(0;\, e^{\min}, e^{\max});\, D_\mathrm{bd1}, D_\mathrm{bd2}\right) \\
-  V^\mathrm{set} &\leftarrow V^\mathrm{ctrl} + e_Q - V^\mathrm{aux} \\
-  Q^\mathrm{set} &\leftarrow Q^\mathrm{meas} + e_Q - k_\mathrm{base}Q^\mathrm{aux} + T_\mathrm{rl}\,\text{clamp}^{-1}(0;\, R_\mathrm{Qref}^{\min}, R_\mathrm{Qref}^{\max}) \\
-  Q_\mathrm{ref}^\mathrm{rl} &\leftarrow \begin{cases} Q^\mathrm{set} & s_\mathrm{Q}s_\mathrm{QV} = 1 \\ \text{clamp}(Q^\mathrm{set};\, Q_\mathrm{ref}^{\min}, Q_\mathrm{ref}^{\max}) & \text{otherwise} \end{cases} - T_\mathrm{rl}\,\text{clamp}^{-1}(0;\, R_\mathrm{Qref}^{\min}, R_\mathrm{Qref}^{\max}) \\
-  \rho^\mathrm{set} &\leftarrow \dfrac{Q^\mathrm{meas} + e_Q}{|P^\mathrm{meas}|} \\
-  e_P &\leftarrow \text{clamp}^{-1}(0;\, e_P^{\min}, e_P^{\max}) \\
-  P^\mathrm{cmd} &\leftarrow P^\mathrm{lag} + T_\mathrm{lag}\,\text{clamp}^{-1}(0;\, R_\mathrm{P}^{\min}, R_\mathrm{P}^{\max}) \\
-  P_\mathrm{set}^\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}^{-1}(P^\mathrm{cmd};\, P^{\min}, P^{\max}) - P^\mathrm{meas} - e_P & s_\mathrm{FF} = 1 \\ P^\mathrm{cmd} & s_\mathrm{FF} = 0 \end{cases} \\
-  x_P^\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}(P^\mathrm{meas};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) & s_\mathrm{freq} = 0 \\ 0 & s_\mathrm{PE} = 0 \\ \text{clamp}^{-1}(P_\mathrm{set}^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) & \text{otherwise} \end{cases} \\
-  P_\Sigma &\leftarrow \begin{cases} \text{clamp}^{-1}\left(\dfrac{1}{K_\mathrm{pg}}\text{clamp}^{-1}(P_\mathrm{set}^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max});\, e_P^{\min}, e_P^{\max}\right) & s_\mathrm{freq} = 1, s_\mathrm{PE} = 0 \\ P^\mathrm{meas} + e_P & \text{otherwise} \end{cases} \\
-  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) \\
-  P_\mathrm{plant}^\mathrm{rl} &\leftarrow P_\Sigma - k_\mathrm{base}P^\mathrm{aux} \\
-  \Delta f &\leftarrow \dfrac{1}{\omega_0}\text{deadband2}^{-1}\left(\text{clamp}^{-1}(0;\, \omega_0\Delta f^{\min}, \omega_0\Delta f^{\max});\, \omega_0 D_\mathrm{bd1}^f, \omega_0 D_\mathrm{bd2}^f\right)
+  e_P &\leftarrow 0 \\
+  P^\mathrm{cmd} &\leftarrow P^\mathrm{lag} \\
+  P_\mathrm{set}^\mathrm{PI} &\leftarrow \begin{cases} P^\mathrm{cmd} - P^\mathrm{meas} - e_P & s_\mathrm{FF} = 1 \\ P^\mathrm{cmd} & s_\mathrm{FF} = 0 \end{cases} \\
+  x_P^\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}(P^\mathrm{meas};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max}) & s_\mathrm{freq} = 0 \\ 0 & s_\mathrm{PE} = 0 \\ P_\mathrm{set}^\mathrm{PI} & \text{otherwise} \end{cases} \\
+  P_\Sigma &\leftarrow \begin{cases} \dfrac{1}{K_\mathrm{pg}}P_\mathrm{set}^\mathrm{PI} & s_\mathrm{freq} = 1, s_\mathrm{PE} = 0 \\ P^\mathrm{meas} + e_P & \text{otherwise} \end{cases} \\
+  e_P^\mathrm{lim} &\leftarrow s_\mathrm{freq}\,\text{clamp}(P_\Sigma - s_\mathrm{PE}P^\mathrm{meas};\, e_P^{\min}, e_P^{\max}) \\
+  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, L_\mathrm{PI}^{\min}, L_\mathrm{PI}^{\max})
 \end{aligned}
 ```
-
-Initialization rejects $Q^\mathrm{LL}$ outside $(Q_v^{\min}, Q_v^{\max})$ and a
-reference outside its limits with $s_\mathrm{QV} = 1$, zero $P$ with
-$s_\mathrm{PF}s_\mathrm{QV} = 1$, and $P^\mathrm{cmd}$ outside $(P^{\min},
-P^{\max})$, $P_\mathrm{set}^\mathrm{PI}$ outside $(L_\mathrm{PI}^{\min},
-L_\mathrm{PI}^{\max})$ or an active-loop error outside $(e_P^{\min},
-e_P^{\max})$ with $s_\mathrm{freq} = 1$, and a device command outside the
-limits of the device.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V^\mathrm{ref} &\leftarrow \begin{cases} \text{clamp}^{-1}(V^\mathrm{set};\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}) & s_\mathrm{V}s_\mathrm{QV} = 1 \\ V^\mathrm{ctrl} & \text{otherwise} \end{cases} \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\begin{cases} \text{clamp}^{-1}(Q^\mathrm{set};\, Q_\mathrm{ref}^{\min}, Q_\mathrm{ref}^{\max}) & s_\mathrm{Q}s_\mathrm{QV} = 1 \\ Q^\mathrm{set} & \text{otherwise} \end{cases} \\
-  \rho^\mathrm{ref} &\leftarrow \begin{cases} \text{clamp}^{-1}(\rho^\mathrm{set};\, r^{\min}, r^{\max}) & s_\mathrm{PF}s_\mathrm{QV} = 1 \\ \rho^\mathrm{set} & \text{otherwise} \end{cases} \\
-  P_\mathrm{plant}^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{plant}^\mathrm{rl} + T_\mathrm{rl}\,\text{clamp}^{-1}(0;\, R_\mathrm{Pref}^{\min}, R_\mathrm{Pref}^{\max})\right] \\
-  f^\mathrm{ref} &\leftarrow f^\mathrm{meas} + \Delta f \\
-  Q_{\mathrm{ref},1} &\leftarrow Q_{\mathrm{o},1} \\
-  Q_{\mathrm{ref},2} &\leftarrow Q_{\mathrm{o},2} \\
-  Q_{\mathrm{ref},3} &\leftarrow Q_{\mathrm{o},3} \\
-  Q_{\mathrm{ref},4} &\leftarrow Q_{\mathrm{o},4} \\
-  Q_{\mathrm{ref},5} &\leftarrow Q_{\mathrm{o},5} \\
-  Q_{\mathrm{ref},6} &\leftarrow Q_{\mathrm{o},6} \\
-  P_{\mathrm{ref},1} &\leftarrow P_{\mathrm{o},1} \\
-  P_{\mathrm{ref},2} &\leftarrow P_{\mathrm{o},2} \\
-  P_{\mathrm{ref},3} &\leftarrow P_{\mathrm{o},3} \\
-  P_{\mathrm{ref},4} &\leftarrow P_{\mathrm{o},4} \\
-  P_{\mathrm{ref},5} &\leftarrow P_{\mathrm{o},5} \\
-  P_{\mathrm{ref},6} &\leftarrow P_{\mathrm{o},6}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

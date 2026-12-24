@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the MEXS configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -135,9 +133,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Mexs<scalar_type, index_type>::initialize()
@@ -145,8 +143,7 @@ namespace GridKit
         const auto VA  = static_cast<size_t>(MexsInternalVariables::VA);
         const auto EFD = static_cast<size_t>(MexsInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Mexs: cannot initialize with invalid configuration\n";
           return 1;
@@ -154,46 +151,18 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<MexsSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev = vref + vs - ec;
 
-        if (auto port = ports_.in.template get<MexsSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[VA]  = Ka_ * ev;
+        y[EFD] = efd_;
 
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-        const RealT vs  = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Mexs: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Mexs: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT va = efd + Rex_ * ifd;
-        const RealT ev = va / Ka_;
-
-        y[VA] = va;
-
-        vref_set_ = ev + ec - vs;
-        if (auto port = ports_.in.template get<MexsSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<MexsSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<MexsSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<MexsSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -231,7 +200,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Mexs<scalar_type, index_type>::setSignalIndices()
@@ -240,19 +209,9 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(MexsExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(MexsExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<MexsSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<MexsSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<MexsSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<MexsSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<MexsSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<MexsSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -269,22 +228,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<MexsSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<MexsSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<MexsSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<MexsSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<MexsSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<MexsSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -356,7 +302,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -365,9 +311,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Mexs<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Mexs");
+        const Model::InitialValueReader initial_values(data, "Mexs");
+        const Model::ParameterReader    reader(data, "Mexs");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         Ka_  = reader.readReal(Params::Ka).value_or(Ka_);
         Ta_  = reader.readNonNegative(Params::Ta).value_or(Ta_);

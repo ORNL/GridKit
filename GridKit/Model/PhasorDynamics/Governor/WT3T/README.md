@@ -6,8 +6,9 @@ power and one mass, or a turbine mass and a generator mass on a flexible shaft.
 ## Notes
 
 - Turbine and generator speeds are absolute per unit, not deviations.
-- `speedg` is solved by WT3E1, which must initialize first.
-- The initial pitch follows from `VW` and `Theta2` and is written to `theta`.
+- The power-speed curve of WT3E1 sets the resting value of `speedg`.
+- The pitch $\theta_0$ follows from `VW` and `Theta2`. The state file gives the
+  initial `theta`.
 - `Htfrac` = 0 selects the one-mass model; both speeds are then equal.
 - `Damp` acts in the one-mass model only, as in Fig. 1.
 - The wind speed is constant; a step on `pm0` represents a change of the
@@ -73,13 +74,13 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------------------------
-`pelec`  | Input  | Known   | Electrical power; required
-`theta`  | Input  | Unknown | Blade pitch angle
-`pm0`    | Input  | Unknown | Mechanical power at the initial pitch
-`speedg` | Output | Known   | Generator speed output, absolute per unit; required
-`speedt` | Output | Known   | Turbine speed output, absolute per unit
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------------------------
+`pelec`  | Input  | Known | Electrical power; required
+`theta`  | Input  | Known | Blade pitch angle
+`pm0`    | Input  | Known | Mechanical power at the initial pitch
+`speedg` | Output | Known | Generator speed output, absolute per unit; required
+`speedt` | Output | Known | Turbine speed output, absolute per unit
 
 ## Model Variables
 
@@ -157,8 +158,11 @@ None.
 
 ```math
 \begin{aligned}
-  \omega_g &\leftarrow \text{generator speed} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  \omega_g &\leftarrow \text{state generator speed output, absolute per unit} \\
+  \omega_t &\leftarrow \text{state turbine speed output, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  \theta &\leftarrow \text{state blade pitch angle} \\
+  P_{\mathrm{m}0} &\leftarrow \text{state mechanical power at the initial pitch on system base}
 \end{aligned}
 ```
 
@@ -168,28 +172,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left(k_\mathrm{base}P_{\mathrm{m}0} - K_\mathrm{aero}\theta(\theta - \theta_0)\right) \\
   \omega_0 &\leftarrow \omega_g \\
-  \omega_t &\leftarrow \omega_g \\
   \delta_g &\leftarrow 0 \\
   T_\mathrm{e} &\leftarrow \dfrac{1}{\omega_g}\left[k_\mathrm{base}P_\mathrm{e} + D_1(\omega_g - 1)\right] \\
-  T_\mathrm{tw} &\leftarrow s_2 T_\mathrm{e} \\
-  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}}T_\mathrm{e}\omega_t
+  T_\mathrm{tw} &\leftarrow s_2 T_\mathrm{e}
 \end{aligned}
 ```
-
-Initialization rejects nonpositive $\omega_g$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \theta &\leftarrow \theta_0 \\
-  P_{\mathrm{m}0} &\leftarrow P_\mathrm{m}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

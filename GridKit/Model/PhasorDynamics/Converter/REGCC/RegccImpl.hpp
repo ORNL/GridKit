@@ -121,8 +121,6 @@ namespace GridKit
       /**
        * @brief Validate the REGCC configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -153,9 +151,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Regcc<scalar_type, index_type>::initialize()
@@ -176,8 +174,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(RegccInternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(RegccInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Regcc: cannot initialize with invalid configuration\n";
           return 1;
@@ -185,30 +182,16 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Regcc: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Regcc: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        rqmax_on_       = ZERO<RealT>;
-        rqmin_on_       = ZERO<RealT>;
+        rqmax_on_ = ZERO<RealT>;
+        rqmin_on_ = ZERO<RealT>;
         if (qbr > std::numeric_limits<RealT>::epsilon() && Iqrmax_ > ZERO<RealT>)
         {
           rqmax_on_ = ONE<RealT>;
@@ -217,65 +200,41 @@ namespace GridKit
         {
           rqmin_on_ = ONE<RealT>;
         }
-        const RealT vm    = ec;
-        const RealT delta = std::atan2(vi, vr);
-        const RealT idl   = this->toComponentBase(pbr / ec);
-        const RealT iql   = -this->toComponentBase(qbr / ec);
 
-        ret = idl * idl + iql * iql < Imax_ * Imax_;
-        if (!ret)
-        {
-          Log::error() << "Regcc: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT idmax = dprio_ * Imax_ + (ONE<RealT> - dprio_) * std::sqrt(Math::ramp(Imax_ * Imax_ - iql * iql));
-        const RealT iqmax = (ONE<RealT> - dprio_) * Imax_ + dprio_ * std::sqrt(Math::ramp(Imax_ * Imax_ - idl * idl));
-        const RealT itd   = inverseClamp(idl, -idmax, idmax);
-        const RealT itq   = inverseClamp(iql, -iqmax, iqmax);
-
-        ret = std::abs(itd) < Imax_ && std::abs(itq) < Imax_;
-        if (!ret)
-        {
-          Log::error() << "Regcc: initial source current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT ed    = ec + Re_ * itd - Xe_ * itq;
-        const RealT eq    = Re_ * itq + Xe_ * itd;
-        const RealT xp    = inverseClamp(itd, -Imax_, Imax_);
-        const RealT xq    = inverseClamp(-itq, -Imax_, Imax_);
-        const RealT vdiv  = ONE<RealT> + rate_on_ * (Math::max(vm, Vmmin_) - ONE<RealT>);
-        const RealT ipref = vdiv * idl;
-        const RealT iqref = -iql;
-        const RealT xpll  = inverseClamp(ZERO<RealT>, wmin_, wmax_);
+        const ScalarT delta = std::atan2(vi, vr);
+        const ScalarT idl   = this->toComponentBase(pbr / ec);
+        const ScalarT iql   = -this->toComponentBase(qbr / ec);
+        const ScalarT cosd  = std::cos(delta);
+        const ScalarT vdiv  = ONE<RealT> + rate_on_ * (Math::max(ec, Vmmin_) - ONE<RealT>);
+        const ScalarT ipref = vdiv * idl;
+        const ScalarT sind  = std::sin(delta);
+        const ScalarT ep    = ipref / vdiv - this->toComponentBase(ir * cosd + ii * sind);
+        const ScalarT ip    = Math::clamp(Kip_ * ep + idl, -Imax_, Imax_);
+        const ScalarT iqref = -iql;
+        const ScalarT eiq   = iqref - this->toComponentBase(ir * sind - ii * cosd);
+        const ScalarT xq    = -iql;
+        const ScalarT iq    = Math::clamp(Kip_ * eiq + xq, -Imax_, Imax_);
+        const ScalarT vd    = vr * cosd + vi * sind;
+        const ScalarT vq    = vi * cosd - vr * sind;
 
         y[XQ]    = xq;
-        y[XP]    = xp;
-        y[VM]    = vm;
-        y[EQ]    = eq;
-        y[ED]    = ed;
+        y[XP]    = idl;
+        y[VM]    = ec;
+        y[EQ]    = vq - Re_ * iq + Xe_ * ip;
+        y[ED]    = vd + Re_ * ip + Xe_ * iq;
         y[IQREF] = iqref;
         y[IPREF] = ipref;
-        y[XPLL]  = xpll;
+        y[XPLL]  = ZERO<RealT>;
         y[DELTA] = delta;
-        y[ITD]   = itd;
-        y[ITQ]   = itq;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[ITD]   = idl;
+        y[ITQ]   = iql;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        ipcmd_set_ = this->toSystemBase(idl);
-        if (auto port = ports_.in.template get<RegccSignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
-        iqcmd_set_ = this->toSystemBase(iqref);
-        if (auto port = ports_.in.template get<RegccSignalInputs::iqcmd>())
-        {
-          port.writeValue(iqcmd_set_);
-        }
+        ports_.in.template get<RegccSignalInputs::ipcmd>().writeValue(ScalarT{ipcmd_});
+        ports_.in.template get<RegccSignalInputs::iqcmd>().writeValue(ScalarT{iqcmd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -329,7 +288,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Regcc<scalar_type, index_type>::setSignalIndices()
@@ -337,15 +296,8 @@ namespace GridKit
         const auto IPCMD = static_cast<size_t>(RegccExternalVariables::IPCMD);
         const auto IQCMD = static_cast<size_t>(RegccExternalVariables::IQCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RegccSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RegccSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = port.signalVariableIndex();
-        }
+        ws_indices_[IPCMD] = ports_.in.template get<RegccSignalInputs::ipcmd>().signalVariableIndex();
+        ws_indices_[IQCMD] = ports_.in.template get<RegccSignalInputs::iqcmd>().signalVariableIndex();
 
         return 0;
       }
@@ -361,17 +313,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
-
-        if (auto port = ports_.in.template get<RegccSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RegccSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = port.readSignal();
-        }
+        ws[IPCMD] = ports_.in.template get<RegccSignalInputs::ipcmd>().readSignal();
+        ws[IQCMD] = ports_.in.template get<RegccSignalInputs::iqcmd>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -561,24 +504,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regcc<scalar_type, index_type>::RealT Regcc<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -593,8 +519,13 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Regcc");
         const Model::ParameterReader    reader(data, "Regcc");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        iqcmd_   = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         Tfltr_    = reader.readNonNegative(Params::Tfltr).value_or(Tfltr_);
         Te_       = reader.readNonNegative(Params::Te).value_or(Te_);

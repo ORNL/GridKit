@@ -119,8 +119,6 @@ namespace GridKit
       /**
        * @brief Validate the WT3E1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -167,9 +165,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3e1<scalar_type, index_type>::initialize()
@@ -189,8 +187,7 @@ namespace GridKit
         const auto PORD  = static_cast<size_t>(Wt3e1InternalVariables::PORD);
         const auto IPCMD = static_cast<size_t>(Wt3e1InternalVariables::IPCMD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3e1: cannot initialize with invalid configuration\n";
           return 1;
@@ -198,165 +195,44 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT eqcmd = static_cast<RealT>(y[EQCMD]);
-        const RealT ipcmd = static_cast<RealT>(y[IPCMD]);
-        const RealT ec    = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT eqcmd{eqcmd_};
+        const ScalarT ipcmd{ipcmd_};
+        const ScalarT wref{wref_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT qelec{this->toComponentBase(qelec_)};
+        const ScalarT vref{vref_};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT pfaref{pfaref_};
 
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev   = (vref - ec) / Fn_;
+        const ScalarT xpv  = Kpv_ * ev;
+        const ScalarT xiv  = qelec - xpv;
+        const ScalarT qord = Math::clamp(xpv + xiv, Qmin_, Qmax_);
+        const ScalarT ip   = rating_ * this->toComponentBase(ipcmd);
+        const ScalarT po   = Math::max(ec, Vdiv_) * ip;
 
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qelec>())
-        {
-          qelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[VQ]    = ec + (ONE<RealT> - volt_on_) * eqcmd;
+        y[EQ]    = eqcmd;
+        y[XPV]   = xpv;
+        y[VM]    = ec;
+        y[XIV]   = xiv;
+        y[QORD]  = qord;
+        y[PM]    = pelec;
+        y[WREF]  = wref_;
+        y[XT]    = po / wref;
+        y[PO]    = po;
+        y[QCMD]  = Math::clamp(qset_on_ * qref + plant_on_ * qord + pf_on_ * pelec * std::tan(pfaref), Qmin_, Qmax_);
+        y[EQCMD] = eqcmd_;
+        y[PORD]  = pord_;
+        y[IPCMD] = ipcmd_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT qelec = this->toComponentBase(static_cast<RealT>(qelec_set_));
-
-        ret = std::isfinite(eqcmd) && std::isfinite(ipcmd) && std::isfinite(ec) && std::isfinite(pelec) && std::isfinite(qelec);
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vm   = ec;
-        const RealT xpv  = ZERO<RealT>;
-        const RealT pm   = pelec;
-        const RealT qcmd = qelec;
-
-        ret = qcmd > Qmin_ && qcmd < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial reactive power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT qsel = inverseClamp(qcmd, Qmin_, Qmax_);
-
-        ret = plant_on_ == ZERO<RealT> || (qsel > Qmin_ && qsel < Qmax_);
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial plant reactive power order is outside the limits\n";
-          return 1;
-        }
-
-        ret = pf_on_ == ZERO<RealT> || pm > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: power factor control needs positive initial active power\n";
-          return 1;
-        }
-
-        RealT integral = qcmd;
-        if (plant_on_ > ZERO<RealT>)
-        {
-          integral = inverseClamp(qsel, Qmin_, Qmax_);
-        }
-        RealT angle = ZERO<RealT>;
-        if (pm > ZERO<RealT>)
-        {
-          angle = std::atan(qsel / pm);
-        }
-        const RealT xiv  = integral;
-        const RealT qord = Math::clamp(xiv, Qmin_, Qmax_);
-        const RealT eq   = eqcmd;
-        const RealT eqlo = offset_on_ * ec + XIqmin_;
-        const RealT eqhi = offset_on_ * ec + XIqmax_;
-
-        ret = volt_on_ == ZERO<RealT> || (eq > eqlo && eq < eqhi);
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial internal voltage command is outside the limits\n";
-          return 1;
-        }
-
-        RealT target = eqcmd + ec;
-        if (volt_on_ > ZERO<RealT>)
-        {
-          target = ec + inverseClamp(ZERO<RealT>, (eqlo - eq) / TIME_CONSTANT_MINIMUM, (eqhi - eq) / TIME_CONSTANT_MINIMUM) / Kqv_;
-        }
-        const RealT vq = target;
-
-        ret = vq >= Vmin_ && vq <= Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial terminal voltage reference is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        const RealT wref = static_cast<RealT>(speedCurve(static_cast<ScalarT>(rating_ * pelec)));
-
-        ret = wref > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial speed reference must be positive\n";
-          return 1;
-        }
-
-        const RealT ip = rating_ * this->toComponentBase(ipcmd);
-
-        ret = ip < Ipmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial active current exceeds Ipmax\n";
-          return 1;
-        }
-
-        const RealT po = Math::max(ec, Vdiv_) * inverseMin(ip, Ipmax_, ONE<RealT>);
-
-        ret = po >= Pmin_ && po <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt3e1: initial power order is outside the limits\n";
-          return 1;
-        }
-
-        const RealT pord = this->toSystemBase(po / rating_);
-        const RealT xt   = (po + Tfp_ * inverseClamp(ZERO<RealT>, RPMin_, RPMax_)) / wref;
-
-        y[VQ]   = vq;
-        y[EQ]   = eq;
-        y[XPV]  = xpv;
-        y[VM]   = vm;
-        y[XIV]  = xiv;
-        y[QORD] = qord;
-        y[PM]   = pm;
-        y[WREF] = wref;
-        y[XT]   = xt;
-        y[PO]   = po;
-        y[QCMD] = qcmd;
-        y[PORD] = pord;
-
-        omegag_set_ = wref;
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::speedg>())
-        {
-          port.writeValue(omegag_set_);
-        }
-        vref_set_ = vm;
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(qsel);
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
+        ports_.in.template get<Wt3e1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Wt3e1SignalInputs::qelec>().writeValue(ScalarT{qelec_});
+        ports_.in.template get<Wt3e1SignalInputs::speedg>().writeValue(ScalarT{speedg_});
+        ports_.in.template get<Wt3e1SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Wt3e1SignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<Wt3e1SignalInputs::pfaref>().writeValue(ScalarT{pfaref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -412,7 +288,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt3e1<scalar_type, index_type>::setSignalIndices()
@@ -424,31 +300,12 @@ namespace GridKit
         const auto QREF   = static_cast<size_t>(Wt3e1ExternalVariables::QREF);
         const auto PFAREF = static_cast<size_t>(Wt3e1ExternalVariables::PFAREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qelec>())
-        {
-          ws_indices_[QELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::speedg>())
-        {
-          ws_indices_[OMEGAG] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC]  = ports_.in.template get<Wt3e1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[QELEC]  = ports_.in.template get<Wt3e1SignalInputs::qelec>().signalVariableIndex();
+        ws_indices_[OMEGAG] = ports_.in.template get<Wt3e1SignalInputs::speedg>().signalVariableIndex();
+        ws_indices_[VREF]   = ports_.in.template get<Wt3e1SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[QREF]   = ports_.in.template get<Wt3e1SignalInputs::qref>().signalVariableIndex();
+        ws_indices_[PFAREF] = ports_.in.template get<Wt3e1SignalInputs::pfaref>().signalVariableIndex();
 
         return 0;
       }
@@ -468,37 +325,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC]  = pelec_set_;
-        ws[QELEC]  = qelec_set_;
-        ws[OMEGAG] = omegag_set_;
-        ws[VREF]   = vref_set_;
-        ws[QREF]   = qref_set_;
-        ws[PFAREF] = pfaref_set_;
-
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qelec>())
-        {
-          ws[QELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::speedg>())
-        {
-          ws[OMEGAG] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3e1SignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
+        ws[PELEC]  = ports_.in.template get<Wt3e1SignalInputs::pelec>().readSignal();
+        ws[QELEC]  = ports_.in.template get<Wt3e1SignalInputs::qelec>().readSignal();
+        ws[OMEGAG] = ports_.in.template get<Wt3e1SignalInputs::speedg>().readSignal();
+        ws[VREF]   = ports_.in.template get<Wt3e1SignalInputs::vref>().readSignal();
+        ws[QREF]   = ports_.in.template get<Wt3e1SignalInputs::qref>().readSignal();
+        ws[PFAREF] = ports_.in.template get<Wt3e1SignalInputs::pfaref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -641,59 +473,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt3e1<scalar_type, index_type>::RealT Wt3e1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt3e1<scalar_type, index_type>::RealT Wt3e1<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt3e1<scalar_type, index_type>::RealT Wt3e1<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -702,9 +482,22 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt3e1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt3e1");
+        const Model::InitialValueReader initial_values(data, "Wt3e1");
+        const Model::ParameterReader    reader(data, "Wt3e1");
+
+        eqcmd_  = initial_values.readReal(InitialValue::eqcmd).value_or(eqcmd_);
+        ipcmd_  = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        pord_   = initial_values.readReal(InitialValue::pord).value_or(pord_);
+        wref_   = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        qelec_  = initial_values.readReal(InitialValue::qelec).value_or(qelec_);
+        speedg_ = initial_values.readReal(InitialValue::speedg).value_or(speedg_);
+        vref_   = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_   = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Prated_ = reader.readNonNegative(Params::Prated).value_or(Prated_);

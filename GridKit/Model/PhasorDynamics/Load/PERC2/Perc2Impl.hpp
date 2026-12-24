@@ -95,8 +95,6 @@ namespace GridKit
     /**
      * @brief Validate the PERC2 configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -124,9 +122,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Perc2<scalar_type, index_type>::initialize()
@@ -143,8 +141,7 @@ namespace GridKit
       const auto IR    = static_cast<size_t>(Perc2InternalVariables::IR);
       const auto II    = static_cast<size_t>(Perc2InternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Perc2: cannot initialize with invalid configuration\n";
         return 1;
@@ -152,89 +149,53 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<Perc2SignalInputs::freq>())
+      const ScalarT p = -(vr * ir + vi * ii);
+
+      if (p <= ZERO<RealT>)
       {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
-
-      const RealT freq = static_cast<RealT>(freq_set_);
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Perc2: initial values must be finite\n";
+        Log::error() << "Perc2: the load base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(p * va_system_base_ / Lf_));
+      Vinit_ = static_cast<RealT>(ec);
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Perc2: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Perc2: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      this->setComponentBase(p * va_system_base_ / Lf_);
-      Vinit_            = ec;
-      const RealT ipset = Lf_ / ec;
-      const RealT iqset = this->toComponentBase(q) / ec;
-      const RealT irem  = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imx_ - ipset) * (Imx_ + ipset))));
-      const RealT iqhi  = Math::min(irem, Iqmax_);
-      const RealT iqlo  = Math::max(-irem, Iqmin_);
-
-      ret = Iplo_ < ipset && ipset < Iphi_;
-      if (!ret)
-      {
-        Log::error() << "Perc2: initial active current is outside the limits\n";
-        return 1;
-      }
-
-      ret = iqlo < iqset && iqset < iqhi;
-      if (!ret)
-      {
-        Log::error() << "Perc2: initial reactive current is outside the limits\n";
-        return 1;
-      }
-
-      const RealT wf    = Math::above(ec, Vfreq_) * (freq - ONE<RealT>);
-      const RealT vf    = ec;
-      const RealT dp    = ec;
-      const RealT dq    = ec;
-      const RealT vd    = Math::max(vf, Vmin_);
-      const RealT pctrl = vd * inverseClamp(ipset, Iplo_, Iphi_);
-      const RealT qctrl = vd * inverseMax(inverseMin(iqset, iqhi, ONE<RealT>), iqlo, ONE<RealT>);
-      Pinit_            = pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * Dbdl_, freq_system_base_ * Dbdh_) / freq_system_base_;
-      Qinit_            = qctrl;
-      const RealT ip    = ipset;
-      const RealT ipv   = ipset;
-      const RealT iq    = iqset;
+      const ScalarT wf    = Math::above(ec, Vfreq_) * (freq - ONE<RealT>);
+      const ScalarT vd    = Math::max(ec, Vmin_);
+      const ScalarT pctrl = vd * Lf_ / ec;
+      const ScalarT q     = -(vi * ir - vr * ii);
+      const ScalarT qctrl = vd * this->toComponentBase(q) / ec;
+      const ScalarT logv  = std::log(vd / Vinit_);
+      Pinit_              = static_cast<RealT>(pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * Dbdl_, freq_system_base_ * Dbdh_) / freq_system_base_);
+      const ScalarT wdb   = Math::deadband2(freq_system_base_ * wf, freq_system_base_ * Dbdl_, freq_system_base_ * Dbdh_) / freq_system_base_;
+      const ScalarT pin   = Pinit_ + Kdroop_ * wdb;
+      const ScalarT pctl  = Math::leadlag(pin, pctrl, Tap1_, Tbp_);
+      const ScalarT ipv   = Math::clamp(pctl * std::exp(nP_ * logv) / vd, Iplo_, Iphi_);
+      const ScalarT irem  = sqrtramp((Imx_ - ipv) * (Imx_ + ipv));
+      Qinit_              = static_cast<RealT>(qctrl);
+      const ScalarT qin{Qinit_};
+      const ScalarT qctl = Math::leadlag(qin, qctrl, Taq1_, Tbq_);
+      const ScalarT iqv  = Math::min(Math::max(qctl * std::exp(nQ_ * logv) / vd, Math::max(-irem, Iqmin_)), Math::min(irem, Iqmax_));
 
       y[PCTRL] = pctrl;
       y[QCTRL] = qctrl;
-      y[DP]    = dp;
-      y[DQ]    = dq;
+      y[DP]    = ec;
+      y[DQ]    = ec;
       y[WF]    = wf;
-      y[VF]    = vf;
-      y[IP]    = ip;
-      y[IQ]    = iq;
+      y[VF]    = ec;
+      y[IP]    = ipv;
+      y[IQ]    = iqv;
       y[IPV]   = ipv;
-      y[IR]    = ir;
-      y[II]    = ii;
+      y[IR]    = ir_;
+      y[II]    = ii_;
+
+      ports_.in.template get<Perc2SignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -286,18 +247,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Perc2<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(Perc2ExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<Perc2SignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<Perc2SignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -312,12 +269,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<Perc2SignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<Perc2SignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -462,78 +414,6 @@ namespace GridKit
     //
 
     /**
-     * @brief Invert the smooth clamp strictly inside its limits
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Smooth-clamp output strictly between the limits.
-     * @param[in] lower Lower limit.
-     * @param[in] upper Upper limit.
-     * @return Input whose smooth-clamp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Perc2<scalar_type, index_type>::RealT Perc2<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-    }
-
-    /**
-     * @brief Invert the smooth ramp on its positive range
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Positive smooth-ramp output.
-     * @return Input whose smooth-ramp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Perc2<scalar_type, index_type>::RealT Perc2<scalar_type, index_type>::inverseRamp(RealT value) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + std::log(-std::expm1(-mu * value)) / mu;
-    }
-
-    /**
-     * @brief Invert the smooth high-value gate
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Gate output, above @p other when the gate is on.
-     * @param[in] other Second gate input.
-     * @param[in] on Gate mask.
-     * @return First gate input.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Perc2<scalar_type, index_type>::RealT Perc2<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-    {
-      if (on == ZERO<RealT>)
-      {
-        return value;
-      }
-      return other + inverseRamp(value - other);
-    }
-
-    /**
-     * @brief Invert the smooth low-value gate
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Gate output, below @p other when the gate is on.
-     * @param[in] other Second gate input.
-     * @param[in] on Gate mask.
-     * @return First gate input.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Perc2<scalar_type, index_type>::RealT Perc2<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-    {
-      if (on == ZERO<RealT>)
-      {
-        return value;
-      }
-      return other - inverseRamp(other - value);
-    }
-
-    /**
      * @brief Smooth nonnegative square root
      *
      * Differentiable where the current circle closes.
@@ -551,7 +431,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -566,8 +446,10 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Perc2");
       const Model::ParameterReader    reader(data, "Perc2");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       Lfm_    = reader.readNonNegative(Params::Lfm).value_or(Lfm_);
       Tt_     = reader.readNonNegative(Params::Tt).value_or(Tt_);
       Tv_     = reader.readNonNegative(Params::Tv).value_or(Tv_);

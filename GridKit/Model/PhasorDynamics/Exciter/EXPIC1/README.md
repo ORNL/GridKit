@@ -97,17 +97,17 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`vuel` | Input  | Known   | Under-excitation limiter input
-`vs`   | Input  | Known   | Stabilizer input signal
-`voel` | Input  | Known   | Over-excitation limiter input
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`ifd`  | Input  | Known   | Machine field current
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`vref` | Input  | Known | Voltage-control reference
+`vuel` | Input  | Known | Under-excitation limiter input
+`vs`   | Input  | Known | Stabilizer input signal
+`voel` | Input  | Known | Over-excitation limiter input
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`ifd`  | Input  | Known | Machine field current
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -216,13 +216,14 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current}
 \end{aligned}
 ```
 
@@ -232,33 +233,25 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_{\mathrm{src},i} &\leftarrow K_P V_i + K_I k_\mathrm{base} I_r \\
+  V_{\mathrm{src},r} &\leftarrow K_P V_r - K_I k_\mathrm{base} I_i \\
   V_\mathrm{src} &\leftarrow \sqrt{V_{\mathrm{src},r}^2 + V_{\mathrm{src},i}^2} \\
   F_\mathrm{ex} &\leftarrow f\!\left(s_\mathrm{src}\dfrac{K_C I_\mathrm{fd}}{V_\mathrm{src}}\right) \\
   V_B &\leftarrow s_\mathrm{src} V_\mathrm{src} F_\mathrm{ex} + 1 - s_\mathrm{src} \\
   s_E &\leftarrow S_B\,\text{qramp}(E_\mathrm{fd} - S_A) \\
+  E_T &\leftarrow E_C \\
   E_0 &\leftarrow s_\mathrm{exc}(K_E E_\mathrm{fd} + s_E) + (1 - s_\mathrm{exc})E_\mathrm{fd} \\
-  V_R &\leftarrow \dfrac{1}{V_B}\,\text{clamp}^{-1}(E_0;\, E_\mathrm{fd}^{\min}, E_\mathrm{fd}^{\max}) \\
-  x_\mathrm{R1}, x_\mathrm{R2}, V_A &\leftarrow \text{clamp}^{-1}(V_R;\, V_R^{\min}, V_R^{\max}) \\
-  x_A &\leftarrow \text{clamp}^{-1}(V_A;\, V_\mathrm{R2}^{\min}, V_\mathrm{R1}^{\max}) \\
-  e_V &\leftarrow 0 \\
-  V_\mathrm{F1}, x_\mathrm{F2} &\leftarrow V_R \\
-  E_T &\leftarrow E_C
+  V_R &\leftarrow \dfrac{1}{V_B}\,E_0 \\
+  V_\mathrm{F1} &\leftarrow V_R \\
+  x_\mathrm{F2} &\leftarrow V_\mathrm{F1} \\
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - E_T - V_F \\
+  x_\mathrm{R1}, x_\mathrm{R2}, V_A &\leftarrow V_R \\
+  x_\mathrm{R2} &\leftarrow x_\mathrm{R1} \\
+  V_A &\leftarrow V_R \\
+  x_A &\leftarrow V_A
 \end{aligned}
 ```
-
-Initialization rejects nonpositive $V_B$, and $E_0$, $V_R$ or $V_A$ outside its
-limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + E_T - V_\mathrm{uel} - V_S - V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

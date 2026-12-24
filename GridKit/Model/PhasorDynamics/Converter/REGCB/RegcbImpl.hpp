@@ -122,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the REGCB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -153,9 +151,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Regcb<scalar_type, index_type>::initialize()
@@ -172,8 +170,7 @@ namespace GridKit
         const auto PBR = static_cast<size_t>(RegcbInternalVariables::PBR);
         const auto QBR = static_cast<size_t>(RegcbInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Regcb: cannot initialize with invalid configuration\n";
           return 1;
@@ -181,30 +178,12 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Regcb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Regcb: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        rqmax_on_       = ZERO<RealT>;
-        rqmin_on_       = ZERO<RealT>;
+        rqmax_on_ = ZERO<RealT>;
+        rqmin_on_ = ZERO<RealT>;
         if (qbr > std::numeric_limits<RealT>::epsilon() && Iqrmax_ > ZERO<RealT>)
         {
           rqmax_on_ = ONE<RealT>;
@@ -213,57 +192,28 @@ namespace GridKit
         {
           rqmin_on_ = ONE<RealT>;
         }
-        const RealT vm  = ec;
-        const RealT idl = this->toComponentBase(pbr / ec);
-        const RealT iql = -this->toComponentBase(qbr / ec);
 
-        ret = idl * idl + iql * iql < Imax_ * Imax_;
-        if (!ret)
-        {
-          Log::error() << "Regcb: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT idmax = dprio_ * Imax_ + (ONE<RealT> - dprio_) * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - iql) * (Imax_ + iql))));
-        const RealT iqmax = (ONE<RealT> - dprio_) * Imax_ + dprio_ * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - idl) * (Imax_ + idl))));
-
-        ret = std::abs(idl) < idmax && std::abs(iql) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Regcb: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT itd  = inverseClamp(idl, -idmax, idmax);
-        const RealT itq  = inverseClamp(iql, -iqmax, iqmax);
-        const RealT ed   = ec + Re_ * itd - Xe_ * itq;
-        const RealT eq   = Re_ * itq + Xe_ * itd;
-        const RealT vdiv = ONE<RealT> + rate_on_ * (Math::max(vm, Vmmin_) - ONE<RealT>);
-        const RealT xp   = vdiv * itd;
-        const RealT iq   = -itq;
+        const ScalarT idl  = this->toComponentBase(pbr / ec);
+        const ScalarT iql  = -this->toComponentBase(qbr / ec);
+        const ScalarT vdiv = ONE<RealT> + rate_on_ * (Math::max(ec, Vmmin_) - ONE<RealT>);
+        const ScalarT xp   = vdiv * idl;
+        const ScalarT ip   = xp / vdiv;
+        const ScalarT iq   = -iql;
 
         y[IQ]  = iq;
         y[XP]  = xp;
-        y[VM]  = vm;
-        y[EQ]  = eq;
-        y[ED]  = ed;
-        y[ITD] = itd;
-        y[ITQ] = itq;
-        y[IR]  = ir;
-        y[II]  = ii;
-        y[PBR] = pbr;
-        y[QBR] = qbr;
+        y[VM]  = ec;
+        y[EQ]  = Xe_ * ip - Re_ * iq;
+        y[ED]  = ec + Re_ * ip + Xe_ * iq;
+        y[ITD] = idl;
+        y[ITQ] = iql;
+        y[IR]  = ir_;
+        y[II]  = ii_;
+        y[PBR] = pbranch_;
+        y[QBR] = qbranch_;
 
-        ipcmd_set_ = this->toSystemBase(itd);
-        if (auto port = ports_.in.template get<RegcbSignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
-        iqcmd_set_ = this->toSystemBase(iq);
-        if (auto port = ports_.in.template get<RegcbSignalInputs::iqcmd>())
-        {
-          port.writeValue(iqcmd_set_);
-        }
+        ports_.in.template get<RegcbSignalInputs::ipcmd>().writeValue(ScalarT{ipcmd_});
+        ports_.in.template get<RegcbSignalInputs::iqcmd>().writeValue(ScalarT{iqcmd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -309,7 +259,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Regcb<scalar_type, index_type>::setSignalIndices()
@@ -317,15 +267,8 @@ namespace GridKit
         const auto IPCMD = static_cast<size_t>(RegcbExternalVariables::IPCMD);
         const auto IQCMD = static_cast<size_t>(RegcbExternalVariables::IQCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RegcbSignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RegcbSignalInputs::iqcmd>())
-        {
-          ws_indices_[IQCMD] = port.signalVariableIndex();
-        }
+        ws_indices_[IPCMD] = ports_.in.template get<RegcbSignalInputs::ipcmd>().signalVariableIndex();
+        ws_indices_[IQCMD] = ports_.in.template get<RegcbSignalInputs::iqcmd>().signalVariableIndex();
 
         return 0;
       }
@@ -341,17 +284,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IPCMD] = ipcmd_set_;
-        ws[IQCMD] = iqcmd_set_;
-
-        if (auto port = ports_.in.template get<RegcbSignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RegcbSignalInputs::iqcmd>())
-        {
-          ws[IQCMD] = port.readSignal();
-        }
+        ws[IPCMD] = ports_.in.template get<RegcbSignalInputs::ipcmd>().readSignal();
+        ws[IQCMD] = ports_.in.template get<RegcbSignalInputs::iqcmd>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -514,23 +448,6 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regcb<scalar_type, index_type>::RealT Regcb<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
@@ -564,7 +481,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -579,8 +496,13 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Regcb");
         const Model::ParameterReader    reader(data, "Regcb");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        iqcmd_   = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         Tfltr_    = reader.readNonNegative(Params::Tfltr).value_or(Tfltr_);
         Tg_       = reader.readNonNegative(Params::Tg).value_or(Tg_);

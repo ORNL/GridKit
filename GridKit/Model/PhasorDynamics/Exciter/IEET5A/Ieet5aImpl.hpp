@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the IEET5A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieet5a<scalar_type, index_type>::initialize()
@@ -155,8 +153,7 @@ namespace GridKit
         const auto VR   = static_cast<size_t>(Ieet5aInternalVariables::VR);
         const auto EFD  = static_cast<size_t>(Ieet5aInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieet5a: cannot initialize with invalid configuration\n";
           return 1;
@@ -164,59 +161,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
 
-        ret = std::isfinite(efd) && std::isfinite(ec);
-        if (!ret)
-        {
-          Log::error() << "Ieet5a: initial values must be finite\n";
-          return 1;
-        }
+        vto_             = static_cast<RealT>(ec);
+        const ScalarT vr = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT contact{Math::sigmoid(-Kv_)};
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieet5a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > Efdmin_ && efd < Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieet5a: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT efdp    = inverseClamp(efd, Efdmin_, Efdmax_);
-        const RealT vr      = Ke_ * efdp + SB_ * Math::qramp(efdp - SA_);
-        const RealT contact = Math::sigmoid(-Kv_);
-        const RealT vrh     = (vr - contact * (Vrmax_ + Vrmin_)) / (ONE<RealT> - TWO<RealT> * contact);
-
-        ret = vrh >= Vrmin_ && vrh <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieet5a: initial rheostat setting is outside the limits\n";
-          return 1;
-        }
-
-        vto_           = ec;
-        const RealT et = ZERO<RealT>;
-        const RealT ev = arh_ / krh_ * vrh;
-        const RealT vc = ec;
-
-        y[EFDP] = efdp;
-        y[VC]   = vc;
-        y[VRH]  = vrh;
-        y[EV]   = ev;
-        y[ET]   = et;
+        y[EFDP] = efd;
+        y[VC]   = ec;
+        y[VRH]  = (vr - contact * (Vrmax_ + Vrmin_)) / (ONE<RealT> - TWO<RealT> * contact);
+        y[EV]   = vref - ec;
+        y[ET]   = vto_ - ec;
         y[VR]   = vr;
+        y[EFD]  = efd_;
 
-        vref_set_ = ev + vc;
-        if (auto port = ports_.in.template get<Ieet5aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ieet5aSignalInputs::vref>().writeValue(ScalarT{vref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -258,18 +219,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ieet5a<scalar_type, index_type>::setSignalIndices()
       {
         const auto VREF = static_cast<size_t>(Ieet5aExternalVariables::VREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieet5aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Ieet5aSignalInputs::vref>().signalVariableIndex();
 
         return 0;
       }
@@ -284,12 +241,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-
-        if (auto port = ports_.in.template get<Ieet5aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Ieet5aSignalInputs::vref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -375,24 +327,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ieet5a<scalar_type, index_type>::RealT Ieet5a<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -401,9 +336,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieet5a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieet5a");
+        const Model::InitialValueReader initial_values(data, "Ieet5a");
+        const Model::ParameterReader    reader(data, "Ieet5a");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
 
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);
         Trh_    = reader.readNonNegative(Params::Trh).value_or(Trh_);

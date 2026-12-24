@@ -117,18 +117,18 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`speed` | Input  | Known   | Machine speed deviation
-`ir`    | Input  | Known   | Machine terminal current, real component
-`ii`    | Input  | Known   | Machine terminal current, imaginary component
-`ifd`   | Input  | Known   | Machine field current
-`vref`  | Input  | Unknown | Voltage-control reference
-`vs`    | Input  | Known   | Stabilizer input signal
-`vuel`  | Input  | Known   | Under-excitation limiter input
-`voel`  | Input  | Known   | Over-excitation limiter input
-`efd`   | Output | Known   | Field-voltage output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`speed` | Input  | Known | Machine speed deviation
+`ir`    | Input  | Known | Machine terminal current, real component
+`ii`    | Input  | Known | Machine terminal current, imaginary component
+`ifd`   | Input  | Known | Machine field current
+`vref`  | Input  | Known | Voltage-control reference
+`vs`    | Input  | Known | Stabilizer input signal
+`vuel`  | Input  | Known | Under-excitation limiter input
+`voel`  | Input  | Known | Over-excitation limiter input
+`efd`   | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -248,14 +248,16 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_E &\leftarrow \text{state alternator voltage behind commutation} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input}
 \end{aligned}
 ```
 
@@ -265,40 +267,28 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{rect} &\leftarrow \dfrac{E_\mathrm{fd}}{1 + \omega} \\
-  V_E &\leftarrow \text{root of } V_\mathrm{rect} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
   I_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  V_C &\leftarrow E_C \\
   I_T &\leftarrow \sqrt{(k_\mathrm{base} I_r)^2 + (k_\mathrm{base} I_i)^2 + 1 - s_\mathrm{c}} \\
   V_P &\leftarrow I_\mathrm{FE} - s_\mathrm{c}\,\text{min}(X_C I_T, V_C^{\max}) \\
-  k_\mathrm{lim} &\leftarrow 1 + s_\mathrm{lim}(E_C - 1) \\
-  x_P &\leftarrow \text{clamp}^{-1}(V_P;\, k_\mathrm{lim} V_F^{\min}, k_\mathrm{lim} V_F^{\max}) \\
+  x_P &\leftarrow V_P \\
   e_I &\leftarrow \begin{cases} 0 & K_\mathrm{II} \ne 0 \\ \dfrac{x_P}{K_\mathrm{IP}} & K_\mathrm{II} = 0 \end{cases} \\
   x_I &\leftarrow x_P - K_\mathrm{IP} e_I \\
   V_R &\leftarrow e_I - K_\mathrm{EFD} E_\mathrm{fd} + K_H I_\mathrm{FE} \\
-  x_A &\leftarrow \text{clamp}^{-1}(V_R;\, k_\mathrm{lim} V_R^{\min}, k_\mathrm{lim} V_R^{\max}) \\
-  x_1, x_2 &\leftarrow x_A \\
-  e_V &\leftarrow \begin{cases} 0 & K_\mathrm{VI} \ne 0 \\ \dfrac{x_A}{K_\mathrm{VP}} & K_\mathrm{VI} = 0 \end{cases} \\
+  V_\mathrm{FB} &\leftarrow s_{\mathrm{fb},0} V_R + s_{\mathrm{fb},1} I_\mathrm{FE} + s_{\mathrm{fb},2} E_\mathrm{fd} \\
+  x_\mathrm{FL} &\leftarrow V_\mathrm{FB} \\
+  V_\mathrm{FL} &\leftarrow x_\mathrm{FL} \\
+  x_F &\leftarrow V_\mathrm{FL} \\
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow \text{clamp}(V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} + s_\mathrm{oel} V_\mathrm{oel} - V_C - V_F;\, -V_I^{\max}, V_I^{\max}) \\
+  x_A &\leftarrow V_R \\
   x_V &\leftarrow x_A - K_\mathrm{VP} e_V \\
-  x_\mathrm{FL} &\leftarrow s_{\mathrm{fb},0} V_R + s_{\mathrm{fb},1} I_\mathrm{FE} + s_{\mathrm{fb},2} E_\mathrm{fd} \\
-  x_F &\leftarrow x_\mathrm{FL} \\
-  V_C &\leftarrow E_C
+  u_V &\leftarrow K_\mathrm{VP} e_V + x_V \\
+  x_1 &\leftarrow u_V \\
+  V_\mathrm{L1} &\leftarrow x_1 \\
+  x_2 &\leftarrow V_\mathrm{L1}
 \end{aligned}
 ```
-
-Initialization rejects nonpositive $V_\mathrm{rect}$, negative $I_\mathrm{fd}$,
-zero terminal current with nonzero $X_C$, and $V_P$, $V_R$, or $e_V$ outside
-its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow \text{clamp}^{-1}(e_V;\, -V_I^{\max}, V_I^{\max}) + V_C - V_S - V_\mathrm{uel} - V_\mathrm{oel}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

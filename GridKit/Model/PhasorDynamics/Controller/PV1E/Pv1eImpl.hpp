@@ -109,8 +109,6 @@ namespace GridKit
       /**
        * @brief Validate the PV1E configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -150,9 +148,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pv1e<scalar_type, index_type>::initialize()
@@ -173,8 +171,7 @@ namespace GridKit
         const auto IPCMD = static_cast<size_t>(Pv1eInternalVariables::IPCMD);
         const auto IQCMD = static_cast<size_t>(Pv1eInternalVariables::IQCMD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pv1e: cannot initialize with invalid configuration\n";
           return 1;
@@ -182,140 +179,41 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ipcmd = static_cast<RealT>(y[IPCMD]);
-        const RealT iqcmd = static_cast<RealT>(y[IQCMD]);
-        const RealT ec    = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT ipcmd{ipcmd_};
+        const ScalarT iqcmd{iqcmd_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT qgen{this->toComponentBase(qgen_)};
+        const ScalarT vref{vref_};
 
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vqd    = Kqd_ * qgen;
+        const ScalarT iq     = this->toComponentBase(iqcmd);
+        const ScalarT ip     = this->toComponentBase(ipcmd);
+        const ScalarT ifirst = Math::clamp(iq + pprio_ * (ip - iq), -ImaxTD_, ImaxTD_);
+        const ScalarT irem   = std::sqrt(Math::max(ImaxTD_ * ImaxTD_ - ifirst * ifirst, ZERO<RealT>));
 
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qgen>())
-        {
-          qgen_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[VQ]    = ec;
+        y[IQ]    = iq;
+        y[XP]    = ZERO<RealT>;
+        y[VM]    = ec;
+        y[XI]    = qgen;
+        y[QORD]  = qgen;
+        y[PM]    = pelec;
+        y[VQD]   = vqd;
+        y[VERR]  = Math::clamp(vref - ec - vqd, VerMn_, VerMx_);
+        y[QCMD]  = qgen;
+        y[IREM]  = irem;
+        y[IQMX]  = Iqlim_ + pprio_ * (Math::min(irem, Iqlim_) - Iqlim_);
+        y[IPMX]  = Iplim_ + (ONE<RealT> - pprio_) * (Math::min(irem, Iplim_) - Iplim_);
+        y[IPCMD] = ipcmd_;
+        y[IQCMD] = iqcmd_;
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT qgen  = this->toComponentBase(static_cast<RealT>(qgen_set_));
-
-        ret = std::isfinite(ipcmd) && std::isfinite(iqcmd) && std::isfinite(ec) && std::isfinite(pelec) && std::isfinite(qgen);
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ip = this->toComponentBase(ipcmd);
-        const RealT iq = this->toComponentBase(iqcmd);
-
-        ret = std::abs(iq + pprio_ * (ip - iq)) < ImaxTD_;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial current on the priority axis exceeds ImaxTD\n";
-          return 1;
-        }
-
-        const RealT ifirst = Math::clamp(iq + pprio_ * (ip - iq), -ImaxTD_, ImaxTD_);
-        const RealT irem   = std::sqrt(Math::max(ImaxTD_ * ImaxTD_ - ifirst * ifirst, ZERO<RealT>));
-        const RealT iqmx   = Iqlim_ + pprio_ * (Math::min(irem, Iqlim_) - Iqlim_);
-        const RealT ipmx   = Iplim_ + (ONE<RealT> - pprio_) * (Math::min(irem, Iplim_) - Iplim_);
-
-        ret = ip < ipmx && std::abs(iq) < iqmx - TIME_CONSTANT_MINIMUM;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial current command is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vq = ec;
-
-        ret = vq > Vmin_ && vq < Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial terminal voltage is outside Vmin and Vmax\n";
-          return 1;
-        }
-
-        const RealT vm   = ec;
-        const RealT pm   = pelec;
-        const RealT vqd  = Kqd_ * qgen;
-        const RealT qcmd = qgen;
-
-        ret = qcmd > Qmin_ && qcmd < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial reactive power is outside Qmin and Qmax\n";
-          return 1;
-        }
-
-        const RealT qord = inverseClamp(qcmd, Qmin_, Qmax_);
-
-        ret = qord > Qmin_ && qord < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: initial reactive power is too close to Qmin or Qmax\n";
-          return 1;
-        }
-
-        const RealT xi   = inverseClamp(qord, Qmin_, Qmax_);
-        const RealT xp   = ZERO<RealT>;
-        const RealT verr = ZERO<RealT>;
-
-        ret = pfa_on_ == ZERO<RealT> || pm != ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Pv1e: power-factor control needs a nonzero initial active power\n";
-          return 1;
-        }
-
-        RealT phi = ZERO<RealT>;
-        if (pfa_on_ == ONE<RealT>)
-        {
-          phi = std::atan(qord / pm);
-        }
-
-        y[VQ]   = vq;
-        y[IQ]   = iq;
-        y[XP]   = xp;
-        y[VM]   = vm;
-        y[XI]   = xi;
-        y[QORD] = qord;
-        y[PM]   = pm;
-        y[VQD]  = vqd;
-        y[VERR] = verr;
-        y[QCMD] = qcmd;
-        y[IREM] = irem;
-        y[IQMX] = iqmx;
-        y[IPMX] = ipmx;
-
-        vref_set_ = vm + vqd + inverseClamp(ZERO<RealT>, VerMn_, VerMx_);
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(qref_on_ * qord);
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = phi;
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
-        pref_set_ = this->toSystemBase(inverseMin(ip, ipmx, ONE<RealT>) * Math::max(ec, Vtmin_));
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Pv1eSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Pv1eSignalInputs::qgen>().writeValue(ScalarT{qgen_});
+        ports_.in.template get<Pv1eSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Pv1eSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<Pv1eSignalInputs::pfaref>().writeValue(ScalarT{pfaref_});
+        ports_.in.template get<Pv1eSignalInputs::pref>().writeValue(ScalarT{pref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -367,7 +265,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pv1e<scalar_type, index_type>::setSignalIndices()
@@ -379,31 +277,12 @@ namespace GridKit
         const auto PFAREF = static_cast<size_t>(Pv1eExternalVariables::PFAREF);
         const auto PREF   = static_cast<size_t>(Pv1eExternalVariables::PREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qgen>())
-        {
-          ws_indices_[QGEN] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC]  = ports_.in.template get<Pv1eSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[QGEN]   = ports_.in.template get<Pv1eSignalInputs::qgen>().signalVariableIndex();
+        ws_indices_[VREF]   = ports_.in.template get<Pv1eSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[QREF]   = ports_.in.template get<Pv1eSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[PFAREF] = ports_.in.template get<Pv1eSignalInputs::pfaref>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<Pv1eSignalInputs::pref>().signalVariableIndex();
 
         return 0;
       }
@@ -423,37 +302,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC]  = pelec_set_;
-        ws[QGEN]   = qgen_set_;
-        ws[VREF]   = vref_set_;
-        ws[QREF]   = qref_set_;
-        ws[PFAREF] = pfaref_set_;
-        ws[PREF]   = pref_set_;
-
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qgen>())
-        {
-          ws[QGEN] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pv1eSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
+        ws[PELEC]  = ports_.in.template get<Pv1eSignalInputs::pelec>().readSignal();
+        ws[QGEN]   = ports_.in.template get<Pv1eSignalInputs::qgen>().readSignal();
+        ws[VREF]   = ports_.in.template get<Pv1eSignalInputs::vref>().readSignal();
+        ws[QREF]   = ports_.in.template get<Pv1eSignalInputs::qref>().readSignal();
+        ws[PFAREF] = ports_.in.template get<Pv1eSignalInputs::pfaref>().readSignal();
+        ws[PREF]   = ports_.in.template get<Pv1eSignalInputs::pref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -579,59 +433,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pv1e<scalar_type, index_type>::RealT Pv1e<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pv1e<scalar_type, index_type>::RealT Pv1e<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pv1e<scalar_type, index_type>::RealT Pv1e<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -640,9 +442,20 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pv1e<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pv1e");
+        const Model::InitialValueReader initial_values(data, "Pv1e");
+        const Model::ParameterReader    reader(data, "Pv1e");
+
+        ipcmd_  = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+        iqcmd_  = initial_values.readReal(InitialValue::iqcmd).value_or(iqcmd_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        qgen_   = initial_values.readReal(InitialValue::qgen).value_or(qgen_);
+        vref_   = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_   = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_ = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         varflg_ = reader.readInteger(Params::varflg).value_or(varflg_);

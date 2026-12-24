@@ -80,6 +80,7 @@ namespace GridKit
         vuel, ///< Under-excitation limiter input
         voel, ///< Over-excitation limiter input
         vref, ///< Voltage-control reference
+        ve,   ///< Exciter voltage behind commutation
       };
 
       /**
@@ -162,6 +163,7 @@ namespace GridKit
               {ExbasInitialValues::vuel, "p.u.", "Under-excitation limiter input"},
               {ExbasInitialValues::voel, "p.u.", "Over-excitation limiter input"},
               {ExbasInitialValues::vref, "p.u.", "Voltage-control reference"},
+              {ExbasInitialValues::ve, "p.u.", "Exciter voltage behind commutation"},
           }},
       };
 

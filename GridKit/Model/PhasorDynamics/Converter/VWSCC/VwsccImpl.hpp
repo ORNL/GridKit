@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -117,8 +116,6 @@ namespace GridKit
       /**
        * @brief Validate the VWSCC configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -152,9 +149,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Vwscc<scalar_type, index_type>::initialize()
@@ -168,8 +165,7 @@ namespace GridKit
         const auto II   = static_cast<size_t>(VwsccInternalVariables::II);
         const auto QBR  = static_cast<size_t>(VwsccInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Vwscc: cannot initialize with invalid configuration\n";
           return 1;
@@ -177,90 +173,27 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT qbr{qbranch_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT bsvs = this->toComponentBase(qbr) / (ec * ec);
+        const ScalarT vin  = ec - Xc_ * ec * bsvs;
+        const ScalarT verr = vref - vin;
+        const ScalarT ve   = Math::clamp(Ksvs_ * (verr + vs), -Ksvs_ * Vemax_, Ksvs_ * Vemax_);
 
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Vwscc: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Vwscc: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Vwscc: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT bsvs = this->toComponentBase(qbr) / (ec * ec);
-
-        ret = bsvs > Bmin_ && bsvs < Bmax_;
-        if (!ret)
-        {
-          Log::error() << "Vwscc: initial susceptance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1          = ec - Xc_ * ec * bsvs;
-        // First regulator output at rest for a given voltage error
-        const auto  first_stage = [this, vs](RealT ev)
-        {
-          return Math::clamp(Ksvs_ * (ev + vs), -Ksvs_ * Vemax_, Ksvs_ * Vemax_);
-        };
-
-        // Fast override output at rest for a given voltage error
-        const auto mismatch = [&](RealT ev)
-        {
-          const RealT output = first_stage(ev);
-          const RealT high   = Math::sigmoid(Ksvs_ * (ev - dvhi_));
-          const RealT low    = Math::sigmoid(Ksvs_ * (dvlo_ - ev));
-          return output + high * (Bpmax_ + Ksd_ * (ev - Dv_) - output) + low * (Bpmin_ - output) - bsvs;
-        };
-        ret = mismatch(dvlo_) < ZERO<RealT> && mismatch(dvhi_) > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Vwscc: initial susceptance is outside the regulator range\n";
-          return 1;
-        }
-        const RealT verr = bisect(dvlo_, dvhi_, mismatch);
-        const RealT x2   = first_stage(verr);
-        const RealT x3   = first_stage(verr);
-        const RealT br   = first_stage(verr);
-
-        y[X1]   = x1;
-        y[X2]   = x2;
-        y[X3]   = x3;
+        y[X1]   = vin;
+        y[X2]   = ve;
+        y[X3]   = ve;
         y[BSVS] = bsvs;
-        y[BR]   = br;
-        y[IR]   = ir;
-        y[II]   = ii;
-        y[QBR]  = qbr;
+        y[BR]   = ve;
+        y[IR]   = ir_;
+        y[II]   = ii_;
+        y[QBR]  = qbranch_;
 
-        vref_set_ = verr + x1;
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<VwsccSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<VwsccSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -304,7 +237,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Vwscc<scalar_type, index_type>::setSignalIndices()
@@ -312,15 +245,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(VwsccExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(VwsccExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<VwsccSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<VwsccSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -336,17 +262,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<VwsccSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<VwsccSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<VwsccSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -478,44 +395,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Vwscc<scalar_type, index_type>::RealT Vwscc<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -530,8 +410,12 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Vwscc");
         const Model::ParameterReader    reader(data, "Vwscc");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_      = initial_values.readReal(InitialValue::vs).value_or(vs_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Ts1_    = reader.readNonNegative(Params::Ts1).value_or(Ts1_);
         Vemax_  = reader.readReal(Params::Vemax).value_or(Vemax_);
@@ -616,7 +500,6 @@ namespace GridKit
           dvhi_ = Bpmax_ / Ksvs_;
           dvlo_ = Bpmin_ / Ksvs_;
         }
-        Ptol_ = static_cast<RealT>(1.0e-6);
       }
 
       template <typename scalar_type, typename index_type>

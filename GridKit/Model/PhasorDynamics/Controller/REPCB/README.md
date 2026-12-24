@@ -140,62 +140,62 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|----------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`ir`      | Input  | Known   | Branch current, real component; required
-`ii`      | Input  | Known   | Branch current, imaginary component; required
-`p`       | Input  | Known   | Branch active power; required
-`q`       | Input  | Known   | Branch reactive power; required
-`freq`    | Input  | Known   | Bus frequency
-`vaux`    | Input  | Known   | Auxiliary voltage signal
-`qaux`    | Input  | Known   | Auxiliary reactive-power signal
-`paux`    | Input  | Known   | Auxiliary active-power signal
-`vref`    | Input  | Unknown | Voltage reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`pfaref`  | Input  | Unknown | Power-factor angle reference
-`pref`    | Input  | Unknown | Plant active-power reference
-`freqref` | Input  | Unknown | Frequency reference
-`wref1`   | Input  | Unknown | Reactive-command offset of device 1
-`wref2`   | Input  | Unknown | Reactive-command offset of device 2
-`wref3`   | Input  | Unknown | Reactive-command offset of device 3
-`wref4`   | Input  | Unknown | Reactive-command offset of device 4
-`wref5`   | Input  | Unknown | Reactive-command offset of device 5
-`wref6`   | Input  | Unknown | Reactive-command offset of device 6
-`wref7`   | Input  | Unknown | Reactive-command offset of device 7
-`wref8`   | Input  | Unknown | Reactive-command offset of device 8
-`wref9`   | Input  | Unknown | Reactive-command offset of device 9
-`wref10`  | Input  | Unknown | Reactive-command offset of device 10
-`pref1`   | Input  | Unknown | Active-command offset of device 1
-`pref2`   | Input  | Unknown | Active-command offset of device 2
-`pref3`   | Input  | Unknown | Active-command offset of device 3
-`pref4`   | Input  | Unknown | Active-command offset of device 4
-`pref5`   | Input  | Unknown | Active-command offset of device 5
-`pref6`   | Input  | Unknown | Active-command offset of device 6
-`pref7`   | Input  | Unknown | Active-command offset of device 7
-`pref8`   | Input  | Unknown | Active-command offset of device 8
-`pref9`   | Input  | Unknown | Active-command offset of device 9
-`pref10`  | Input  | Unknown | Active-command offset of device 10
-`wo1`     | Output | Known   | Reactive-power command of device 1
-`wo2`     | Output | Known   | Reactive-power command of device 2
-`wo3`     | Output | Known   | Reactive-power command of device 3
-`wo4`     | Output | Known   | Reactive-power command of device 4
-`wo5`     | Output | Known   | Reactive-power command of device 5
-`wo6`     | Output | Known   | Reactive-power command of device 6
-`wo7`     | Output | Known   | Reactive-power command of device 7
-`wo8`     | Output | Known   | Reactive-power command of device 8
-`wo9`     | Output | Known   | Reactive-power command of device 9
-`wo10`    | Output | Known   | Reactive-power command of device 10
-`po1`     | Output | Known   | Active-power command of device 1
-`po2`     | Output | Known   | Active-power command of device 2
-`po3`     | Output | Known   | Active-power command of device 3
-`po4`     | Output | Known   | Active-power command of device 4
-`po5`     | Output | Known   | Active-power command of device 5
-`po6`     | Output | Known   | Active-power command of device 6
-`po7`     | Output | Known   | Active-power command of device 7
-`po8`     | Output | Known   | Active-power command of device 8
-`po9`     | Output | Known   | Active-power command of device 9
-`po10`    | Output | Known   | Active-power command of device 10
+Name      | Port   | Init  | Description
+----------|--------|-------|----------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`ir`      | Input  | Known | Branch current, real component; required
+`ii`      | Input  | Known | Branch current, imaginary component; required
+`p`       | Input  | Known | Branch active power; required
+`q`       | Input  | Known | Branch reactive power; required
+`freq`    | Input  | Known | Bus frequency
+`vaux`    | Input  | Known | Auxiliary voltage signal
+`qaux`    | Input  | Known | Auxiliary reactive-power signal
+`paux`    | Input  | Known | Auxiliary active-power signal
+`vref`    | Input  | Known | Voltage reference
+`qref`    | Input  | Known | Reactive-power reference
+`pfaref`  | Input  | Known | Power-factor angle reference
+`pref`    | Input  | Known | Plant active-power reference
+`freqref` | Input  | Known | Frequency reference
+`wref1`   | Input  | Known | Reactive-command offset of device 1
+`wref2`   | Input  | Known | Reactive-command offset of device 2
+`wref3`   | Input  | Known | Reactive-command offset of device 3
+`wref4`   | Input  | Known | Reactive-command offset of device 4
+`wref5`   | Input  | Known | Reactive-command offset of device 5
+`wref6`   | Input  | Known | Reactive-command offset of device 6
+`wref7`   | Input  | Known | Reactive-command offset of device 7
+`wref8`   | Input  | Known | Reactive-command offset of device 8
+`wref9`   | Input  | Known | Reactive-command offset of device 9
+`wref10`  | Input  | Known | Reactive-command offset of device 10
+`pref1`   | Input  | Known | Active-command offset of device 1
+`pref2`   | Input  | Known | Active-command offset of device 2
+`pref3`   | Input  | Known | Active-command offset of device 3
+`pref4`   | Input  | Known | Active-command offset of device 4
+`pref5`   | Input  | Known | Active-command offset of device 5
+`pref6`   | Input  | Known | Active-command offset of device 6
+`pref7`   | Input  | Known | Active-command offset of device 7
+`pref8`   | Input  | Known | Active-command offset of device 8
+`pref9`   | Input  | Known | Active-command offset of device 9
+`pref10`  | Input  | Known | Active-command offset of device 10
+`wo1`     | Output | Known | Reactive-power command of device 1
+`wo2`     | Output | Known | Reactive-power command of device 2
+`wo3`     | Output | Known | Reactive-power command of device 3
+`wo4`     | Output | Known | Reactive-power command of device 4
+`wo5`     | Output | Known | Reactive-power command of device 5
+`wo6`     | Output | Known | Reactive-power command of device 6
+`wo7`     | Output | Known | Reactive-power command of device 7
+`wo8`     | Output | Known | Reactive-power command of device 8
+`wo9`     | Output | Known | Reactive-power command of device 9
+`wo10`    | Output | Known | Reactive-power command of device 10
+`po1`     | Output | Known | Active-power command of device 1
+`po2`     | Output | Known | Active-power command of device 2
+`po3`     | Output | Known | Active-power command of device 3
+`po4`     | Output | Known | Active-power command of device 4
+`po5`     | Output | Known | Active-power command of device 5
+`po6`     | Output | Known | Active-power command of device 6
+`po7`     | Output | Known | Active-power command of device 7
+`po8`     | Output | Known | Active-power command of device 8
+`po9`     | Output | Known | Active-power command of device 9
+`po10`    | Output | Known | Active-power command of device 10
 
 ## Model Variables
 
@@ -362,34 +362,59 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  Q_{\mathrm{o},1} &\leftarrow \text{reactive-power command of device 1} \\
-  Q_{\mathrm{o},2} &\leftarrow \text{reactive-power command of device 2} \\
-  Q_{\mathrm{o},3} &\leftarrow \text{reactive-power command of device 3} \\
-  Q_{\mathrm{o},4} &\leftarrow \text{reactive-power command of device 4} \\
-  Q_{\mathrm{o},5} &\leftarrow \text{reactive-power command of device 5} \\
-  Q_{\mathrm{o},6} &\leftarrow \text{reactive-power command of device 6} \\
-  Q_{\mathrm{o},7} &\leftarrow \text{reactive-power command of device 7} \\
-  Q_{\mathrm{o},8} &\leftarrow \text{reactive-power command of device 8} \\
-  Q_{\mathrm{o},9} &\leftarrow \text{reactive-power command of device 9} \\
-  Q_{\mathrm{o},10} &\leftarrow \text{reactive-power command of device 10} \\
-  P_{\mathrm{o},1} &\leftarrow \text{active-power command of device 1} \\
-  P_{\mathrm{o},2} &\leftarrow \text{active-power command of device 2} \\
-  P_{\mathrm{o},3} &\leftarrow \text{active-power command of device 3} \\
-  P_{\mathrm{o},4} &\leftarrow \text{active-power command of device 4} \\
-  P_{\mathrm{o},5} &\leftarrow \text{active-power command of device 5} \\
-  P_{\mathrm{o},6} &\leftarrow \text{active-power command of device 6} \\
-  P_{\mathrm{o},7} &\leftarrow \text{active-power command of device 7} \\
-  P_{\mathrm{o},8} &\leftarrow \text{active-power command of device 8} \\
-  P_{\mathrm{o},9} &\leftarrow \text{active-power command of device 9} \\
-  P_{\mathrm{o},10} &\leftarrow \text{active-power command of device 10} \\
-  I_r &\leftarrow \text{branch current, real component} \\
-  I_i &\leftarrow \text{branch current, imaginary component} \\
-  P &\leftarrow \text{branch active power} \\
-  Q &\leftarrow \text{branch reactive power} \\
-  f &\leftarrow \text{bus frequency or 1.0} \\
-  V^\mathrm{aux} &\leftarrow \text{auxiliary voltage signal or 0} \\
-  Q^\mathrm{aux} &\leftarrow \text{auxiliary reactive-power signal or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary active-power signal or 0}
+  Q_{\mathrm{o},1} &\leftarrow \text{state reactive-power command of device 1} \\
+  Q_{\mathrm{o},2} &\leftarrow \text{state reactive-power command of device 2} \\
+  Q_{\mathrm{o},3} &\leftarrow \text{state reactive-power command of device 3} \\
+  Q_{\mathrm{o},4} &\leftarrow \text{state reactive-power command of device 4} \\
+  Q_{\mathrm{o},5} &\leftarrow \text{state reactive-power command of device 5} \\
+  Q_{\mathrm{o},6} &\leftarrow \text{state reactive-power command of device 6} \\
+  Q_{\mathrm{o},7} &\leftarrow \text{state reactive-power command of device 7} \\
+  Q_{\mathrm{o},8} &\leftarrow \text{state reactive-power command of device 8} \\
+  Q_{\mathrm{o},9} &\leftarrow \text{state reactive-power command of device 9} \\
+  Q_{\mathrm{o},10} &\leftarrow \text{state reactive-power command of device 10} \\
+  P_{\mathrm{o},1} &\leftarrow \text{state active-power command of device 1} \\
+  P_{\mathrm{o},2} &\leftarrow \text{state active-power command of device 2} \\
+  P_{\mathrm{o},3} &\leftarrow \text{state active-power command of device 3} \\
+  P_{\mathrm{o},4} &\leftarrow \text{state active-power command of device 4} \\
+  P_{\mathrm{o},5} &\leftarrow \text{state active-power command of device 5} \\
+  P_{\mathrm{o},6} &\leftarrow \text{state active-power command of device 6} \\
+  P_{\mathrm{o},7} &\leftarrow \text{state active-power command of device 7} \\
+  P_{\mathrm{o},8} &\leftarrow \text{state active-power command of device 8} \\
+  P_{\mathrm{o},9} &\leftarrow \text{state active-power command of device 9} \\
+  P_{\mathrm{o},10} &\leftarrow \text{state active-power command of device 10} \\
+  I_r &\leftarrow \text{state branch current, real component on system base} \\
+  I_i &\leftarrow \text{state branch current, imaginary component on system base} \\
+  P &\leftarrow \text{state branch active power on system base} \\
+  Q &\leftarrow \text{state branch reactive power on system base} \\
+  f &\leftarrow \text{state bus frequency} \\
+  V^\mathrm{aux} &\leftarrow \text{state auxiliary voltage signal} \\
+  Q^\mathrm{aux} &\leftarrow \text{state auxiliary reactive-power signal on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary active-power signal on system base} \\
+  V^\mathrm{ref} &\leftarrow \text{state voltage reference} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base} \\
+  \phi^\mathrm{ref} &\leftarrow \text{state power-factor angle reference} \\
+  P_\mathrm{plant}^\mathrm{ref} &\leftarrow \text{state plant active-power reference on system base} \\
+  f^\mathrm{ref} &\leftarrow \text{state frequency reference} \\
+  Q_{1}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 1} \\
+  Q_{2}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 2} \\
+  Q_{3}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 3} \\
+  Q_{4}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 4} \\
+  Q_{5}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 5} \\
+  Q_{6}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 6} \\
+  Q_{7}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 7} \\
+  Q_{8}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 8} \\
+  Q_{9}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 9} \\
+  Q_{10}^\mathrm{ref} &\leftarrow \text{state reactive-command offset of device 10} \\
+  P_{1}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 1} \\
+  P_{2}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 2} \\
+  P_{3}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 3} \\
+  P_{4}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 4} \\
+  P_{5}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 5} \\
+  P_{6}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 6} \\
+  P_{7}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 7} \\
+  P_{8}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 8} \\
+  P_{9}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 9} \\
+  P_{10}^\mathrm{ref} &\leftarrow \text{state active-command offset of device 10}
 \end{aligned}
 ```
 
@@ -407,57 +432,14 @@ All internal derivatives initialize to zero.
   P^\mathrm{ext} &\leftarrow \begin{cases} \dfrac{\sum_k P_{\mathrm{o},k}}{\sum_k K_{\mathrm{z},k}} & s_\mathrm{freq} = 1 \\ 0 & s_\mathrm{freq} = 0 \end{cases} \\
   Q^\mathrm{PI} &\leftarrow k_\mathrm{base}Q^\mathrm{ext} \\
   x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
-  x_Q^\mathrm{PI} &\leftarrow \text{clamp}^{-1}(Q^\mathrm{PI};\, Q^{\min}, Q^{\max}) \\
-  x_P^\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}^{-1}(k_\mathrm{base}P^\mathrm{ext};\, P^{\min}, P^{\max}) & s_\mathrm{freq} = 1 \\ \text{clamp}(P^\mathrm{meas};\, P^{\min}, P^{\max}) & s_\mathrm{freq} = 0 \end{cases} \\
-  P^\mathrm{PI} &\leftarrow \text{clamp}(x_P^\mathrm{PI};\, P^{\min}, P^{\max}) \\
-  P^\mathrm{lag} &\leftarrow P^\mathrm{PI} \\
-  e_Q &\leftarrow \text{deadband2}^{-1}\left(\text{clamp}^{-1}(0;\, e^{\min}, e^{\max});\, -D_\mathrm{bd}, D_\mathrm{bd}\right) \\
-  e_P &\leftarrow \text{clamp}^{-1}(0;\, e_P^{\min}, e_P^{\max})
+  x_Q^\mathrm{PI} &\leftarrow Q^\mathrm{PI} \\
+  x_P^\mathrm{PI} &\leftarrow \begin{cases} k_\mathrm{base}P^\mathrm{ext} & s_\mathrm{freq} = 1 \\ \text{clamp}(P^\mathrm{meas};\, P^{\min}, P^{\max}) & s_\mathrm{freq} = 0 \end{cases} \\
+  e_f &\leftarrow \text{deadband2}\left(\omega_0(f^\mathrm{ref} - f);\, \omega_0 D_\mathrm{bd1}^f, \omega_0 D_\mathrm{bd2}^f\right) \\
+  e_P^\mathrm{lim} &\leftarrow s_\mathrm{freq}\,\text{clamp}\left(k_\mathrm{base}P_\mathrm{plant}^\mathrm{ref} + k_\mathrm{base}P^\mathrm{aux} - P^\mathrm{meas} + \dfrac{1}{\omega_0}\text{droop}(e_f; D_\mathrm{dn}, D_\mathrm{up});\, e_P^{\min}, e_P^{\max}\right) \\
+  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_P^\mathrm{PI};\, P^{\min}, P^{\max}) \\
+  P^\mathrm{lag} &\leftarrow P^\mathrm{PI}
 \end{aligned}
 ```
-
-The offset of a device with a zero weight initializes to zero. The offsets are
-zero when the initial commands are in proportion to the weights.
-
-Initialization rejects $Q^\mathrm{PI}$ outside $(Q^{\min}, Q^{\max})$,
-$P^\mathrm{PI}$ outside $(P^{\min}, P^{\max})$ with $s_\mathrm{freq} = 1$, zero
-$P$ with $s_\mathrm{PF} = 1$, and a nonzero command of a device with a zero
-weight.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V^\mathrm{ref} &\leftarrow V^\mathrm{meas} + e_Q - V^\mathrm{aux} \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(Q^\mathrm{meas} + e_Q) - Q^\mathrm{aux} \\
-  \phi^\mathrm{ref} &\leftarrow \arctan\dfrac{Q^\mathrm{meas} + e_Q}{P^\mathrm{meas}} \\
-  P_\mathrm{plant}^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(P^\mathrm{meas} + e_P) - P^\mathrm{aux} \\
-  f^\mathrm{ref} &\leftarrow f + \dfrac{1}{2}(D_\mathrm{bd1}^f + D_\mathrm{bd2}^f) \\
-  Q_{1}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},1}}{K_{\mathrm{w},1}} - Q^\mathrm{ext} \\
-  Q_{2}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},2}}{K_{\mathrm{w},2}} - Q^\mathrm{ext} \\
-  Q_{3}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},3}}{K_{\mathrm{w},3}} - Q^\mathrm{ext} \\
-  Q_{4}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},4}}{K_{\mathrm{w},4}} - Q^\mathrm{ext} \\
-  Q_{5}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},5}}{K_{\mathrm{w},5}} - Q^\mathrm{ext} \\
-  Q_{6}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},6}}{K_{\mathrm{w},6}} - Q^\mathrm{ext} \\
-  Q_{7}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},7}}{K_{\mathrm{w},7}} - Q^\mathrm{ext} \\
-  Q_{8}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},8}}{K_{\mathrm{w},8}} - Q^\mathrm{ext} \\
-  Q_{9}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},9}}{K_{\mathrm{w},9}} - Q^\mathrm{ext} \\
-  Q_{10}^\mathrm{ref} &\leftarrow \dfrac{Q_{\mathrm{o},10}}{K_{\mathrm{w},10}} - Q^\mathrm{ext} \\
-  P_{1}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},1}}{K_{\mathrm{z},1}} - P^\mathrm{ext} \\
-  P_{2}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},2}}{K_{\mathrm{z},2}} - P^\mathrm{ext} \\
-  P_{3}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},3}}{K_{\mathrm{z},3}} - P^\mathrm{ext} \\
-  P_{4}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},4}}{K_{\mathrm{z},4}} - P^\mathrm{ext} \\
-  P_{5}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},5}}{K_{\mathrm{z},5}} - P^\mathrm{ext} \\
-  P_{6}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},6}}{K_{\mathrm{z},6}} - P^\mathrm{ext} \\
-  P_{7}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},7}}{K_{\mathrm{z},7}} - P^\mathrm{ext} \\
-  P_{8}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},8}}{K_{\mathrm{z},8}} - P^\mathrm{ext} \\
-  P_{9}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},9}}{K_{\mathrm{z},9}} - P^\mathrm{ext} \\
-  P_{10}^\mathrm{ref} &\leftarrow \dfrac{P_{\mathrm{o},10}}{K_{\mathrm{z},10}} - P^\mathrm{ext}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

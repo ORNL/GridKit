@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the WTGWGOA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -135,9 +133,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgwgoa<scalar_type, index_type>::initialize()
@@ -147,8 +145,7 @@ namespace GridKit
         const auto PW   = static_cast<size_t>(WtgwgoaInternalVariables::PW);
         const auto PREF = static_cast<size_t>(WtgwgoaInternalVariables::PREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgwgoa: cannot initialize with invalid configuration\n";
           return 1;
@@ -156,53 +153,18 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pref = static_cast<RealT>(y[PREF]);
-        const RealT ec   = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
 
-        ret = std::isfinite(pref) && std::isfinite(ec);
-        if (!ret)
-        {
-          Log::error() << "Wtgwgoa: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT rec = Math::sigmoid(sharp_ * (ec - Vwgo_ - eps_));
+        const ScalarT xt  = Trest_ + Tau_ * rec;
+        const ScalarT low = Math::sigmoid(sharp_ * (Vwgo_ - ec));
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wtgwgoa: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        y[VTF]  = ec;
+        y[XT]   = xt;
+        y[PW]   = Pwgo1_ + (ONE<RealT> - low) * (rpw1_ * (Math::ramp(xt) - Math::ramp(xt - T1_)) + rpw2_ * (Math::ramp(xt - T2_) - Math::ramp(xt - Tend_)));
+        y[PREF] = pref_;
 
-        const RealT vtf = ec;
-        const RealT low = Math::sigmoid(sharp_ * (Vwgo_ - vtf));
-        const RealT rec = Math::sigmoid(sharp_ * (vtf - Vwgo_ - eps_));
-
-        ret = low < static_cast<RealT>(1.0e-9);
-        if (!ret)
-        {
-          Log::error() << "Wtgwgoa: initial voltage is at or below Vwgo\n";
-          return 1;
-        }
-
-        const RealT xt = Trest_ + Tau_ * rec;
-        const RealT pw = Pend_;
-
-        ret = this->toComponentBase(pref) < Pwgo2_ + static_cast<RealT>(5.0);
-        if (!ret)
-        {
-          Log::error() << "Wtgwgoa: initial power reference is out of range\n";
-          return 1;
-        }
-
-        y[VTF] = vtf;
-        y[XT]  = xt;
-        y[PW]  = pw;
-
-        pref0_set_ = this->toSystemBase(this->toComponentBase(pref));
-        if (auto port = ports_.in.template get<WtgwgoaSignalInputs::pref0>())
-        {
-          port.writeValue(pref0_set_);
-        }
+        ports_.in.template get<WtgwgoaSignalInputs::pref0>().writeValue(ScalarT{pref0_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -242,18 +204,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wtgwgoa<scalar_type, index_type>::setSignalIndices()
       {
         const auto PREF0 = static_cast<size_t>(WtgwgoaExternalVariables::PREF0);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgwgoaSignalInputs::pref0>())
-        {
-          ws_indices_[PREF0] = port.signalVariableIndex();
-        }
+        ws_indices_[PREF0] = ports_.in.template get<WtgwgoaSignalInputs::pref0>().signalVariableIndex();
 
         return 0;
       }
@@ -268,12 +226,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PREF0] = pref0_set_;
-
-        if (auto port = ports_.in.template get<WtgwgoaSignalInputs::pref0>())
-        {
-          ws[PREF0] = port.readSignal();
-        }
+        ws[PREF0] = ports_.in.template get<WtgwgoaSignalInputs::pref0>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -350,7 +303,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -359,9 +312,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgwgoa<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgwgoa");
+        const Model::InitialValueReader initial_values(data, "Wtgwgoa");
+        const Model::ParameterReader    reader(data, "Wtgwgoa");
+
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        pref0_ = initial_values.readReal(InitialValue::pref0).value_or(pref0_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         Vwgo_  = reader.readReal(Params::Vwgo).value_or(Vwgo_);
@@ -424,7 +382,6 @@ namespace GridKit
 
         T1_    = (Pwgo2_ - Pwgo1_) / rpw1_;
         T2_    = T1_ + Thold_;
-        Pend_  = Pwgo2_ + static_cast<RealT>(10.0);
         Tend_  = T2_ + static_cast<RealT>(10.0) / rpw2_;
         Trest_ = Tend_ + static_cast<RealT>(0.2);
         Tau_   = static_cast<RealT>(5.0e-3);

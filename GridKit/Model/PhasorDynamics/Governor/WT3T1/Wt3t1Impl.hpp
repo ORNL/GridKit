@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the WT3T1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::initialize()
@@ -151,8 +149,7 @@ namespace GridKit
         const auto DELTAG = static_cast<size_t>(Wt3t1InternalVariables::DELTAG);
         const auto PMECH  = static_cast<size_t>(Wt3t1InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3t1: cannot initialize with invalid configuration\n";
           return 1;
@@ -160,51 +157,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT omegag = static_cast<RealT>(y[OMEGAG]);
+        const ScalarT omegag{speedg_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT theta{theta_};
+        const ScalarT pm0{this->toComponentBase(pm0_)};
 
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        speed_              = static_cast<RealT>(omegag);
+        const ScalarT tload = pelec / omegag + Damp_ * (omegag - ONE<RealT>);
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        y[OMEGAT] = speedt_;
+        y[TTW]    = two_mass_ * tload;
+        y[OMEGAG] = speedg_;
+        y[DELTAG] = ZERO<RealT>;
+        y[PMECH]  = this->toSystemBase(pm0 - Kaero_ * theta * (theta - pitch_));
 
-        ret = std::isfinite(omegag) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt3t1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = omegag > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3t1: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        speed_             = omegag;
-        const RealT omegat = omegag;
-        const RealT deltag = ZERO<RealT>;
-        const RealT tload  = pelec / omegag + Damp_ * (omegag - ONE<RealT>);
-        const RealT ttw    = two_mass_ * tload;
-        const RealT pmech  = this->toSystemBase(tload * omegat);
-
-        y[OMEGAT] = omegat;
-        y[TTW]    = ttw;
-        y[DELTAG] = deltag;
-        y[PMECH]  = pmech;
-
-        theta_set_ = pitch_;
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          port.writeValue(theta_set_);
-        }
-        pm0_set_ = this->toSystemBase(tload * omegat);
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          port.writeValue(pm0_set_);
-        }
+        ports_.in.template get<Wt3t1SignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<Wt3t1SignalInputs::theta>().writeValue(ScalarT{theta_});
+        ports_.in.template get<Wt3t1SignalInputs::pm0>().writeValue(ScalarT{pm0_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -248,7 +217,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt3t1<scalar_type, index_type>::setSignalIndices()
@@ -257,19 +226,9 @@ namespace GridKit
         const auto THETA = static_cast<size_t>(Wt3t1ExternalVariables::THETA);
         const auto PM0   = static_cast<size_t>(Wt3t1ExternalVariables::PM0);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          ws_indices_[THETA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          ws_indices_[PM0] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC] = ports_.in.template get<Wt3t1SignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[THETA] = ports_.in.template get<Wt3t1SignalInputs::theta>().signalVariableIndex();
+        ws_indices_[PM0]   = ports_.in.template get<Wt3t1SignalInputs::pm0>().signalVariableIndex();
 
         return 0;
       }
@@ -286,22 +245,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC] = pelec_set_;
-        ws[THETA] = theta_set_;
-        ws[PM0]   = pm0_set_;
-
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::theta>())
-        {
-          ws[THETA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3t1SignalInputs::pm0>())
-        {
-          ws[PM0] = port.readSignal();
-        }
+        ws[PELEC] = ports_.in.template get<Wt3t1SignalInputs::pelec>().readSignal();
+        ws[THETA] = ports_.in.template get<Wt3t1SignalInputs::theta>().readSignal();
+        ws[PM0]   = ports_.in.template get<Wt3t1SignalInputs::pm0>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -382,7 +328,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -391,9 +337,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt3t1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt3t1");
+        const Model::InitialValueReader initial_values(data, "Wt3t1");
+        const Model::ParameterReader    reader(data, "Wt3t1");
+
+        speedg_ = initial_values.readReal(InitialValue::speedg).value_or(speedg_);
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        theta_  = initial_values.readReal(InitialValue::theta).value_or(theta_);
+        pm0_    = initial_values.readReal(InitialValue::pm0).value_or(pm0_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         VW_     = reader.readReal(Params::VW).value_or(VW_);

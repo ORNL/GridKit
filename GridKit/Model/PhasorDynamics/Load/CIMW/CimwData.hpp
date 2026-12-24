@@ -68,6 +68,8 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
+      speed,      ///< Speed deviation
+      bsh,        ///< Shunt susceptance on component base
     };
 
     /**
@@ -138,6 +140,8 @@ namespace GridKit
             {CimwInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
             {CimwInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {CimwInitialValues::in_service, "boolean", "Initial service status"},
+            {CimwInitialValues::speed, "p.u.", "Speed deviation"},
+            {CimwInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
         }},
     };
 

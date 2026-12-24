@@ -180,18 +180,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         /// Smooth asymmetric frequency-droop response.
         static __attribute__((always_inline)) inline ScalarT droop(ScalarT error, RealT down, RealT up);
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth offset deadband.
-        static RealT inverseDeadband(RealT value, RealT lower, RealT upper);
 
         ScalarT& Vr();
         ScalarT& Vi();
@@ -199,6 +189,59 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT wo1_{ZERO<RealT>};
+        RealT wo2_{ZERO<RealT>};
+        RealT wo3_{ZERO<RealT>};
+        RealT wo4_{ZERO<RealT>};
+        RealT wo5_{ZERO<RealT>};
+        RealT wo6_{ZERO<RealT>};
+        RealT wo7_{ZERO<RealT>};
+        RealT wo8_{ZERO<RealT>};
+        RealT wo9_{ZERO<RealT>};
+        RealT wo10_{ZERO<RealT>};
+        RealT po1_{ZERO<RealT>};
+        RealT po2_{ZERO<RealT>};
+        RealT po3_{ZERO<RealT>};
+        RealT po4_{ZERO<RealT>};
+        RealT po5_{ZERO<RealT>};
+        RealT po6_{ZERO<RealT>};
+        RealT po7_{ZERO<RealT>};
+        RealT po8_{ZERO<RealT>};
+        RealT po9_{ZERO<RealT>};
+        RealT po10_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT p_{ZERO<RealT>};
+        RealT q_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT vaux_{ZERO<RealT>};
+        RealT qaux_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT qref_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT freqref_{ZERO<RealT>};
+        RealT wref1_{ZERO<RealT>};
+        RealT wref2_{ZERO<RealT>};
+        RealT wref3_{ZERO<RealT>};
+        RealT wref4_{ZERO<RealT>};
+        RealT wref5_{ZERO<RealT>};
+        RealT wref6_{ZERO<RealT>};
+        RealT wref7_{ZERO<RealT>};
+        RealT wref8_{ZERO<RealT>};
+        RealT wref9_{ZERO<RealT>};
+        RealT wref10_{ZERO<RealT>};
+        RealT pref1_{ZERO<RealT>};
+        RealT pref2_{ZERO<RealT>};
+        RealT pref3_{ZERO<RealT>};
+        RealT pref4_{ZERO<RealT>};
+        RealT pref5_{ZERO<RealT>};
+        RealT pref6_{ZERO<RealT>};
+        RealT pref7_{ZERO<RealT>};
+        RealT pref8_{ZERO<RealT>};
+        RealT pref9_{ZERO<RealT>};
+        RealT pref10_{ZERO<RealT>};
         RealT MVABase_{static_cast<RealT>(100.0)};
         IdxT  RefFlag_{1};
         bool  VcompFlag_{true};
@@ -271,41 +314,6 @@ namespace GridKit
         RealT intq_{ZERO<RealT>};
         RealT ratep_{ZERO<RealT>};
         RealT intp_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT pmw_set_{ZERO<RealT>};
-        ScalarT qmv_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT vaux_set_{ZERO<RealT>};
-        ScalarT qaux_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT qref_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT freqref_set_{ZERO<RealT>};
-        ScalarT wref1_set_{ZERO<RealT>};
-        ScalarT wref2_set_{ZERO<RealT>};
-        ScalarT wref3_set_{ZERO<RealT>};
-        ScalarT wref4_set_{ZERO<RealT>};
-        ScalarT wref5_set_{ZERO<RealT>};
-        ScalarT wref6_set_{ZERO<RealT>};
-        ScalarT wref7_set_{ZERO<RealT>};
-        ScalarT wref8_set_{ZERO<RealT>};
-        ScalarT wref9_set_{ZERO<RealT>};
-        ScalarT wref10_set_{ZERO<RealT>};
-        ScalarT pref1_set_{ZERO<RealT>};
-        ScalarT pref2_set_{ZERO<RealT>};
-        ScalarT pref3_set_{ZERO<RealT>};
-        ScalarT pref4_set_{ZERO<RealT>};
-        ScalarT pref5_set_{ZERO<RealT>};
-        ScalarT pref6_set_{ZERO<RealT>};
-        ScalarT pref7_set_{ZERO<RealT>};
-        ScalarT pref8_set_{ZERO<RealT>};
-        ScalarT pref9_set_{ZERO<RealT>};
-        ScalarT pref10_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

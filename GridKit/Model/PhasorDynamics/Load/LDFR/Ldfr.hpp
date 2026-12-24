@@ -128,6 +128,7 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT Ple_{ZERO<RealT>};
       RealT Qle_{ZERO<RealT>};
       RealT Iple_{ZERO<RealT>};
@@ -139,9 +140,6 @@ namespace GridKit
       RealT Qo_{ZERO<RealT>};
       RealT Ipo_{ZERO<RealT>};
       RealT Iqo_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

@@ -16,8 +16,9 @@ fault-induced delayed voltage recovery.
   `Tpox_Tstallx` = 9999, `Vtr1x_Fuvrx` = 0, `Ftr2x_Vc1onx` = `Vtr2x_Vc1offx`,
   and `Vrc2x_Vc2onx` = `Ttr2x_Vc2offx`, with the motor letter for `x`. Motors
   with a fraction of 0 need none.
-- The state file gives the total load current. The loading factor of each motor
-  is its initial power on its own rating.
+- The state file gives the total load current and the speeds of the three-phase
+  motors. The loading factor of each motor is its initial power on its own
+  rating.
 - The fractions must not sum above 1. PowerWorld normalizes a larger sum.
 - A motor with a fraction of 0 stays at rest and sets no condition on the
   initial voltage.
@@ -40,8 +41,8 @@ fault-induced delayed voltage recovery.
   the load bus is not below 0.95 p.u. and not more than 0.1 p.u. above the
   low-side bus. With the low-side bus at or below 0.95 p.u. it is $10^{-7} +
   j10^{-5}$ p.u. on the system base instead.
-- The initial reactive power fixes the total feeder compensation
-  $B_\mathrm{f}$, which can be negative.
+- The state file gives the total feeder compensation $B_\mathrm{f}$, which can
+  be negative.
 - `LTC` must be 0. The tap is set at initialization, with the low-side bus in
   the middle of `Vmin` and `Vmax`, and stays fixed. `LTC` = 1, a tap that also
   moves during the simulation, needs timers and is rejected. `Tdel`,
@@ -241,6 +242,7 @@ warning. Every other condition is a configuration error.
   B_{\mathrm{z}k} &= \dfrac{m_{3,k} X_{\mathrm{src}k}}{R_{\mathrm{a}k}^2 + X_{\mathrm{src}k}^2} \\
   G_{\mathrm{stall}k} &= \dfrac{R_{\mathrm{stall}k}}{R_{\mathrm{stall}k}^2 + X_{\mathrm{stall}k}^2} \\
   B_{\mathrm{stall}k} &= \dfrac{X_{\mathrm{stall}k}}{R_{\mathrm{stall}k}^2 + X_{\mathrm{stall}k}^2} \\
+  k_{\mathrm{pf}k} &= \dfrac{1}{p_{\mathrm{f}k}}\sqrt{1 - p_{\mathrm{f}k}^2} \\
   T_\mathrm{f} &= 0.05 \\
   K_{P2} &= 12 \\
   N_{P2} &= 3.2 \\
@@ -358,7 +360,7 @@ $f$    | [p.u.] | Bus frequency, absolute per unit      | Signal port `freq`
 
 ## Model Equations
 
-Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`ramp`](../../../../CommonMath.md#ramp).
+Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../../../CommonMath.md#maximum), [`ramp`](../../../../CommonMath.md#ramp).
 
 ```math
 \begin{aligned}
@@ -372,7 +374,7 @@ Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../Co
   V_{\mathrm{dn}k} &= \text{ramp}(V_\mathrm{brk}^\ast - V_{\mathrm{f}k}) \\
   P_{\mathrm{run}k} &= (P_{0,k} + K_{P2} V_{\mathrm{dn}k}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
   Q_{\mathrm{run}k} &= (Q_{0,k} + K_{Q1} V_{\mathrm{up}k}^{N_{Q1}} + K_{Q2} V_{\mathrm{dn}k}^{N_{Q2}})(1 + K_\mathrm{qf}f_\Delta) \\
-  s_{\mathrm{st}k} &= \text{below}(V_{\mathrm{f}k};\, V_{\mathrm{sb}k}) \\
+  s_{\mathrm{st}k} &= \text{above}(P_{\mathrm{run}k};\, G_{\mathrm{stall}k} V_{\mathrm{f}k}^2) \\
   K_{\mathrm{con}k} &= \text{linseg}(V_{\mathrm{f}k};\, V_{\mathrm{c2off}k}, V_{\mathrm{c1off}k}, 1) \\
   K_{\mathrm{on}k} &= K_{\mathrm{con}k}\left[1 - \text{linseg}(\theta_k;\, \theta_{1,k}, \theta_{2,k}, 1)\right] \\
   F_\mathrm{vl} &= \text{linseg}(V_\mathrm{L};\, V_{d2}, V_{d1}, 1) \\
@@ -472,8 +474,13 @@ Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../Co
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega_\mathrm{A} &\leftarrow \text{state motor A speed deviation} \\
+  \omega_\mathrm{B} &\leftarrow \text{state motor B speed deviation} \\
+  \omega_\mathrm{C} &\leftarrow \text{state motor C speed deviation} \\
+  \omega_\mathrm{D} &\leftarrow \text{state motor D speed deviation} \\
+  B_\mathrm{f} &\leftarrow \text{state total feeder shunt compensation} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -485,47 +492,68 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   P_\mathrm{init} &\leftarrow -(V_r I_r + V_i I_i) \\
   k_\mathrm{base} &\leftarrow \begin{cases} S^\mathrm{sys} / S^\mathrm{base} & S^\mathrm{base} > 0 \\ 0.8 / P_\mathrm{init} & S^\mathrm{base} = 0 \\ |S^\mathrm{base}| / P_\mathrm{init} & S^\mathrm{base} < 0 \end{cases} \\
+  Q_{0,k} &\leftarrow k_{\mathrm{pf}k} L_{\mathrm{F}k} - K_{Q1}(1 - V_\mathrm{brk}^\ast)^{N_{Q1}} \quad m_{1,k} = 1 \\
+  B_\mathrm{f1} &\leftarrow F_\mathrm{b} B_\mathrm{f} \\
   V_\mathrm{h} &\leftarrow \sqrt{(V_r - k_\mathrm{base}X_\mathrm{t}I_i)^2 + (V_i + k_\mathrm{base}X_\mathrm{t}I_r)^2} \\
   T^\ast &\leftarrow \dfrac{V^{\min} + V^{\max}}{2V_\mathrm{h}}T_\mathrm{fixhs} + 1 - T_\mathrm{fixls} \\
   T &\leftarrow \text{clamp}\left(T^{\min} + T^\mathrm{step}\,\text{round}\left(\dfrac{T^\ast - T^{\min}}{T^\mathrm{step}}\right);\, T^{\min}, T^{\max}\right) \\
   k_\mathrm{t} &\leftarrow \begin{cases} (T + T_\mathrm{fixls} - 1) / T_\mathrm{fixhs} & X_\mathrm{xf} > 0 \\ 1 & X_\mathrm{xf} = 0 \end{cases} \\
+  V_{\mathrm{s},r} &\leftarrow k_\mathrm{t}(V_r - k_\mathrm{base} X_\mathrm{t} I_i) \\
+  I_{\mathrm{f},i} &\leftarrow -\dfrac{k_\mathrm{base}}{k_\mathrm{t}}I_i - (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},r} \\
+  V_{\mathrm{s},i} &\leftarrow k_\mathrm{t}(V_i + k_\mathrm{base} X_\mathrm{t} I_r) \\
+  I_{\mathrm{f},r} &\leftarrow -\dfrac{k_\mathrm{base}}{k_\mathrm{t}}I_r + (B_\mathrm{ss} + B_\mathrm{f1})V_{\mathrm{s},i} \\
   k_\mathrm{f} &\leftarrow \text{largest value up to 1 with } 0.95 \le V_\mathrm{L} \le V_\mathrm{s} + 0.1 \\
   R_\mathrm{f}, X_\mathrm{f} &\leftarrow k_\mathrm{f} R_\mathrm{fdr}, k_\mathrm{f} X_\mathrm{fdr} \\
-  V_{\mathrm{s},r}, V_{\mathrm{s},i}, V_{\mathrm{L},r}, V_{\mathrm{L},i}, I_{\mathrm{f},r}, I_{\mathrm{f},i} &\leftarrow \text{solution of the algebraic equations} \\
-  P_\mathrm{L} &\leftarrow V_{\mathrm{L},r} I_{\mathrm{f},r} + V_{\mathrm{L},i} I_{\mathrm{f},i} \\
-  B_\mathrm{f} &\leftarrow \text{total } B_\mathrm{f} \text{ of the reactive balance at the load bus} \\
-  B_\mathrm{f1}, B_\mathrm{f2} &\leftarrow F_\mathrm{b} B_\mathrm{f}, (1 - F_\mathrm{b})B_\mathrm{f} \\
-  W_k &\leftarrow \dfrac{1}{L_{\mathrm{F}k}} F_{\mathrm{m}k} P_\mathrm{L} \\
-  s_k &\leftarrow \text{smallest root of } V_{\mathrm{L},r} I_{r,k} + V_{\mathrm{L},i} I_{i,k} = L_{\mathrm{F}k} \text{ with zero derivatives} \quad m_{3,k} = 1 \\
-  \omega_k &\leftarrow -s_k \quad m_{3,k} = 1 \\
-  E'_{r,k}, E'_{i,k}, E''_{r,k}, E''_{i,k} &\leftarrow \text{steady-state solution at } s_k \quad m_{3,k} = 1 \\
-  T_{\mathrm{load}k} &\leftarrow \dfrac{T_{\mathrm{e}k}}{(1 + \omega_k)^{e_{\mathrm{trq}k}}} \quad m_{3,k} = 1 \\
-  V_{\mathrm{f}k} &\leftarrow V_\mathrm{L} \\
-  P_{\mathrm{m}k} &\leftarrow \text{running power } P_{\mathrm{run}k} \text{ at } K_{\mathrm{on}k} G_{\mathrm{m}k} V_{\mathrm{f}k}^2 = L_{\mathrm{F}k} \quad m_{1,k} = 1 \\
-  P_{0,k} &\leftarrow \dfrac{P_{\mathrm{m}k}}{1 + K_\mathrm{pf}(f - 1)} - K_{P2} V_{\mathrm{dn}k}^{N_{P2}} \quad m_{1,k} = 1 \\
-  Q_{0,k} &\leftarrow \dfrac{\sqrt{1 - p_{\mathrm{f}k}^2}}{p_{\mathrm{f}k}}P_{\mathrm{m}k} - K_{Q1}(1 - V_\mathrm{brk}^\ast)^{N_{Q1}} \quad m_{1,k} = 1 \\
-  V_{\mathrm{sb}k} &\leftarrow \text{root of } G_{\mathrm{stall}k}V^2 = P_{0,k} + K_{P2}(V_\mathrm{brk}^\ast - V)^{N_{P2}} \quad m_{1,k} = 1 \\
-  \theta_k &\leftarrow R_{\mathrm{stall}k} K_{\mathrm{con}k}^2 V_{\mathrm{f}k}^2(G_{\mathrm{m}k}^2 + B_{\mathrm{m}k}^2) \quad m_{1,k} = 1 \\
+  V_{\mathrm{L},i} &\leftarrow V_{\mathrm{s},i} - R_\mathrm{f} I_{\mathrm{f},i} - X_\mathrm{f} I_{\mathrm{f},r} \\
+  V_{\mathrm{L},r} &\leftarrow V_{\mathrm{s},r} - R_\mathrm{f} I_{\mathrm{f},r} + X_\mathrm{f} I_{\mathrm{f},i} \\
+  V_\mathrm{L} &\leftarrow \sqrt{V_{\mathrm{L},r}^2 + V_{\mathrm{L},i}^2} \\
+  V_\mathrm{fA} &\leftarrow V_\mathrm{L} \\
+  V_{\mathrm{dn}k} &\leftarrow \text{ramp}(V_\mathrm{brk}^\ast - V_{\mathrm{f}k}) \\
   f_\Delta &\leftarrow f - 1 \\
-  G_\mathrm{el} &\leftarrow \dfrac{F_\mathrm{el} P_\mathrm{L}}{V_\mathrm{L}^2} \\
-  G_\mathrm{s} &\leftarrow \dfrac{F_\mathrm{st} P_\mathrm{L}}{V_\mathrm{L}^2} \\
-  P_\mathrm{el0}, P_\mathrm{st0} &\leftarrow \text{zero derivatives of } G_\mathrm{el}, G_\mathrm{s} \\
-  Q_\mathrm{st0} &\leftarrow k_\mathrm{st} P_\mathrm{st0} \\
-  B_\mathrm{s} &\leftarrow \text{zero derivative}
+  V_{\mathrm{up}k} &\leftarrow \text{ramp}(V_{\mathrm{f}k} - V_\mathrm{brk}^\ast) \\
+  Q_{\mathrm{run}k} &\leftarrow (Q_{0,k} + K_{Q1} V_{\mathrm{up}k}^{N_{Q1}} + K_{Q2} V_{\mathrm{dn}k}^{N_{Q2}})(1 + K_\mathrm{qf}f_\Delta) \\
+  P_{0,k} &\leftarrow \dfrac{L_{\mathrm{F}k}}{1 + K_\mathrm{pf}f_\Delta} - K_{P2} V_{\mathrm{dn}k}^{N_{P2}} \quad m_{1,k} = 1 \\
+  P_{\mathrm{run}k} &\leftarrow (P_{0,k} + K_{P2} V_{\mathrm{dn}k}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
+  s_{\mathrm{st}k} &\leftarrow \text{above}(P_{\mathrm{run}k};\, G_{\mathrm{stall}k} V_{\mathrm{f}k}^2) \\
+  B_\mathrm{mA} &\leftarrow m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{Q_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} B_\mathrm{stallA}\right] \\
+  G_\mathrm{mA} &\leftarrow m_{1,\mathrm{A}}\left[(1 - s_\mathrm{stA})\dfrac{P_\mathrm{runA}}{V_\mathrm{fA}^2} + s_\mathrm{stA} G_\mathrm{stallA}\right] \\
+  K_{\mathrm{con}k} &\leftarrow \text{linseg}(V_{\mathrm{f}k};\, V_{\mathrm{c2off}k}, V_{\mathrm{c1off}k}, 1) \\
+  \theta_\mathrm{A} &\leftarrow R_\mathrm{stallA} K_\mathrm{conA}^2 V_\mathrm{fA}^2(G_\mathrm{mA}^2 + B_\mathrm{mA}^2) \\
+  K_{\mathrm{on}k} &\leftarrow K_{\mathrm{con}k}\left[1 - \text{linseg}(\theta_k;\, \theta_{1,k}, \theta_{2,k}, 1)\right] \\
+  \omega_0 &\leftarrow 2\pi f_\mathrm{base} \\
+  a_k, b_k &\leftarrow \omega_0 T'_{\mathrm{po}k} \omega_k,\ \omega_0 T_k \omega_k \quad m_{3,k} = 1 \\
+  k_{ak}, k_{bk} &\leftarrow \dfrac{\Delta X_k}{1 + a_k^2},\ \dfrac{\Delta X'_k}{1 + b_k^2} \quad m_{3,k} = 1 \\
+  Z_k &\leftarrow R_{\mathrm{a}k} - a_k k_{ak} - b_k k_{bk} + \mathrm{j}(X_{\mathrm{src}k} + k_{ak} + k_{bk}) \quad m_{3,k} = 1 \\
+  I_{r,k} + \mathrm{j}I_{i,k} &\leftarrow \dfrac{1}{Z_k}(V_{\mathrm{L},r} + \mathrm{j}V_{\mathrm{L},i}) \quad m_{3,k} = 1 \\
+  E'_{r,k} + \mathrm{j}E'_{i,k} &\leftarrow k_{ak}(\mathrm{j} - a_k)(I_{r,k} + \mathrm{j}I_{i,k}) \quad m_{3,k} = 1 \\
+  E''_{r,k} + \mathrm{j}E''_{i,k} &\leftarrow E'_{r,k} + \mathrm{j}E'_{i,k} + k_{bk}(\mathrm{j} - b_k)(I_{r,k} + \mathrm{j}I_{i,k}) \quad m_{3,k} = 1 \\
+  V_\mathrm{fB} &\leftarrow V_\mathrm{L} \\
+  B_\mathrm{mB} &\leftarrow m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{Q_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} B_\mathrm{stallB}\right] \\
+  G_\mathrm{mB} &\leftarrow m_{1,\mathrm{B}}\left[(1 - s_\mathrm{stB})\dfrac{P_\mathrm{runB}}{V_\mathrm{fB}^2} + s_\mathrm{stB} G_\mathrm{stallB}\right] \\
+  \theta_\mathrm{B} &\leftarrow R_\mathrm{stallB} K_\mathrm{conB}^2 V_\mathrm{fB}^2(G_\mathrm{mB}^2 + B_\mathrm{mB}^2) \\
+  V_\mathrm{fC} &\leftarrow V_\mathrm{L} \\
+  B_\mathrm{mC} &\leftarrow m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{Q_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} B_\mathrm{stallC}\right] \\
+  G_\mathrm{mC} &\leftarrow m_{1,\mathrm{C}}\left[(1 - s_\mathrm{stC})\dfrac{P_\mathrm{runC}}{V_\mathrm{fC}^2} + s_\mathrm{stC} G_\mathrm{stallC}\right] \\
+  \theta_\mathrm{C} &\leftarrow R_\mathrm{stallC} K_\mathrm{conC}^2 V_\mathrm{fC}^2(G_\mathrm{mC}^2 + B_\mathrm{mC}^2) \\
+  V_\mathrm{fD} &\leftarrow V_\mathrm{L} \\
+  B_\mathrm{mD} &\leftarrow m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{Q_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} B_\mathrm{stallD}\right] \\
+  G_\mathrm{mD} &\leftarrow m_{1,\mathrm{D}}\left[(1 - s_\mathrm{stD})\dfrac{P_\mathrm{runD}}{V_\mathrm{fD}^2} + s_\mathrm{stD} G_\mathrm{stallD}\right] \\
+  \theta_\mathrm{D} &\leftarrow R_\mathrm{stallD} K_\mathrm{conD}^2 V_\mathrm{fD}^2(G_\mathrm{mD}^2 + B_\mathrm{mD}^2) \\
+  P_\mathrm{L} &\leftarrow V_{\mathrm{L},r} I_{\mathrm{f},r} + V_{\mathrm{L},i} I_{\mathrm{f},i} \\
+  P_\mathrm{el0} &\leftarrow F_\mathrm{el}P_\mathrm{L} \\
+  F_\mathrm{vl} &\leftarrow \text{linseg}(V_\mathrm{L};\, V_{d2}, V_{d1}, 1) \\
+  V_\mathrm{x} &\leftarrow \text{max}(V_\mathrm{L},\, V_\mathrm{lo}) \\
+  G_\mathrm{el} &\leftarrow \dfrac{F_\mathrm{vl} P_\mathrm{el0}}{V_\mathrm{x}^2} \\
+  P_\mathrm{st0} &\leftarrow \dfrac{F_\mathrm{st}P_\mathrm{L}}{(P_\mathrm{1c}V_\mathrm{x}^{P_\mathrm{1e}} + P_\mathrm{2c}V_\mathrm{x}^{P_\mathrm{2e}} + P_3)(1 + P_\mathrm{frq}f_\Delta)} \\
+  G_\mathrm{s} &\leftarrow \dfrac{P_\mathrm{st0}}{V_\mathrm{x}^2}(P_\mathrm{1c}V_\mathrm{x}^{P_\mathrm{1e}} + P_\mathrm{2c}V_\mathrm{x}^{P_\mathrm{2e}} + P_3)(1 + P_\mathrm{frq}(f - 1)) \\
+  Q_\mathrm{st0} &\leftarrow k_\mathrm{st}P_\mathrm{st0} \\
+  B_\mathrm{s} &\leftarrow \dfrac{Q_\mathrm{st0}}{V_\mathrm{x}^2}(Q_\mathrm{1c}V_\mathrm{x}^{Q_\mathrm{1e}} + Q_\mathrm{2c}V_\mathrm{x}^{Q_\mathrm{2e}} + Q_3)(1 + Q_\mathrm{frq}(f - 1)) \\
+  B_\mathrm{f2} &\leftarrow (1 - F_\mathrm{b})B_\mathrm{f} \\
+  T_{\mathrm{e}k} &\leftarrow E''_{r,k} I_{r,k} + E''_{i,k} I_{i,k} \\
+  T_{\mathrm{load}k} &\leftarrow \dfrac{T_{\mathrm{e}k}}{(1 + \omega_k)^{e_{\mathrm{trq}k}}} \quad m_{3,k} = 1 \\
+  W_k &\leftarrow \dfrac{1}{L_{\mathrm{F}k}} F_{\mathrm{m}k} P_\mathrm{L}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P_\mathrm{init}$, and for each component
-with load $V_\mathrm{L}$ at or below $V_{d1}$, $V_\mathrm{brk}^\ast$, or
-$V_{\mathrm{c1off}k}$, a three-phase motor loaded at or below its no-load loss
-or above its pull-out power, $G_{\mathrm{stall}k}(V_\mathrm{brk}^\ast)^2 \le
-P_{0,k}$, $\theta_k \ge \theta_{1,k}$, and a nonpositive static load factor in
-the $G_\mathrm{s}$ equation. A $B_\mathrm{f}$ that does not converge is
-rejected.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

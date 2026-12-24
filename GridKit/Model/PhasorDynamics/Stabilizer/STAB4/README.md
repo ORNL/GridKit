@@ -141,7 +141,8 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{e} &\leftarrow \text{machine electrical power}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base}
 \end{aligned}
 ```
 
@@ -151,16 +152,18 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{ref} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
   x_1 &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  x_2, x_3, x_4, x_5, x_6 &\leftarrow 0 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}(x_6;\, L_1, L_2)
+  P^\mathrm{ref} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
+  x_2 &\leftarrow x_1 - P^\mathrm{ref} \\
+  v_1 &\leftarrow \dfrac{K_X}{T_{X2}}(x_1 - P^\mathrm{ref} - x_2) \\
+  x_3 &\leftarrow v_1 \\
+  v_2 &\leftarrow x_3 \\
+  x_4 &\leftarrow v_2 \\
+  v_3 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_3 \\
+  x_6 &\leftarrow x_5
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

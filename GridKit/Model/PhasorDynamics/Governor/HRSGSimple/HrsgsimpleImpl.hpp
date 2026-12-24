@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the HRSGSimple configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Hrsgsimple<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto XP    = static_cast<size_t>(HrsgsimpleInternalVariables::XP);
         const auto PMECH = static_cast<size_t>(HrsgsimpleInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Hrsgsimple: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,73 +148,27 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT psource1{this->toComponentBase(psource1_)};
+        const ScalarT psource2{this->toComponentBase(psource2_)};
+        const ScalarT psource3{this->toComponentBase(psource3_)};
+        const ScalarT psource4{this->toComponentBase(psource4_)};
+        const ScalarT psource5{this->toComponentBase(psource5_)};
+        const ScalarT psource6{this->toComponentBase(psource6_)};
 
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource1>())
-        {
-          psource1_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT xp   = this->toComponentBase(pmech);
+        const ScalarT psum = K1_ * psource1 + K2_ * psource2 + K3_ * psource3 + K4_ * psource4 + K5_ * psource5 + K6_ * psource6;
+        mult_              = static_cast<RealT>(xp / psum);
 
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource2>())
-        {
-          psource2_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XP]    = xp;
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource3>())
-        {
-          psource3_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource4>())
-        {
-          psource4_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource5>())
-        {
-          psource5_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource6>())
-        {
-          psource6_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT psource1 = this->toComponentBase(static_cast<RealT>(psource1_set_));
-        const RealT psource2 = this->toComponentBase(static_cast<RealT>(psource2_set_));
-        const RealT psource3 = this->toComponentBase(static_cast<RealT>(psource3_set_));
-        const RealT psource4 = this->toComponentBase(static_cast<RealT>(psource4_set_));
-        const RealT psource5 = this->toComponentBase(static_cast<RealT>(psource5_set_));
-        const RealT psource6 = this->toComponentBase(static_cast<RealT>(psource6_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(psource1) && std::isfinite(psource2) && std::isfinite(psource3) && std::isfinite(psource4) && std::isfinite(psource5) && std::isfinite(psource6);
-        if (!ret)
-        {
-          Log::error() << "Hrsgsimple: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT xp = this->toComponentBase(pmech);
-
-        ret = xp >= ZERO<RealT> && xp <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Hrsgsimple: initial mechanical power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT psum = K1_ * psource1 + K2_ * psource2 + K3_ * psource3 + K4_ * psource4 + K5_ * psource5 + K6_ * psource6;
-
-        ret = psum > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Hrsgsimple: initial source power must be positive\n";
-          return 1;
-        }
-
-        mult_ = xp / psum;
-
-        y[XP] = xp;
+        ports_.in.template get<HrsgsimpleSignalInputs::psource1>().writeValue(ScalarT{psource1_});
+        ports_.in.template get<HrsgsimpleSignalInputs::psource2>().writeValue(ScalarT{psource2_});
+        ports_.in.template get<HrsgsimpleSignalInputs::psource3>().writeValue(ScalarT{psource3_});
+        ports_.in.template get<HrsgsimpleSignalInputs::psource4>().writeValue(ScalarT{psource4_});
+        ports_.in.template get<HrsgsimpleSignalInputs::psource5>().writeValue(ScalarT{psource5_});
+        ports_.in.template get<HrsgsimpleSignalInputs::psource6>().writeValue(ScalarT{psource6_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -255,7 +206,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Hrsgsimple<scalar_type, index_type>::setSignalIndices()
@@ -267,31 +218,12 @@ namespace GridKit
         const auto PSOURCE5 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE5);
         const auto PSOURCE6 = static_cast<size_t>(HrsgsimpleExternalVariables::PSOURCE6);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource1>())
-        {
-          ws_indices_[PSOURCE1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource2>())
-        {
-          ws_indices_[PSOURCE2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource3>())
-        {
-          ws_indices_[PSOURCE3] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource4>())
-        {
-          ws_indices_[PSOURCE4] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource5>())
-        {
-          ws_indices_[PSOURCE5] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource6>())
-        {
-          ws_indices_[PSOURCE6] = port.signalVariableIndex();
-        }
+        ws_indices_[PSOURCE1] = ports_.in.template get<HrsgsimpleSignalInputs::psource1>().signalVariableIndex();
+        ws_indices_[PSOURCE2] = ports_.in.template get<HrsgsimpleSignalInputs::psource2>().signalVariableIndex();
+        ws_indices_[PSOURCE3] = ports_.in.template get<HrsgsimpleSignalInputs::psource3>().signalVariableIndex();
+        ws_indices_[PSOURCE4] = ports_.in.template get<HrsgsimpleSignalInputs::psource4>().signalVariableIndex();
+        ws_indices_[PSOURCE5] = ports_.in.template get<HrsgsimpleSignalInputs::psource5>().signalVariableIndex();
+        ws_indices_[PSOURCE6] = ports_.in.template get<HrsgsimpleSignalInputs::psource6>().signalVariableIndex();
 
         return 0;
       }
@@ -311,37 +243,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PSOURCE1] = psource1_set_;
-        ws[PSOURCE2] = psource2_set_;
-        ws[PSOURCE3] = psource3_set_;
-        ws[PSOURCE4] = psource4_set_;
-        ws[PSOURCE5] = psource5_set_;
-        ws[PSOURCE6] = psource6_set_;
-
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource1>())
-        {
-          ws[PSOURCE1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource2>())
-        {
-          ws[PSOURCE2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource3>())
-        {
-          ws[PSOURCE3] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource4>())
-        {
-          ws[PSOURCE4] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource5>())
-        {
-          ws[PSOURCE5] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HrsgsimpleSignalInputs::psource6>())
-        {
-          ws[PSOURCE6] = port.readSignal();
-        }
+        ws[PSOURCE1] = ports_.in.template get<HrsgsimpleSignalInputs::psource1>().readSignal();
+        ws[PSOURCE2] = ports_.in.template get<HrsgsimpleSignalInputs::psource2>().readSignal();
+        ws[PSOURCE3] = ports_.in.template get<HrsgsimpleSignalInputs::psource3>().readSignal();
+        ws[PSOURCE4] = ports_.in.template get<HrsgsimpleSignalInputs::psource4>().readSignal();
+        ws[PSOURCE5] = ports_.in.template get<HrsgsimpleSignalInputs::psource5>().readSignal();
+        ws[PSOURCE6] = ports_.in.template get<HrsgsimpleSignalInputs::psource6>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -413,7 +320,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -422,9 +329,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Hrsgsimple<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Hrsgsimple");
+        const Model::InitialValueReader initial_values(data, "Hrsgsimple");
+        const Model::ParameterReader    reader(data, "Hrsgsimple");
+
+        pmech_    = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        psource1_ = initial_values.readReal(InitialValue::psource1).value_or(psource1_);
+        psource2_ = initial_values.readReal(InitialValue::psource2).value_or(psource2_);
+        psource3_ = initial_values.readReal(InitialValue::psource3).value_or(psource3_);
+        psource4_ = initial_values.readReal(InitialValue::psource4).value_or(psource4_);
+        psource5_ = initial_values.readReal(InitialValue::psource5).value_or(psource5_);
+        psource6_ = initial_values.readReal(InitialValue::psource6).value_or(psource6_);
 
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         K1_   = reader.readNonNegative(Params::K1).value_or(K1_);

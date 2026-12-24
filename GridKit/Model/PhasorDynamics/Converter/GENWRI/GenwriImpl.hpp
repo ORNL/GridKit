@@ -11,7 +11,6 @@
 #include <format>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -128,8 +127,6 @@ namespace GridKit
       /**
        * @brief Validate the GENWRI configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -161,9 +158,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Genwri<scalar_type, index_type>::initialize()
@@ -176,8 +173,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(GenwriInternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(GenwriInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Genwri: cannot initialize with invalid configuration\n";
           return 1;
@@ -185,105 +181,24 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Genwri: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT igi = this->toComponentBase(ii) + bsh_ * vr;
+        const ScalarT igr = this->toComponentBase(ir) - bsh_ * vi;
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Genwri: initial bus voltage must be nonzero\n";
-          return 1;
-        }
+        y[EPR]   = vr + Ra_ * igr - Lp_ * igi;
+        y[EPI]   = vi + Ra_ * igi + Lp_ * igr;
+        y[OMEGA] = speed_;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT p   = this->toComponentBase(pbr);
-
-        ret = p > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Genwri: initial active power must be delivered to the bus\n";
-          return 1;
-        }
-
-        const RealT omega = spdrot_ - ONE<RealT>;
-        const RealT kappa = Lp_ / dX_;
-        const RealT ratio = Ra_ / dX_;
-        // Rotor quantities at a transient voltage magnitude
-        RealT       ksat{ONE<RealT>};
-        RealT       theta{ZERO<RealT>};
-        RealT       dr{ONE<RealT>};
-        RealT       di{ZERO<RealT>};
-        auto        mismatch = [&](RealT value) -> RealT
-        {
-          ksat             = ONE<RealT> + SB_ * Math::qramp(value - SA_) / value;
-          const RealT load = p * dX_ / (value * value) + ratio * ksat * ksat;
-          theta            = TWO<RealT> * load / (ONE<RealT> + std::sqrt(std::max(ONE<RealT> - static_cast<RealT>(4.0) * ratio * load, ZERO<RealT>)));
-          dr               = ONE<RealT> + kappa * ksat - ratio * theta;
-          di               = -(kappa * theta + ratio * ksat);
-          return (dr * dr + di * di) * value * value - ec * ec;
-        };
-
-        const RealT step  = static_cast<RealT>(1.0e-3) * ec;
-        RealT       lower = TWO<RealT> * ec;
-        while (lower > step && mismatch(lower) > ZERO<RealT>)
-        {
-          lower -= step;
-        }
-
-        ret = lower > step;
-        if (!ret)
-        {
-          Log::error() << "Genwri: initial active power must be below the pull-out power\n";
-          return 1;
-        }
-
-        const RealT ep = bisect(lower, lower + step, mismatch);
-        mismatch(ep);
-        const RealT d2   = dr * dr + di * di;
-        const RealT epr  = (vr * dr + vi * di) / d2;
-        const RealT epi  = (vi * dr - vr * di) / d2;
-        const RealT igr  = G_ * (epr - vr) - B_ * (epi - vi);
-        const RealT igi  = B_ * (epr - vr) + G_ * (epi - vi);
-        Bsh_             = (this->toComponentBase(qbr) - (vi * igr - vr * igi)) / (ec * ec);
-        const RealT w0   = TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_;
-        const RealT rext = Xr_ * (omega / theta - ONE<RealT> / (w0 * Tpo_));
-
-        ret = rext >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Genwri: initial external rotor resistance must not be negative\n";
-          return 1;
-        }
-
-        y[EPR]   = epr;
-        y[EPI]   = epi;
-        y[OMEGA] = omega;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
-
-        pmech_set_ = this->toSystemBase(p);
-        if (auto port = ports_.in.template get<GenwriSignalInputs::pmech>())
-        {
-          port.writeValue(pmech_set_);
-        }
-        rext_set_ = rext;
-        if (auto port = ports_.in.template get<GenwriSignalInputs::rext>())
-        {
-          port.writeValue(rext_set_);
-        }
+        ports_.in.template get<GenwriSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+        ports_.in.template get<GenwriSignalInputs::rext>().writeValue(ScalarT{rext_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -325,7 +240,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Genwri<scalar_type, index_type>::setSignalIndices()
@@ -333,15 +248,8 @@ namespace GridKit
         const auto PMECH = static_cast<size_t>(GenwriExternalVariables::PMECH);
         const auto REXT  = static_cast<size_t>(GenwriExternalVariables::REXT);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<GenwriSignalInputs::pmech>())
-        {
-          ws_indices_[PMECH] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GenwriSignalInputs::rext>())
-        {
-          ws_indices_[REXT] = port.signalVariableIndex();
-        }
+        ws_indices_[PMECH] = ports_.in.template get<GenwriSignalInputs::pmech>().signalVariableIndex();
+        ws_indices_[REXT]  = ports_.in.template get<GenwriSignalInputs::rext>().signalVariableIndex();
 
         return 0;
       }
@@ -357,17 +265,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PMECH] = pmech_set_;
-        ws[REXT]  = rext_set_;
-
-        if (auto port = ports_.in.template get<GenwriSignalInputs::pmech>())
-        {
-          ws[PMECH] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GenwriSignalInputs::rext>())
-        {
-          ws[REXT] = port.readSignal();
-        }
+        ws[PMECH] = ports_.in.template get<GenwriSignalInputs::pmech>().readSignal();
+        ws[REXT]  = ports_.in.template get<GenwriSignalInputs::rext>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -456,8 +355,8 @@ namespace GridKit
         f[EPR]   = -epr_dot - rho * (ksat * epr - dX_ * igi) - w0 * omega * epi;
         f[EPI]   = -epi_dot - rho * (ksat * epi + dX_ * igr) + w0 * omega * epr;
         f[OMEGA] = -omega_dot + (pmech - this->toComponentBase(pbr)) / (TWO<RealT> * H_ * (ONE<RealT> + omega));
-        f[IR]    = -this->toComponentBase(ir) + igr + Bsh_ * vi;
-        f[II]    = -this->toComponentBase(ii) + igi - Bsh_ * vr;
+        f[IR]    = -this->toComponentBase(ir) + igr + bsh_ * vi;
+        f[II]    = -this->toComponentBase(ii) + igi - bsh_ * vr;
         f[PBR]   = -pbr + vr * ir + vi * ii;
         f[QBR]   = -qbr + vi * ir - vr * ii;
 
@@ -493,44 +392,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Genwri<scalar_type, index_type>::RealT Genwri<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -545,8 +407,15 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Genwri");
         const Model::ParameterReader    reader(data, "Genwri");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        bsh_     = initial_values.readReal(InitialValue::bsh).value_or(bsh_);
+        pmech_   = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        rext_    = initial_values.readReal(InitialValue::rext).value_or(rext_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Ls_     = reader.readReal(Params::Ls).value_or(Ls_);
         Lp_     = reader.readReal(Params::Lp).value_or(Lp_);

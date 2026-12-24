@@ -103,8 +103,6 @@ namespace GridKit
       /**
        * @brief Validate the PFQRG configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pfqrg<scalar_type, index_type>::initialize()
@@ -148,8 +146,7 @@ namespace GridKit
         const auto XI  = static_cast<size_t>(PfqrgInternalVariables::XI);
         const auto VSS = static_cast<size_t>(PfqrgInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pfqrg: cannot initialize with invalid configuration\n";
           return 1;
@@ -157,58 +154,13 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
+        y[XI]  = ZERO<RealT>;
+        y[VSS] = output_;
 
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Pfqrg: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pt = vtr * ir + vti * ii;
-        const RealT qt = vti * ir - vtr * ii;
-        const RealT pa = std::sqrt(pt * pt + EPS_ * EPS_);
-        const RealT sa = std::sqrt(pt * pt + qt * qt + EPS_ * EPS_);
-        const RealT dt = qt * std::sqrt(qt * qt + EPS_ * EPS_) / (sa * (sa + pa));
-
-        ret = J_ == 1 || std::abs(dt) < static_cast<RealT>(0.8);
-        if (!ret)
-        {
-          Log::error() << "Pfqrg: initial power factor is below 0.2\n";
-          return 1;
-        }
-
-        const RealT xi  = ZERO<RealT>;
-        const RealT vss = ZERO<RealT>;
-
-        y[XI]  = xi;
-        y[VSS] = vss;
-
-        qref_set_ = this->toSystemBase(qt);
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfref_set_ = std::copysign(ONE<RealT>, dt) - dt;
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::pfref>())
-        {
-          port.writeValue(pfref_set_);
-        }
+        ports_.in.template get<PfqrgSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<PfqrgSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<PfqrgSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<PfqrgSignalInputs::pfref>().writeValue(ScalarT{pfref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -248,7 +200,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pfqrg<scalar_type, index_type>::setSignalIndices()
@@ -258,23 +210,10 @@ namespace GridKit
         const auto QREF  = static_cast<size_t>(PfqrgExternalVariables::QREF);
         const auto PFREF = static_cast<size_t>(PfqrgExternalVariables::PFREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::pfref>())
-        {
-          ws_indices_[PFREF] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]    = ports_.in.template get<PfqrgSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]    = ports_.in.template get<PfqrgSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[QREF]  = ports_.in.template get<PfqrgSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[PFREF] = ports_.in.template get<PfqrgSignalInputs::pfref>().signalVariableIndex();
 
         return 0;
       }
@@ -292,27 +231,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]    = ir_set_;
-        ws[II]    = ii_set_;
-        ws[QREF]  = qref_set_;
-        ws[PFREF] = pfref_set_;
-
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<PfqrgSignalInputs::pfref>())
-        {
-          ws[PFREF] = port.readSignal();
-        }
+        ws[IR]    = ports_.in.template get<PfqrgSignalInputs::ir>().readSignal();
+        ws[II]    = ports_.in.template get<PfqrgSignalInputs::ii>().readSignal();
+        ws[QREF]  = ports_.in.template get<PfqrgSignalInputs::qref>().readSignal();
+        ws[PFREF] = ports_.in.template get<PfqrgSignalInputs::pfref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -394,7 +316,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -403,9 +325,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pfqrg<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pfqrg");
+        const Model::InitialValueReader initial_values(data, "Pfqrg");
+        const Model::ParameterReader    reader(data, "Pfqrg");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qref_   = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfref_  = initial_values.readReal(InitialValue::pfref).value_or(pfref_);
 
         mva_ = reader.readReal(Params::mva).value_or(mva_);
         J_   = reader.readInteger(Params::J).value_or(J_);

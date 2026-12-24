@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the TGOV2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -131,9 +129,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Tgov2<scalar_type, index_type>::initialize()
@@ -143,8 +141,7 @@ namespace GridKit
         const auto PIV   = static_cast<size_t>(Tgov2InternalVariables::PIV);
         const auto PMECH = static_cast<size_t>(Tgov2InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Tgov2: cannot initialize with invalid configuration\n";
           return 1;
@@ -152,64 +149,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT ivalve{ivalve_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vt{std::clamp(static_cast<RealT>((pref + paux - omega) / R_), Vmin_, Vmax_)};
+        const ScalarT prh = (ONE<RealT> - K_) * vt;
 
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::ivalve>())
-        {
-          ivalve_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[VT]    = vt;
+        y[PRH]   = prh;
+        y[PIV]   = ivalve * prh;
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega  = static_cast<RealT>(omega_set_);
-        const RealT ivalve = static_cast<RealT>(ivalve_set_);
-        const RealT paux   = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(ivalve) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Tgov2: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT share = K_ + ivalve * (ONE<RealT> - K_);
-
-        ret = share > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Tgov2: initial intercept valve position leaves no turbine power\n";
-          return 1;
-        }
-
-        const RealT vt = (this->toComponentBase(pmech) + Dt_ * omega) / share;
-
-        ret = vt >= Vmin_ && vt <= Vmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov2: initial throttle position is outside the limits\n";
-          return 1;
-        }
-
-        const RealT prh = (ONE<RealT> - K_) * vt;
-        const RealT piv = ivalve * prh;
-
-        y[VT]  = vt;
-        y[PRH] = prh;
-        y[PIV] = piv;
-
-        pref_set_ = this->toSystemBase(R_ * vt + omega - paux);
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Tgov2SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Tgov2SignalInputs::ivalve>().writeValue(ScalarT{ivalve_});
+        ports_.in.template get<Tgov2SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Tgov2SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -251,7 +207,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Tgov2<scalar_type, index_type>::setSignalIndices()
@@ -261,23 +217,10 @@ namespace GridKit
         const auto PREF   = static_cast<size_t>(Tgov2ExternalVariables::PREF);
         const auto PAUX   = static_cast<size_t>(Tgov2ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::ivalve>())
-        {
-          ws_indices_[IVALVE] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]  = ports_.in.template get<Tgov2SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[IVALVE] = ports_.in.template get<Tgov2SignalInputs::ivalve>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<Tgov2SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]   = ports_.in.template get<Tgov2SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -295,27 +238,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]  = omega_set_;
-        ws[IVALVE] = ivalve_set_;
-        ws[PREF]   = pref_set_;
-        ws[PAUX]   = paux_set_;
-
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::ivalve>())
-        {
-          ws[IVALVE] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov2SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA]  = ports_.in.template get<Tgov2SignalInputs::speed>().readSignal();
+        ws[IVALVE] = ports_.in.template get<Tgov2SignalInputs::ivalve>().readSignal();
+        ws[PREF]   = ports_.in.template get<Tgov2SignalInputs::pref>().readSignal();
+        ws[PAUX]   = ports_.in.template get<Tgov2SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -389,7 +315,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -398,9 +324,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov2<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Tgov2");
+        const Model::InitialValueReader initial_values(data, "Tgov2");
+        const Model::ParameterReader    reader(data, "Tgov2");
+
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ivalve_ = initial_values.readReal(InitialValue::ivalve).value_or(ivalve_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_   = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         mva_  = reader.readReal(Params::mva).value_or(mva_);
         R_    = reader.readReal(Params::R).value_or(R_);

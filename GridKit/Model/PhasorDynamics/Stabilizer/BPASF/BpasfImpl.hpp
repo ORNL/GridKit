@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BPASF configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -133,9 +131,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpasf<scalar_type, index_type>::initialize()
@@ -148,8 +146,7 @@ namespace GridKit
         const auto X6  = static_cast<size_t>(BpasfInternalVariables::X6);
         const auto VSS = static_cast<size_t>(BpasfInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpasf: cannot initialize with invalid configuration\n";
           return 1;
@@ -157,52 +154,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT input{input_};
+        const ScalarT ets{ets_};
 
-        if (auto port = ports_.in.template get<BpasfSignalInputs::input>())
-        {
-          input_set_ = static_cast<RealT>(port.readSignal());
-        }
+        Vto_             = static_cast<RealT>(ec);
+        const ScalarT x2 = Kqv_ * (Vto_ - ec);
+        const ScalarT v0 = Kqs_ * (input + ets) - x2;
+        const ScalarT v1 = v0 - tq_on_ * v0;
 
-        if (auto port = ports_.in.template get<BpasfSignalInputs::ets>())
-        {
-          ets_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT input = static_cast<RealT>(input_set_);
-        const RealT ets   = static_cast<RealT>(ets_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(input) && std::isfinite(ets);
-        if (!ret)
-        {
-          Log::error() << "Bpasf: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Bpasf: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        Vto_            = ec;
-        const RealT x1  = input;
-        const RealT x2  = ZERO<RealT>;
-        const RealT x3  = Kqs_ * (x1 + ets);
-        const RealT x4  = x3 - tq_on_ * x3;
-        const RealT x5  = x4;
-        const RealT x6  = x4;
-        const RealT cut = ONE<RealT> + cut_on_ * (Math::inside(ZERO<RealT>, -Vcutoff_, Vcutoff_) - ONE<RealT>);
-        const RealT vss = cut * Math::clamp(x6, Vsmin_, Vsmax_);
-
-        y[X1]  = x1;
+        y[X1]  = input;
         y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[VSS] = vss;
+        y[X3]  = v0;
+        y[X4]  = v1;
+        y[X5]  = v1;
+        y[X6]  = v1;
+        y[VSS] = output_;
+
+        ports_.in.template get<BpasfSignalInputs::input>().writeValue(ScalarT{input_});
+        ports_.in.template get<BpasfSignalInputs::ets>().writeValue(ScalarT{ets_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -250,7 +220,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpasf<scalar_type, index_type>::setSignalIndices()
@@ -258,15 +228,8 @@ namespace GridKit
         const auto INPUT = static_cast<size_t>(BpasfExternalVariables::INPUT);
         const auto ETS   = static_cast<size_t>(BpasfExternalVariables::ETS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpasfSignalInputs::input>())
-        {
-          ws_indices_[INPUT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpasfSignalInputs::ets>())
-        {
-          ws_indices_[ETS] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT] = ports_.in.template get<BpasfSignalInputs::input>().signalVariableIndex();
+        ws_indices_[ETS]   = ports_.in.template get<BpasfSignalInputs::ets>().signalVariableIndex();
 
         return 0;
       }
@@ -282,17 +245,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT] = input_set_;
-        ws[ETS]   = ets_set_;
-
-        if (auto port = ports_.in.template get<BpasfSignalInputs::input>())
-        {
-          ws[INPUT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpasfSignalInputs::ets>())
-        {
-          ws[ETS] = port.readSignal();
-        }
+        ws[INPUT] = ports_.in.template get<BpasfSignalInputs::input>().readSignal();
+        ws[ETS]   = ports_.in.template get<BpasfSignalInputs::ets>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -387,7 +341,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -396,9 +350,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpasf<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpasf");
+        const Model::InitialValueReader initial_values(data, "Bpasf");
+        const Model::ParameterReader    reader(data, "Bpasf");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input_  = initial_values.readReal(InitialValue::input).value_or(input_);
+        ets_    = initial_values.readReal(InitialValue::ets).value_or(ets_);
 
         Kqv_     = reader.readReal(Params::Kqv).value_or(Kqv_);
         Tqv_     = reader.readNonNegative(Params::Tqv).value_or(Tqv_);

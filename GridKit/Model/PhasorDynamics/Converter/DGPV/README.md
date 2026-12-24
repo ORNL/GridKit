@@ -69,16 +69,16 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`freq`    | Input  | Known   | Bus frequency, absolute per unit
-`pref`    | Input  | Unknown | Active-power reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`freq`    | Input  | Known | Bus frequency, absolute per unit
+`pref`    | Input  | Known | Active-power reference
+`qref`    | Input  | Known | Reactive-power reference
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -170,8 +170,12 @@ Functions: [`linseg`](../../../../CommonMath.md#linear-segment), [`max`](../../.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base}
 \end{aligned}
 ```
 
@@ -181,27 +185,11 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  F &\leftarrow F_V F_f \\
-  I_p^\mathrm{cmd}, I_q^\mathrm{cmd} &\leftarrow \text{root of the } I_r, I_i \text{ equations}
+  F_f &\leftarrow \text{linseg}(\omega_0 f;\, \omega_0 f_{t0}, \omega_0 f_{t1}, 1)\left[1 - \text{linseg}(\omega_0 f;\, \omega_0 f_{t2}, \omega_0 f_{t3}, 1)\right] \\
+  F_V &\leftarrow \text{linseg}(E_C;\, V_{t0}, V_{t1}, 1)\left[1 - \text{linseg}(E_C;\, V_{t2}, V_{t3}, 1)\right] \\
+  F &\leftarrow F_V F_f
 \end{aligned}
 ```
-
-Initialization rejects a zero $F$ and a current of at least $I^{\max}$ at full
-connection.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{V_D I_p^\mathrm{cmd}}{k_\mathrm{base}} \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{V_D I_q^\mathrm{cmd}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

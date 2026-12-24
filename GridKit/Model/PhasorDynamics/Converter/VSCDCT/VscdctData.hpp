@@ -107,6 +107,7 @@ namespace GridKit
         pref,       ///< Active power reference of the power-controlling end
         vqref1,     ///< Reactive control reference of bus 1
         vqref2,     ///< Reactive control reference of bus 2
+        idc,        ///< DC current from bus 1 to bus 2
       };
 
       /**
@@ -215,6 +216,7 @@ namespace GridKit
               {VscdctInitialValues::pref, "p.u.", "Active power reference of the power-controlling end"},
               {VscdctInitialValues::vqref1, "p.u.", "Reactive control reference of bus 1"},
               {VscdctInitialValues::vqref2, "p.u.", "Reactive control reference of bus 2"},
+              {VscdctInitialValues::idc, "kA", "DC current from bus 1 to bus 2"},
           }},
       };
 

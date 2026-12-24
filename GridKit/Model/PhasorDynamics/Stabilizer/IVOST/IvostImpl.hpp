@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the IVOST configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ivost<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto X3  = static_cast<size_t>(IvostInternalVariables::X3);
         const auto VSS = static_cast<size_t>(IvostInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ivost: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,49 +148,19 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<IvostSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
+        const ScalarT u1 = K1_ * A1_ / A2_ * pelec;
+        const ScalarT v1 = Math::clamp(u1, VMin1_, VMax1_);
+        const ScalarT u3 = K3_ * A3_ / A4_ * v1;
+        const ScalarT v3 = Math::clamp(u3, VMin3_, VMax3_);
 
-        ret = std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Ivost: initial values must be finite\n";
-          return 1;
-        }
+        y[X1]  = u1 - K1_ * T1_ / T2_ * pelec;
+        y[X2]  = u3 - K3_ * T3_ / T4_ * v1;
+        y[X3]  = K5_ * (A5_ / A6_ - T5_ / T6_) * v3;
+        y[VSS] = output_;
 
-        const RealT u1 = K1_ * A1_ / A2_ * pelec;
-
-        ret = u1 > VMin1_ && u1 < VMax1_;
-        if (!ret)
-        {
-          Log::error() << "Ivost: initial first stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1 = u1 - K1_ * T1_ / T2_ * pelec;
-        const RealT v1 = Math::clamp(u1, VMin1_, VMax1_);
-        const RealT u3 = K3_ * A3_ / A4_ * v1;
-
-        ret = u3 > VMin3_ && u3 < VMax3_;
-        if (!ret)
-        {
-          Log::error() << "Ivost: initial second stage output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x2  = u3 - K3_ * T3_ / T4_ * v1;
-        const RealT v3  = Math::clamp(u3, VMin3_, VMax3_);
-        const RealT x3  = K5_ * (A5_ / A6_ - T5_ / T6_) * v3;
-        const RealT vss = Math::clamp(K5_ * A5_ / A6_ * v3, VMin5_, VMax5_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[VSS] = vss;
+        ports_.in.template get<IvostSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -235,18 +202,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ivost<scalar_type, index_type>::setSignalIndices()
       {
         const auto PELEC = static_cast<size_t>(IvostExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<IvostSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC] = ports_.in.template get<IvostSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -261,12 +224,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<IvostSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[PELEC] = ports_.in.template get<IvostSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -339,7 +297,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -348,9 +306,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ivost<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ivost");
+        const Model::InitialValueReader initial_values(data, "Ivost");
+        const Model::ParameterReader    reader(data, "Ivost");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         K1_    = reader.readReal(Params::K1).value_or(K1_);

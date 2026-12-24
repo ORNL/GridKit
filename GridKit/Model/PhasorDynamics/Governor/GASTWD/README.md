@@ -99,12 +99,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power
-`wref`  | Input  | Unknown | Speed reference, deviation from synchronous speed
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power
+`wref`  | Input  | Known | Speed reference, deviation from synchronous speed
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -198,9 +198,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference, deviation from synchronous speed}
 \end{aligned}
 ```
 
@@ -211,36 +212,22 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega;\, f^\mathrm{sys}D_L, f^\mathrm{sys}D_H) \\
+  x_\mathrm{e} &\leftarrow K_\mathrm{droop}k_\mathrm{base}P_\mathrm{e} \\
+  e &\leftarrow \omega_\mathrm{ref} - \omega_\mathrm{db} - x_\mathrm{e} \\
+  x_D &\leftarrow e \\
   w_{f2} &\leftarrow \dfrac{1}{B_{f2}}\left(\dfrac{k_\mathrm{base}P_\mathrm{m}}{1 + \omega_\mathrm{db}} - A_{f2} + C_{f2}\omega_\mathrm{db}\right) \\
   W_f &\leftarrow w_{f2} \\
+  f_1 &\leftarrow T_R - A_{f1}(1 - W_f) - B_{f1}\omega_\mathrm{db} \\
+  x_\mathrm{rs} &\leftarrow f_1 \\
+  T_\mathrm{ex} &\leftarrow K_4 f_1 + K_5 x_\mathrm{rs} \\
   x_V &\leftarrow W_f \\
   V_\mathrm{ce} &\leftarrow \dfrac{1}{K_3(1 + \omega_\mathrm{db})}\left[\left(\dfrac{C}{A} + K_F\right)W_f - K_6\right] \\
-  x_\mathrm{rs} &\leftarrow T_R - A_{f1}(1 - W_f) - B_{f1}\omega_\mathrm{db} \\
-  T_\mathrm{ex} &\leftarrow (K_4 + K_5)x_\mathrm{rs} \\
   x_T &\leftarrow V_\mathrm{ce} \\
-  V_\mathrm{temp} &\leftarrow x_T + \dfrac{T_5}{\tau_T}(T_C - T_\mathrm{ex}) \\
-  V_\mathrm{lim} &\leftarrow \text{min}^{-1}(V_\mathrm{ce};\, V_\mathrm{temp}) \\
-  V_\mathrm{gov} &\leftarrow \text{clamp}^{-1}(V_\mathrm{lim};\, V^{\min}, V^{\max}) \\
-  e &\leftarrow \begin{cases} 0 & K_I > 0 \\ \dfrac{V_\mathrm{gov}}{K_P} & K_I = 0 \end{cases} \\
-  x_I &\leftarrow V_\mathrm{gov} - K_P e \\
-  x_D &\leftarrow e \\
-  x_\mathrm{e} &\leftarrow K_\mathrm{droop}k_\mathrm{base}P_\mathrm{e}
+  V_\mathrm{lim} &\leftarrow V_\mathrm{ce} \\
+  V_\mathrm{gov} &\leftarrow V_\mathrm{lim} \\
+  x_I &\leftarrow V_\mathrm{gov} - K_P e
 \end{aligned}
 ```
-
-Initialization rejects an active temperature control and $V_\mathrm{lim}$
-outside $(V^{\min}, V^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega_\mathrm{ref} &\leftarrow e + \omega_\mathrm{db} + x_\mathrm{e}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -133,8 +132,6 @@ namespace GridKit
       /**
        * @brief Validate the REGFMC1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -176,9 +173,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Regfmc1<scalar_type, index_type>::initialize()
@@ -204,8 +201,7 @@ namespace GridKit
         const auto QBR   = static_cast<size_t>(Regfmc1InternalVariables::QBR);
         const auto VTERM = static_cast<size_t>(Regfmc1InternalVariables::VTERM);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Regfmc1: cannot initialize with invalid configuration\n";
           return 1;
@@ -213,143 +209,55 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT dwm{speed_};
+        const ScalarT vref{vref_};
+        const ScalarT wref{wref_};
+        const ScalarT pcmdgfl{this->toComponentBase(pcmdgfl_)};
+        const ScalarT qcmdgfl{this->toComponentBase(qcmdgfl_)};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Regfmc1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Regfmc1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_             = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        RealT       iur = this->toComponentBase(ir);
-        RealT       iui = this->toComponentBase(ii);
-        if (Ilim_ > ZERO<RealT>)
-        {
-          const RealT limit  = Ilim_ * Ilim_;
-          const RealT square = iur * iur + iui * iui;
-          ret                = square < limit;
-          if (!ret)
-          {
-            Log::error() << "Regfmc1: initial terminal current exceeds Imax\n";
-            return 1;
-          }
-          if (square > ZERO<RealT>)
-          {
-            // Square of the unlimited current whose limited value is the terminal current
-            const RealT upper   = limit + Math::ramp(ZERO<RealT>) * square / (limit - square);
-            const RealT source  = bisect(square, upper, [limit, square](RealT value)
-                                        { return value * limit - square * (limit + Math::ramp(value - limit)); });
-            iur                *= std::sqrt(source / square);
-            iui                *= std::sqrt(source / square);
-          }
-        }
-        const RealT vterm  = ec;
-        const RealT vinv   = ec;
-        const RealT vrefm  = ec;
-        const RealT e      = ec;
-        const RealT delta  = std::atan2(vi, vr);
-        const RealT pinv   = ZERO<RealT>;
-        const RealT iqinv  = ZERO<RealT>;
-        const RealT dwm    = ZERO<RealT>;
-        const RealT xd     = ZERO<RealT>;
-        const RealT wmeas  = ONE<RealT>;
-        const RealT xe     = inverseClamp(ZERO<RealT>, DEmin_, DEmax_);
-        const RealT ipgfl  = (vr * iur + vi * iui) / ec;
-        const RealT iqgfl  = (vi * iur - vr * iui) / ec;
-        const RealT ih     = inverseClamp(pprio_ * ipgfl + (ONE<RealT> - pprio_) * iqgfl, -Kf_ * Ilim_, Kf_ * Ilim_);
-        const RealT circle = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Ilim_ - ih) * (Ilim_ + ih))));
-        const RealT ipmax  = pprio_ * Kf_ * Ilim_ + (ONE<RealT> - pprio_) * circle;
-        const RealT iqmax  = (ONE<RealT> - pprio_) * Kf_ * Ilim_ + pprio_ * circle;
-
-        ret = std::abs(ipgfl) < ipmax && std::abs(iqgfl) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Regfmc1: initial terminal current is outside the limits of the grid-following branch\n";
-          return 1;
-        }
-
-        const RealT ipcmd = inverseClamp(ipgfl, -ipmax, ipmax);
-        const RealT iqcmd = inverseClamp(iqgfl, -iqmax, iqmax);
-        const RealT pgfl  = ipcmd * Math::max(vinv, Vmin_);
-        const RealT qgfl  = (iqcmd - Kqv_ * Math::deadband2(Vref0_ - vinv, dbVL1_, dbVH1_)) * Math::max(vinv, Vmin_);
-
-        ret = pgfl > PcmdGFLmin_ && pgfl < PcmdGFLmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfmc1: initial active power is outside PcmdGFLmin and PcmdGFLmax\n";
-          return 1;
-        }
-
-        ret = qgfl > QcmdGFLmin_ && qgfl < QcmdGFLmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfmc1: initial reactive power is outside QcmdGFLmin and QcmdGFLmax\n";
-          return 1;
-        }
-
-        RealT speed_error = ZERO<RealT>;
-        if (Kw_ > ZERO<RealT>)
-        {
-          speed_error = inverseClamp(Math::clamp(ZERO<RealT>, DPDmin_, DPDmax_), DPGFMmin_, DPGFMmax_) / Kw_;
-        }
-        const RealT wrefm = wmeas + speed_error;
+        const ScalarT ipcmd  = Math::clamp(pcmdgfl, PcmdGFLmin_, PcmdGFLmax_) / Math::max(ec, Vmin_);
+        const ScalarT iqcmd  = Math::clamp(qcmdgfl, QcmdGFLmin_, QcmdGFLmax_) / Math::max(ec, Vmin_) + Kqv_ * Math::deadband2(Vref0_ - ec, dbVL1_, dbVH1_);
+        const ScalarT ih     = pprio_ * ipcmd + (ONE<RealT> - pprio_) * iqcmd;
+        const ScalarT circle = sqrtramp((Ilim_ - ih) * (Ilim_ + ih));
+        const ScalarT ipmax  = pprio_ * Kf_ * Ilim_ + (ONE<RealT> - pprio_) * circle;
+        const ScalarT iqmax  = (ONE<RealT> - pprio_) * Kf_ * Ilim_ + pprio_ * circle;
+        W0_                  = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT iqerr  = Kv_ * (vref - ec);
+        const ScalarT e      = vref + Math::clamp(KpE_ * iqerr, DEmin_, DEmax_);
+        const ScalarT delta  = std::atan2(vi, vr);
+        const ScalarT ei     = e * std::sin(delta) - vi;
+        const ScalarT er     = e * std::cos(delta) - vr;
+        const ScalarT iim    = B_ * er + G_ * ei;
+        const ScalarT irm    = G_ * er - B_ * ei;
 
         y[DELTA] = delta;
         y[E]     = e;
-        y[XD]    = xd;
-        y[DWM]   = dwm;
-        y[XE]    = xe;
-        y[WMEAS] = wmeas;
-        y[PINV]  = pinv;
-        y[WREFM] = wrefm;
-        y[VREFM] = vrefm;
-        y[VINV]  = vinv;
-        y[IQINV] = iqinv;
+        y[XD]    = ZERO<RealT>;
+        y[DWM]   = speed_;
+        y[XE]    = ZERO<RealT>;
+        y[WMEAS] = ONE<RealT> + dwm;
+        y[PINV]  = vr * irm + vi * iim;
+        y[WREFM] = wref;
+        y[VREFM] = vref;
+        y[VINV]  = ec;
+        y[IQINV] = ZERO<RealT>;
         y[IPCMD] = ipcmd;
         y[IQCMD] = iqcmd;
-        y[IPGFL] = ipgfl;
-        y[IQGFL] = iqgfl;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
-        y[VTERM] = vterm;
+        y[IPGFL] = clampMoving(ipcmd, -ipmax, ipmax);
+        y[IQGFL] = clampMoving(iqcmd, -iqmax, iqmax);
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
+        y[VTERM] = vterm_;
 
-        vref_set_ = vrefm;
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        wref_set_ = wrefm;
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
-        pcmdgfl_set_ = this->toSystemBase(inverseClamp(pgfl, PcmdGFLmin_, PcmdGFLmax_));
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>())
-        {
-          port.writeValue(pcmdgfl_set_);
-        }
-        qcmdgfl_set_ = this->toSystemBase(inverseClamp(qgfl, QcmdGFLmin_, QcmdGFLmax_));
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>())
-        {
-          port.writeValue(qcmdgfl_set_);
-        }
+        ports_.in.template get<Regfmc1SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Regfmc1SignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>().writeValue(ScalarT{pcmdgfl_});
+        ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>().writeValue(ScalarT{qcmdgfl_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -407,7 +315,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Regfmc1<scalar_type, index_type>::setSignalIndices()
@@ -417,23 +325,10 @@ namespace GridKit
         const auto PCMDGFL = static_cast<size_t>(Regfmc1ExternalVariables::PCMDGFL);
         const auto QCMDGFL = static_cast<size_t>(Regfmc1ExternalVariables::QCMDGFL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>())
-        {
-          ws_indices_[PCMDGFL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>())
-        {
-          ws_indices_[QCMDGFL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF]    = ports_.in.template get<Regfmc1SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[WREF]    = ports_.in.template get<Regfmc1SignalInputs::wref>().signalVariableIndex();
+        ws_indices_[PCMDGFL] = ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>().signalVariableIndex();
+        ws_indices_[QCMDGFL] = ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>().signalVariableIndex();
 
         return 0;
       }
@@ -451,27 +346,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF]    = vref_set_;
-        ws[WREF]    = wref_set_;
-        ws[PCMDGFL] = pcmdgfl_set_;
-        ws[QCMDGFL] = qcmdgfl_set_;
-
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>())
-        {
-          ws[PCMDGFL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>())
-        {
-          ws[QCMDGFL] = port.readSignal();
-        }
+        ws[VREF]    = ports_.in.template get<Regfmc1SignalInputs::vref>().readSignal();
+        ws[WREF]    = ports_.in.template get<Regfmc1SignalInputs::wref>().readSignal();
+        ws[PCMDGFL] = ports_.in.template get<Regfmc1SignalInputs::pcmdgfl>().readSignal();
+        ws[QCMDGFL] = ports_.in.template get<Regfmc1SignalInputs::qcmdgfl>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -657,60 +535,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Regfmc1<scalar_type, index_type>::RealT Regfmc1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfmc1<scalar_type, index_type>::RealT Regfmc1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
@@ -744,7 +568,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -759,8 +583,17 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Regfmc1");
         const Model::ParameterReader    reader(data, "Regfmc1");
 
-        ir_         = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_         = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vterm_   = initial_values.readReal(InitialValue::vterm).value_or(vterm_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        wref_    = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pcmdgfl_ = initial_values.readReal(InitialValue::pcmdgfl).value_or(pcmdgfl_);
+        qcmdgfl_ = initial_values.readReal(InitialValue::qcmdgfl).value_or(qcmdgfl_);
+
         mva_        = reader.readReal(Params::mva).value_or(mva_);
         FFlag_      = reader.readBool(Params::FFlag).value_or(FFlag_);
         Vflag_      = reader.readBool(Params::Vflag).value_or(Vflag_);

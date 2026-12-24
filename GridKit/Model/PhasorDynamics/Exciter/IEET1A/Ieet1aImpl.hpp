@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the IEET1A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -142,9 +140,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ieet1a<scalar_type, index_type>::initialize()
@@ -156,8 +154,7 @@ namespace GridKit
         const auto VFE  = static_cast<size_t>(Ieet1aInternalVariables::VFE);
         const auto EFD  = static_cast<size_t>(Ieet1aInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ieet1a: cannot initialize with invalid configuration\n";
           return 1;
@@ -165,90 +162,45 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vs>())
+        if (ports_.in.template get<Ieet1aSignalInputs::vuel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vuel>())
+        if (ports_.in.template get<Ieet1aSignalInputs::voel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT saturation = SB_ * Math::qramp(efd - SA_);
 
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Ieet1a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieet1a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > Efdmin_ && efd < Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieet1a: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT efdp = inverseClamp(efd, Efdmin_, Efdmax_);
-
-        ret = Ke_ != ZERO<RealT> || efdp > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ieet1a: initial field voltage must be positive when Ke is zero\n";
-          return 1;
-        }
-
-        const RealT saturation = SB_ * Math::qramp(efdp - SA_);
-        Keff_                  = Ke_;
+        Keff_ = Ke_;
         if (Ke_ == ZERO<RealT>)
         {
-          Keff_ = (Vrmax_ / static_cast<RealT>(10.0) - saturation) / efdp;
-        }
-        const RealT vfe = Keff_ * efdp + saturation;
-        const RealT vr  = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ieet1a: initial voltage-regulator output is outside the limits\n";
-          return 1;
+          Keff_ = static_cast<RealT>((Vrmax_ / static_cast<RealT>(10.0) - saturation) / efd);
         }
 
-        const RealT ev = vr / Ka_;
-        const RealT xf = vfe;
+        const ScalarT vfe = Keff_ * efd + SB_ * Math::qramp(efd - SA_);
+        const ScalarT ev  = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
 
-        y[EFDP] = efdp;
-        y[VR]   = vr;
-        y[XF]   = xf;
+        y[EFDP] = efd;
+        y[VR]   = std::clamp(static_cast<RealT>(Ka_ * ev), Vrmin_, Vrmax_);
+        y[XF]   = vfe;
         y[EV]   = ev;
         y[VFE]  = vfe;
+        y[EFD]  = efd_;
 
-        vref_set_ = ev + ec - vs - vuel - voel;
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ieet1aSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Ieet1aSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Ieet1aSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Ieet1aSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -290,7 +242,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ieet1a<scalar_type, index_type>::setSignalIndices()
@@ -300,23 +252,10 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Ieet1aExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Ieet1aExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<Ieet1aSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Ieet1aSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Ieet1aSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Ieet1aSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -334,27 +273,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ieet1aSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<Ieet1aSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Ieet1aSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Ieet1aSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Ieet1aSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -442,24 +364,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ieet1a<scalar_type, index_type>::RealT Ieet1a<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -468,9 +373,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ieet1a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ieet1a");
+        const Model::InitialValueReader initial_values(data, "Ieet1a");
+        const Model::ParameterReader    reader(data, "Ieet1a");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Ka_     = reader.readReal(Params::Ka).value_or(Ka_);
         Ta_     = reader.readNonNegative(Params::Ta).value_or(Ta_);

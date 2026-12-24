@@ -50,12 +50,12 @@ None.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|-------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|-------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -132,8 +132,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal}
 \end{aligned}
 ```
 
@@ -143,24 +144,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_A &\leftarrow E_\mathrm{fd} \\
-  e_V &\leftarrow \dfrac{V_A}{K_A} \\
-  x_F &\leftarrow E_\mathrm{fd}
+  x_F &\leftarrow E_\mathrm{fd} \\
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S - E_C - V_F \\
+  V_A &\leftarrow K_A e_V
 \end{aligned}
 ```
-
-Initialization rejects $E_\mathrm{fd}$ outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + E_C - V_S
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

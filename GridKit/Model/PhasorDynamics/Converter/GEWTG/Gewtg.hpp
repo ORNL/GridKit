@@ -136,12 +136,6 @@ namespace GridKit
         /// Smooth rate limit in the direction that increases the magnitude.
         static __attribute__((always_inline)) inline ScalarT rrpwr(ScalarT x, ScalarT f, RealT rate);
 
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
         ScalarT& Vr();
         ScalarT& Vi();
         ScalarT& Ir();
@@ -149,6 +143,11 @@ namespace GridKit
 
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT eqcmd_{ZERO<RealT>};
+        RealT iqcmd_{ZERO<RealT>};
+        RealT ipcmd_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Lpp_{static_cast<RealT>(0.8)};
         bool  fcflg_{false};
@@ -165,11 +164,6 @@ namespace GridKit
         RealT LVPnt1_{ZERO<RealT>};
         RealT Tcmd_{ZERO<RealT>};
         RealT Tlim_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT eqcmd_set_{ZERO<RealT>};
-        ScalarT iqcmd_set_{ZERO<RealT>};
-        ScalarT ipcmd_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

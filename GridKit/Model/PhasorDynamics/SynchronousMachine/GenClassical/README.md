@@ -47,8 +47,8 @@ the system frequency base in Hz.
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage
-`pmech` | Input  | Unknown | Mechanical-power input
-`efd`   | Input  | Unknown | Field-voltage input
+`pmech` | Input  | Known   | Mechanical-power input
+`efd`   | Input  | Known   | Field-voltage input
 `speed` | Output | Known   | Speed-deviation output
 
 ## Model Variables
@@ -82,8 +82,8 @@ Symbol          | Units  | Init    | Description                           | Not
 ----------------|--------|---------|---------------------------------------|------
 $V_\mathrm{r}$  | [p.u.] | Known   | Terminal voltage, real component      | Bus input
 $V_\mathrm{i}$  | [p.u.] | Known   | Terminal voltage, imaginary component | Bus input
-$P_\mathrm{m}$  | [p.u.] | Unknown | Mechanical power                      | Optional signal port `pmech`; system base
-$E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Optional signal port `efd`; component base
+$P_\mathrm{m}$  | [p.u.] | Known   | Mechanical power                      | Optional signal port `pmech`; system base
+$E_\mathrm{fd}$ | [p.u.] | Known   | Field voltage                         | Optional signal port `efd`; component base
 
 ## Model Equations
 
@@ -126,11 +126,13 @@ $E_\mathrm{fd}$ | [p.u.] | Unknown | Field voltage                         | Opt
   V_\mathrm{r}, V_\mathrm{i}
     &\leftarrow \text{terminal-bus voltage} \\
   \text{ir}, \text{ii}
-    &\leftarrow \text{state terminal current on system base}
+    &\leftarrow \text{state terminal current on system base} \\
+  P_\mathrm{m}
+    &\leftarrow \text{state mechanical power on system base} \\
+  E_\mathrm{fd}
+    &\leftarrow \text{state field voltage}
 \end{aligned}
 ```
-
-The state `ir` and `ii` default to zero.
 
 ### Internal Initialization
 
@@ -148,17 +150,6 @@ All internal derivatives are initialized to zero:
     &\leftarrow 0 \\
   T_\mathrm{e}
     &\leftarrow V_\mathrm{r}I_\mathrm{r}+V_\mathrm{i}I_\mathrm{i}+R_\mathrm{a}(I_\mathrm{r}^2+I_\mathrm{i}^2)
-\end{aligned}
-```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m}
-    &\leftarrow \dfrac{T_\mathrm{e}}{k_\mathrm{base}} \\
-  E_\mathrm{fd}
-    &\leftarrow |V_\mathrm{r}+jV_\mathrm{i}+(R_\mathrm{a}+jX'_d)(I_\mathrm{r}+jI_\mathrm{i})|
 \end{aligned}
 ```
 

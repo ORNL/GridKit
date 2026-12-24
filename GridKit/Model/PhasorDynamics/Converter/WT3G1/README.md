@@ -50,15 +50,15 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`eqcmd`   | Input  | Unknown | Internal voltage command
-`ipcmd`   | Input  | Unknown | Active-current command
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`eqcmd`   | Input  | Known | Internal voltage command
+`ipcmd`   | Input  | Known | Active-current command
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -150,7 +150,11 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  E_q^\mathrm{cmd} &\leftarrow \text{state internal voltage command} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command on system base}
 \end{aligned}
 ```
 
@@ -160,26 +164,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
+  I_p &\leftarrow k_\mathrm{base} I_p^\mathrm{cmd} \\
+  E_q &\leftarrow E_q^\mathrm{cmd} \\
   \delta &\leftarrow \text{atan2}(V_i, V_r) \\
-  x_\mathrm{PLL} &\leftarrow 0 \\
-  I_p &\leftarrow \dfrac{k_\mathrm{base} P^\mathrm{br}}{E_C} \\
-  E_q &\leftarrow E_C + X''\dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C}
+  x_\mathrm{PLL} &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  E_q^\mathrm{cmd} &\leftarrow E_q \\
-  I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

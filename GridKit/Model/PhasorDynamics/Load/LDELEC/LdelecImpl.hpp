@@ -87,8 +87,6 @@ namespace GridKit
     /**
      * @brief Validate the LDELEC configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -106,9 +104,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldelec<scalar_type, index_type>::initialize()
@@ -117,8 +115,7 @@ namespace GridKit
       const auto IR = static_cast<size_t>(LdelecInternalVariables::IR);
       const auto II = static_cast<size_t>(LdelecInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldelec: cannot initialize with invalid configuration\n";
         return 1;
@@ -126,55 +123,28 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial values must be finite\n";
-        return 1;
-      }
+      const ScalarT p = -(vr * ir + vi * ii);
+      const ScalarT q = -(vi * ir - vr * ii);
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      ret = ec > Vd1_;
-      if (!ret)
-      {
-        Log::error() << "Ldelec: initial voltage must be above Vd1\n";
-        return 1;
-      }
-
-      kq_ = q / p;
+      kq_ = static_cast<RealT>(q / p);
       if (pfel_ != ZERO<RealT>)
       {
         kq_ = std::copysign(std::sqrt(ONE<RealT> - pfel_ * pfel_), pfel_) / std::abs(pfel_);
       }
-      Bsh_          = (q - kq_ * p) / (ec * ec);
-      Pel0_         = p / Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
-      const RealT g = p / (ec * ec);
+      Bsh_  = static_cast<RealT>((q - kq_ * p) / (ec * ec));
+      Pel0_ = static_cast<RealT>(p / Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>));
 
-      y[G]  = g;
-      y[IR] = ir;
-      y[II] = ii;
+      const ScalarT fvl = Math::linseg(ec, Vd2_, Vd1_, ONE<RealT>);
+
+      y[G]  = fvl * Pel0_ / (ec * ec);
+      y[IR] = ir_;
+      y[II] = ii_;
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -316,7 +286,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -331,8 +301,9 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Ldelec");
       const Model::ParameterReader    reader(data, "Ldelec");
 
-      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_ = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_ = initial_values.readReal(InitialValue::ii).value_or(ii_);
+
       Vd1_   = reader.readReal(Params::Vd1).value_or(Vd1_);
       Vd2_   = reader.readReal(Params::Vd2).value_or(Vd2_);
       Frcel_ = reader.readReal(Params::Frcel).value_or(Frcel_);

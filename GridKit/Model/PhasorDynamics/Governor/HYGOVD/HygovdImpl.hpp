@@ -10,8 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <limits>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -102,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the HYGOVD configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -120,6 +116,7 @@ namespace GridKit
         checks.check(Pgv0_ <= Pgv1_ && Pgv1_ <= Pgv2_ && Pgv2_ <= Pgv3_ && Pgv3_ <= Pgv4_ && Pgv4_ <= Pgv5_ && rise_ > ZERO<RealT>, "Pgv points must be non-decreasing and Pgv5 must exceed Pgv0");
         checks.check(Gv0_ <= Gmin_ && Gmax_ <= Gv5_, "Gmin and Gmax must be within the Gv points");
         checks.check(dbL_ <= ZERO<RealT> && ZERO<RealT> <= dbH_, "dbL must be nonpositive and dbH nonnegative");
+        checks.check(Rperm_ > ZERO<RealT>, "Rperm must be positive");
         checks.check(ports_.out.template get<HygovdSignalOutputs::pmech>().connected(), "pmech output signal must be assigned");
 
         auto check_attached_signal = [&]<HygovdSignalInputs variable>(const char* name)
@@ -138,9 +135,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Hygovd<scalar_type, index_type>::initialize()
@@ -154,8 +151,7 @@ namespace GridKit
         const auto HEAD  = static_cast<size_t>(HygovdInternalVariables::HEAD);
         const auto PMECH = static_cast<size_t>(HygovdInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Hygovd: cannot initialize with invalid configuration\n";
           return 1;
@@ -163,73 +159,28 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<HygovdSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wh  = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
+        const ScalarT wdb = Math::deadband1(freq_system_base_ * wh, -freq_system_base_ * db1_, freq_system_base_ * db1_) / freq_system_base_;
+        const ScalarT c{std::clamp(static_cast<RealT>((pref + paux - wdb) / Rperm_), Gmin_, Gmax_)};
+        const ScalarT pgv = gatePower(c);
+        const ScalarT ef  = pref + paux - wdb - Rperm_ * c;
 
-        if (auto port = ports_.in.template get<HygovdSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XN]    = wdb;
+        y[XF]    = ef;
+        y[C]     = c;
+        y[G]     = c;
+        y[Q]     = std::sqrt(Hdam_) * pgv;
+        y[PGV]   = pgv;
+        y[HEAD]  = Hdam_;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Hygovd: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = omega == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Hygovd: initial speed deviation must be zero\n";
-          return 1;
-        }
-
-        const RealT head        = Hdam_;
-        auto        power_error = [&](RealT gate)
-        {
-          const RealT flow = std::sqrt(Hdam_) * static_cast<RealT>(gatePower(static_cast<ScalarT>(gate)));
-          return At_ * Hdam_ * (flow - Qnl_) - this->toComponentBase(pmech);
-        };
-
-        // Rounding of the power at a gate limit
-        const RealT rounding = static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
-
-        ret = power_error(Gmin_) <= rounding && power_error(Gmax_) >= -rounding;
-        if (!ret)
-        {
-          Log::error() << "Hygovd: no gate position within the limits gives the initial mechanical power\n";
-          return 1;
-        }
-
-        const RealT g   = bisect(Gmin_, Gmax_, power_error);
-        const RealT pgv = static_cast<RealT>(gatePower(static_cast<ScalarT>(g)));
-        const RealT q   = std::sqrt(Hdam_) * pgv;
-        const RealT c   = g;
-        const RealT wh  = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
-        const RealT xn  = Math::deadband1(freq_system_base_ * wh, -freq_system_base_ * db1_, freq_system_base_ * db1_) / freq_system_base_;
-        const RealT xf  = ZERO<RealT>;
-
-        y[XN]   = xn;
-        y[XF]   = xf;
-        y[C]    = c;
-        y[G]    = g;
-        y[Q]    = q;
-        y[PGV]  = pgv;
-        y[HEAD] = head;
-
-        pref_set_ = this->toSystemBase(xn + Rperm_ * c - paux);
-        if (auto port = ports_.in.template get<HygovdSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<HygovdSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<HygovdSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<HygovdSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -275,7 +226,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Hygovd<scalar_type, index_type>::setSignalIndices()
@@ -284,19 +235,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(HygovdExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(HygovdExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<HygovdSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HygovdSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<HygovdSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<HygovdSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<HygovdSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<HygovdSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -313,22 +254,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<HygovdSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HygovdSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<HygovdSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<HygovdSignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<HygovdSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<HygovdSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -419,43 +347,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Hygovd<scalar_type, index_type>::RealT Hygovd<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
        * @brief Evaluate the gate-to-power curve
        *
        * Sums one smooth linear segment per pair of curve points.
@@ -475,7 +366,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -484,9 +375,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Hygovd<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Hygovd");
+        const Model::InitialValueReader initial_values(data, "Hygovd");
+        const Model::ParameterReader    reader(data, "Hygovd");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

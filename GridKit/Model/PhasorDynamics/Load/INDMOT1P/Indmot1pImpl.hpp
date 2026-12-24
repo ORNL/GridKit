@@ -12,7 +12,6 @@
 #include <format>
 #include <limits>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -98,8 +97,6 @@ namespace GridKit
     /**
      * @brief Validate the INDMOT1P configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -131,9 +128,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Indmot1p<scalar_type, index_type>::initialize()
@@ -151,8 +148,7 @@ namespace GridKit
       const auto IR     = static_cast<size_t>(Indmot1pInternalVariables::IR);
       const auto II     = static_cast<size_t>(Indmot1pInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Indmot1p: cannot initialize with invalid configuration\n";
         return 1;
@@ -160,182 +156,84 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT omega{speed_};
+      const ScalarT psi{psi_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<Indmot1pSignalInputs::freq>())
-      {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
-
-      const RealT freq = static_cast<RealT>(freq_set_);
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      RealT mbase = MBase_ * static_cast<RealT>(1.0e6);
+      const ScalarT p = -(vr * ir + vi * ii);
+      ScalarT       mbase{MBase_ * static_cast<RealT>(1.0e6)};
       if (mbase == ZERO<RealT>)
       {
         mbase = p * va_system_base_ / LF_;
       }
-      this->setComponentBase(mbase);
-
-      const RealT load  = this->toComponentBase(p);
-      const RealT ratio = kr_;
-
-      RealT idr{ZERO<RealT>};
-      RealT idi{ZERO<RealT>};
-      RealT iqr{ZERO<RealT>};
-      RealT iqi{ZERO<RealT>};
-      RealT psifr{ZERO<RealT>};
-      RealT psifi{ZERO<RealT>};
-      RealT psibr{ZERO<RealT>};
-      RealT psibi{ZERO<RealT>};
-
-      // Solve the steady-state circuit and return the rotor flux magnitude
-      auto circuit = [&](RealT speed, RealT value) -> RealT
+      if (mbase <= ZERO<RealT>)
       {
-        const RealT xf = tau_ * (freq - speed);
-        const RealT xb = tau_ * (freq + speed);
-        const RealT kf = Xm_ / (value * value + xf * xf);
-        const RealT kb = Xm_ / (value * value + xb * xb);
-
-        // Sum and difference of the forward and backward rotor impedances
-        const RealT half = HALF<RealT> * freq * ratio;
-        const RealT ur   = half * (kf + kb) * value;
-        const RealT ui   = -half * (kf * xf + kb * xb);
-        const RealT wr   = half * (kf - kb) * value;
-        const RealT wi   = -half * (kf * xf - kb * xb);
-
-        const RealT dr   = Rds_ - ui;
-        const RealT di   = Xds_ + ur;
-        const RealT qr   = Rqs_ - n_ * n_ * ui;
-        const RealT qi   = Xqc_ + n_ * n_ * ur;
-        const RealT detr = dr * qr - di * qi + n_ * n_ * (wr * wr - wi * wi);
-        const RealT deti = dr * qi + di * qr + TWO<RealT> * n_ * n_ * wr * wi;
-        const RealT det2 = detr * detr + deti * deti;
-        const RealT ar   = qr - n_ * wr;
-        const RealT ai   = qi - n_ * wi;
-        const RealT br   = dr + n_ * wr;
-        const RealT bi   = di + n_ * wi;
-
-        idr = ec * (ar * detr + ai * deti) / det2;
-        idi = ec * (ai * detr - ar * deti) / det2;
-        iqr = ec * (br * detr + bi * deti) / det2;
-        iqi = ec * (bi * detr - br * deti) / det2;
-
-        const RealT ifr = HALF<RealT> * (idr + n_ * iqi);
-        const RealT ifi = HALF<RealT> * (idi - n_ * iqr);
-        const RealT ibr = HALF<RealT> * (idr - n_ * iqi);
-        const RealT ibi = HALF<RealT> * (idi + n_ * iqr);
-        psifr           = kf * (value * ifr + xf * ifi);
-        psifi           = kf * (value * ifi - xf * ifr);
-        psibr           = kb * (value * ibr + xb * ibi);
-        psibi           = kb * (value * ibi - xb * ibr);
-        return std::sqrt(psifr * psifr + psifi * psifi + psibr * psibr + psibi * psibi);
-      };
-
-      auto saturation = [&](RealT psi) -> RealT
-      {
-        return ONE<RealT> + Asat_ * Math::qramp(psi - Bsat_);
-      };
-
-      // Solve the saturated circuit and return the active power
-      auto power = [&](RealT slip) -> RealT
-      {
-        const RealT bound = TWO<RealT> * saturation(circuit(freq - slip, ONE<RealT>)) - ONE<RealT>;
-        const RealT value = bisect(ONE<RealT>, bound, [&](RealT x)
-                                   { return x - saturation(circuit(freq - slip, x)); });
-        circuit(freq - slip, value);
-        return ec * (idr + iqr);
-      };
-
-      constexpr RealT step = static_cast<RealT>(1.0e-3);
-
-      ret = power(ZERO<RealT>) < load;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial active power must exceed the no-load loss\n";
+        Log::error() << "Indmot1p: the motor base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(mbase));
 
-      RealT upper = step;
-      while (upper < ONE<RealT> && power(upper) < load)
-      {
-        upper += step;
-      }
+      const ScalarT ksat = ONE<RealT> + Asat_ * Math::qramp(psi - Bsat_);
+      const ScalarT wr   = ONE<RealT> + omega;
 
-      ret = upper < ONE<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial active power must not exceed the pull-out power\n";
-        return 1;
-      }
+      // Forward and backward rotor circuits at the initial speed
+      const ScalarT xf = tau_ * (freq - wr);
+      const ScalarT xb = tau_ * (freq + wr);
+      const ScalarT kf = Xm_ / (ksat * ksat + xf * xf);
+      const ScalarT kb = Xm_ / (ksat * ksat + xb * xb);
 
-      const RealT slip = bisect(upper - step, upper, [&](RealT value)
-                                { return power(value) - load; });
-      power(slip);
+      // Sum and difference of the forward and backward rotor impedances
+      const ScalarT half = HALF<RealT> * freq * kr_;
+      const ScalarT ur   = half * (kf + kb) * ksat;
+      const ScalarT ui   = -half * (kf * xf + kb * xb);
+      const ScalarT dr   = half * (kf - kb) * ksat;
+      const ScalarT di   = -half * (kf * xf - kb * xb);
 
-      const RealT speed = freq - slip;
-      const RealT te    = ratio * (idi * (psifr - psibr) - idr * (psifi - psibi) - n_ * (iqr * (psifr + psibr) + iqi * (psifi + psibi)));
+      // Impedances of the main and the auxiliary winding
+      const ScalarT zdr  = Rds_ - ui;
+      const ScalarT zdi  = Xds_ + ur;
+      const ScalarT zqr  = Rqs_ - n_ * n_ * ui;
+      const ScalarT zqi  = Xqc_ + n_ * n_ * ur;
+      const ScalarT detr = zdr * zqr - zdi * zqi + n_ * n_ * (dr * dr - di * di);
+      const ScalarT deti = zdr * zqi + zdi * zqr + TWO<RealT> * n_ * n_ * dr * di;
+      const ScalarT det2 = detr * detr + deti * deti;
+      const ScalarT idr  = ec * ((zqr - n_ * dr) * detr + (zqi - n_ * di) * deti) / det2;
+      const ScalarT idi  = ec * ((zqi - n_ * di) * detr - (zqr - n_ * dr) * deti) / det2;
+      const ScalarT iqr  = ec * ((zdr + n_ * dr) * detr + (zdi + n_ * di) * deti) / det2;
+      const ScalarT iqi  = ec * ((zdi + n_ * di) * detr - (zdr + n_ * dr) * deti) / det2;
 
-      ret = te > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: initial electrical torque must be positive\n";
-        return 1;
-      }
+      const ScalarT ibi   = HALF<RealT> * (idi + n_ * iqr);
+      const ScalarT ibr   = HALF<RealT> * (idr - n_ * iqi);
+      const ScalarT psibi = kb * (ksat * ibi - xb * ibr);
+      const ScalarT psibr = kb * (ksat * ibr + xb * ibi);
+      const ScalarT ifi   = HALF<RealT> * (idi - n_ * iqr);
+      const ScalarT ifr   = HALF<RealT> * (idr + n_ * iqi);
+      const ScalarT psifi = kf * (ksat * ifi - xf * ifr);
+      const ScalarT psifr = kf * (ksat * ifr + xf * ifi);
+      const ScalarT isi   = idi + iqi;
+      Bsh_                = static_cast<RealT>((this->toComponentBase(vi * ir - vr * ii) - ec * isi) / (ec * ec));
+      const ScalarT te    = TWO<RealT> * kr_ * (ifi * psifr - ifr * psifi - ibi * psibr + ibr * psibi);
+      Tload_              = static_cast<RealT>(te / (A_ * wr * wr + B_ * wr + C0_ + D_ * std::pow(static_cast<RealT>(wr), E_) + Bpgas_ * wr));
 
-      Bsh_ = (this->toComponentBase(vi * ir - vr * ii) - ec * (idi + iqi)) / (ec * ec);
-
-      const RealT scale = A_ * speed * speed + B_ * speed + C0_ + D_ * std::pow(speed, E_) + Bpgas_ * speed;
-
-      ret = scale > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Indmot1p: load torque polynomial must be positive at the initial speed\n";
-        return 1;
-      }
-
-      Tload_             = te / scale;
-      const RealT omega  = speed - ONE<RealT>;
-      const RealT omegad = omega;
-
-      y[OMEGA]  = omega;
+      y[OMEGA]  = speed_;
       y[PSIFR]  = psifr;
       y[PSIFI]  = psifi;
-      y[OMEGAD] = omegad;
+      y[OMEGAD] = omega;
       y[PSIBR]  = psibr;
       y[PSIBI]  = psibi;
       y[IDR]    = idr;
       y[IDI]    = idi;
       y[IQR]    = iqr;
       y[IQI]    = iqi;
-      y[IR]     = ir;
-      y[II]     = ii;
+      y[IR]     = ir_;
+      y[II]     = ii_;
+
+      ports_.in.template get<Indmot1pSignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -379,18 +277,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Indmot1p<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(Indmot1pExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<Indmot1pSignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<Indmot1pSignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -405,12 +299,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<Indmot1pSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<Indmot1pSignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -558,44 +447,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Bisect a bracketed nondecreasing residual to machine rounding
-     *
-     * Used only by initialize().
-     *
-     * @param[in] a Lower endpoint.
-     * @param[in] b Upper endpoint.
-     * @param[in] residual Residual callable.
-     * @return The endpoint with the smaller residual magnitude.
-     */
-    template <typename scalar_type, typename index_type>
-    template <typename FuncT>
-    typename Indmot1p<scalar_type, index_type>::RealT Indmot1p<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-    {
-      while (true)
-      {
-        const RealT mid = std::midpoint(a, b);
-        if (mid <= a || b <= mid)
-        {
-          break;
-        }
-        if (residual(mid) <= ZERO<RealT>)
-        {
-          a = mid;
-        }
-        else
-        {
-          b = mid;
-        }
-      }
-      if (std::abs(residual(a)) <= std::abs(residual(b)))
-      {
-        return a;
-      }
-      return b;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -612,6 +464,10 @@ namespace GridKit
 
       ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      psi_   = initial_values.readReal(InitialValue::psi).value_or(psi_);
+      freq_  = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       LF_    = reader.readReal(Params::LF).value_or(LF_);
       MBase_ = reader.readNonNegative(Params::MBase).value_or(MBase_);
       Rds_   = reader.readNonNegative(Params::Rds).value_or(Rds_);

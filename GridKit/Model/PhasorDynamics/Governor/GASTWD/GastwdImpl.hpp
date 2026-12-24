@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the GASTWD configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -136,9 +134,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Gastwd<scalar_type, index_type>::initialize()
@@ -155,8 +153,7 @@ namespace GridKit
         const auto VCE   = static_cast<size_t>(GastwdInternalVariables::VCE);
         const auto PMECH = static_cast<size_t>(GastwdInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Gastwd: cannot initialize with invalid configuration\n";
           return 1;
@@ -164,80 +161,33 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT wref{wref_};
 
-        if (auto port = ports_.in.template get<GastwdSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
+        const ScalarT xe  = Kdroop_ * pelec;
+        const ScalarT err = wref - wdb - xe;
+        const ScalarT wf2 = (this->toComponentBase(pmech) / (ONE<RealT> + wdb) - Af2_ + Cf2_ * wdb) / Bf2_;
+        const ScalarT f1  = Tr_ - Af1_ * (ONE<RealT> - wf2) - Bf1_ * wdb;
+        const ScalarT vce = ((C_ / A_ + Kf_) * wf2 - K6_) / (K3_ * (ONE<RealT> + wdb));
 
-        if (auto port = ports_.in.template get<GastwdSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XE]    = xe;
+        y[XV]    = wf2;
+        y[WF]    = wf2;
+        y[XRS]   = f1;
+        y[TEX]   = K4_ * f1 + K5_ * f1;
+        y[XTC]   = vce;
+        y[WF2]   = wf2;
+        y[XI]    = vce - Kp_ * err;
+        y[XD]    = err;
+        y[VCE]   = vce;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Gastwd: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT wdb   = Math::deadband2(freq_system_base_ * omega, freq_system_base_ * dbL_, freq_system_base_ * dbH_) / freq_system_base_;
-        const RealT wf2   = (this->toComponentBase(pmech) / (ONE<RealT> + wdb) - Af2_ + Cf2_ * wdb) / Bf2_;
-        const RealT wf    = wf2;
-        const RealT xv    = wf;
-        const RealT vce   = ((C_ / A_ + Kf_) * wf - K6_) / (K3_ * (ONE<RealT> + wdb));
-        const RealT xrs   = Tr_ - Af1_ * (ONE<RealT> - wf) - Bf1_ * wdb;
-        const RealT tex   = (K4_ + K5_) * xrs;
-        const RealT xtc   = vce;
-        const RealT vtemp = xtc + T5_ / TauT_ * (Tc_ - tex);
-
-        ret = vce < vtemp;
-        if (!ret)
-        {
-          Log::error() << "Gastwd: temperature control is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vlim = inverseMin(vce, vtemp, ONE<RealT>);
-
-        ret = vlim > MinLimit_ && vlim < MaxLimit_;
-        if (!ret)
-        {
-          Log::error() << "Gastwd: initial fuel demand is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vgov = inverseClamp(vlim, MinLimit_, MaxLimit_);
-        RealT       err  = ZERO<RealT>;
-        if (Ki_ == ZERO<RealT>)
-        {
-          err = vgov / Kp_;
-        }
-        const RealT xi = vgov - Kp_ * err;
-        const RealT xd = err;
-        const RealT xe = Kdroop_ * pelec;
-
-        y[XE]  = xe;
-        y[XV]  = xv;
-        y[WF]  = wf;
-        y[XRS] = xrs;
-        y[TEX] = tex;
-        y[XTC] = xtc;
-        y[WF2] = wf2;
-        y[XI]  = xi;
-        y[XD]  = xd;
-        y[VCE] = vce;
-
-        wref_set_ = err + wdb + xe;
-        if (auto port = ports_.in.template get<GastwdSignalInputs::wref>())
-        {
-          port.writeValue(wref_set_);
-        }
+        ports_.in.template get<GastwdSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<GastwdSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<GastwdSignalInputs::wref>().writeValue(ScalarT{wref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -291,7 +241,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Gastwd<scalar_type, index_type>::setSignalIndices()
@@ -300,19 +250,9 @@ namespace GridKit
         const auto PELEC = static_cast<size_t>(GastwdExternalVariables::PELEC);
         const auto WREF  = static_cast<size_t>(GastwdExternalVariables::WREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<GastwdSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GastwdSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<GastwdSignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<GastwdSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<GastwdSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[WREF]  = ports_.in.template get<GastwdSignalInputs::wref>().signalVariableIndex();
 
         return 0;
       }
@@ -329,22 +269,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-        ws[WREF]  = wref_set_;
-
-        if (auto port = ports_.in.template get<GastwdSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GastwdSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<GastwdSignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<GastwdSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<GastwdSignalInputs::pelec>().readSignal();
+        ws[WREF]  = ports_.in.template get<GastwdSignalInputs::wref>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -451,59 +378,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastwd<scalar_type, index_type>::RealT Gastwd<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastwd<scalar_type, index_type>::RealT Gastwd<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Gastwd<scalar_type, index_type>::RealT Gastwd<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -512,9 +387,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Gastwd<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Gastwd");
+        const Model::InitialValueReader initial_values(data, "Gastwd");
+        const Model::ParameterReader    reader(data, "Gastwd");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        wref_  = initial_values.readReal(InitialValue::wref).value_or(wref_);
 
         Kdroop_ = reader.readNonNegative(Params::Kdroop).value_or(Kdroop_);
         Kp_     = reader.readNonNegative(Params::Kp).value_or(Kp_);

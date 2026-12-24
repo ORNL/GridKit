@@ -13,7 +13,6 @@ proportional-integral speed control. It also covers WT1P.
 - The limiter follows the sum of both paths, so the integrator state is not
   limited.
 - Speed and speed reference are deviations, 0 at synchronous speed.
-- Initialization follows WT12T1, which sets `pmech`.
 - The rating `mva` is not inherited from the generator.
 
 ## Block Diagram
@@ -69,13 +68,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------
-`speed` | Input  | Known   | Generator speed deviation; required
-`pelec` | Input  | Known   | Electrical power; required
-`wref`  | Input  | Unknown | Speed reference, deviation from synchronous speed
-`pref`  | Input  | Unknown | Active-power reference
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------
+`speed` | Input  | Known | Generator speed deviation; required
+`pelec` | Input  | Known | Electrical power; required
+`wref`  | Input  | Known | Speed reference, deviation from synchronous speed
+`pref`  | Input  | Known | Active-power reference
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -148,9 +147,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{generator speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference, deviation from synchronous speed} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base}
 \end{aligned}
 ```
 
@@ -161,27 +162,12 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  e &\leftarrow K_\omega(\omega_\mathrm{ref} - \omega) + K_\mathrm{droop}(k_\mathrm{base}P^\mathrm{ref} - P_\mathrm{f}) \\
   P_1 &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
   P_\mathrm{c} &\leftarrow P_1 \\
-  e &\leftarrow 0 \\
-  x_I &\leftarrow \text{clamp}^{-1}(P_\mathrm{c};\, \mathit{PI}^{\min}, \mathit{PI}^{\max})
+  x_I &\leftarrow P_\mathrm{c}
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{c}$ outside $(\mathit{PI}^{\min},
-\mathit{PI}^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega_\mathrm{ref} &\leftarrow \omega \\
-  P^\mathrm{ref} &\leftarrow \dfrac{P_\mathrm{f}}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

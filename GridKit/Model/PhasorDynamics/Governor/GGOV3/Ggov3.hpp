@@ -128,24 +128,8 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Invert the smooth ramp on its positive range.
-        RealT inverseRamp(RealT value) const;
-
-        /// Invert the smooth low-value gate.
-        RealT inverseMin(RealT value, RealT other, RealT on) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Apply the deadband and the limits to the governor error.
         __attribute__((always_inline)) inline ScalarT limitError(ScalarT error) const;
-
-        /// Invert the deadband and the limits of the governor error.
-        RealT inverseError(RealT value) const;
 
         /// Apply the nonlinear speed filter and its limits.
         __attribute__((always_inline)) inline ScalarT filterSpeed(ScalarT omega) const;
@@ -153,6 +137,13 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT pmwset_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT ldref_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
         IdxT  Rselect_{1};
         IdxT  Flag_{1};
         RealT R_{static_cast<RealT>(0.04)};
@@ -219,14 +210,6 @@ namespace GridKit
         RealT damping_{ZERO<RealT>};
         RealT exponent_{ZERO<RealT>};
         RealT ldref_on_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT pmwset_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT ldref_set_{ZERO<RealT>};
-        ScalarT omega_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

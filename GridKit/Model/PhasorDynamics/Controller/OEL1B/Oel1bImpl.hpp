@@ -99,8 +99,6 @@ namespace GridKit
       /**
        * @brief Validate the OEL1B configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel1b<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto RT   = static_cast<size_t>(Oel1bInternalVariables::RT);
         const auto VOEL = static_cast<size_t>(Oel1bInternalVariables::VOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel1b: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,42 +148,19 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Oel1bSignalInputs::ifd>())
-        {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ifd{ifd_};
 
-        const RealT ifd = static_cast<RealT>(ifd_set_);
-
-        ret = std::isfinite(ifd);
-        if (!ret)
-        {
-          Log::error() << "Oel1b: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT ipu = ifd / IFDrated_;
-
-        ret = ipu < ITFpu_;
-        if (!ret)
-        {
-          Log::error() << "Oel1b: initial field current is at or above the pickup level\n";
-          return 1;
-        }
+        const ScalarT ipu = ifd / IFDrated_;
 
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(0.01);
-        const RealT rt     = Math::above(ipu, ITFpu_) - KCD_ * Math::ramp(ITFpu_ - ipu);
-        const RealT xt     = -closed;
-        const RealT ilim   = std::sqrt(ONE<RealT> + A_ / Math::max(xt, Tlow_));
-        const RealT vinst  = Math::max(IFDmax_ + KL_ * (IFDmax_ - ipu), IFDmax_);
-        const RealT vtimed = Math::max(ilim + KL_ * (ilim - ipu), IFDlim_);
-        const RealT voel   = Math::min(IFDrated_ * Math::min(vinst, vtimed), Vopen_);
+        const ScalarT closed{static_cast<RealT>(0.01)};
 
         y[IPU]  = ipu;
-        y[XT]   = xt;
-        y[RT]   = rt;
-        y[VOEL] = voel;
+        y[XT]   = -closed;
+        y[RT]   = Math::above(ipu, ITFpu_) - KCD_ * Math::ramp(ITFpu_ - ipu);
+        y[VOEL] = voel_;
+
+        ports_.in.template get<Oel1bSignalInputs::ifd>().writeValue(ScalarT{ifd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -226,18 +200,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Oel1b<scalar_type, index_type>::setSignalIndices()
       {
         const auto IFD = static_cast<size_t>(Oel1bExternalVariables::IFD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel1bSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD] = ports_.in.template get<Oel1bSignalInputs::ifd>().signalVariableIndex();
 
         return 0;
       }
@@ -252,12 +222,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD] = ifd_set_;
-
-        if (auto port = ports_.in.template get<Oel1bSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
+        ws[IFD] = ports_.in.template get<Oel1bSignalInputs::ifd>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -348,7 +313,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -357,9 +322,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel1b<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel1b");
+        const Model::InitialValueReader initial_values(data, "Oel1b");
+        const Model::ParameterReader    reader(data, "Oel1b");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
 
         ITFpu_    = reader.readReal(Params::ITFpu).value_or(ITFpu_);
         IFDmax_   = reader.readReal(Params::IFDmax).value_or(IFDmax_);

@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WT2E configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -132,9 +130,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt2e<scalar_type, index_type>::initialize()
@@ -145,8 +143,7 @@ namespace GridKit
         const auto ERR  = static_cast<size_t>(Wt2eInternalVariables::ERR);
         const auto REXT = static_cast<size_t>(Wt2eInternalVariables::REXT);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt2e: cannot initialize with invalid configuration\n";
           return 1;
@@ -154,52 +151,23 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT rext = static_cast<RealT>(y[REXT]);
+        const ScalarT rext{rext_};
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT sf     = Kw_ * omega;
+        const ScalarT pf     = Kp_ * pelec;
+        const ScalarT pcurve = powerSlip(sf);
+        const ScalarT err    = pf - pcurve;
 
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XR]   = restingIntegral(static_cast<RealT>((rext - Rmin_) / dR_), ZERO<RealT>, ONE<RealT>) - Kpp_ / dR_ * err;
+        y[SF]   = sf;
+        y[PF]   = pf;
+        y[ERR]  = err;
+        y[REXT] = rext_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(rext) && std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt2e: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT sf  = Kw_ * omega;
-        const RealT pf  = Kp_ * pelec;
-        const RealT err = pf - static_cast<RealT>(powerSlip(static_cast<ScalarT>(sf)));
-
-        ret = std::abs(err) <= static_cast<RealT>(1.0e-5);
-        if (!ret)
-        {
-          Log::error() << "Wt2e: initial power and speed must lie on the power-slip curve\n";
-          return 1;
-        }
-
-        ret = rext >= Rmin_ && rext <= Rmax_;
-        if (!ret)
-        {
-          Log::error() << "Wt2e: initial external rotor resistance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xr = limiterInput((rext - Rmin_) / dR_, ZERO<RealT>, ONE<RealT>) - Kpp_ / dR_ * err;
-
-        y[XR]  = xr;
-        y[SF]  = sf;
-        y[PF]  = pf;
-        y[ERR] = err;
+        ports_.in.template get<Wt2eSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Wt2eSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -241,7 +209,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt2e<scalar_type, index_type>::setSignalIndices()
@@ -249,15 +217,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(Wt2eExternalVariables::OMEGA);
         const auto PELEC = static_cast<size_t>(Wt2eExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Wt2eSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Wt2eSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -273,17 +234,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt2eSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Wt2eSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Wt2eSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -358,26 +310,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp on its closed range
-       *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt2e<scalar_type, index_type>::RealT Wt2e<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
-
-      /**
        * @brief Power reference of the power-slip curve
        *
        * @param[in] slip Generator speed deviation.
@@ -394,7 +326,32 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Resting state of a limited integral
+       *
+       * An integral at a limit rests just beyond it, where the smooth limiter is closed to rounding.
+       *
+       * @param[in] value Limited value of the integral.
+       * @param[in] lower Lower limit.
+       * @param[in] upper Upper limit.
+       * @return State whose limited value equals @p value.
+       */
+      template <typename scalar_type, typename index_type>
+      typename Wt2e<scalar_type, index_type>::RealT Wt2e<scalar_type, index_type>::restingIntegral(RealT value, RealT lower, RealT upper) const
+      {
+        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
+        if (value <= lower)
+        {
+          return lower - closed;
+        }
+        if (value >= upper)
+        {
+          return upper + closed;
+        }
+        return value;
+      }
+
+      /**
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -403,9 +360,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt2e<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt2e");
+        const Model::InitialValueReader initial_values(data, "Wt2e");
+        const Model::ParameterReader    reader(data, "Wt2e");
+
+        rext_  = initial_values.readReal(InitialValue::rext).value_or(rext_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_         = reader.readReal(Params::mva).value_or(mva_);
         Tw_          = reader.readNonNegative(Params::Tw).value_or(Tw_);

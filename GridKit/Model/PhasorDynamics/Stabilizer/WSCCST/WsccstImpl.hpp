@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the WSCCST configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -135,9 +133,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wsccst<scalar_type, index_type>::initialize()
@@ -152,8 +150,7 @@ namespace GridKit
         const auto X8  = static_cast<size_t>(WsccstInternalVariables::X8);
         const auto VSS = static_cast<size_t>(WsccstInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wsccst: cannot initialize with invalid configuration\n";
           return 1;
@@ -161,57 +158,28 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT ec = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT input{input_};
+        const ScalarT boost{boost_};
 
-        if (auto port = ports_.in.template get<WsccstSignalInputs::input>())
-        {
-          input_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WsccstSignalInputs::boost>())
-        {
-          boost_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT input = static_cast<RealT>(input_set_);
-        const RealT boost = static_cast<RealT>(boost_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(input) && std::isfinite(boost);
-        if (!ret)
-        {
-          Log::error() << "Wsccst: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wsccst: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        Vto_            = ec;
-        const RealT x1  = ZERO<RealT>;
-        const RealT x2  = input;
-        const RealT x3  = Kqs_ * x2;
-        const RealT x4  = x3 - tq_on_ * x3;
-        const RealT x5  = x4;
-        const RealT x6  = x4;
-        const RealT x7  = sw_on_ * Vk_ * boost;
-        const RealT x8  = x7;
-        const RealT vb  = sw_on_ * Math::min(x7 - tb_on_ * x8, Vtl_);
-        const RealT cut = ONE<RealT> + cut_on_ * (Math::inside(ZERO<RealT>, -Vcutoff_, Vcutoff_) - ONE<RealT>);
-        const RealT vss = cut * (Math::clamp(x6, Vslow_, Vsmax_) + vb);
+        Vto_             = static_cast<RealT>(ec);
+        const ScalarT x1 = Kqv_ * (ec - Vto_);
+        const ScalarT v0 = x1 + Kqs_ * input;
+        const ScalarT v1 = v0 - tq_on_ * v0;
+        const ScalarT x7 = sw_on_ * Vk_ * boost;
 
         y[X1]  = x1;
-        y[X2]  = x2;
-        y[X3]  = x3;
-        y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
+        y[X2]  = input;
+        y[X3]  = v0;
+        y[X4]  = v1;
+        y[X5]  = v1;
+        y[X6]  = v1;
         y[X7]  = x7;
-        y[X8]  = x8;
-        y[VSS] = vss;
+        y[X8]  = x7;
+        y[VSS] = output_;
+
+        ports_.in.template get<WsccstSignalInputs::input>().writeValue(ScalarT{input_});
+        ports_.in.template get<WsccstSignalInputs::boost>().writeValue(ScalarT{boost_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -263,7 +231,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wsccst<scalar_type, index_type>::setSignalIndices()
@@ -271,15 +239,8 @@ namespace GridKit
         const auto INPUT = static_cast<size_t>(WsccstExternalVariables::INPUT);
         const auto BOOST = static_cast<size_t>(WsccstExternalVariables::BOOST);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WsccstSignalInputs::input>())
-        {
-          ws_indices_[INPUT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WsccstSignalInputs::boost>())
-        {
-          ws_indices_[BOOST] = port.signalVariableIndex();
-        }
+        ws_indices_[INPUT] = ports_.in.template get<WsccstSignalInputs::input>().signalVariableIndex();
+        ws_indices_[BOOST] = ports_.in.template get<WsccstSignalInputs::boost>().signalVariableIndex();
 
         return 0;
       }
@@ -295,17 +256,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[INPUT] = input_set_;
-        ws[BOOST] = boost_set_;
-
-        if (auto port = ports_.in.template get<WsccstSignalInputs::input>())
-        {
-          ws[INPUT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WsccstSignalInputs::boost>())
-        {
-          ws[BOOST] = port.readSignal();
-        }
+        ws[INPUT] = ports_.in.template get<WsccstSignalInputs::input>().readSignal();
+        ws[BOOST] = ports_.in.template get<WsccstSignalInputs::boost>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -409,7 +361,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -418,9 +370,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wsccst<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wsccst");
+        const Model::InitialValueReader initial_values(data, "Wsccst");
+        const Model::ParameterReader    reader(data, "Wsccst");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        input_  = initial_values.readReal(InitialValue::input).value_or(input_);
+        boost_  = initial_values.readReal(InitialValue::boost).value_or(boost_);
 
         Kqv_     = reader.readReal(Params::Kqv).value_or(Kqv_);
         Tqv_     = reader.readNonNegative(Params::Tqv).value_or(Tqv_);

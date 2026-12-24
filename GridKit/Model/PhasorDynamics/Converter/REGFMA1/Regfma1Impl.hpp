@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -128,8 +127,6 @@ namespace GridKit
       /**
        * @brief Validate the REGFMA1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -163,9 +160,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::initialize()
@@ -186,8 +183,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(Regfma1InternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(Regfma1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Regfma1: cannot initialize with invalid configuration\n";
           return 1;
@@ -195,124 +191,39 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial values must be finite\n";
-          return 1;
-        }
+        const ScalarT iiu = this->toComponentBase(ii);
+        const ScalarT iru = this->toComponentBase(ir);
+        const ScalarT evi = vi + Xe_ * iru + Re_ * iiu;
+        const ScalarT evr = vr + Re_ * iru - Xe_ * iiu;
+        const ScalarT e   = std::sqrt(evr * evr + evi * evi);
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT pm  = this->toComponentBase(pbr);
-        const RealT qm  = this->toComponentBase(qbr);
-
-        ret = pm > Pmin_ && pm < Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial active power is outside the limits\n";
-          return 1;
-        }
-
-        ret = qm > Qmin_ && qm < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial reactive power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vm  = ec;
-        RealT       iur = this->toComponentBase(ir);
-        RealT       iui = this->toComponentBase(ii);
-        if (Imax_ > ZERO<RealT>)
-        {
-          const RealT limit  = Imax_ * Imax_;
-          const RealT square = iur * iur + iui * iui;
-          ret                = square < limit;
-          if (!ret)
-          {
-            Log::error() << "Regfma1: initial terminal current exceeds Imax\n";
-            return 1;
-          }
-          if (square > ZERO<RealT>)
-          {
-            // Square of the unlimited current whose limited value is the terminal current
-            const RealT upper   = limit + Math::ramp(ZERO<RealT>) * square / (limit - square);
-            const RealT source  = bisect(square, upper, [limit, square](RealT value)
-                                        { return value * limit - square * (limit + Math::ramp(value - limit)); });
-            iur                *= std::sqrt(source / square);
-            iui                *= std::sqrt(source / square);
-          }
-        }
-        const RealT er    = vr + Re_ * iur - Xe_ * iui;
-        const RealT ei    = vi + Xe_ * iur + Re_ * iui;
-        const RealT delta = std::atan2(ei, er);
-        const RealT e     = std::sqrt(er * er + ei * ei);
-
-        ret = e > Emin_ && e < Emax_;
-        if (!ret)
-        {
-          Log::error() << "Regfma1: initial internal voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xe    = inverseClamp(e, Emin_, Emax_);
-        const RealT vcmd  = xe + vpi_on_ * (vm - xe);
-        const RealT xpmax = -TIME_CONSTANT_MINIMUM * RP_ * inverseMin(ZERO<RealT>, Pmax_ - pm, ONE<RealT>);
-        const RealT xpmin = -TIME_CONSTANT_MINIMUM * RP_ * inverseMax(ZERO<RealT>, Pmin_ - pm, ONE<RealT>);
-        const RealT xqmax = -TIME_CONSTANT_MINIMUM * RQ_ * inverseMin(ZERO<RealT>, Qmax_ - qm, ONE<RealT>);
-        const RealT xqmin = -TIME_CONSTANT_MINIMUM * RQ_ * inverseMax(ZERO<RealT>, Qmin_ - qm, ONE<RealT>);
-        const RealT omega = ZERO<RealT>;
-        const RealT upmax = SP_ * Math::min((Kppmax_ * (Pmax_ - pm) + xpmax) / SP_, ZERO<RealT>);
-        const RealT upmin = SP_ * Math::max((Kppmax_ * (Pmin_ - pm) + xpmin) / SP_, ZERO<RealT>);
-        const RealT uqmax = SQ_ * Math::min((Kpqmax_ * (Qmax_ - qm) + xqmax) / SQ_, ZERO<RealT>);
-        const RealT uqmin = SQ_ * Math::max((Kpqmax_ * (Qmin_ - qm) + xqmin) / SQ_, ZERO<RealT>);
-        const RealT qset  = qref_on_ * qm;
-
-        y[DELTA] = delta;
-        y[XE]    = xe;
-        y[PM]    = pm;
-        y[QM]    = qm;
-        y[VM]    = vm;
-        y[XPMAX] = xpmax;
-        y[XPMIN] = xpmin;
-        y[XQMAX] = xqmax;
-        y[XQMIN] = xqmin;
-        y[OMEGA] = omega;
+        y[DELTA] = std::atan2(evi, evr);
+        y[XE]    = e;
+        y[PM]    = this->toComponentBase(pbr);
+        y[QM]    = this->toComponentBase(qbr);
+        y[VM]    = ec;
+        y[XPMAX] = ZERO<RealT>;
+        y[XPMIN] = ZERO<RealT>;
+        y[XQMAX] = ZERO<RealT>;
+        y[XQMIN] = ZERO<RealT>;
+        y[OMEGA] = speed_;
         y[E]     = e;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        pref_set_ = this->toSystemBase(pm - (upmax + upmin) / Mp_);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(qset);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        vref_set_ = vcmd - Mq_ * (qset - qm) - uqmax - uqmin;
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Regfma1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Regfma1SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Regfma1SignalInputs::qref>().writeValue(ScalarT{qref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -366,7 +277,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Regfma1<scalar_type, index_type>::setSignalIndices()
@@ -375,19 +286,9 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(Regfma1ExternalVariables::VREF);
         const auto QREF = static_cast<size_t>(Regfma1ExternalVariables::QREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
+        ws_indices_[PREF] = ports_.in.template get<Regfma1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Regfma1SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[QREF] = ports_.in.template get<Regfma1SignalInputs::qref>().signalVariableIndex();
 
         return 0;
       }
@@ -404,22 +305,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PREF] = pref_set_;
-        ws[VREF] = vref_set_;
-        ws[QREF] = qref_set_;
-
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Regfma1SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
+        ws[PREF] = ports_.in.template get<Regfma1SignalInputs::pref>().readSignal();
+        ws[VREF] = ports_.in.template get<Regfma1SignalInputs::vref>().readSignal();
+        ws[QREF] = ports_.in.template get<Regfma1SignalInputs::qref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -582,116 +470,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Regfma1<scalar_type, index_type>::RealT Regfma1<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -706,8 +485,15 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Regfma1");
         const Model::ParameterReader    reader(data, "Regfma1");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        speed_   = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         TPf_    = reader.readNonNegative(Params::TPf).value_or(TPf_);
         TQf_    = reader.readNonNegative(Params::TQf).value_or(TQf_);
@@ -805,10 +591,6 @@ namespace GridKit
         if (Vflag_)
         {
           vpi_on_ = ONE<RealT>;
-        }
-        if (!QVflag_)
-        {
-          qref_on_ = ONE<RealT>;
         }
       }
 

@@ -11,8 +11,6 @@ turbine mass and a generator mass on a flexible shaft.
 - The mechanical power enters as a torque, as in Fig. 1.
 - `Htfrac` = 0 selects a single mass with inertia `H`; both speeds are then
   equal.
-- Initialization follows WT2G1, which sets the initial generator speed through
-  `speedg`.
 - The generator angle ramps while the generator speed differs from its initial
   value; no other equation uses it.
 - The rating `mva` is not inherited from the generator.
@@ -64,12 +62,12 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|---------------------------
-`pmech`  | Input  | Unknown | Mechanical power
-`pelec`  | Input  | Known   | Electrical power; required
-`speedt` | Output | Known   | Turbine speed deviation
-`speedg` | Output | Known   | Generator speed deviation
+Name     | Port   | Init  | Description
+---------|--------|-------|---------------------------
+`pmech`  | Input  | Known | Mechanical power
+`pelec`  | Input  | Known | Electrical power; required
+`speedt` | Output | Known | Turbine speed deviation
+`speedg` | Output | Known | Generator speed deviation
 
 ## Model Variables
 
@@ -139,8 +137,10 @@ None.
 
 ```math
 \begin{aligned}
-  \omega_g &\leftarrow \text{generator speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  \omega_t &\leftarrow \text{state turbine speed deviation} \\
+  \omega_g &\leftarrow \text{state generator speed deviation} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power on system base} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base}
 \end{aligned}
 ```
 
@@ -151,23 +151,11 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   s_\mathrm{init} &\leftarrow \omega_g \\
-  \omega_t &\leftarrow \omega_g \\
   T_\mathrm{load} &\leftarrow k_\mathrm{base}P_\mathrm{e} + D\omega_g \\
   \theta_\mathrm{shaft} &\leftarrow \dfrac{s_2\omega_\mathrm{base}}{K_\mathrm{s}}T_\mathrm{load} \\
   \delta_g &\leftarrow 0
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{m} &\leftarrow \dfrac{1}{k_\mathrm{base}}T_\mathrm{load}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

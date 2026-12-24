@@ -60,6 +60,8 @@ namespace GridKit
       ir,         ///< Initial real terminal current into the bus on system base
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
+      speed,      ///< Speed deviation
+      bsh,        ///< Shunt susceptance on component base
     };
 
     /**
@@ -122,6 +124,8 @@ namespace GridKit
             {MotorcmpInitialValues::ir, "p.u.", "Initial real terminal current into the bus on system base"},
             {MotorcmpInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {MotorcmpInitialValues::in_service, "boolean", "Initial service status"},
+            {MotorcmpInitialValues::speed, "p.u.", "Speed deviation"},
+            {MotorcmpInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
         }},
     };
 

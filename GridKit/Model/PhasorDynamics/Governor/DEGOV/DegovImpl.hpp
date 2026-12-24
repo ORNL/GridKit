@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <limits>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -101,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the DEGOV configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +127,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Degov<scalar_type, index_type>::initialize()
@@ -144,8 +141,7 @@ namespace GridKit
         const auto TQ    = static_cast<size_t>(DegovInternalVariables::TQ);
         const auto PMECH = static_cast<size_t>(DegovInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Degov: cannot initialize with invalid configuration\n";
           return 1;
@@ -153,48 +149,20 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT pmech{pmech_};
+        const ScalarT omega{speed_};
 
-        if (auto port = ports_.in.template get<DegovSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT err  = -omega;
+        const ScalarT ybox = T3_ / T1_ * err;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
+        y[X1]    = ZERO<RealT>;
+        y[X2]    = err;
+        y[X3]    = ybox;
+        y[X4]    = ybox;
+        y[TQ]    = this->toComponentBase(pmech) / (ONE<RealT> + omega);
+        y[PMECH] = pmech_;
 
-        ret = std::isfinite(pmech) && std::isfinite(omega);
-        if (!ret)
-        {
-          Log::error() << "Degov: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = std::abs(omega) <= std::numeric_limits<RealT>::epsilon();
-        if (!ret)
-        {
-          Log::error() << "Degov: initial speed deviation must be zero\n";
-          return 1;
-        }
-
-        const RealT tq = this->toComponentBase(pmech) / (ONE<RealT> + omega);
-
-        ret = tq >= Tmin_ && tq <= Tmax_;
-        if (!ret)
-        {
-          Log::error() << "Degov: initial torque is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x1 = ZERO<RealT>;
-        const RealT x2 = ZERO<RealT>;
-        const RealT x3 = ZERO<RealT>;
-        const RealT x4 = ZERO<RealT>;
-
-        y[X1] = x1;
-        y[X2] = x2;
-        y[X3] = x3;
-        y[X4] = x4;
-        y[TQ] = tq;
+        ports_.in.template get<DegovSignalInputs::speed>().writeValue(ScalarT{speed_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -240,18 +208,14 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Degov<scalar_type, index_type>::setSignalIndices()
       {
         const auto OMEGA = static_cast<size_t>(DegovExternalVariables::OMEGA);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<DegovSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<DegovSignalInputs::speed>().signalVariableIndex();
 
         return 0;
       }
@@ -266,12 +230,7 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-
-        if (auto port = ports_.in.template get<DegovSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<DegovSignalInputs::speed>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -350,7 +309,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -359,9 +318,14 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Degov<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Degov");
+        const Model::InitialValueReader initial_values(data, "Degov");
+        const Model::ParameterReader    reader(data, "Degov");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

@@ -103,8 +103,6 @@ namespace GridKit
       /**
        * @brief Validate the OEL4C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Oel4c<scalar_type, index_type>::initialize()
@@ -149,8 +147,7 @@ namespace GridKit
         const auto QTF  = static_cast<size_t>(Oel4cInternalVariables::QTF);
         const auto VOEL = static_cast<size_t>(Oel4cInternalVariables::VOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Oel4c: cannot initialize with invalid configuration\n";
           return 1;
@@ -158,52 +155,28 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
 
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Oel4c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT qtf  = vti * ir - vtr * ii;
-        const RealT qerr = Qref_ - qtf;
-
-        ret = qerr > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Oel4c: initial reactive power is at or above the limit\n";
-          return 1;
-        }
+        const ScalarT qtf  = vti * ir - vtr * ii;
+        const ScalarT qerr = Qref_ - qtf;
 
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed   = static_cast<RealT>(0.01);
-        RealT       integral = ZERO<RealT>;
+        const ScalarT closed{static_cast<RealT>(0.01)};
+        ScalarT       integral{ZERO<RealT>};
         if (Ki_ > ZERO<RealT>)
         {
           integral = closed - Kp_ * qerr;
         }
-        const RealT xi   = integral;
-        const RealT voel = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(xi + Kp_ * qerr), Vmin_, ZERO<RealT>));
 
-        y[XI]   = xi;
+        y[XI]   = integral;
         y[QTF]  = qtf;
-        y[VOEL] = voel;
+        y[VOEL] = voel_;
+
+        ports_.in.template get<Oel4cSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Oel4cSignalInputs::ii>().writeValue(ScalarT{ii_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -243,7 +216,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Oel4c<scalar_type, index_type>::setSignalIndices()
@@ -251,15 +224,8 @@ namespace GridKit
         const auto IR = static_cast<size_t>(Oel4cExternalVariables::IR);
         const auto II = static_cast<size_t>(Oel4cExternalVariables::II);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
+        ws_indices_[IR] = ports_.in.template get<Oel4cSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<Oel4cSignalInputs::ii>().signalVariableIndex();
 
         return 0;
       }
@@ -275,17 +241,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Oel4cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
+        ws[IR] = ports_.in.template get<Oel4cSignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<Oel4cSignalInputs::ii>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -399,7 +356,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -408,9 +365,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Oel4c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Oel4c");
+        const Model::InitialValueReader initial_values(data, "Oel4c");
+        const Model::ParameterReader    reader(data, "Oel4c");
+
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Qref_   = reader.readReal(Params::Qref).value_or(Qref_);

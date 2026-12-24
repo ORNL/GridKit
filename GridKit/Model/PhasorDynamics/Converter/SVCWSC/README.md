@@ -100,23 +100,22 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
   (D_V^{\min}, D_V^{\max}) &= \begin{cases} (-D_V, D_V) & D_V > 0 \\
-  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases} \\
-  \epsilon_P &= 10^{-6}
+  \left(\dfrac{B_p^{\min}}{K_\mathrm{SVS}}, \dfrac{B_p^{\max}}{K_\mathrm{SVS}}\right) & D_V = 0 \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | External stabilizer signal
-`vsi1`    | Input  | Known   | First stabilizer input
-`vsi2`    | Input  | Known   | Second stabilizer input
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | External stabilizer signal
+`vsi1`    | Input  | Known | First stabilizer input
+`vsi2`    | Input  | Known | Second stabilizer input
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -232,10 +231,12 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{external stabilizer signal or 0} \\
-  V_\mathrm{SI1} &\leftarrow \text{first stabilizer input or 0} \\
-  V_\mathrm{SI2} &\leftarrow \text{second stabilizer input or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state external stabilizer signal} \\
+  V_\mathrm{SI1} &\leftarrow \text{state first stabilizer input} \\
+  V_\mathrm{SI2} &\leftarrow \text{state second stabilizer input}
 \end{aligned}
 ```
 
@@ -245,37 +246,26 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  B_\mathrm{svs} &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C^2} - B_\mathrm{bias} \\
-  x_4 &\leftarrow \text{clamp}^{-1}(B_\mathrm{svs};\, B^{\min}, B^{\max}) \\
-  x_1 &\leftarrow E_C - X_C E_C B_\mathrm{svs} \\
+  B_\mathrm{svs} &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{E_C^2} - B_\mathrm{bias} \\
+  x_4 &\leftarrow B_\mathrm{SVS} \\
+  V_\mathrm{in} &\leftarrow E_C - X_C E_C B_\mathrm{svs} \\
+  x_1 &\leftarrow V_\mathrm{in} \\
   x_5 &\leftarrow K_{s1} V_\mathrm{SI1} \\
   x_6 &\leftarrow x_5 \\
   x_7 &\leftarrow K_{s2} V_\mathrm{SI2} \\
   x_8 &\leftarrow x_7 \\
-  x_9 &\leftarrow x_6 + x_8 \\
+  V_\mathrm{st} &\leftarrow x_6 + x_8 \\
+  x_9 &\leftarrow V_\mathrm{st} \\
   V_\mathrm{scs} &\leftarrow 0 \\
-  e_V &\leftarrow \begin{cases} \text{root of } B_R' = x_4 & b = 1 \\ \text{root of } y_1 = 0 & b = 0 \end{cases} \\
-  x_3 &\leftarrow \begin{cases} y_1 & b = 1 \\ \text{root of } B_R' = x_4 & b = 0 \end{cases} \\
-  B_R &\leftarrow \text{clamp}(x_3;\, K_\mathrm{vc} K_\mathrm{SVS} V_2^{\min}, K_\mathrm{vc} K_\mathrm{SVS} V_2^{\max}) \\
-  x_2 &\leftarrow y_e
+  e_V &\leftarrow V_\mathrm{ref} - x_1 \\
+  y_e &\leftarrow \text{clamp}(K_\mathrm{SVS}(e_V + V_\mathrm{scs} + V_S);\, K_\mathrm{SVS} V_e^{\min}, K_\mathrm{SVS} V_e^{\max}) \\
+  x_2 &\leftarrow y_e \\
+  y_1 &\leftarrow \text{clamp}(x_2;\, K_\mathrm{SVS} V_1^{\min}, K_\mathrm{SVS} V_1^{\max}) \\
+  x_3 &\leftarrow \begin{cases} y_1 & b = 1 \\ x_4 & b = 0 \end{cases} \\
+  K_\mathrm{vc} &\leftarrow \text{above}(E_C;\, V_{1\mathrm{vcl}}) \\
+  B_R &\leftarrow \text{clamp}(x_3;\, K_\mathrm{vc} K_\mathrm{SVS} V_2^{\min}, K_\mathrm{vc} K_\mathrm{SVS} V_2^{\max})
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$B_\mathrm{svs}$ or $x_3$ outside its limits, and $e_V$ outside the fast
-override thresholds.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + x_1
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

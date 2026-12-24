@@ -125,8 +125,6 @@ namespace GridKit
     /**
      * @brief Validate the GENROE configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -159,9 +157,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::initialize()
@@ -183,8 +181,7 @@ namespace GridKit
       const auto IFD    = static_cast<size_t>(GenroeInternalVariables::IFD);
       const auto PE     = static_cast<size_t>(GenroeInternalVariables::PE);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Genroe: cannot initialize with invalid configuration\n";
         return 1;
@@ -192,83 +189,49 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Genroe: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = vr * vr + vi * vi > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genroe: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT irm   = this->toComponentBase(ir);
-      const RealT iim   = this->toComponentBase(ii);
-      const RealT vsr   = vr + Ra_ * irm - Xdpp_ * iim;
-      const RealT vsi   = vi + Ra_ * iim + Xdpp_ * irm;
-      const RealT psipp = std::sqrt(vsr * vsr + vsi * vsi);
-
-      ret = psipp > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genroe: initial sub-transient flux must be nonzero\n";
-        return 1;
-      }
-
-      const RealT ksat   = S10_ * std::exp(nsat_ * std::log(psipp));
-      const RealT kq     = ONE<RealT> + Xqd_ * ksat;
-      const RealT xqs    = Xdpp_ + (Xq_ - Xdpp_) / kq;
-      const RealT delta  = std::atan2(vi + Ra_ * iim + xqs * irm, vr + Ra_ * irm - xqs * iim);
-      const RealT omega  = ZERO<RealT>;
-      const RealT id     = irm * std::sin(delta) - iim * std::cos(delta);
-      const RealT iq     = irm * std::cos(delta) + iim * std::sin(delta);
-      const RealT vqt    = vr * std::cos(delta) + vi * std::sin(delta);
-      const RealT psidpp = vqt + Ra_ * iq + Xdpp_ * id;
-      const RealT psiqpp = -(Xq_ - Xdpp_) * iq / kq;
-      const RealT psidp  = psidpp - (Xdpp_ - Xl_) * id;
-      const RealT eqp    = psidp + Xd2_ * id;
-      const RealT edp    = Xq1_ * iq + Xqd_ * psiqpp * ksat;
-      const RealT psiqp  = edp + Xq2_ * iq;
-      const RealT te     = psidpp * iq - psiqpp * id;
-      const RealT ifd    = eqp + Xd1_ * id + psidpp * ksat;
-      const RealT pe     = vr * ir + vi * ii;
+      const ScalarT iim    = this->toComponentBase(ii);
+      const ScalarT irm    = this->toComponentBase(ir);
+      const ScalarT vsi    = vi + Ra_ * iim + Xdpp_ * irm;
+      const ScalarT vsr    = vr + Ra_ * irm - Xdpp_ * iim;
+      const ScalarT psipp  = std::sqrt(vsr * vsr + vsi * vsi);
+      const ScalarT ksat   = S10_ * std::exp(nsat_ * std::log(psipp));
+      const ScalarT kq     = ONE<RealT> + Xqd_ * ksat;
+      const ScalarT xqs    = Xdpp_ + (Xq_ - Xdpp_) / kq;
+      const ScalarT delta  = std::atan2(vi + Ra_ * iim + xqs * irm, vr + Ra_ * irm - xqs * iim);
+      const ScalarT cosd   = std::cos(delta);
+      const ScalarT sind   = std::sin(delta);
+      const ScalarT id     = this->toComponentBase(ir * sind - ii * cosd);
+      const ScalarT iq     = this->toComponentBase(ir * cosd + ii * sind);
+      const ScalarT vqt    = vr * cosd + vi * sind;
+      const ScalarT psidpp = vqt + Ra_ * iq + Xdpp_ * id;
+      const ScalarT psiqpp = -(Xq_ - Xdpp_) * iq / kq;
+      const ScalarT psidp  = psidpp - (Xdpp_ - Xl_) * id;
+      const ScalarT edp    = Xq1_ * iq + Xqd_ * psiqpp * ksat;
 
       y[DELTA]  = delta;
-      y[OMEGA]  = omega;
-      y[EQP]    = eqp;
+      y[OMEGA]  = speed_;
+      y[EQP]    = psidp + Xd2_ * id;
       y[PSIDP]  = psidp;
-      y[PSIQP]  = psiqp;
+      y[PSIQP]  = edp + Xq2_ * iq;
       y[EDP]    = edp;
       y[PSIDPP] = psidpp;
       y[PSIQPP] = psiqpp;
       y[KSAT]   = ksat;
-      y[TE]     = te;
+      y[TE]     = psidpp * iq - psiqpp * id;
       y[ID]     = id;
       y[IQ]     = iq;
-      y[IR]     = ir;
-      y[II]     = ii;
-      y[IFD]    = ifd;
-      y[PE]     = pe;
+      y[IR]     = ir_;
+      y[II]     = ii_;
+      y[IFD]    = ifd_;
+      y[PE]     = pelec_;
 
-      pmech_set_ = this->toSystemBase(te);
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        port.writeValue(pmech_set_);
-      }
-      efd_set_ = ifd;
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        port.writeValue(efd_set_);
-      }
+      ports_.in.template get<GenroeSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+      ports_.in.template get<GenroeSignalInputs::efd>().writeValue(ScalarT{efd_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -316,7 +279,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Genroe<scalar_type, index_type>::setSignalIndices()
@@ -324,15 +287,8 @@ namespace GridKit
       const auto PMECH = static_cast<size_t>(GenroeExternalVariables::PMECH);
       const auto EFD   = static_cast<size_t>(GenroeExternalVariables::EFD);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        ws_indices_[PMECH] = port.signalVariableIndex();
-      }
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        ws_indices_[EFD] = port.signalVariableIndex();
-      }
+      ws_indices_[PMECH] = ports_.in.template get<GenroeSignalInputs::pmech>().signalVariableIndex();
+      ws_indices_[EFD]   = ports_.in.template get<GenroeSignalInputs::efd>().signalVariableIndex();
 
       return 0;
     }
@@ -348,17 +304,8 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[PMECH] = pmech_set_;
-      ws[EFD]   = efd_set_;
-
-      if (auto port = ports_.in.template get<GenroeSignalInputs::pmech>())
-      {
-        ws[PMECH] = port.readSignal();
-      }
-      if (auto port = ports_.in.template get<GenroeSignalInputs::efd>())
-      {
-        ws[EFD] = port.readSignal();
-      }
+      ws[PMECH] = ports_.in.template get<GenroeSignalInputs::pmech>().readSignal();
+      ws[EFD]   = ports_.in.template get<GenroeSignalInputs::efd>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -512,7 +459,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -529,6 +476,12 @@ namespace GridKit
 
       ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
       ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+      pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+      pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+
       H_     = reader.readReal(Params::H).value_or(H_);
       D_     = reader.readReal(Params::D).value_or(D_);
       Ra_    = reader.readNonNegative(Params::Ra).value_or(Ra_);

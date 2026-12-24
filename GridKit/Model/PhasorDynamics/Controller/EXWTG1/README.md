@@ -9,7 +9,6 @@ rate of change of the electrical power.
 - Rotor speed and speed reference are deviations, 0 at synchronous speed.
 - A speed above the reference lowers the resistance, which raises the
   electrical power.
-- Initialization follows the generator, which sets `rext` and `speed`.
 - The rating `mva` is not inherited from the generator.
 
 ## Block Diagram
@@ -61,13 +60,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------
-`speed` | Input  | Known   | Rotor speed deviation; required
-`pelec` | Input  | Known   | Electrical power; required
-`wref`  | Input  | Unknown | Speed reference, deviation from synchronous speed
-`rref`  | Input  | Unknown | External rotor resistance reference
-`rext`  | Output | Known   | External rotor resistance output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------
+`speed` | Input  | Known | Rotor speed deviation; required
+`pelec` | Input  | Known | Electrical power; required
+`wref`  | Input  | Known | Speed reference, deviation from synchronous speed
+`rref`  | Input  | Known | External rotor resistance reference
+`rext`  | Output | Known | External rotor resistance output; required
 
 ## Model Variables
 
@@ -143,9 +142,11 @@ None.
 
 ```math
 \begin{aligned}
-  R_\mathrm{ext} &\leftarrow \text{external rotor resistance} \\
-  \omega &\leftarrow \text{rotor speed deviation} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power}
+  R_\mathrm{ext} &\leftarrow \text{state external rotor resistance} \\
+  \omega &\leftarrow \text{state rotor speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference, deviation from synchronous speed} \\
+  R_\mathrm{ref} &\leftarrow \text{state external rotor resistance reference}
 \end{aligned}
 ```
 
@@ -155,27 +156,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_R &\leftarrow \text{clamp}^{-1}\left(\dfrac{R_\mathrm{ext} - R^{\min}}{\Delta R};\, 0, 1\right) \\
-  x_W &\leftarrow 0 \\
-  x_\mathrm{DP} &\leftarrow k_\mathrm{base}P_\mathrm{e}
+  e_\omega &\leftarrow \omega_\mathrm{ref} - \omega \\
+  x_\mathrm{DP} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  x_W &\leftarrow e_\omega \\
+  u &\leftarrow R_\mathrm{ref} + K_W\,x_W + \dfrac{K_\mathrm{DP}}{T_\mathrm{DP}}(k_\mathrm{base}P_\mathrm{e} - x_\mathrm{DP}) \\
+  x_R &\leftarrow \min\left(\max\left(\dfrac{u - R^{\min}}{\Delta R}, -0.15\right), 1.15\right)
 \end{aligned}
 ```
-
-A resistance at a limit is inverted $10^{-12}\Delta R$ inside it.
-
-Initialization rejects $R_\mathrm{ext}$ outside $[R^{\min}, R^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega_\mathrm{ref} &\leftarrow \omega \\
-  R_\mathrm{ref} &\leftarrow R^{\min} + \Delta R\,x_R
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

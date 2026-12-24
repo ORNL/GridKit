@@ -109,6 +109,8 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT voel_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
         RealT EfdRated_{static_cast<RealT>(3.0)};
         RealT Efd1_{static_cast<RealT>(1.1)};
         RealT Time1_{static_cast<RealT>(60.0)};
@@ -123,9 +125,6 @@ namespace GridKit
         /// Derived from the parameters and the initial operating point
         RealT xarm_{ZERO<RealT>};
         RealT xmax_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT efd_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

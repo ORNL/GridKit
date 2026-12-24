@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the EXBBC configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exbbc<scalar_type, index_type>::initialize()
@@ -154,8 +152,7 @@ namespace GridKit
         const auto VR  = static_cast<size_t>(ExbbcInternalVariables::VR);
         const auto EFD = static_cast<size_t>(ExbbcInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exbbc: cannot initialize with invalid configuration\n";
           return 1;
@@ -163,87 +160,41 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::ifd>())
+        if (ports_.in.template get<ExbbcSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vs>())
+        if (ports_.in.template get<ExbbcSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT vsup   = vs + vuel_on_ * vuel + voel_on_ * voel;
+        const ScalarT ev     = vref + (ONE<RealT> - sig1_) * vsup - ec;
+        const ScalarT source = efd + Xe_ * ifd;
+        const ScalarT vr     = source + sig1_ * vsup;
 
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exbbc: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exbbc: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT efd_min = ec * Eefmin_;
-        const RealT efd_max = ec * Eefmax_;
-        const RealT vsup    = vs + vuel + voel;
-        const RealT source  = efd + Xe_ * ifd;
-
-        ret = source > efd_min && source < efd_max;
-        if (!ret)
-        {
-          Log::error() << "Exbbc: initial field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = inverseClamp(source, efd_min, efd_max) + sig1_ * vsup;
-
-        ret = vr > Vrmin_ && vr < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Exbbc: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xb  = vr;
-        const RealT ev  = inverseClamp(vr, Vrmin_, Vrmax_) / Kt_ - (T1_ / T2_ - ONE<RealT>) / K_ * xb;
-        const RealT xll = ev;
-        const RealT vc  = ec;
-
-        y[VC]  = vc;
-        y[XLL] = xll;
-        y[XB]  = xb;
+        y[VC]  = ec;
+        y[XLL] = ev;
+        y[XB]  = vr;
         y[EV]  = ev;
         y[VR]  = vr;
+        y[EFD] = efd_;
 
-        vref_set_ = ev + vc - (ONE<RealT> - sig1_) * vsup;
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<ExbbcSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<ExbbcSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<ExbbcSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<ExbbcSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<ExbbcSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -285,7 +236,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exbbc<scalar_type, index_type>::setSignalIndices()
@@ -296,27 +247,11 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(ExbbcExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(ExbbcExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<ExbbcSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<ExbbcSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<ExbbcSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<ExbbcSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<ExbbcSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -335,32 +270,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ExbbcSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<ExbbcSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<ExbbcSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<ExbbcSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<ExbbcSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<ExbbcSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -454,24 +368,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exbbc<scalar_type, index_type>::RealT Exbbc<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -480,9 +377,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exbbc<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exbbc");
+        const Model::InitialValueReader initial_values(data, "Exbbc");
+        const Model::ParameterReader    reader(data, "Exbbc");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tf_     = reader.readNonNegative(Params::Tf).value_or(Tf_);
         T1_     = reader.readNonNegative(Params::T1).value_or(T1_);

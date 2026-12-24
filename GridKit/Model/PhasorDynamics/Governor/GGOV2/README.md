@@ -148,15 +148,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|----------------------------------
-`pref`   | Input  | Unknown | Governor reference
-`paux`   | Input  | Known   | Auxiliary power input
-`pmwset` | Input  | Unknown | Supervisory MW setpoint
-`pelec`  | Input  | Known   | Electrical active power
-`ldref`  | Input  | Known   | External load reference
-`speed`  | Input  | Known   | Machine speed deviation
-`pmech`  | Output | Known   | Mechanical-power output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|----------------------------------
+`pref`   | Input  | Known | Governor reference
+`paux`   | Input  | Known | Auxiliary power input
+`pmwset` | Input  | Known | Supervisory MW setpoint
+`pelec`  | Input  | Known | Electrical active power
+`ldref`  | Input  | Known | External load reference
+`speed`  | Input  | Known | Machine speed deviation
+`pmech`  | Output | Known | Mechanical-power output; required
 
 ## Model Variables
 
@@ -272,11 +272,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  P_\mathrm{aux} &\leftarrow \text{auxiliary power input or 0} \\
-  P_\mathrm{elec} &\leftarrow \text{electrical active power or 0} \\
-  L_\mathrm{dref}^\mathrm{ext} &\leftarrow \text{external load reference} \\
-  \omega &\leftarrow \text{machine speed deviation or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical-power} \\
+  P_\mathrm{ref} &\leftarrow \text{state governor reference on system base} \\
+  P_\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base} \\
+  P_\mathrm{mwset} &\leftarrow \text{state supervisory MW setpoint on system base} \\
+  P_\mathrm{elec} &\leftarrow \text{state electrical active power on system base} \\
+  L_\mathrm{dref}^\mathrm{ext} &\leftarrow \text{state external load reference on system base} \\
+  \omega &\leftarrow \text{state machine speed deviation}
 \end{aligned}
 ```
 
@@ -287,48 +289,33 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{elec}^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{elec} \\
+  f &\leftarrow f^\mathrm{sys}(1 + \omega) \\
+  V_\mathrm{f} &\leftarrow V^{\max}\,\text{above}(f;\, F_\mathrm{lim}^{(1)}) + \sum_{k=1}^{9} P_\mathrm{lim}^{(k)}\,\text{inside}(f;\, F_\mathrm{lim}^{(k+1)}, F_\mathrm{lim}^{(k)}) + P_\mathrm{lim}^{(10)}\,\text{below}(f;\, F_\mathrm{lim}^{(10)}) \\
   x_\mathrm{acc} &\leftarrow \omega \\
   x_\mathrm{turb} &\leftarrow k_\mathrm{base}P_\mathrm{m} + D^+\omega \\
   x_\mathrm{act} &\leftarrow \dfrac{1}{1 + s_\mathrm{flag}\omega}\left(\dfrac{x_\mathrm{turb}}{K_\mathrm{turb}} + W_\mathrm{fnl}\right) \\
-  f_\mathrm{sr} &\leftarrow x_\mathrm{act} + T_\mathrm{act}\,\text{clamp}^{-1}(0;\, R_\mathrm{close}, R_\mathrm{open}) \\
-  f &\leftarrow f^\mathrm{sys}(1 + \omega) \\
-  V_\mathrm{f} &\leftarrow V^{\max}\,\text{above}(f;\, F_\mathrm{lim}^{(1)}) + \sum_{k=1}^{9} P_\mathrm{lim}^{(k)}\,\text{inside}(f;\, F_\mathrm{lim}^{(k+1)}, F_\mathrm{lim}^{(k)}) + P_\mathrm{lim}^{(10)}\,\text{below}(f;\, F_\mathrm{lim}^{(10)}) \\
-  V_\mathrm{lim} &\leftarrow V_\mathrm{f} \\
-  f_\mathrm{low} &\leftarrow \text{clamp}^{-1}(f_\mathrm{sr};\, V^{\min}, V_\mathrm{lim}) \\
+  f_\mathrm{sr} &\leftarrow x_\mathrm{act} \\
   x_\mathrm{sr} &\leftarrow f_\mathrm{sr} \\
-  f_\mathrm{sra} &\leftarrow x_\mathrm{sr} + K_A T_A A_\mathrm{set} \\
-  f_\mathrm{srl} &\leftarrow \begin{cases} \text{min}^{-1}(f_\mathrm{low};\, f_\mathrm{sra}) & K_A > 0 \\ f_\mathrm{low} & K_A = 0 \end{cases} \\
+  a &\leftarrow 0 \\
+  f_\mathrm{sra} &\leftarrow x_\mathrm{sr} + K_A T_A(A_\mathrm{set} - a) \\
+  w_f &\leftarrow x_\mathrm{act}(1 + s_\mathrm{flag}\omega) \\
+  w_T &\leftarrow w_f(1 + \omega)^{D^-} \\
   x_\mathrm{temp} &\leftarrow w_T \\
   x_\mathrm{load} &\leftarrow x_\mathrm{temp} \\
+  L &\leftarrow \begin{cases} k_\mathrm{base}L_\mathrm{dref}^\mathrm{ext} & \text{signal \texttt{ldref} attached} \\ L_\mathrm{dref} & \text{otherwise} \end{cases} \\
   e_L &\leftarrow \dfrac{L + k_\mathrm{base}P_\mathrm{aux}}{K_\mathrm{turb}} + W_\mathrm{fnl} - x_\mathrm{load} \\
-  x_\mathrm{ldint} &\leftarrow \begin{cases} f_\mathrm{sr} & K_\mathrm{pload} > 0 \\ 1 + \text{ramp}^{-1}(e_L) & K_\mathrm{pload} = 0,\ K_\mathrm{iload} > 0 \\ 1.15 & K_\mathrm{pload} = K_\mathrm{iload} = 0 \end{cases} \\
+  x_\mathrm{ldint} &\leftarrow \begin{cases} f_\mathrm{sr} & K_\mathrm{pload} > 0 \\ 1 + e_L & K_\mathrm{pload} = 0,\ K_\mathrm{iload} > 0 \\ 1.15 & K_\mathrm{pload} = K_\mathrm{iload} = 0 \end{cases} \\
   f_\mathrm{srt} &\leftarrow \text{min}(x_\mathrm{ldint} + K_\mathrm{pload}e_L, 1) \\
-  f_\mathrm{srn} &\leftarrow \text{min}^{-1}(f_\mathrm{srl};\, f_\mathrm{srt}) \\
-  x_I &\leftarrow \begin{cases} f_\mathrm{sr} & K_\mathrm{pgov} > 0 \\ f_\mathrm{srn} & K_\mathrm{pgov} = 0 \end{cases} \\
-  e_G &\leftarrow \begin{cases} \dfrac{f_\mathrm{srn} - x_I}{K_\mathrm{pgov}} & K_\mathrm{pgov} > 0 \\ 0 & K_\mathrm{pgov} = 0 \end{cases} \\
-  x_D &\leftarrow e_G \\
+  x_I &\leftarrow f_\mathrm{sr} \\
+  V_\mathrm{lim} &\leftarrow V_\mathrm{f} \\
   x_\mathrm{mw} &\leftarrow 0 \\
-  y_R &\leftarrow \begin{cases} P_\mathrm{elec}^\mathrm{meas} & I_R = 1 \\ x_\mathrm{act} & I_R = -1 \\ f_\mathrm{sr} & I_R = -2 \\ 0 & I_R = 0 \end{cases}
+  y_R &\leftarrow \begin{cases} P_\mathrm{elec}^\mathrm{meas} & I_R = 1 \\ x_\mathrm{act} & I_R = -1 \\ f_\mathrm{sr} & I_R = -2 \\ 0 & I_R = 0 \end{cases} \\
+  e_G &\leftarrow N_E\left(k_\mathrm{base}(P_\mathrm{ref} + P_\mathrm{aux}) + x_\mathrm{mw} - \omega - R y_R\right) \\
+  x_D &\leftarrow e_G \\
+  d_G &\leftarrow 0 \\
+  f_\mathrm{srn} &\leftarrow K_\mathrm{pgov}e_G + x_I + d_G
 \end{aligned}
 ```
-
-The value $1.15$ closes the smooth limit at 1, so a disabled load limiter has
-no effect.
-
-Initialization rejects $f_\mathrm{sr}$ outside $(V^{\min}, V_\mathrm{lim})$, an
-active acceleration control or load limit, and $e_G \ge e^{\max}$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[N_E^{-1}(e_G) + \omega + R y_R - x_\mathrm{mw}\right] - P_\mathrm{aux} \\
-  P_\mathrm{mwset} &\leftarrow \dfrac{1}{k_\mathrm{base}}P_\mathrm{elec}^\mathrm{meas}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -7,7 +7,6 @@ from a turbine-speed error and from the power order above a setpoint.
 
 - Turbine speed and speed reference are absolute per unit, not deviations.
 - Pitch angles are in degrees.
-- `theta` is solved by WT3T1, which must initialize first.
 - `pord` and `wref` are outputs of WT3E1.
 - The rating `mva` is not inherited from the converter.
 
@@ -141,10 +140,10 @@ None.
 
 ```math
 \begin{aligned}
-  \theta &\leftarrow \text{blade pitch angle} \\
-  \omega_t &\leftarrow \text{turbine speed, absolute per unit or 1.0} \\
-  \omega_\mathrm{ref} &\leftarrow \text{speed reference, absolute per unit or 1.0} \\
-  P_\mathrm{ord} &\leftarrow \text{active-power order or 0}
+  \theta &\leftarrow \text{state blade pitch angle} \\
+  \omega_t &\leftarrow \text{state turbine speed, absolute per unit} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference, absolute per unit} \\
+  P_\mathrm{ord} &\leftarrow \text{state active-power order on system base}
 \end{aligned}
 ```
 
@@ -157,20 +156,13 @@ All internal derivatives initialize to zero.
   e_\omega &\leftarrow \omega_t - \omega_\mathrm{ref} \\
   e_P &\leftarrow k_\mathrm{base}P_\mathrm{ord} - P_\mathrm{set} \\
   x_c &\leftarrow -0.15 \\
-  \theta_\mathrm{ref} &\leftarrow \theta \\
-  x_\omega &\leftarrow \text{clamp}^{-1}\left(\theta_\mathrm{ref} - \text{ramp}(x_c + K_\mathrm{pc}e_P);\, \theta^{\min}, \theta^{\max}\right) - K_\mathrm{pp}e_\omega
+  x_\omega &\leftarrow \theta - K_\mathrm{pp}e_\omega \\
+  \theta_\mathrm{ref} &\leftarrow \text{clamp}(x_\omega + K_\mathrm{pp}e_\omega;\, \theta^{\min}, \theta^{\max}) + \text{ramp}(x_c + K_\mathrm{pc}e_P)
 \end{aligned}
 ```
 
-The offset $-0.15$ closes the smooth limit, so $x_c$ starts at rest at its
-lower limit. A pitch at a limit is inverted $10^{-12}$ inside it.
-
-Initialization rejects $\theta$ outside $[\theta^{\min}, \theta^{\max}]$, $e_P
-> 10^{-5}$, and $|e_\omega| > 10^{-5}$ with nonzero $K_\mathrm{ip}$.
-
-### Output Initialization
-
-None.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

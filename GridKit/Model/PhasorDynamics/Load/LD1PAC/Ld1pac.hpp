@@ -126,13 +126,6 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
-      /// Voltage where the running curve below breakdown meets the stall curve.
-      static RealT stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall);
-
       ScalarT& Vr();
       ScalarT& Vi();
       ScalarT& Ir();
@@ -143,6 +136,7 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT freq_{ONE<RealT>};
       RealT TV_{static_cast<RealT>(0.02)};
       RealT Tf_{static_cast<RealT>(0.05)};
       RealT CompPF_{static_cast<RealT>(0.98)};
@@ -175,13 +169,9 @@ namespace GridKit
       RealT Gst_{ZERO<RealT>};
       RealT Bst_{ZERO<RealT>};
       RealT Vbk_{ZERO<RealT>};
-      RealT Vsb_{ZERO<RealT>};
       RealT Po_{ZERO<RealT>};
       RealT Qo_{ZERO<RealT>};
       RealT Bsh_{ZERO<RealT>};
-
-      /// Values of unattached signal inputs
-      ScalarT freq_set_{ONE<RealT>};
 
       BusPortsT                 bus_ports_;
       SignalPortsT              ports_;

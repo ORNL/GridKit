@@ -193,14 +193,14 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  P_\mathrm{s}^{(1)} &\leftarrow \text{mechanical power of source generator 1} \\
-  P_\mathrm{s}^{(2)} &\leftarrow \text{mechanical power of source generator 2} \\
-  P_\mathrm{s}^{(3)} &\leftarrow \text{mechanical power of source generator 3} \\
-  P_\mathrm{s}^{(4)} &\leftarrow \text{mechanical power of source generator 4} \\
-  P_\mathrm{s}^{(5)} &\leftarrow \text{mechanical power of source generator 5} \\
-  P_\mathrm{s}^{(6)} &\leftarrow \text{mechanical power of source generator 6} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary pressure signal or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  P_\mathrm{s}^{(1)} &\leftarrow \text{state mechanical power of source generator 1 on system base} \\
+  P_\mathrm{s}^{(2)} &\leftarrow \text{state mechanical power of source generator 2 on system base} \\
+  P_\mathrm{s}^{(3)} &\leftarrow \text{state mechanical power of source generator 3 on system base} \\
+  P_\mathrm{s}^{(4)} &\leftarrow \text{state mechanical power of source generator 4 on system base} \\
+  P_\mathrm{s}^{(5)} &\leftarrow \text{state mechanical power of source generator 5 on system base} \\
+  P_\mathrm{s}^{(6)} &\leftarrow \text{state mechanical power of source generator 6 on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary pressure signal on system base}
 \end{aligned}
 ```
 
@@ -211,26 +211,18 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   x_\mathrm{T} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  d &\leftarrow d \text{ with } (1 - d)\left[P^{\min} - k_\mathrm{base}P^\mathrm{aux} + e(d)\right] = x_\mathrm{T} \\
-  v &\leftarrow 1 - d \\
+  P_\mathrm{t} &\leftarrow \max\left(P^{\min} - k_\mathrm{base}P^\mathrm{aux}, x_\mathrm{T}\right) \\
+  v &\leftarrow \dfrac{x_\mathrm{T}}{P_\mathrm{t}} \\
   x_\mathrm{I} &\leftarrow v \\
-  P_\mathrm{t} &\leftarrow \dfrac{x_\mathrm{T}}{v} \\
-  q &\leftarrow x_\mathrm{T} + B_v\sqrt{\text{ramp}(P_\mathrm{t})} \\
-  P_\mathrm{d} &\leftarrow P_\mathrm{t} + K_m q^2 \\
   P_\mathrm{gt} &\leftarrow k_\mathrm{gt}k_\mathrm{base}\displaystyle\sum_{k=1}^{6} s_k P_\mathrm{s}^{(k)} \\
-  Q_\mathrm{imb} &\leftarrow q - Q_s - Q_g(P_\mathrm{gt})
+  q_t &\leftarrow v P_\mathrm{t} \\
+  q &\leftarrow q_t + B_v\sqrt{\text{ramp}(P_\mathrm{t})} \\
+  Q_\mathrm{imb} &\leftarrow q - Q_s - Q_g(P_\mathrm{gt}) \\
+  P_\mathrm{d} &\leftarrow P_\mathrm{t} + K_m q^2
 \end{aligned}
 ```
 
-Here $e(d) = \dfrac{1}{K_p}\left[\text{clamp}^{-1}(1 - d;\, 0, 1) - (1 -
-d)\right]$ is the pressure error at which the limited controller rests at $1 -
-d$. It is 0 while the valve regulates and positive at full opening.
-
-Initialization rejects $x_\mathrm{T} \le 0$.
-
-### Output Initialization
-
-None.
+A fully open valve starts at the sliding pressure $x_\mathrm{T}$.
 
 ## Monitors
 

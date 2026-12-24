@@ -67,8 +67,8 @@ System bases $f_\mathrm{sys}$ [Hz] and $S^\mathrm{sys}$ [MVA] are taken from the
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `bus`   | Bus    | Known   | Terminal bus voltage and current-balance residuals
-`pmech` | Input  | Unknown | Mechanical-power input; held constant when unconnected
-`efd`   | Input  | Unknown | Field-voltage input; held constant when unconnected
+`pmech` | Input  | Known   | Mechanical-power input; constant when unconnected
+`efd`   | Input  | Known   | Field-voltage input; constant when unconnected
 `speed` | Output | Known   | Machine speed-deviation output
 
 ## Model Variables
@@ -178,8 +178,8 @@ I_i^{\mathrm{bus}}
 
 ## Initialization
 
-The state gives $V_r$, $V_i$, $I_r$, and $I_i$, where `ir` and `ii` default to
-zero. At synchronous speed, the total subtransient-flux magnitude is available
+The state gives $V_r$, $V_i$, $I_r$, $I_i$, $P_\mathrm{m}$, and $E_{\mathrm{fd}}$.
+At synchronous speed, the total subtransient-flux magnitude is available
 directly in the network frame and is independent of rotor angle:
 
 ```math
@@ -203,9 +203,8 @@ directly in the network frame and is independent of rotor angle:
 \end{aligned}
 ```
 
-With $\delta$ known, the rotor-frame currents, voltages, flux states, field
-voltage, and mechanical power follow directly from the steady-state model
-equations above.
+With $\delta$ known, the rotor-frame currents, voltages, and flux states follow
+directly from the steady-state model equations above.
 
 ## Monitors
 

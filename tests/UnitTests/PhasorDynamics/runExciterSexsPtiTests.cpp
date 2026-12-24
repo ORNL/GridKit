@@ -10,6 +10,7 @@ int main()
   result += test.zeroInitialResidual();
   result += test.vsSignal();
   result += test.vrefAndLimiterPorts();
+  result += test.fieldVoltageLimits();
   result += test.antiWindupLimiter();
   result += test.parameterValidation();
   result += test.systemAssembly();

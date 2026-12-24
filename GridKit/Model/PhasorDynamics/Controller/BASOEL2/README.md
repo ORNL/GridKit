@@ -203,11 +203,12 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_\mathrm{FE} &\leftarrow \text{exciter field-current signal or 0} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  V_\mathrm{ref} &\leftarrow \text{exciter voltage reference or 1.0}
+  V_\mathrm{oel} &\leftarrow \text{state limiter} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{FE} &\leftarrow \text{state exciter field-current signal} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  V_\mathrm{ref} &\leftarrow \text{state exciter voltage reference}
 \end{aligned}
 ```
 
@@ -217,26 +218,20 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  u_F &\leftarrow s_{\mathrm{in},0} E_\mathrm{fd} + s_{\mathrm{in},1} I_\mathrm{fd} + s_{\mathrm{in},2} V_\mathrm{FE} \\
   I_F &\leftarrow u_F \\
   f_M &\leftarrow f \\
   V_\mathrm{TF} &\leftarrow E_C \\
   V_{\max} &\leftarrow V_\mathrm{ref} \\
   x_k &\leftarrow \begin{cases} 2.01 & l_k > 0.5 \\ -0.01 & \text{otherwise} \end{cases}, \quad k \in \{1, 2, 3\} \\
+  a_3 &\leftarrow \sigma\left(k_\mathrm{n}(x_3 - 0.99)\right) \\
+  a_2 &\leftarrow \sigma\left(k_\mathrm{n}(x_2 - 0.99)\right) \\
+  I_{\mathrm{ref}2} &\leftarrow I_{\mathrm{OEL}1} + a_2(I_{\mathrm{OEL}2} - I_{\mathrm{OEL}1}) \\
+  I_\mathrm{ref} &\leftarrow I_{\mathrm{ref}2} + a_3(I_{\mathrm{OEL}3} - I_{\mathrm{ref}2}) \\
   e_F &\leftarrow K_P(I_F - I_\mathrm{ref}) \\
-  x_I &\leftarrow \begin{cases} -0.01 & K_I > 0 \text{ and } e_F < 0 \\ V_{\max} + 0.01 & K_I > 0 \text{ and } e_F > 0 \\ 0 & \text{otherwise} \end{cases} \\
-  V_\mathrm{oel} &\leftarrow V_\mathrm{Hz} - g V_\mathrm{PI}
+  x_I &\leftarrow \begin{cases} -0.01 & K_I > 0 \text{ and } e_F < 0 \\ V_{\max} + 0.01 & K_I > 0 \text{ and } e_F > 0 \\ 0 & \text{otherwise} \end{cases}
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a timer or integrator that pushes
-against a limit starts at rest just beyond it.
-
-Initialization rejects a field signal at or above $0.998 I_{\mathrm{OEL}3}$
-with a nonzero `OELFlag`.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

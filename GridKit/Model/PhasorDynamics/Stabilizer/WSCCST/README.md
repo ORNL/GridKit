@@ -181,8 +181,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  u &\leftarrow \text{stabilizer input} \\
-  u_B &\leftarrow \text{voltage boost switch position or 1.0}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  u &\leftarrow \text{state stabilizer input} \\
+  u_B &\leftarrow \text{state voltage boost switch position}
 \end{aligned}
 ```
 
@@ -193,21 +194,20 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_\mathrm{TO} &\leftarrow E_C \\
-  x_1 &\leftarrow 0 \\
+  x_1 &\leftarrow K_{QV}(E_C - V_\mathrm{TO}) \\
   x_2 &\leftarrow u \\
-  x_3 &\leftarrow K_{QS} x_2 \\
-  x_4, x_5, x_6 &\leftarrow (1 - s_Q) x_3 \\
+  v_0 &\leftarrow x_1 + K_{QS} x_2 \\
+  x_3 &\leftarrow v_0 \\
+  v_1 &\leftarrow v_0 - s_Q x_3 \\
+  x_4 &\leftarrow v_1 \\
+  v_2 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_2 \\
+  v_3 &\leftarrow x_5 \\
+  x_6 &\leftarrow v_3 \\
   x_7 &\leftarrow s_\mathrm{sw} V_K u_B \\
-  x_8 &\leftarrow x_7 \\
-  v_B &\leftarrow s_\mathrm{sw}\,\text{min}(x_7 - s_{d2} x_8, V_\mathrm{tl}) \\
-  g_C &\leftarrow 1 + s_C\left[\text{inside}(0;\, -V_\mathrm{cutoff}, V_\mathrm{cutoff}) - 1\right] \\
-  V_\mathrm{ss} &\leftarrow g_C\left[\text{clamp}(x_6;\, V_S^{\min}, V_S^{\max}) + v_B\right]
+  x_8 &\leftarrow x_7
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

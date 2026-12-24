@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the WT3P1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3p1<scalar_type, index_type>::initialize()
@@ -144,8 +142,7 @@ namespace GridKit
         const auto EP       = static_cast<size_t>(Wt3p1InternalVariables::EP);
         const auto THETAREF = static_cast<size_t>(Wt3p1InternalVariables::THETAREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3p1: cannot initialize with invalid configuration\n";
           return 1;
@@ -153,70 +150,30 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT theta = static_cast<RealT>(y[THETA]);
+        const ScalarT theta{theta_};
+        const ScalarT omegat{speedt_};
+        const ScalarT wref{wref_};
+        const ScalarT pord{this->toComponentBase(pord_)};
 
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::speedt>())
-        {
-          omegat_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::wref>())
-        {
-          wref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::pord>())
-        {
-          pord_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omegat = static_cast<RealT>(omegat_set_);
-        const RealT wref   = static_cast<RealT>(wref_set_);
-        const RealT pord   = this->toComponentBase(static_cast<RealT>(pord_set_));
-
-        ret = std::isfinite(theta) && std::isfinite(omegat) && std::isfinite(wref) && std::isfinite(pord);
-        if (!ret)
-        {
-          Log::error() << "Wt3p1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = theta >= ThetaMin_ && theta <= ThetaMax_;
-        if (!ret)
-        {
-          Log::error() << "Wt3p1: initial pitch is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ew        = omegat - wref;
-        const RealT ep        = pord - Pset_;
-        const RealT tolerance = static_cast<RealT>(1.0e-5);
-
-        ret = Kip_ == ZERO<RealT> || std::abs(ew) <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wt3p1: initial turbine speed must equal the speed reference\n";
-          return 1;
-        }
-
-        ret = ep <= tolerance;
-        if (!ret)
-        {
-          Log::error() << "Wt3p1: initial power order exceeds Pset\n";
-          return 1;
-        }
+        const ScalarT ew = omegat - wref;
+        const ScalarT ep = pord - Pset_;
 
         // Distance beyond a limit at which the smooth limiter is closed to rounding
-        const RealT closed   = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        const RealT xc       = -closed;
-        const RealT thetaref = theta;
-        const RealT xw       = limiterInput(thetaref - Math::ramp(xc + Kpc_ * ep), ThetaMin_, ThetaMax_) - Kpp_ * ew;
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
 
+        const ScalarT xc = -closed;
+        const ScalarT xw{restingIntegral(static_cast<RealT>(theta), ThetaMin_, ThetaMax_) - Kpp_ * ew};
+
+        y[THETA]    = theta_;
         y[XW]       = xw;
         y[XC]       = xc;
         y[EW]       = ew;
         y[EP]       = ep;
-        y[THETAREF] = thetaref;
+        y[THETAREF] = Math::clamp(xw + Kpp_ * ew, ThetaMin_, ThetaMax_) + Math::ramp(xc + Kpc_ * ep);
+
+        ports_.in.template get<Wt3p1SignalInputs::speedt>().writeValue(ScalarT{speedt_});
+        ports_.in.template get<Wt3p1SignalInputs::wref>().writeValue(ScalarT{wref_});
+        ports_.in.template get<Wt3p1SignalInputs::pord>().writeValue(ScalarT{pord_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -258,7 +215,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt3p1<scalar_type, index_type>::setSignalIndices()
@@ -267,19 +224,9 @@ namespace GridKit
         const auto WREF   = static_cast<size_t>(Wt3p1ExternalVariables::WREF);
         const auto PORD   = static_cast<size_t>(Wt3p1ExternalVariables::PORD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::speedt>())
-        {
-          ws_indices_[OMEGAT] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::wref>())
-        {
-          ws_indices_[WREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::pord>())
-        {
-          ws_indices_[PORD] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGAT] = ports_.in.template get<Wt3p1SignalInputs::speedt>().signalVariableIndex();
+        ws_indices_[WREF]   = ports_.in.template get<Wt3p1SignalInputs::wref>().signalVariableIndex();
+        ws_indices_[PORD]   = ports_.in.template get<Wt3p1SignalInputs::pord>().signalVariableIndex();
 
         return 0;
       }
@@ -296,22 +243,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGAT] = omegat_set_;
-        ws[WREF]   = wref_set_;
-        ws[PORD]   = pord_set_;
-
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::speedt>())
-        {
-          ws[OMEGAT] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::wref>())
-        {
-          ws[WREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3p1SignalInputs::pord>())
-        {
-          ws[PORD] = port.readSignal();
-        }
+        ws[OMEGAT] = ports_.in.template get<Wt3p1SignalInputs::speedt>().readSignal();
+        ws[WREF]   = ports_.in.template get<Wt3p1SignalInputs::wref>().readSignal();
+        ws[PORD]   = ports_.in.template get<Wt3p1SignalInputs::pord>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -404,27 +338,32 @@ namespace GridKit
       }
 
       /**
-       * @brief Invert the smooth clamp on its closed range
+       * @brief Resting state of a limited integral
        *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
+       * An integral at a limit rests just beyond it, where the smooth limiter is closed to rounding.
        *
-       * @param[in] value Smooth-clamp output on or between the limits.
+       * @param[in] value Limited value of the integral.
        * @param[in] lower Lower limit.
        * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
+       * @return State whose limited value equals @p value.
        */
       template <typename scalar_type, typename index_type>
-      typename Wt3p1<scalar_type, index_type>::RealT Wt3p1<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
+      typename Wt3p1<scalar_type, index_type>::RealT Wt3p1<scalar_type, index_type>::restingIntegral(RealT value, RealT lower, RealT upper) const
       {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
+        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
+        if (value <= lower)
+        {
+          return lower - closed;
+        }
+        if (value >= upper)
+        {
+          return upper + closed;
+        }
+        return value;
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -433,9 +372,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt3p1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt3p1");
+        const Model::InitialValueReader initial_values(data, "Wt3p1");
+        const Model::ParameterReader    reader(data, "Wt3p1");
+
+        theta_  = initial_values.readReal(InitialValue::theta).value_or(theta_);
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        wref_   = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pord_   = initial_values.readReal(InitialValue::pord).value_or(pord_);
 
         mva_       = reader.readReal(Params::mva).value_or(mva_);
         Tp_        = reader.readNonNegative(Params::Tp).value_or(Tp_);

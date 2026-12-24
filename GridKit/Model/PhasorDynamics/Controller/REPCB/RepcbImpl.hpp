@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -201,8 +200,6 @@ namespace GridKit
       /**
        * @brief Validate the REPCB configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -272,9 +269,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Repcb<scalar_type, index_type>::initialize()
@@ -311,8 +308,7 @@ namespace GridKit
         const auto WEXT  = static_cast<size_t>(RepcbInternalVariables::WEXT);
         const auto PEXT  = static_cast<size_t>(RepcbInternalVariables::PEXT);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Repcb: cannot initialize with invalid configuration\n";
           return 1;
@@ -320,405 +316,127 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT wo1  = static_cast<RealT>(y[WO1]);
-        const RealT wo2  = static_cast<RealT>(y[WO2]);
-        const RealT wo3  = static_cast<RealT>(y[WO3]);
-        const RealT wo4  = static_cast<RealT>(y[WO4]);
-        const RealT wo5  = static_cast<RealT>(y[WO5]);
-        const RealT wo6  = static_cast<RealT>(y[WO6]);
-        const RealT wo7  = static_cast<RealT>(y[WO7]);
-        const RealT wo8  = static_cast<RealT>(y[WO8]);
-        const RealT wo9  = static_cast<RealT>(y[WO9]);
-        const RealT wo10 = static_cast<RealT>(y[WO10]);
-        const RealT po1  = static_cast<RealT>(y[PO1]);
-        const RealT po2  = static_cast<RealT>(y[PO2]);
-        const RealT po3  = static_cast<RealT>(y[PO3]);
-        const RealT po4  = static_cast<RealT>(y[PO4]);
-        const RealT po5  = static_cast<RealT>(y[PO5]);
-        const RealT po6  = static_cast<RealT>(y[PO6]);
-        const RealT po7  = static_cast<RealT>(y[PO7]);
-        const RealT po8  = static_cast<RealT>(y[PO8]);
-        const RealT po9  = static_cast<RealT>(y[PO9]);
-        const RealT po10 = static_cast<RealT>(y[PO10]);
-        const RealT vtr  = static_cast<RealT>(Vr());
-        const RealT vti  = static_cast<RealT>(Vi());
-        const RealT ec   = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT wo1{wo1_};
+        const ScalarT wo2{wo2_};
+        const ScalarT wo3{wo3_};
+        const ScalarT wo4{wo4_};
+        const ScalarT wo5{wo5_};
+        const ScalarT wo6{wo6_};
+        const ScalarT wo7{wo7_};
+        const ScalarT wo8{wo8_};
+        const ScalarT wo9{wo9_};
+        const ScalarT wo10{wo10_};
+        const ScalarT po1{po1_};
+        const ScalarT po2{po2_};
+        const ScalarT po3{po3_};
+        const ScalarT po4{po4_};
+        const ScalarT po5{po5_};
+        const ScalarT po6{po6_};
+        const ScalarT po7{po7_};
+        const ScalarT po8{po8_};
+        const ScalarT po9{po9_};
+        const ScalarT po10{po10_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT pmw{this->toComponentBase(p_)};
+        const ScalarT qmv{this->toComponentBase(q_)};
+        const ScalarT freq{freq_};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT freqref{freqref_};
 
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vci  = vti - Rc_ * ii - Xc_ * ir;
+        const ScalarT vcr  = vtr - Rc_ * ir + Xc_ * ii;
+        const ScalarT vldc = std::sqrt(vcr * vcr + vci * vci);
+        W0_                = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT wext = (wo1 + wo2 + wo3 + wo4 + wo5 + wo6 + wo7 + wo8 + wo9 + wo10) / (Kw1_ + Kw2_ + Kw3_ + Kw4_ + Kw5_ + Kw6_ + Kw7_ + Kw8_ + Kw9_ + Kw10_);
 
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::p>())
-        {
-          pmw_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::q>())
-        {
-          qmv_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vaux>())
-        {
-          vaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qaux>())
-        {
-          qaux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT pmw  = this->toComponentBase(static_cast<RealT>(pmw_set_));
-        const RealT qmv  = this->toComponentBase(static_cast<RealT>(qmv_set_));
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vaux = static_cast<RealT>(vaux_set_);
-        const RealT qaux = this->toComponentBase(static_cast<RealT>(qaux_set_));
-        const RealT paux = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(wo1) && std::isfinite(wo2) && std::isfinite(wo3) && std::isfinite(wo4) && std::isfinite(wo5) && std::isfinite(wo6) && std::isfinite(wo7) && std::isfinite(wo8) && std::isfinite(wo9) && std::isfinite(wo10) && std::isfinite(po1) && std::isfinite(po2) && std::isfinite(po3) && std::isfinite(po4) && std::isfinite(po5) && std::isfinite(po6) && std::isfinite(po7) && std::isfinite(po8) && std::isfinite(po9) && std::isfinite(po10) && std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(pmw) && std::isfinite(qmv) && std::isfinite(freq) && std::isfinite(vaux) && std::isfinite(qaux) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Repcb: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcb: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_               = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT vcr   = vtr - Rc_ * ir + Xc_ * ii;
-        const RealT vci   = vti - Rc_ * ii - Xc_ * ir;
-        const RealT vldc  = std::sqrt(vcr * vcr + vci * vci);
-        const RealT vmeas = comp_on_ * vldc + (ONE<RealT> - comp_on_) * (ec + Kc_ * qmv);
-        const RealT qmeas = qmv;
-        const RealT pmeas = pmw;
-        const RealT wext  = (wo1 + wo2 + wo3 + wo4 + wo5 + wo6 + wo7 + wo8 + wo9 + wo10) / (Kw1_ + Kw2_ + Kw3_ + Kw4_ + Kw5_ + Kw6_ + Kw7_ + Kw8_ + Kw9_ + Kw10_);
-        RealT       pext  = ZERO<RealT>;
+        ScalarT pext{ZERO<RealT>};
         if (Freqflag_)
         {
           pext = (po1 + po2 + po3 + po4 + po5 + po6 + po7 + po8 + po9 + po10) / (Kz1_ + Kz2_ + Kz3_ + Kz4_ + Kz5_ + Kz6_ + Kz7_ + Kz8_ + Kz9_ + Kz10_);
         }
-        const RealT qpi = this->toComponentBase(wext);
 
-        ret = qpi > Qmin_ && qpi < Qmax_;
-        if (!ret)
-        {
-          Log::error() << "Repcb: initial reactive-power command is outside Qmin and Qmax\n";
-          return 1;
-        }
+        const ScalarT qpi = this->toComponentBase(wext);
 
-        const RealT xqlag   = qpi;
-        const RealT xpiq    = inverseClamp(qpi, Qmin_, Qmax_);
-        RealT       command = Math::clamp(pmeas, Pmin_, Pmax_);
+        ScalarT command = Math::clamp(pmw, Pmin_, Pmax_);
         if (Freqflag_)
         {
           command = this->toComponentBase(pext);
         }
 
-        ret = !Freqflag_ || (command > Pmin_ && command < Pmax_);
-        if (!ret)
-        {
-          Log::error() << "Repcb: initial active-power command is outside Pmin and Pmax\n";
-          return 1;
-        }
+        const ScalarT ef  = Math::deadband2(W0_ * (freqref - freq), W0_ * fdbd1_, W0_ * fdbd2_);
+        const ScalarT epl = freq_on_ * Math::clamp(pref + paux - pmw + droop(ef, Ddn_, Dup_) / W0_, femin_, femax_);
+        const ScalarT ppi = Math::clamp(Kpg_ * epl + command, Pmin_, Pmax_);
 
-        RealT xpip = command;
-        if (Freqflag_)
-        {
-          xpip = inverseClamp(command, Pmin_, Pmax_);
-        }
-        const RealT ppi  = Math::clamp(xpip, Pmin_, Pmax_);
-        const RealT plag = ppi;
-        const RealT erq  = inverseDeadband(inverseClamp(ZERO<RealT>, emin_, emax_), -dbd_, dbd_);
-        const RealT erp  = inverseClamp(ZERO<RealT>, femin_, femax_);
-
-        ret = pf_on_ == ZERO<RealT> || pmeas != ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Repcb: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        RealT angle = ZERO<RealT>;
-        if (pmeas != ZERO<RealT>)
-        {
-          angle = std::atan((qmeas + erq) / pmeas);
-        }
-
-        ret = (Kw1_ > ZERO<RealT> || wo1 == ZERO<RealT>) && (Kw2_ > ZERO<RealT> || wo2 == ZERO<RealT>) && (Kw3_ > ZERO<RealT> || wo3 == ZERO<RealT>) && (Kw4_ > ZERO<RealT> || wo4 == ZERO<RealT>) && (Kw5_ > ZERO<RealT> || wo5 == ZERO<RealT>) && (Kw6_ > ZERO<RealT> || wo6 == ZERO<RealT>) && (Kw7_ > ZERO<RealT> || wo7 == ZERO<RealT>) && (Kw8_ > ZERO<RealT> || wo8 == ZERO<RealT>) && (Kw9_ > ZERO<RealT> || wo9 == ZERO<RealT>) && (Kw10_ > ZERO<RealT> || wo10 == ZERO<RealT>);
-        if (!ret)
-        {
-          Log::error() << "Repcb: a device with a zero Kw has a nonzero initial command\n";
-          return 1;
-        }
-
-        ret = (Kz1_ > ZERO<RealT> || po1 == ZERO<RealT>) && (Kz2_ > ZERO<RealT> || po2 == ZERO<RealT>) && (Kz3_ > ZERO<RealT> || po3 == ZERO<RealT>) && (Kz4_ > ZERO<RealT> || po4 == ZERO<RealT>) && (Kz5_ > ZERO<RealT> || po5 == ZERO<RealT>) && (Kz6_ > ZERO<RealT> || po6 == ZERO<RealT>) && (Kz7_ > ZERO<RealT> || po7 == ZERO<RealT>) && (Kz8_ > ZERO<RealT> || po8 == ZERO<RealT>) && (Kz9_ > ZERO<RealT> || po9 == ZERO<RealT>) && (Kz10_ > ZERO<RealT> || po10 == ZERO<RealT>);
-        if (!ret)
-        {
-          Log::error() << "Repcb: a device with a zero Kz has a nonzero initial command\n";
-          return 1;
-        }
-
-        RealT offsetw1 = ZERO<RealT>;
-        if (Kw1_ > ZERO<RealT>)
-        {
-          offsetw1 = wo1 / Kw1_ - wext;
-        }
-        RealT offsetz1 = ZERO<RealT>;
-        if (Kz1_ > ZERO<RealT>)
-        {
-          offsetz1 = po1 / Kz1_ - pext;
-        }
-        RealT offsetw2 = ZERO<RealT>;
-        if (Kw2_ > ZERO<RealT>)
-        {
-          offsetw2 = wo2 / Kw2_ - wext;
-        }
-        RealT offsetz2 = ZERO<RealT>;
-        if (Kz2_ > ZERO<RealT>)
-        {
-          offsetz2 = po2 / Kz2_ - pext;
-        }
-        RealT offsetw3 = ZERO<RealT>;
-        if (Kw3_ > ZERO<RealT>)
-        {
-          offsetw3 = wo3 / Kw3_ - wext;
-        }
-        RealT offsetz3 = ZERO<RealT>;
-        if (Kz3_ > ZERO<RealT>)
-        {
-          offsetz3 = po3 / Kz3_ - pext;
-        }
-        RealT offsetw4 = ZERO<RealT>;
-        if (Kw4_ > ZERO<RealT>)
-        {
-          offsetw4 = wo4 / Kw4_ - wext;
-        }
-        RealT offsetz4 = ZERO<RealT>;
-        if (Kz4_ > ZERO<RealT>)
-        {
-          offsetz4 = po4 / Kz4_ - pext;
-        }
-        RealT offsetw5 = ZERO<RealT>;
-        if (Kw5_ > ZERO<RealT>)
-        {
-          offsetw5 = wo5 / Kw5_ - wext;
-        }
-        RealT offsetz5 = ZERO<RealT>;
-        if (Kz5_ > ZERO<RealT>)
-        {
-          offsetz5 = po5 / Kz5_ - pext;
-        }
-        RealT offsetw6 = ZERO<RealT>;
-        if (Kw6_ > ZERO<RealT>)
-        {
-          offsetw6 = wo6 / Kw6_ - wext;
-        }
-        RealT offsetz6 = ZERO<RealT>;
-        if (Kz6_ > ZERO<RealT>)
-        {
-          offsetz6 = po6 / Kz6_ - pext;
-        }
-        RealT offsetw7 = ZERO<RealT>;
-        if (Kw7_ > ZERO<RealT>)
-        {
-          offsetw7 = wo7 / Kw7_ - wext;
-        }
-        RealT offsetz7 = ZERO<RealT>;
-        if (Kz7_ > ZERO<RealT>)
-        {
-          offsetz7 = po7 / Kz7_ - pext;
-        }
-        RealT offsetw8 = ZERO<RealT>;
-        if (Kw8_ > ZERO<RealT>)
-        {
-          offsetw8 = wo8 / Kw8_ - wext;
-        }
-        RealT offsetz8 = ZERO<RealT>;
-        if (Kz8_ > ZERO<RealT>)
-        {
-          offsetz8 = po8 / Kz8_ - pext;
-        }
-        RealT offsetw9 = ZERO<RealT>;
-        if (Kw9_ > ZERO<RealT>)
-        {
-          offsetw9 = wo9 / Kw9_ - wext;
-        }
-        RealT offsetz9 = ZERO<RealT>;
-        if (Kz9_ > ZERO<RealT>)
-        {
-          offsetz9 = po9 / Kz9_ - pext;
-        }
-        RealT offsetw10 = ZERO<RealT>;
-        if (Kw10_ > ZERO<RealT>)
-        {
-          offsetw10 = wo10 / Kw10_ - wext;
-        }
-        RealT offsetz10 = ZERO<RealT>;
-        if (Kz10_ > ZERO<RealT>)
-        {
-          offsetz10 = po10 / Kz10_ - pext;
-        }
-
-        y[VMEAS] = vmeas;
-        y[QMEAS] = qmeas;
-        y[XPIQ]  = xpiq;
-        y[XQLAG] = xqlag;
-        y[PMEAS] = pmeas;
-        y[XPIP]  = xpip;
-        y[PLAG]  = plag;
+        y[VMEAS] = comp_on_ * vldc + (ONE<RealT> - comp_on_) * (ec + Kc_ * qmv);
+        y[QMEAS] = qmv;
+        y[XPIQ]  = qpi;
+        y[XQLAG] = qpi;
+        y[PMEAS] = pmw;
+        y[XPIP]  = command;
+        y[PLAG]  = ppi;
+        y[WO1]   = wo1_;
+        y[WO2]   = wo2_;
+        y[WO3]   = wo3_;
+        y[WO4]   = wo4_;
+        y[WO5]   = wo5_;
+        y[WO6]   = wo6_;
+        y[WO7]   = wo7_;
+        y[WO8]   = wo8_;
+        y[WO9]   = wo9_;
+        y[WO10]  = wo10_;
+        y[PO1]   = po1_;
+        y[PO2]   = po2_;
+        y[PO3]   = po3_;
+        y[PO4]   = po4_;
+        y[PO5]   = po5_;
+        y[PO6]   = po6_;
+        y[PO7]   = po7_;
+        y[PO8]   = po8_;
+        y[PO9]   = po9_;
+        y[PO10]  = po10_;
         y[QPI]   = qpi;
         y[PPI]   = ppi;
         y[WEXT]  = wext;
         y[PEXT]  = pext;
 
-        vref_set_ = vmeas + erq - vaux;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
-        qref_set_ = this->toSystemBase(qmeas + erq - qaux);
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
-        pref_set_ = this->toSystemBase(pmeas + erp - paux);
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        freqref_set_ = freq + std::midpoint(fdbd1_, fdbd2_);
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freqref>())
-        {
-          port.writeValue(freqref_set_);
-        }
-        wref1_set_ = offsetw1;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref1>())
-        {
-          port.writeValue(wref1_set_);
-        }
-        wref2_set_ = offsetw2;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref2>())
-        {
-          port.writeValue(wref2_set_);
-        }
-        wref3_set_ = offsetw3;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref3>())
-        {
-          port.writeValue(wref3_set_);
-        }
-        wref4_set_ = offsetw4;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref4>())
-        {
-          port.writeValue(wref4_set_);
-        }
-        wref5_set_ = offsetw5;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref5>())
-        {
-          port.writeValue(wref5_set_);
-        }
-        wref6_set_ = offsetw6;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref6>())
-        {
-          port.writeValue(wref6_set_);
-        }
-        wref7_set_ = offsetw7;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref7>())
-        {
-          port.writeValue(wref7_set_);
-        }
-        wref8_set_ = offsetw8;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref8>())
-        {
-          port.writeValue(wref8_set_);
-        }
-        wref9_set_ = offsetw9;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref9>())
-        {
-          port.writeValue(wref9_set_);
-        }
-        wref10_set_ = offsetw10;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref10>())
-        {
-          port.writeValue(wref10_set_);
-        }
-        pref1_set_ = offsetz1;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref1>())
-        {
-          port.writeValue(pref1_set_);
-        }
-        pref2_set_ = offsetz2;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref2>())
-        {
-          port.writeValue(pref2_set_);
-        }
-        pref3_set_ = offsetz3;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref3>())
-        {
-          port.writeValue(pref3_set_);
-        }
-        pref4_set_ = offsetz4;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref4>())
-        {
-          port.writeValue(pref4_set_);
-        }
-        pref5_set_ = offsetz5;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref5>())
-        {
-          port.writeValue(pref5_set_);
-        }
-        pref6_set_ = offsetz6;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref6>())
-        {
-          port.writeValue(pref6_set_);
-        }
-        pref7_set_ = offsetz7;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref7>())
-        {
-          port.writeValue(pref7_set_);
-        }
-        pref8_set_ = offsetz8;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref8>())
-        {
-          port.writeValue(pref8_set_);
-        }
-        pref9_set_ = offsetz9;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref9>())
-        {
-          port.writeValue(pref9_set_);
-        }
-        pref10_set_ = offsetz10;
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref10>())
-        {
-          port.writeValue(pref10_set_);
-        }
+        ports_.in.template get<RepcbSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<RepcbSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<RepcbSignalInputs::p>().writeValue(ScalarT{p_});
+        ports_.in.template get<RepcbSignalInputs::q>().writeValue(ScalarT{q_});
+        ports_.in.template get<RepcbSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<RepcbSignalInputs::vaux>().writeValue(ScalarT{vaux_});
+        ports_.in.template get<RepcbSignalInputs::qaux>().writeValue(ScalarT{qaux_});
+        ports_.in.template get<RepcbSignalInputs::paux>().writeValue(ScalarT{paux_});
+        ports_.in.template get<RepcbSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<RepcbSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<RepcbSignalInputs::pfaref>().writeValue(ScalarT{pfaref_});
+        ports_.in.template get<RepcbSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<RepcbSignalInputs::freqref>().writeValue(ScalarT{freqref_});
+        ports_.in.template get<RepcbSignalInputs::wref1>().writeValue(ScalarT{wref1_});
+        ports_.in.template get<RepcbSignalInputs::wref2>().writeValue(ScalarT{wref2_});
+        ports_.in.template get<RepcbSignalInputs::wref3>().writeValue(ScalarT{wref3_});
+        ports_.in.template get<RepcbSignalInputs::wref4>().writeValue(ScalarT{wref4_});
+        ports_.in.template get<RepcbSignalInputs::wref5>().writeValue(ScalarT{wref5_});
+        ports_.in.template get<RepcbSignalInputs::wref6>().writeValue(ScalarT{wref6_});
+        ports_.in.template get<RepcbSignalInputs::wref7>().writeValue(ScalarT{wref7_});
+        ports_.in.template get<RepcbSignalInputs::wref8>().writeValue(ScalarT{wref8_});
+        ports_.in.template get<RepcbSignalInputs::wref9>().writeValue(ScalarT{wref9_});
+        ports_.in.template get<RepcbSignalInputs::wref10>().writeValue(ScalarT{wref10_});
+        ports_.in.template get<RepcbSignalInputs::pref1>().writeValue(ScalarT{pref1_});
+        ports_.in.template get<RepcbSignalInputs::pref2>().writeValue(ScalarT{pref2_});
+        ports_.in.template get<RepcbSignalInputs::pref3>().writeValue(ScalarT{pref3_});
+        ports_.in.template get<RepcbSignalInputs::pref4>().writeValue(ScalarT{pref4_});
+        ports_.in.template get<RepcbSignalInputs::pref5>().writeValue(ScalarT{pref5_});
+        ports_.in.template get<RepcbSignalInputs::pref6>().writeValue(ScalarT{pref6_});
+        ports_.in.template get<RepcbSignalInputs::pref7>().writeValue(ScalarT{pref7_});
+        ports_.in.template get<RepcbSignalInputs::pref8>().writeValue(ScalarT{pref8_});
+        ports_.in.template get<RepcbSignalInputs::pref9>().writeValue(ScalarT{pref9_});
+        ports_.in.template get<RepcbSignalInputs::pref10>().writeValue(ScalarT{pref10_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -808,7 +526,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Repcb<scalar_type, index_type>::setSignalIndices()
@@ -847,139 +565,39 @@ namespace GridKit
         const auto PREF9   = static_cast<size_t>(RepcbExternalVariables::PREF9);
         const auto PREF10  = static_cast<size_t>(RepcbExternalVariables::PREF10);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::p>())
-        {
-          ws_indices_[PMW] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::q>())
-        {
-          ws_indices_[QMV] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vaux>())
-        {
-          ws_indices_[VAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qaux>())
-        {
-          ws_indices_[QAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref1>())
-        {
-          ws_indices_[WREF1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref2>())
-        {
-          ws_indices_[WREF2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref3>())
-        {
-          ws_indices_[WREF3] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref4>())
-        {
-          ws_indices_[WREF4] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref5>())
-        {
-          ws_indices_[WREF5] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref6>())
-        {
-          ws_indices_[WREF6] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref7>())
-        {
-          ws_indices_[WREF7] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref8>())
-        {
-          ws_indices_[WREF8] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref9>())
-        {
-          ws_indices_[WREF9] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref10>())
-        {
-          ws_indices_[WREF10] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref1>())
-        {
-          ws_indices_[PREF1] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref2>())
-        {
-          ws_indices_[PREF2] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref3>())
-        {
-          ws_indices_[PREF3] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref4>())
-        {
-          ws_indices_[PREF4] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref5>())
-        {
-          ws_indices_[PREF5] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref6>())
-        {
-          ws_indices_[PREF6] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref7>())
-        {
-          ws_indices_[PREF7] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref8>())
-        {
-          ws_indices_[PREF8] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref9>())
-        {
-          ws_indices_[PREF9] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref10>())
-        {
-          ws_indices_[PREF10] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]      = ports_.in.template get<RepcbSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]      = ports_.in.template get<RepcbSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[PMW]     = ports_.in.template get<RepcbSignalInputs::p>().signalVariableIndex();
+        ws_indices_[QMV]     = ports_.in.template get<RepcbSignalInputs::q>().signalVariableIndex();
+        ws_indices_[FREQ]    = ports_.in.template get<RepcbSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VAUX]    = ports_.in.template get<RepcbSignalInputs::vaux>().signalVariableIndex();
+        ws_indices_[QAUX]    = ports_.in.template get<RepcbSignalInputs::qaux>().signalVariableIndex();
+        ws_indices_[PAUX]    = ports_.in.template get<RepcbSignalInputs::paux>().signalVariableIndex();
+        ws_indices_[VREF]    = ports_.in.template get<RepcbSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<RepcbSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[PFAREF]  = ports_.in.template get<RepcbSignalInputs::pfaref>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<RepcbSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<RepcbSignalInputs::freqref>().signalVariableIndex();
+        ws_indices_[WREF1]   = ports_.in.template get<RepcbSignalInputs::wref1>().signalVariableIndex();
+        ws_indices_[WREF2]   = ports_.in.template get<RepcbSignalInputs::wref2>().signalVariableIndex();
+        ws_indices_[WREF3]   = ports_.in.template get<RepcbSignalInputs::wref3>().signalVariableIndex();
+        ws_indices_[WREF4]   = ports_.in.template get<RepcbSignalInputs::wref4>().signalVariableIndex();
+        ws_indices_[WREF5]   = ports_.in.template get<RepcbSignalInputs::wref5>().signalVariableIndex();
+        ws_indices_[WREF6]   = ports_.in.template get<RepcbSignalInputs::wref6>().signalVariableIndex();
+        ws_indices_[WREF7]   = ports_.in.template get<RepcbSignalInputs::wref7>().signalVariableIndex();
+        ws_indices_[WREF8]   = ports_.in.template get<RepcbSignalInputs::wref8>().signalVariableIndex();
+        ws_indices_[WREF9]   = ports_.in.template get<RepcbSignalInputs::wref9>().signalVariableIndex();
+        ws_indices_[WREF10]  = ports_.in.template get<RepcbSignalInputs::wref10>().signalVariableIndex();
+        ws_indices_[PREF1]   = ports_.in.template get<RepcbSignalInputs::pref1>().signalVariableIndex();
+        ws_indices_[PREF2]   = ports_.in.template get<RepcbSignalInputs::pref2>().signalVariableIndex();
+        ws_indices_[PREF3]   = ports_.in.template get<RepcbSignalInputs::pref3>().signalVariableIndex();
+        ws_indices_[PREF4]   = ports_.in.template get<RepcbSignalInputs::pref4>().signalVariableIndex();
+        ws_indices_[PREF5]   = ports_.in.template get<RepcbSignalInputs::pref5>().signalVariableIndex();
+        ws_indices_[PREF6]   = ports_.in.template get<RepcbSignalInputs::pref6>().signalVariableIndex();
+        ws_indices_[PREF7]   = ports_.in.template get<RepcbSignalInputs::pref7>().signalVariableIndex();
+        ws_indices_[PREF8]   = ports_.in.template get<RepcbSignalInputs::pref8>().signalVariableIndex();
+        ws_indices_[PREF9]   = ports_.in.template get<RepcbSignalInputs::pref9>().signalVariableIndex();
+        ws_indices_[PREF10]  = ports_.in.template get<RepcbSignalInputs::pref10>().signalVariableIndex();
 
         return 0;
       }
@@ -1026,172 +644,39 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]      = ir_set_;
-        ws[II]      = ii_set_;
-        ws[PMW]     = pmw_set_;
-        ws[QMV]     = qmv_set_;
-        ws[FREQ]    = freq_set_;
-        ws[VAUX]    = vaux_set_;
-        ws[QAUX]    = qaux_set_;
-        ws[PAUX]    = paux_set_;
-        ws[VREF]    = vref_set_;
-        ws[QREF]    = qref_set_;
-        ws[PFAREF]  = pfaref_set_;
-        ws[PREF]    = pref_set_;
-        ws[FREQREF] = freqref_set_;
-        ws[WREF1]   = wref1_set_;
-        ws[WREF2]   = wref2_set_;
-        ws[WREF3]   = wref3_set_;
-        ws[WREF4]   = wref4_set_;
-        ws[WREF5]   = wref5_set_;
-        ws[WREF6]   = wref6_set_;
-        ws[WREF7]   = wref7_set_;
-        ws[WREF8]   = wref8_set_;
-        ws[WREF9]   = wref9_set_;
-        ws[WREF10]  = wref10_set_;
-        ws[PREF1]   = pref1_set_;
-        ws[PREF2]   = pref2_set_;
-        ws[PREF3]   = pref3_set_;
-        ws[PREF4]   = pref4_set_;
-        ws[PREF5]   = pref5_set_;
-        ws[PREF6]   = pref6_set_;
-        ws[PREF7]   = pref7_set_;
-        ws[PREF8]   = pref8_set_;
-        ws[PREF9]   = pref9_set_;
-        ws[PREF10]  = pref10_set_;
-
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::p>())
-        {
-          ws[PMW] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::q>())
-        {
-          ws[QMV] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vaux>())
-        {
-          ws[VAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qaux>())
-        {
-          ws[QAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref1>())
-        {
-          ws[WREF1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref2>())
-        {
-          ws[WREF2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref3>())
-        {
-          ws[WREF3] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref4>())
-        {
-          ws[WREF4] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref5>())
-        {
-          ws[WREF5] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref6>())
-        {
-          ws[WREF6] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref7>())
-        {
-          ws[WREF7] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref8>())
-        {
-          ws[WREF8] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref9>())
-        {
-          ws[WREF9] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::wref10>())
-        {
-          ws[WREF10] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref1>())
-        {
-          ws[PREF1] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref2>())
-        {
-          ws[PREF2] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref3>())
-        {
-          ws[PREF3] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref4>())
-        {
-          ws[PREF4] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref5>())
-        {
-          ws[PREF5] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref6>())
-        {
-          ws[PREF6] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref7>())
-        {
-          ws[PREF7] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref8>())
-        {
-          ws[PREF8] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref9>())
-        {
-          ws[PREF9] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RepcbSignalInputs::pref10>())
-        {
-          ws[PREF10] = port.readSignal();
-        }
+        ws[IR]      = ports_.in.template get<RepcbSignalInputs::ir>().readSignal();
+        ws[II]      = ports_.in.template get<RepcbSignalInputs::ii>().readSignal();
+        ws[PMW]     = ports_.in.template get<RepcbSignalInputs::p>().readSignal();
+        ws[QMV]     = ports_.in.template get<RepcbSignalInputs::q>().readSignal();
+        ws[FREQ]    = ports_.in.template get<RepcbSignalInputs::freq>().readSignal();
+        ws[VAUX]    = ports_.in.template get<RepcbSignalInputs::vaux>().readSignal();
+        ws[QAUX]    = ports_.in.template get<RepcbSignalInputs::qaux>().readSignal();
+        ws[PAUX]    = ports_.in.template get<RepcbSignalInputs::paux>().readSignal();
+        ws[VREF]    = ports_.in.template get<RepcbSignalInputs::vref>().readSignal();
+        ws[QREF]    = ports_.in.template get<RepcbSignalInputs::qref>().readSignal();
+        ws[PFAREF]  = ports_.in.template get<RepcbSignalInputs::pfaref>().readSignal();
+        ws[PREF]    = ports_.in.template get<RepcbSignalInputs::pref>().readSignal();
+        ws[FREQREF] = ports_.in.template get<RepcbSignalInputs::freqref>().readSignal();
+        ws[WREF1]   = ports_.in.template get<RepcbSignalInputs::wref1>().readSignal();
+        ws[WREF2]   = ports_.in.template get<RepcbSignalInputs::wref2>().readSignal();
+        ws[WREF3]   = ports_.in.template get<RepcbSignalInputs::wref3>().readSignal();
+        ws[WREF4]   = ports_.in.template get<RepcbSignalInputs::wref4>().readSignal();
+        ws[WREF5]   = ports_.in.template get<RepcbSignalInputs::wref5>().readSignal();
+        ws[WREF6]   = ports_.in.template get<RepcbSignalInputs::wref6>().readSignal();
+        ws[WREF7]   = ports_.in.template get<RepcbSignalInputs::wref7>().readSignal();
+        ws[WREF8]   = ports_.in.template get<RepcbSignalInputs::wref8>().readSignal();
+        ws[WREF9]   = ports_.in.template get<RepcbSignalInputs::wref9>().readSignal();
+        ws[WREF10]  = ports_.in.template get<RepcbSignalInputs::wref10>().readSignal();
+        ws[PREF1]   = ports_.in.template get<RepcbSignalInputs::pref1>().readSignal();
+        ws[PREF2]   = ports_.in.template get<RepcbSignalInputs::pref2>().readSignal();
+        ws[PREF3]   = ports_.in.template get<RepcbSignalInputs::pref3>().readSignal();
+        ws[PREF4]   = ports_.in.template get<RepcbSignalInputs::pref4>().readSignal();
+        ws[PREF5]   = ports_.in.template get<RepcbSignalInputs::pref5>().readSignal();
+        ws[PREF6]   = ports_.in.template get<RepcbSignalInputs::pref6>().readSignal();
+        ws[PREF7]   = ports_.in.template get<RepcbSignalInputs::pref7>().readSignal();
+        ws[PREF8]   = ports_.in.template get<RepcbSignalInputs::pref8>().readSignal();
+        ws[PREF9]   = ports_.in.template get<RepcbSignalInputs::pref9>().readSignal();
+        ws[PREF10]  = ports_.in.template get<RepcbSignalInputs::pref10>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -1445,23 +930,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcb<scalar_type, index_type>::RealT Repcb<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth asymmetric frequency-droop response
        *
        * @param[in] error Frequency error after the deadband.
@@ -1476,65 +944,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Repcb<scalar_type, index_type>::RealT Repcb<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth offset deadband
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Deadband output.
-       * @param[in] lower Lower deadband threshold.
-       * @param[in] upper Upper deadband threshold.
-       * @return Input whose deadband output equals @p value; the center of the deadband for a zero output.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Repcb<scalar_type, index_type>::RealT Repcb<scalar_type, index_type>::inverseDeadband(RealT value, RealT lower, RealT upper)
-      {
-        if (std::abs(value) <= static_cast<RealT>(1.0e-12))
-        {
-          return std::midpoint(lower, upper);
-        }
-        return bisect(lower - std::abs(value) - ONE<RealT>, upper + std::abs(value) + ONE<RealT>, [=](RealT x)
-                      { return Math::deadband2(x, lower, upper) - value; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -1543,9 +953,65 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Repcb<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Repcb");
+        const Model::InitialValueReader initial_values(data, "Repcb");
+        const Model::ParameterReader    reader(data, "Repcb");
+
+        wo1_     = initial_values.readReal(InitialValue::wo1).value_or(wo1_);
+        wo2_     = initial_values.readReal(InitialValue::wo2).value_or(wo2_);
+        wo3_     = initial_values.readReal(InitialValue::wo3).value_or(wo3_);
+        wo4_     = initial_values.readReal(InitialValue::wo4).value_or(wo4_);
+        wo5_     = initial_values.readReal(InitialValue::wo5).value_or(wo5_);
+        wo6_     = initial_values.readReal(InitialValue::wo6).value_or(wo6_);
+        wo7_     = initial_values.readReal(InitialValue::wo7).value_or(wo7_);
+        wo8_     = initial_values.readReal(InitialValue::wo8).value_or(wo8_);
+        wo9_     = initial_values.readReal(InitialValue::wo9).value_or(wo9_);
+        wo10_    = initial_values.readReal(InitialValue::wo10).value_or(wo10_);
+        po1_     = initial_values.readReal(InitialValue::po1).value_or(po1_);
+        po2_     = initial_values.readReal(InitialValue::po2).value_or(po2_);
+        po3_     = initial_values.readReal(InitialValue::po3).value_or(po3_);
+        po4_     = initial_values.readReal(InitialValue::po4).value_or(po4_);
+        po5_     = initial_values.readReal(InitialValue::po5).value_or(po5_);
+        po6_     = initial_values.readReal(InitialValue::po6).value_or(po6_);
+        po7_     = initial_values.readReal(InitialValue::po7).value_or(po7_);
+        po8_     = initial_values.readReal(InitialValue::po8).value_or(po8_);
+        po9_     = initial_values.readReal(InitialValue::po9).value_or(po9_);
+        po10_    = initial_values.readReal(InitialValue::po10).value_or(po10_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        p_       = initial_values.readReal(InitialValue::p).value_or(p_);
+        q_       = initial_values.readReal(InitialValue::q).value_or(q_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vaux_    = initial_values.readReal(InitialValue::vaux).value_or(vaux_);
+        qaux_    = initial_values.readReal(InitialValue::qaux).value_or(qaux_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_  = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
+        wref1_   = initial_values.readReal(InitialValue::wref1).value_or(wref1_);
+        wref2_   = initial_values.readReal(InitialValue::wref2).value_or(wref2_);
+        wref3_   = initial_values.readReal(InitialValue::wref3).value_or(wref3_);
+        wref4_   = initial_values.readReal(InitialValue::wref4).value_or(wref4_);
+        wref5_   = initial_values.readReal(InitialValue::wref5).value_or(wref5_);
+        wref6_   = initial_values.readReal(InitialValue::wref6).value_or(wref6_);
+        wref7_   = initial_values.readReal(InitialValue::wref7).value_or(wref7_);
+        wref8_   = initial_values.readReal(InitialValue::wref8).value_or(wref8_);
+        wref9_   = initial_values.readReal(InitialValue::wref9).value_or(wref9_);
+        wref10_  = initial_values.readReal(InitialValue::wref10).value_or(wref10_);
+        pref1_   = initial_values.readReal(InitialValue::pref1).value_or(pref1_);
+        pref2_   = initial_values.readReal(InitialValue::pref2).value_or(pref2_);
+        pref3_   = initial_values.readReal(InitialValue::pref3).value_or(pref3_);
+        pref4_   = initial_values.readReal(InitialValue::pref4).value_or(pref4_);
+        pref5_   = initial_values.readReal(InitialValue::pref5).value_or(pref5_);
+        pref6_   = initial_values.readReal(InitialValue::pref6).value_or(pref6_);
+        pref7_   = initial_values.readReal(InitialValue::pref7).value_or(pref7_);
+        pref8_   = initial_values.readReal(InitialValue::pref8).value_or(pref8_);
+        pref9_   = initial_values.readReal(InitialValue::pref9).value_or(pref9_);
+        pref10_  = initial_values.readReal(InitialValue::pref10).value_or(pref10_);
 
         MVABase_   = reader.readReal(Params::MVABase).value_or(MVABase_);
         RefFlag_   = reader.readInteger(Params::RefFlag).value_or(RefFlag_);

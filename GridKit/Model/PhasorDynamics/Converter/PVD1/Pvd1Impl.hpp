@@ -122,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the PVD1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -163,9 +161,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pvd1<scalar_type, index_type>::initialize()
@@ -183,8 +181,7 @@ namespace GridKit
         const auto PBR  = static_cast<size_t>(Pvd1InternalVariables::PBR);
         const auto QBR  = static_cast<size_t>(Pvd1InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pvd1: cannot initialize with invalid configuration\n";
           return 1;
@@ -192,118 +189,52 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT ir{ir_};
+        const ScalarT ii{ii_};
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
+        const ScalarT freq{freq_};
+        const ScalarT freqref{freqref_};
+        const ScalarT paux{this->toComponentBase(paux_)};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT qref{this->toComponentBase(qref_)};
 
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freqref>())
-        {
-          freqref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT freq    = static_cast<RealT>(freq_set_);
-        const RealT freqref = static_cast<RealT>(freqref_set_);
-        const RealT paux    = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq) && std::isfinite(freqref) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Pvd1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Pvd1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_ = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-
-        ret = ec >= Lvpnt1_ && ec < Vtmax_;
-        if (!ret)
-        {
-          Log::error() << "Pvd1: initial terminal voltage must be at least Lvpnt1 and below Vtmax\n";
-          return 1;
-        }
-
-        const RealT pbr = vr * ir + vi * ii;
-        const RealT qbr = vi * ir - vr * ii;
-        const RealT ip  = this->toComponentBase(pbr / ec) / Math::linseg(ec, lvpnt0_, Lvpnt1_, ONE<RealT>);
-        const RealT iqx = inverseMin(ZERO<RealT>, Vtmax_ - ec, ONE<RealT>);
-        const RealT iq  = this->toComponentBase(qbr / ec) + iqx;
-        const RealT fm  = freq;
-        const RealT vcr = vr - Xc_ * this->toComponentBase(ii);
-        const RealT vci = vi + Xc_ * this->toComponentBase(ir);
-        const RealT vc  = std::sqrt(vcr * vcr + vci * vci);
-        const RealT wm  = W0_ * fm;
-        const RealT fv  = Math::linseg(ec, Vt0_, Vt1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vt2_, Vt3_, ONE<RealT>));
-        const RealT ff  = Math::linseg(wm, W0_ * Ft0_, W0_ * Ft1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(wm, W0_ * Ft2_, W0_ * Ft3_, ONE<RealT>));
-        const RealT cut = fv * ff;
-        const RealT ipl = ip / cut;
-        const RealT iql = iq / cut;
-
-        ret = cut > ZERO<RealT> && std::abs(iq + pprio_ * (ip - iq)) < Imax_;
-        if (!ret)
-        {
-          Log::error() << "Pvd1: generation is cut out or the initial current on the priority axis exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT ifirst = Math::clamp(iq + pprio_ * (ip - iq), -Imax_, Imax_);
-        const RealT irem   = std::sqrt(Math::max(Imax_ * Imax_ - ifirst * ifirst, ZERO<RealT>));
-        const RealT ipmax  = irem + pprio_ * (Imax_ - irem);
-        const RealT iqmax  = Imax_ + pprio_ * (irem - Imax_);
-
-        ret = ipl > ZERO<RealT> && ipl < ipmax && std::abs(iql) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Pvd1: initial current is outside the limits\n";
-          return 1;
-        }
-
-        const RealT pdrp = Ddn_ / W0_ * Math::min(W0_ * (freqref - fm - fdbd_), ZERO<RealT>);
-        const RealT qdrp = Math::clamp(Dqdv_ * Math::deadband2(vc, V0_, V1_), Qmn_, Qmx_);
-        const RealT vdiv = Math::max(ec, Vtmin_);
-        const RealT ipu  = inverseMax(inverseMin(ipl, ipmax, ONE<RealT>), ZERO<RealT>, ONE<RealT>);
-        const RealT iqu  = inverseMax(inverseMin(iql, iqmax, ONE<RealT>), -iqmax, ONE<RealT>);
+        const ScalarT vci = vi + Xc_ * this->toComponentBase(ir);
+        const ScalarT vcr = vr - Xc_ * this->toComponentBase(ii);
+        const ScalarT vc  = std::sqrt(vcr * vcr + vci * vci);
+        W0_               = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT ip  = this->toComponentBase(pbr / ec) / Math::linseg(ec, lvpnt0_, Lvpnt1_, ONE<RealT>);
+        const ScalarT iqx{ZERO<RealT>};
+        const ScalarT iq     = this->toComponentBase(qbr / ec) + iqx;
+        const ScalarT ifirst = Math::clamp(iq + pprio_ * (ip - iq), -Imax_, Imax_);
+        const ScalarT irem   = std::sqrt(Math::max(Imax_ * Imax_ - ifirst * ifirst, ZERO<RealT>));
+        const ScalarT ipmax  = irem + pprio_ * (Imax_ - irem);
+        const ScalarT pdrp   = Ddn_ / W0_ * Math::min(W0_ * (freqref - freq - fdbd_), ZERO<RealT>);
+        const ScalarT vdiv   = Math::max(ec, Vtmin_);
+        const ScalarT iqmax  = Imax_ + pprio_ * (irem - Imax_);
+        const ScalarT qdrp   = Math::clamp(Dqdv_ * Math::deadband2(vc, V0_, V1_), Qmn_, Qmx_);
 
         y[IQ]   = iq;
         y[IP]   = ip;
-        y[FM]   = fm;
+        y[FM]   = freq;
         y[VC]   = vc;
         y[IREM] = irem;
-        y[IPL]  = ipl;
-        y[IQL]  = iql;
+        y[IPL]  = Math::min(Math::max((pref + paux + pdrp) / vdiv, ZERO<RealT>), ipmax);
+        y[IQL]  = Math::min(Math::max((qref + qdrp) / vdiv, -iqmax), iqmax);
         y[IQX]  = iqx;
-        y[IR]   = ir;
-        y[II]   = ii;
-        y[PBR]  = pbr;
-        y[QBR]  = qbr;
+        y[IR]   = ir_;
+        y[II]   = ii_;
+        y[PBR]  = pbranch_;
+        y[QBR]  = qbranch_;
 
-        pref_set_ = this->toSystemBase(vdiv * ipu - paux - pdrp);
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(vdiv * iqu - qdrp);
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
+        ports_.in.template get<Pvd1SignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Pvd1SignalInputs::freqref>().writeValue(ScalarT{freqref_});
+        ports_.in.template get<Pvd1SignalInputs::paux>().writeValue(ScalarT{paux_});
+        ports_.in.template get<Pvd1SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Pvd1SignalInputs::qref>().writeValue(ScalarT{qref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -345,7 +276,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pvd1<scalar_type, index_type>::setSignalIndices()
@@ -356,27 +287,11 @@ namespace GridKit
         const auto PREF    = static_cast<size_t>(Pvd1ExternalVariables::PREF);
         const auto QREF    = static_cast<size_t>(Pvd1ExternalVariables::QREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
+        ws_indices_[FREQ]    = ports_.in.template get<Pvd1SignalInputs::freq>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<Pvd1SignalInputs::freqref>().signalVariableIndex();
+        ws_indices_[PAUX]    = ports_.in.template get<Pvd1SignalInputs::paux>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<Pvd1SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<Pvd1SignalInputs::qref>().signalVariableIndex();
 
         return 0;
       }
@@ -395,32 +310,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[FREQ]    = freq_set_;
-        ws[FREQREF] = freqref_set_;
-        ws[PAUX]    = paux_set_;
-        ws[PREF]    = pref_set_;
-        ws[QREF]    = qref_set_;
-
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pvd1SignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
+        ws[FREQ]    = ports_.in.template get<Pvd1SignalInputs::freq>().readSignal();
+        ws[FREQREF] = ports_.in.template get<Pvd1SignalInputs::freqref>().readSignal();
+        ws[PAUX]    = ports_.in.template get<Pvd1SignalInputs::paux>().readSignal();
+        ws[PREF]    = ports_.in.template get<Pvd1SignalInputs::pref>().readSignal();
+        ws[QREF]    = ports_.in.template get<Pvd1SignalInputs::qref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -578,62 +472,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pvd1<scalar_type, index_type>::RealT Pvd1<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pvd1<scalar_type, index_type>::RealT Pvd1<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Pvd1<scalar_type, index_type>::RealT Pvd1<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -648,8 +487,16 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Pvd1");
         const Model::ParameterReader    reader(data, "Pvd1");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
+        paux_    = initial_values.readReal(InitialValue::paux).value_or(paux_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Pqflag_ = reader.readBool(Params::Pqflag).value_or(Pqflag_);
         Xc_     = reader.readReal(Params::Xc).value_or(Xc_);

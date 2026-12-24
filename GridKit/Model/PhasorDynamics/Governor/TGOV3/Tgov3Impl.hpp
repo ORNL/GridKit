@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the TGOV3 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -137,9 +135,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Tgov3<scalar_type, index_type>::initialize()
@@ -152,8 +150,7 @@ namespace GridKit
         const auto FLOW  = static_cast<size_t>(Tgov3InternalVariables::FLOW);
         const auto PMECH = static_cast<size_t>(Tgov3InternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Tgov3: cannot initialize with invalid configuration\n";
           return 1;
@@ -161,78 +158,27 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT ivalve{ivalve_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT wdb = Math::deadband2(K_ * omega, K_ * dbL_, K_ * dbH_);
+        const ScalarT pv{std::clamp(static_cast<RealT>(pref + paux - wdb), Pmin_, Pmax_)};
+        const ScalarT opening = valveFlow(ivalve);
 
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::ivalve>())
-        {
-          ivalve_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[XLL]   = wdb;
+        y[PV]    = pv;
+        y[P4]    = pv;
+        y[PR]    = pv / opening;
+        y[P6]    = pv;
+        y[FLOW]  = pv;
+        y[PMECH] = pmech_;
 
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT omega  = static_cast<RealT>(omega_set_);
-        const RealT ivalve = static_cast<RealT>(ivalve_set_);
-        const RealT paux   = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(ivalve) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Tgov3: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pv = this->toComponentBase(pmech) / ktotal_;
-
-        ret = pv >= Pmin_ && pv <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov3: initial valve opening is outside the limits\n";
-          return 1;
-        }
-
-        const RealT p4      = pv;
-        const RealT p6      = pv;
-        const RealT flow    = pv;
-        const RealT opening = static_cast<RealT>(valveFlow(static_cast<ScalarT>(ivalve)));
-
-        ret = opening > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Tgov3: initial intercept valve is closed\n";
-          return 1;
-        }
-
-        const RealT pr = flow / opening;
-
-        ret = pr >= ZERO<RealT> && pr <= Prmax_;
-        if (!ret)
-        {
-          Log::error() << "Tgov3: initial reheater pressure is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xll = Math::deadband2(K_ * omega, K_ * dbL_, K_ * dbH_);
-
-        y[XLL]  = xll;
-        y[PV]   = pv;
-        y[P4]   = p4;
-        y[PR]   = pr;
-        y[P6]   = p6;
-        y[FLOW] = flow;
-
-        pref_set_ = this->toSystemBase(pv + xll + T3_ * inverseClamp(ZERO<RealT>, Uc_, Uo_) - paux);
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<Tgov3SignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Tgov3SignalInputs::ivalve>().writeValue(ScalarT{ivalve_});
+        ports_.in.template get<Tgov3SignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<Tgov3SignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -278,7 +224,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Tgov3<scalar_type, index_type>::setSignalIndices()
@@ -288,23 +234,10 @@ namespace GridKit
         const auto PREF   = static_cast<size_t>(Tgov3ExternalVariables::PREF);
         const auto PAUX   = static_cast<size_t>(Tgov3ExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::ivalve>())
-        {
-          ws_indices_[IVALVE] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA]  = ports_.in.template get<Tgov3SignalInputs::speed>().signalVariableIndex();
+        ws_indices_[IVALVE] = ports_.in.template get<Tgov3SignalInputs::ivalve>().signalVariableIndex();
+        ws_indices_[PREF]   = ports_.in.template get<Tgov3SignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]   = ports_.in.template get<Tgov3SignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -322,27 +255,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA]  = omega_set_;
-        ws[IVALVE] = ivalve_set_;
-        ws[PREF]   = pref_set_;
-        ws[PAUX]   = paux_set_;
-
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::ivalve>())
-        {
-          ws[IVALVE] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Tgov3SignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA]  = ports_.in.template get<Tgov3SignalInputs::speed>().readSignal();
+        ws[IVALVE] = ports_.in.template get<Tgov3SignalInputs::ivalve>().readSignal();
+        ws[PREF]   = ports_.in.template get<Tgov3SignalInputs::pref>().readSignal();
+        ws[PAUX]   = ports_.in.template get<Tgov3SignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -430,23 +346,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Tgov3<scalar_type, index_type>::RealT Tgov3<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Evaluate the intercept valve characteristic
        *
        * Sum of five linear segments.
@@ -466,7 +365,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -475,9 +374,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Tgov3<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Tgov3");
+        const Model::InitialValueReader initial_values(data, "Tgov3");
+        const Model::ParameterReader    reader(data, "Tgov3");
+
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ivalve_ = initial_values.readReal(InitialValue::ivalve).value_or(ivalve_);
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_   = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

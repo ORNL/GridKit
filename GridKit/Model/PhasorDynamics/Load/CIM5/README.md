@@ -9,8 +9,9 @@ saturation, and a speed-dependent mechanical torque.
 - A type 2 double-cage rotor is replaced by its exact parallel equivalent, not
   the approximate conversion in the PowerWorld documentation.
 - Saturation opposes $E''$ in phase, as in the equivalent circuit.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and motor reactive power.
+- The state file gives the shunt susceptance `bsh` and the initial `speed`.
+  $B_\mathrm{sh}$ supplies the difference between the initial and motor
+  reactive power.
 - Undervoltage tripping (`Vi`, `Ti`, `Tb`) and motor starting (`Tnom`) are not
   modeled.
 
@@ -199,7 +200,9 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state speed deviation} \\
+  B_\mathrm{sh} &\leftarrow \text{state shunt susceptance on component base}
 \end{aligned}
 ```
 
@@ -209,21 +212,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{init} &\leftarrow -k_\mathrm{base}(V_r I_r + V_i I_i) \\
-  s &\leftarrow \text{smallest root of } V_r I_{\mathrm{m},r} + V_i I_{\mathrm{m},i} = P_\mathrm{init} \text{ with zero flux derivatives} \\
-  \omega &\leftarrow -s \\
-  E'_r, E'_i, E_{\mathrm{k},r}, E_{\mathrm{k},i}, I_{\mathrm{m},r}, I_{\mathrm{m},i} &\leftarrow \text{steady-state solution at } s \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[V_i I_{\mathrm{m},r} - V_r I_{\mathrm{m},i} + k_\mathrm{base}(V_i I_r - V_r I_i)\right] \\
-  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{(1 + \omega)^D}
+  a &\leftarrow \tau_2\omega \\
+  I_{\mathrm{m},i} &\leftarrow -B_\mathrm{sh}V_r - k_\mathrm{base}I_i \\
+  I_{\mathrm{m},r} &\leftarrow B_\mathrm{sh}V_i - k_\mathrm{base}I_r \\
+  E''_i &\leftarrow V_i - R_\mathrm{a}I_{\mathrm{m},i} - X'' I_{\mathrm{m},r} \\
+  n_i &\leftarrow E''_i + c_1\Delta X' I_{\mathrm{m},r} \\
+  E''_r &\leftarrow V_r - R_\mathrm{a}I_{\mathrm{m},r} + X'' I_{\mathrm{m},i} \\
+  n_r &\leftarrow E''_r - c_1\Delta X' I_{\mathrm{m},i} \\
+  E_{\mathrm{k},i} &\leftarrow \dfrac{n_i + c_1 a n_r}{1 + c_1^2 a^2} \\
+  E_{\mathrm{k},r} &\leftarrow \dfrac{n_r - c_1 a n_i}{1 + c_1^2 a^2} \\
+  E'_i &\leftarrow E_{\mathrm{k},i} - a E_{\mathrm{k},r} - \Delta X' I_{\mathrm{m},r} \\
+  E'_r &\leftarrow E_{\mathrm{k},r} + a E_{\mathrm{k},i} + \Delta X' I_{\mathrm{m},i} \\
+  T_\mathrm{e} &\leftarrow E''_r I_{\mathrm{m},r} + E''_i I_{\mathrm{m},i} \\
+  T_\mathrm{load} &\leftarrow \dfrac{T_\mathrm{e}}{(1 + \omega)^{D}}
 \end{aligned}
 ```
-
-Initialization rejects an active power at or below the no-load loss or above
-the pull-out power.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

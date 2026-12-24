@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the WT1T configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -135,9 +133,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt1t<scalar_type, index_type>::initialize()
@@ -147,8 +145,7 @@ namespace GridKit
         const auto OMEGAG = static_cast<size_t>(Wt1tInternalVariables::OMEGAG);
         const auto DELTAG = static_cast<size_t>(Wt1tInternalVariables::DELTAG);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt1t: cannot initialize with invalid configuration\n";
           return 1;
@@ -156,49 +153,25 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT omegag = static_cast<RealT>(y[OMEGAG]);
+        const ScalarT omegag{speedg_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        speed_              = static_cast<RealT>(omegag);
+        const ScalarT tload = (pelec + damping_ * omegag) / (ONE<RealT> + omegag);
 
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(omegag) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Wt1t: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = omegag > -ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt1t: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        speed_             = omegag;
-        const RealT omegat = omegag;
-        const RealT pload  = pelec + damping_ * omegag;
-        const RealT tload  = pload / (ONE<RealT> + omegag);
-        RealT       twist  = ZERO<RealT>;
+        ScalarT twist{ZERO<RealT>};
         if (Kshaft_ > ZERO<RealT>)
         {
           twist = two_mass_ * TWO<RealT> * std::numbers::pi_v<RealT> * freq_system_base_ * tload / Kshaft_;
         }
-        const RealT deltag = ZERO<RealT>;
 
-        y[OMEGAT] = omegat;
+        y[OMEGAT] = speedt_;
         y[TWIST]  = twist;
-        y[DELTAG] = deltag;
+        y[OMEGAG] = speedg_;
+        y[DELTAG] = ZERO<RealT>;
 
-        pmech_set_ = this->toSystemBase(pload);
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pmech>())
-        {
-          port.writeValue(pmech_set_);
-        }
+        ports_.in.template get<Wt1tSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+        ports_.in.template get<Wt1tSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -242,7 +215,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt1t<scalar_type, index_type>::setSignalIndices()
@@ -250,15 +223,8 @@ namespace GridKit
         const auto PMECH = static_cast<size_t>(Wt1tExternalVariables::PMECH);
         const auto PELEC = static_cast<size_t>(Wt1tExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pmech>())
-        {
-          ws_indices_[PMECH] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[PMECH] = ports_.in.template get<Wt1tSignalInputs::pmech>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Wt1tSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -274,17 +240,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PMECH] = pmech_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pmech>())
-        {
-          ws[PMECH] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt1tSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[PMECH] = ports_.in.template get<Wt1tSignalInputs::pmech>().readSignal();
+        ws[PELEC] = ports_.in.template get<Wt1tSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -360,7 +317,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -369,9 +326,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wt1t<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wt1t");
+        const Model::InitialValueReader initial_values(data, "Wt1t");
+        const Model::ParameterReader    reader(data, "Wt1t");
+
+        speedt_ = initial_values.readReal(InitialValue::speedt).value_or(speedt_);
+        speedg_ = initial_values.readReal(InitialValue::speedg).value_or(speedg_);
+        pmech_  = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         // A missing rating leaves the zero component base that verify() rejects
         if (const auto rating = reader.readReal(Params::Trate))

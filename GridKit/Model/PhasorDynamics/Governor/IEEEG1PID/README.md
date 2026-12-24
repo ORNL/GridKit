@@ -99,15 +99,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|-------------------------------------------------
-`speed`   | Input  | Known   | High-pressure machine speed deviation
-`pelec`   | Input  | Known   | High-pressure machine electrical power; required
-`peleclp` | Input  | Known   | Low-pressure machine electrical power
-`pref`    | Input  | Unknown | Speed-load reference
-`paux`    | Input  | Known   | Auxiliary power input
-`pmech`   | Output | Known   | High-pressure mechanical power output; required
-`pmechlp` | Output | Known   | Low-pressure mechanical power output
+Name      | Port   | Init  | Description
+----------|--------|-------|-------------------------------------------------
+`speed`   | Input  | Known | High-pressure machine speed deviation
+`pelec`   | Input  | Known | High-pressure machine electrical power; required
+`peleclp` | Input  | Known | Low-pressure machine electrical power
+`pref`    | Input  | Known | Speed-load reference
+`paux`    | Input  | Known | Auxiliary power input
+`pmech`   | Output | Known | High-pressure mechanical power output; required
+`pmechlp` | Output | Known | Low-pressure mechanical power output
 
 ## Model Variables
 
@@ -197,12 +197,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{high-pressure mechanical power} \\
-  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{low-pressure mechanical power} \\
-  \omega &\leftarrow \text{high-pressure machine speed deviation or 0} \\
-  P_\mathrm{e}^\mathrm{HP} &\leftarrow \text{high-pressure machine electrical power} \\
-  P_\mathrm{e}^\mathrm{LP} &\leftarrow \text{low-pressure machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m}^\mathrm{HP} &\leftarrow \text{state high-pressure mechanical power} \\
+  P_\mathrm{m}^\mathrm{LP} &\leftarrow \text{state low-pressure mechanical power} \\
+  \omega &\leftarrow \text{state high-pressure machine speed deviation} \\
+  P_\mathrm{e}^\mathrm{HP} &\leftarrow \text{state high-pressure machine electrical power on system base} \\
+  P_\mathrm{e}^\mathrm{LP} &\leftarrow \text{state low-pressure machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state speed-load reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -212,37 +213,22 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{K_\omega}\text{deadband2}(K_\omega\omega;\, K_\omega D_\mathrm{L}, K_\omega D_\mathrm{H}) \\
+  x_R &\leftarrow R k_\mathrm{base}(P_\mathrm{e}^\mathrm{HP} + P_\mathrm{e}^\mathrm{LP}) \\
+  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - x_R - \omega_\mathrm{db} \\
+  x_D &\leftarrow e \\
   P_\mathrm{H} &\leftarrow k_\mathrm{base}P_\mathrm{m}^\mathrm{HP} + P_\mathrm{l}^\mathrm{HP} \\
   P_\mathrm{L} &\leftarrow k_\mathrm{base}P_\mathrm{m}^\mathrm{LP} + P_\mathrm{l}^\mathrm{LP} \\
   P_5 &\leftarrow P_\mathrm{H} + P_\mathrm{L} \\
+  P_6 &\leftarrow P_5 \\
+  P_7 &\leftarrow P_6 \\
+  P_8 &\leftarrow P_7 \\
   K_\mathrm{H} &\leftarrow \dfrac{P_\mathrm{H}}{K_\mathrm{HP}P_5} \\
   K_\mathrm{L} &\leftarrow \begin{cases} \dfrac{P_\mathrm{L}}{K_\mathrm{LP}P_5} & K_\mathrm{LP} > 0 \\ 0 & \text{otherwise} \end{cases} \\
-  P_6 &\leftarrow P_5 \\
-  P_7 &\leftarrow P_5 \\
-  P_8 &\leftarrow P_5 \\
   P_\mathrm{v} &\leftarrow \dfrac{P_5}{P_\mathrm{throt}} \\
-  u_\mathrm{cv} &\leftarrow P_\mathrm{v} + T_\mathrm{cv}\,\text{clamp}^{-1}(0;\, U_\mathrm{c}, U_\mathrm{o}) \\
-  x_\mathrm{I} &\leftarrow \begin{cases} u_\mathrm{cv} & K_i > 0 \\ 0 & K_i = 0 \end{cases} \\
-  e &\leftarrow \begin{cases} 0 & K_i > 0 \\ \dfrac{u_\mathrm{cv}}{K_p} & K_i = 0 \end{cases} \\
-  x_D &\leftarrow e \\
-  x_R &\leftarrow R k_\mathrm{base}(P_\mathrm{e}^\mathrm{HP} + P_\mathrm{e}^\mathrm{LP}) \\
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{K_\omega}\text{deadband2}(K_\omega\omega;\, K_\omega D_\mathrm{L}, K_\omega D_\mathrm{H})
+  x_\mathrm{I} &\leftarrow \begin{cases} P_\mathrm{v} & K_i > 0 \\ 0 & K_i = 0 \end{cases}
 \end{aligned}
 ```
-
-Initialization rejects $P_5 \le 0$ and $P_\mathrm{v}$ outside $[P^{\min},
-P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[e + x_R + \omega_\mathrm{db}\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

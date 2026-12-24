@@ -119,15 +119,19 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         /// Limit the controller integrator while the valve is at its limit.
         __attribute__((always_inline)) inline ScalarT limitIntegral(ScalarT x, ScalarT f, ScalarT valve) const;
 
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT pmechlp_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT peleclp_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         RealT Droop_{static_cast<RealT>(0.05)};
         RealT Tdc_{static_cast<RealT>(0.5)};
         RealT Kp_{static_cast<RealT>(10.0)};
@@ -168,13 +172,6 @@ namespace GridKit
         RealT losslp_{ZERO<RealT>};
         RealT khinit_{ZERO<RealT>};
         RealT klinit_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT peleclp_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

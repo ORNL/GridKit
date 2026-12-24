@@ -166,8 +166,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  u_1 &\leftarrow \text{first stabilizer input} \\
-  u_2 &\leftarrow \text{second stabilizer input or 0}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  u_1 &\leftarrow \text{state first stabilizer input} \\
+  u_2 &\leftarrow \text{state second stabilizer input}
 \end{aligned}
 ```
 
@@ -177,20 +178,19 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{TO} &\leftarrow E_C \\
   x_1 &\leftarrow u_1 \\
   x_2 &\leftarrow u_2 \\
-  x_3 &\leftarrow K_1 x_1 + K_2 x_2 \\
-  x_4 &\leftarrow K_W(1 - s_W) x_3 \\
-  x_5 &\leftarrow x_4 \\
-  x_6 &\leftarrow x_4 \\
-  V_\mathrm{ss} &\leftarrow c_\mathrm{U} c_\mathrm{L}\,\text{clamp}(x_6;\, L_S^{\min}, L_S^{\max})
+  v_0 &\leftarrow K_1 x_1 + K_2 x_2 \\
+  x_3 &\leftarrow v_0 \\
+  v_1 &\leftarrow K_W(v_0 - s_W x_3) \\
+  x_4 &\leftarrow v_1 \\
+  v_2 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_2 \\
+  v_3 &\leftarrow x_5 \\
+  x_6 &\leftarrow v_3 \\
+  V_\mathrm{TO} &\leftarrow E_C
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

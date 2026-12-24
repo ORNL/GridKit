@@ -128,6 +128,7 @@ namespace GridKit
         paux,   ///< Auxiliary pressure signal
         pref,   ///< Active-power reference
         pmwset, ///< Outer loop power setpoint
+        pgas,   ///< Gas turbine power on component base
       };
 
       /**
@@ -257,6 +258,7 @@ namespace GridKit
               {UccpssInitialValues::paux, "p.u.", "Auxiliary pressure signal"},
               {UccpssInitialValues::pref, "p.u.", "Active-power reference"},
               {UccpssInitialValues::pmwset, "p.u.", "Outer loop power setpoint"},
+              {UccpssInitialValues::pgas, "p.u.", "Gas turbine power on component base"},
           }},
       };
 

@@ -125,13 +125,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
         /// Apply the blade servo deadband in percent of stroke.
         static __attribute__((always_inline)) inline ScalarT strokeDeadband(ScalarT error, RealT width);
 
@@ -144,6 +137,13 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT gate_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT freq_{ONE<RealT>};
+        RealT pelec_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
         IdxT  fd_{0};
         RealT re_{static_cast<RealT>(0.05)};
         RealT rg_{static_cast<RealT>(0.05)};
@@ -222,13 +222,6 @@ namespace GridKit
         RealT flow7_{ZERO<RealT>};
         RealT flow8_{ZERO<RealT>};
         RealT flow9_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT freq_set_{ONE<RealT>};
-        ScalarT pelec_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

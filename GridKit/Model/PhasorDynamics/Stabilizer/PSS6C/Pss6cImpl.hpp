@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the PSS6C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -134,9 +132,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Pss6c<scalar_type, index_type>::initialize()
@@ -153,8 +151,7 @@ namespace GridKit
         const auto X10 = static_cast<size_t>(Pss6cInternalVariables::X10);
         const auto VSS = static_cast<size_t>(Pss6cInternalVariables::VSS);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Pss6c: cannot initialize with invalid configuration\n";
           return 1;
@@ -162,52 +159,29 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT omega{speed_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
 
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT c1 = Math::clamp(pelec, Vsi1min_, Vsi1max_);
+        const ScalarT c2 = Math::clamp(omega, Vsi2min_, Vsi2max_);
+        const ScalarT x3 = Ks2_ * c2;
+        const ScalarT x4 = Ks1_ * c1;
+        const ScalarT v1 = c1 - x4;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT pelec = this->toComponentBase(static_cast<RealT>(pelec_set_));
-
-        ret = std::isfinite(omega) && std::isfinite(pelec);
-        if (!ret)
-        {
-          Log::error() << "Pss6c: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT c1  = Math::clamp(pelec, Vsi1min_, Vsi1max_);
-        const RealT c2  = Math::clamp(omega, Vsi2min_, Vsi2max_);
-        const RealT x2  = c1;
-        const RealT x3  = Ks2_ * c2;
-        const RealT x4  = Ks1_ * x2;
-        const RealT x5  = x3;
-        const RealT x1  = x2 - x4;
-        const RealT x6  = ZERO<RealT>;
-        const RealT x7  = ZERO<RealT>;
-        const RealT x8  = ZERO<RealT>;
-        const RealT x9  = ZERO<RealT>;
-        const RealT x10 = pelec;
-        const RealT gp  = ONE<RealT> + pss_on_ * (Math::above(x10, Pon_) - ONE<RealT>);
-        const RealT vss = gp * Math::clamp(ZERO<RealT>, VSTmin_, VSTmax_);
-
-        y[X1]  = x1;
-        y[X2]  = x2;
+        y[X1]  = v1;
+        y[X2]  = c1;
         y[X3]  = x3;
         y[X4]  = x4;
-        y[X5]  = x5;
-        y[X6]  = x6;
-        y[X7]  = x7;
-        y[X8]  = x8;
-        y[X9]  = x9;
-        y[X10] = x10;
-        y[VSS] = vss;
+        y[X5]  = x3;
+        y[X6]  = ZERO<RealT>;
+        y[X7]  = ZERO<RealT>;
+        y[X8]  = ZERO<RealT>;
+        y[X9]  = ZERO<RealT>;
+        y[X10] = pelec;
+        y[VSS] = output_;
+
+        ports_.in.template get<Pss6cSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Pss6cSignalInputs::pelec>().writeValue(ScalarT{pelec_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -263,7 +237,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Pss6c<scalar_type, index_type>::setSignalIndices()
@@ -271,15 +245,8 @@ namespace GridKit
         const auto OMEGA = static_cast<size_t>(Pss6cExternalVariables::OMEGA);
         const auto PELEC = static_cast<size_t>(Pss6cExternalVariables::PELEC);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Pss6cSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PELEC] = ports_.in.template get<Pss6cSignalInputs::pelec>().signalVariableIndex();
 
         return 0;
       }
@@ -295,17 +262,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PELEC] = pelec_set_;
-
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Pss6cSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Pss6cSignalInputs::speed>().readSignal();
+        ws[PELEC] = ports_.in.template get<Pss6cSignalInputs::pelec>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -410,7 +368,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -419,9 +377,15 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Pss6c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Pss6c");
+        const Model::InitialValueReader initial_values(data, "Pss6c");
+        const Model::ParameterReader    reader(data, "Pss6c");
+
+        output_ = initial_values.readReal(InitialValue::output).value_or(output_);
+        speed_  = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
 
         mva_             = reader.readReal(Params::mva).value_or(mva_);
         Ks1_             = reader.readReal(Params::Ks1).value_or(Ks1_);

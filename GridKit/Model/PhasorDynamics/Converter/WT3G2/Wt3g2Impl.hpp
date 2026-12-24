@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -123,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the WT3G2 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -156,9 +153,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wt3g2<scalar_type, index_type>::initialize()
@@ -174,8 +171,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(Wt3g2InternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(Wt3g2InternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wt3g2: cannot initialize with invalid configuration\n";
           return 1;
@@ -183,74 +179,31 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT vr = Vr();
+        const ScalarT vi = Vi();
+        const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+        const ScalarT pbr{pbranch_};
+        const ScalarT eqcmd{eqcmd_};
 
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
+        ScalarT iqx{ZERO<RealT>};
+        if (ec > VHVRCR_)
         {
-          Log::error() << "Wt3g2: initial values must be finite\n";
-          return 1;
+          iqx = CurHVRCR_;
         }
 
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wt3g2: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = ec >= VA1_ && ec < VHVRCR_;
-        if (!ret)
-        {
-          Log::error() << "Wt3g2: initial terminal voltage must be at least 0.8 and below VHVRCR\n";
-          return 1;
-        }
-
-        const RealT pbr   = vr * ir + vi * ii;
-        const RealT qbr   = vi * ir - vr * ii;
-        const RealT vm    = ec;
-        const RealT delta = std::atan2(vi, vr);
-        const RealT xpll  = ZERO<RealT>;
-        const RealT ip    = this->toComponentBase(pbr / ec) / Math::linseg(ec, VA0_, VA1_, ONE<RealT>);
-        const RealT il    = Math::linseg(vm, VLVPL1_, VLVPL2_, GLVPL_) + KL_ * Math::ramp(vm - VLVPL2_);
-
-        ret = lvpl_on_ == ZERO<RealT> || ip < il;
-        if (!ret)
-        {
-          Log::error() << "Wt3g2: initial active current exceeds the low-voltage power logic limit\n";
-          return 1;
-        }
-
-        const RealT fp  = inverseMin(ZERO<RealT>, (il - ip) / TIME_CONSTANT_MINIMUM, lvpl_on_);
-        const RealT iqx = bisect(ZERO<RealT>, CurHVRCR_, [this, ec](RealT x)
-                                 { return x - Math::clamp(x + ec - VHVRCR_, ZERO<RealT>, CurHVRCR_); });
-        const RealT eq  = ec + Xeq_ * (this->toComponentBase(qbr / ec) + iqx);
-
-        y[EQ]    = eq;
-        y[IP]    = ip;
-        y[VM]    = vm;
-        y[XPLL]  = xpll;
-        y[DELTA] = delta;
+        y[EQ]    = eqcmd;
+        y[IP]    = this->toComponentBase(pbr / ec) / Math::linseg(ec, VA0_, VA1_, ONE<RealT>);
+        y[VM]    = ec;
+        y[XPLL]  = ZERO<RealT>;
+        y[DELTA] = std::atan2(vi, vr);
         y[IQX]   = iqx;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        eqcmd_set_ = eq;
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::eqcmd>())
-        {
-          port.writeValue(eqcmd_set_);
-        }
-        ipcmd_set_ = this->toSystemBase(ip + Tipcmd_ * fp);
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::ipcmd>())
-        {
-          port.writeValue(ipcmd_set_);
-        }
+        ports_.in.template get<Wt3g2SignalInputs::eqcmd>().writeValue(ScalarT{eqcmd_});
+        ports_.in.template get<Wt3g2SignalInputs::ipcmd>().writeValue(ScalarT{ipcmd_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -296,7 +249,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wt3g2<scalar_type, index_type>::setSignalIndices()
@@ -304,15 +257,8 @@ namespace GridKit
         const auto EQCMD = static_cast<size_t>(Wt3g2ExternalVariables::EQCMD);
         const auto IPCMD = static_cast<size_t>(Wt3g2ExternalVariables::IPCMD);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::eqcmd>())
-        {
-          ws_indices_[EQCMD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::ipcmd>())
-        {
-          ws_indices_[IPCMD] = port.signalVariableIndex();
-        }
+        ws_indices_[EQCMD] = ports_.in.template get<Wt3g2SignalInputs::eqcmd>().signalVariableIndex();
+        ws_indices_[IPCMD] = ports_.in.template get<Wt3g2SignalInputs::ipcmd>().signalVariableIndex();
 
         return 0;
       }
@@ -328,17 +274,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[EQCMD] = eqcmd_set_;
-        ws[IPCMD] = ipcmd_set_;
-
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::eqcmd>())
-        {
-          ws[EQCMD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Wt3g2SignalInputs::ipcmd>())
-        {
-          ws[IPCMD] = port.readSignal();
-        }
+        ws[EQCMD] = ports_.in.template get<Wt3g2SignalInputs::eqcmd>().readSignal();
+        ws[IPCMD] = ports_.in.template get<Wt3g2SignalInputs::ipcmd>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -500,79 +437,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Wt3g2<scalar_type, index_type>::RealT Wt3g2<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt3g2<scalar_type, index_type>::RealT Wt3g2<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wt3g2<scalar_type, index_type>::RealT Wt3g2<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -587,8 +452,13 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Wt3g2");
         const Model::ParameterReader    reader(data, "Wt3g2");
 
-        ir_       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        eqcmd_   = initial_values.readReal(InitialValue::eqcmd).value_or(eqcmd_);
+        ipcmd_   = initial_values.readReal(InitialValue::ipcmd).value_or(ipcmd_);
+
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         Tiqcmd_   = reader.readNonNegative(Params::Tiqcmd).value_or(Tiqcmd_);
         Tipcmd_   = reader.readNonNegative(Params::Tipcmd).value_or(Tipcmd_);

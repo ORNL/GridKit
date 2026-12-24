@@ -7,9 +7,9 @@ current limits, and a fault-current limit.
 
 ## Notes
 
-- `QVflag` selects the initial reactive-power reference only: zero when set,
-  the initial reactive power otherwise. Both `vref` and `qref` act in either
-  mode.
+- `QVflag` is not used. In PowerWorld it only selects the initial `qref`: zero
+  when set, the initial reactive power otherwise. Both `vref` and `qref` act in
+  either mode.
 - `VdrpFlag` acts only with `QVflag` set.
 - The limits of the angle, the voltage integrator, and the angle limits are
   approached through a 1 ms lag.
@@ -110,18 +110,18 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|---------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`wref`    | Input  | Known   | Frequency reference, absolute per unit
-`pref`    | Input  | Unknown | Active-power reference
-`vref`    | Input  | Unknown | Voltage-control reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`speed`   | Output | Known   | Internal frequency deviation
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|---------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`wref`    | Input  | Known | Frequency reference, absolute per unit
+`pref`    | Input  | Known | Active-power reference
+`vref`    | Input  | Known | Voltage-control reference
+`qref`    | Input  | Known | Reactive-power reference
+`speed`   | Output | Known | Internal frequency deviation
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -257,8 +257,14 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  \omega_\mathrm{ref} &\leftarrow \text{frequency reference, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state internal frequency deviation} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state frequency reference, absolute per unit} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base}
 \end{aligned}
 ```
 
@@ -268,51 +274,33 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   P_M &\leftarrow k_\mathrm{base} P^\mathrm{br} \\
   Q_M &\leftarrow k_\mathrm{base} Q^\mathrm{br} \\
   V_M &\leftarrow E_C \\
-  I_{dM} &\leftarrow \dfrac{P_M}{E_C} \\
-  I_{qM} &\leftarrow \dfrac{Q_M}{E_C} \\
-  I_\mathrm{rem} &\leftarrow \sqrt{\text{max}\left(I_\mathrm{ss}^2 - I_\mathrm{pr}^2, 0\right)} \\
-  I_d^{\max} &\leftarrow I_\mathrm{rem} + s_\mathrm{PQ}(I_F - I_\mathrm{rem}) \\
-  I_q^{\max} &\leftarrow I_F + s_\mathrm{PQ}(I_\mathrm{rem} - I_F) \\
-  E^{\min} &\leftarrow \sqrt{(V_M - I_q^{\max} X_e)^2 + (I_{dM} X_e)^2} \\
-  E^{\max} &\leftarrow \sqrt{(V_M + I_q^{\max} X_e)^2 + (I_{dM} X_e)^2} \\
-  I_r^\mathrm{u}, I_i^\mathrm{u} &\leftarrow \text{root of the } I_r, I_i \text{ equations} \\
-  E_r &\leftarrow V_r + R_e I_r^\mathrm{u} - X_e I_i^\mathrm{u} \\
+  I_i^\mathrm{u} &\leftarrow k_\mathrm{base}I_i \\
+  I_r^\mathrm{u} &\leftarrow k_\mathrm{base}I_r \\
   E_i &\leftarrow V_i + X_e I_r^\mathrm{u} + R_e I_i^\mathrm{u} \\
+  E_r &\leftarrow V_r + R_e I_r^\mathrm{u} - X_e I_i^\mathrm{u} \\
   E &\leftarrow \sqrt{E_r^2 + E_i^2} \\
-  x_E &\leftarrow \text{root of the } E \text{ equation} \\
-  \delta_\mathrm{PLL} &\leftarrow \text{atan2}(V_i, V_r) \\
+  x_E &\leftarrow E \\
   \delta_\mathrm{IT} &\leftarrow \text{atan2}(E_i V_r - E_r V_i, E_r V_r + E_i V_i) \\
   \omega_\mathrm{PLL} &\leftarrow 0 \\
-  \omega &\leftarrow 0 \\
   x_D &\leftarrow 0 \\
-  x_\mathrm{PLL} &\leftarrow \dfrac{1}{\omega_0}\text{clamp}^{-1}(0;\, \omega_0\omega_\mathrm{PLL}^{\min}, \omega_0\omega_\mathrm{PLL}^{\max}) \\
-  P_D &\leftarrow \dfrac{1}{m_p}(1 - \omega_\mathrm{ref}) \\
-  \delta_\mathrm{IT}^{\max} &\leftarrow \text{root of } \dot\delta_\mathrm{IT}^{\max} = 0 \\
-  \delta_\mathrm{IT}^{\min} &\leftarrow \text{root of } \dot\delta_\mathrm{IT}^{\min} = 0
+  x_\mathrm{PLL} &\leftarrow 0 \\
+  \omega_D^\mathrm{in} &\leftarrow \omega + s_\omega(\omega_\mathrm{PLL} - \omega) \\
+  P_D &\leftarrow \dfrac{1}{m_p}(1 + \omega_D^\mathrm{in} - \omega_\mathrm{ref}) \\
+  \delta_\mathrm{IT}^{\max} &\leftarrow \delta^{\max} \\
+  \delta_\mathrm{IT}^{\min} &\leftarrow -\delta^{\max} \\
+  \delta_\mathrm{PLL} &\leftarrow \text{atan2}(V_i, V_r) \\
+  I_{dM} &\leftarrow k_\mathrm{base}(I_r\cos\delta_\mathrm{PLL} + I_i\sin\delta_\mathrm{PLL}) \\
+  I_{qM} &\leftarrow k_\mathrm{base}(I_r\sin\delta_\mathrm{PLL} - I_i\cos\delta_\mathrm{PLL}) \\
+  I_\mathrm{pr} &\leftarrow \text{clamp}\left(I_{qM} + s_\mathrm{PQ}(I_{dM} - I_{qM});\, -I_\mathrm{ss}, I_\mathrm{ss}\right) \\
+  I_\mathrm{rem} &\leftarrow \sqrt{\text{max}\left(I_\mathrm{ss}^2 - I_\mathrm{pr}^2, 0\right)} \\
+  I_q^{\max} &\leftarrow I_F + s_\mathrm{PQ}(I_\mathrm{rem} - I_F) \\
+  E^{\min} &\leftarrow \sqrt{(V_M - I_q^{\max} X_e)^2 + (I_{dM} X_e)^2} \\
+  E^{\max} &\leftarrow \sqrt{(V_M + I_q^{\max} X_e)^2 + (I_{dM} X_e)^2}
 \end{aligned}
 ```
-
-Initialization rejects $I_{dM}$, $I_{qM}$, $E$, $x_E$, $\delta_\mathrm{IT}$, or
-the terminal current outside its limits, and an angle or $x_E$ closer than
-$10^{-3}$ to a limit.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(P_M + s_F P_D) \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{1 - s_\mathrm{QV}}{k_\mathrm{base}} Q_M \\
-  V_\mathrm{ref} &\leftarrow V_M - m_q\left[k_\mathrm{base} Q^\mathrm{ref} - Q_M - s_D(I_{qM} - Q_M)\right]
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

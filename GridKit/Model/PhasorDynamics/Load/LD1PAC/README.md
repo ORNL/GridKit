@@ -9,9 +9,10 @@ motors, the configuration that data sets select by a stall delay of 9999 s.
 - `Tstall` must be at least 9999. Stalling after a delay and restarting
   (`Vstall`, `Frst`, `Vrst`, `Trst`) need timers and are not modeled. Motors A
   and B of Fig. 1 differ only after a stall and are one motor here.
-- Below $V_\mathrm{sb}$ the motor is on the stall curve and returns to the
-  running curve when the voltage recovers, as the page specifies before the
-  stall timer expires.
+- The motor is on the stall curve while the running curve needs more power than
+  the stall curve gives, and returns to the running curve when the voltage
+  recovers, as the page specifies before the stall timer expires. The page
+  finds the voltage of this transition by iteration.
 - `Vc1on` and `Vc2on` must equal `Vc1off` and `Vc2off`. A contactor that closes
   at a higher voltage than it opens needs memory.
 - `fuvr` must be 0. The undervoltage relays (`uvtr1`, `uvtr2`, `ttr1`, `ttr2`)
@@ -86,6 +87,7 @@ Omitted parameters default to the typical value.
   V_\mathrm{c1on} = V_\mathrm{c1off},\; V_\mathrm{c2on} &= V_\mathrm{c2off} \\
   T_\mathrm{th} &> 0 \\
   0 < \theta_1 &< \theta_2 \\
+  0 < V_\mathrm{brk}^\ast &< 1 \\
   f_\mathrm{uvr} &= 0
 \end{aligned}
 ```
@@ -98,7 +100,9 @@ warning. Every other condition is a configuration error.
 ```math
 \begin{aligned}
   G_\mathrm{stall} &= \dfrac{R_\mathrm{stall}}{R_\mathrm{stall}^2 + X_\mathrm{stall}^2} \\
-  B_\mathrm{stall} &= \dfrac{X_\mathrm{stall}}{R_\mathrm{stall}^2 + X_\mathrm{stall}^2}
+  B_\mathrm{stall} &= \dfrac{X_\mathrm{stall}}{R_\mathrm{stall}^2 + X_\mathrm{stall}^2} \\
+  V_\mathrm{brk}^\ast &= \begin{cases} V_\mathrm{brk} & S^\mathrm{base} \ge 0 \\
+  V_\mathrm{brk}\left[1 + L_\mathrm{fadj}(|S^\mathrm{base}| - 1)\right] & S^\mathrm{base} < 0 \end{cases}
 \end{aligned}
 ```
 
@@ -144,7 +148,7 @@ $f$    | [p.u.] | Bus frequency, absolute per unit      | Signal port `freq`
 
 ## Model Equations
 
-Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../CommonMath.md#linear-segment), [`ramp`](../../../../CommonMath.md#ramp).
+Functions: [`above`](../../../../CommonMath.md#above), [`linseg`](../../../../CommonMath.md#linear-segment), [`ramp`](../../../../CommonMath.md#ramp).
 
 ```math
 \begin{aligned}
@@ -153,7 +157,7 @@ Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../Co
   V_\mathrm{dn} &= \text{ramp}(V_\mathrm{brk}^\ast - V_\mathrm{f}) \\
   P_\mathrm{run} &= (P_0 + K_{P1} V_\mathrm{up}^{N_{P1}} + K_{P2} V_\mathrm{dn}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
   Q_\mathrm{run} &= (Q_0 + K_{Q1} V_\mathrm{up}^{N_{Q1}} + K_{Q2} V_\mathrm{dn}^{N_{Q2}})(1 + K_\mathrm{qf}f_\Delta) \\
-  s_\mathrm{st} &= \text{below}(V_\mathrm{f};\, V_\mathrm{sb}) \\
+  s_\mathrm{st} &= \text{above}(P_\mathrm{run};\, G_\mathrm{stall} V_\mathrm{f}^2) \\
   G_\mathrm{m} &= (1 - s_\mathrm{st})\dfrac{P_\mathrm{run}}{V_\mathrm{f}^2} + s_\mathrm{st} G_\mathrm{stall} \\
   B_\mathrm{m} &= (1 - s_\mathrm{st})\dfrac{Q_\mathrm{run}}{V_\mathrm{f}^2} + s_\mathrm{st} B_\mathrm{stall} \\
   K_\mathrm{con} &= \text{linseg}(V_\mathrm{f};\, V_\mathrm{c2off}, V_\mathrm{c1off}, 1) \\
@@ -200,8 +204,8 @@ Functions: [`below`](../../../../CommonMath.md#below), [`linseg`](../../../../Co
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -212,28 +216,25 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{init} &\leftarrow -(V_r I_r + V_i I_i) \\
-  L_\mathrm{F} &\leftarrow \begin{cases} 1 & S^\mathrm{base} \ge 0 \\ |S^\mathrm{base}| & S^\mathrm{base} < 0 \end{cases} \\
-  k_\mathrm{base} &\leftarrow \begin{cases} S^\mathrm{sys} / S^\mathrm{base} & S^\mathrm{base} > 0 \\ L_\mathrm{F} / P_\mathrm{init} & S^\mathrm{base} \le 0 \end{cases} \\
-  V_\mathrm{brk}^\ast &\leftarrow V_\mathrm{brk}\left[1 + L_\mathrm{fadj}(L_\mathrm{F} - 1)\right] \\
+  k_\mathrm{base} &\leftarrow \begin{cases} S^\mathrm{sys} / S^\mathrm{base} & S^\mathrm{base} > 0 \\ 1 / P_\mathrm{init} & S^\mathrm{base} = 0 \\ |S^\mathrm{base}| / P_\mathrm{init} & S^\mathrm{base} < 0 \end{cases} \\
   V_\mathrm{f} &\leftarrow E_C \\
   f_\Delta &\leftarrow f - 1 \\
-  P_\mathrm{m} &\leftarrow \text{running power of the } I_r \text{ equation}, P_\mathrm{run} \\
-  P_0 &\leftarrow \dfrac{P_\mathrm{m}}{1 + K_\mathrm{pf}f_\Delta} - K_{P1} V_\mathrm{up}^{N_{P1}} - K_{P2} V_\mathrm{dn}^{N_{P2}} \\
+  P_\mathrm{m} &\leftarrow k_\mathrm{base}P_\mathrm{init} \\
   Q_0 &\leftarrow \dfrac{\sqrt{1 - p_\mathrm{f}^2}}{p_\mathrm{f}}P_\mathrm{m} - K_{Q1}(1 - V_\mathrm{brk}^\ast)^{N_{Q1}} \\
-  V_\mathrm{sb} &\leftarrow \text{root of } G_\mathrm{stall}V^2 = P_0 + K_{P2}(V_\mathrm{brk}^\ast - V)^{N_{P2}} \\
+  V_\mathrm{dn} &\leftarrow \text{ramp}(V_\mathrm{brk}^\ast - V_\mathrm{f}) \\
+  V_\mathrm{up} &\leftarrow \text{ramp}(V_\mathrm{f} - V_\mathrm{brk}^\ast) \\
+  Q_\mathrm{run} &\leftarrow (Q_0 + K_{Q1} V_\mathrm{up}^{N_{Q1}} + K_{Q2} V_\mathrm{dn}^{N_{Q2}})(1 + K_\mathrm{qf}f_\Delta) \\
+  P_0 &\leftarrow \dfrac{P_\mathrm{m}}{1 + K_\mathrm{pf}f_\Delta} - K_{P1} V_\mathrm{up}^{N_{P1}} - K_{P2} V_\mathrm{dn}^{N_{P2}} \\
+  P_\mathrm{run} &\leftarrow (P_0 + K_{P1} V_\mathrm{up}^{N_{P1}} + K_{P2} V_\mathrm{dn}^{N_{P2}})(1 + K_\mathrm{pf}f_\Delta) \\
+  s_\mathrm{st} &\leftarrow \text{above}(P_\mathrm{run};\, G_\mathrm{stall} V_\mathrm{f}^2) \\
+  B_\mathrm{m} &\leftarrow (1 - s_\mathrm{st})\dfrac{Q_\mathrm{run}}{V_\mathrm{f}^2} + s_\mathrm{st} B_\mathrm{stall} \\
+  G_\mathrm{m} &\leftarrow (1 - s_\mathrm{st})\dfrac{P_\mathrm{run}}{V_\mathrm{f}^2} + s_\mathrm{st} G_\mathrm{stall} \\
+  K_\mathrm{con} &\leftarrow \text{linseg}(V_\mathrm{f};\, V_\mathrm{c2off}, V_\mathrm{c1off}, 1) \\
   \theta &\leftarrow R_\mathrm{stall}K_\mathrm{con}^2V_\mathrm{f}^2(G_\mathrm{m}^2 + B_\mathrm{m}^2) \\
+  K_\mathrm{on} &\leftarrow K_\mathrm{con}\left[1 - \text{linseg}(\theta;\, \theta_1, \theta_2, 1)\right] \\
   B_\mathrm{sh} &\leftarrow -\dfrac{k_\mathrm{base}}{E_C^2}(V_i I_r - V_r I_i) - K_\mathrm{on} B_\mathrm{m}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P_\mathrm{init}$, $V_\mathrm{brk}^\ast$
-outside $(0, 1)$, $E_C$ at or below $V_\mathrm{brk}^\ast$ or
-$V_\mathrm{c1off}$, $G_\mathrm{stall}(V_\mathrm{brk}^\ast)^2 \le P_0$, and
-$\theta \ge \theta_1$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

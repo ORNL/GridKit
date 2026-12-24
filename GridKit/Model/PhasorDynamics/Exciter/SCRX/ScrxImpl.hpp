@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the SCRX configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -138,9 +136,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::initialize()
@@ -152,8 +150,7 @@ namespace GridKit
         const auto MSRC = static_cast<size_t>(ScrxInternalVariables::MSRC);
         const auto EFD  = static_cast<size_t>(ScrxInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Scrx: cannot initialize with invalid configuration\n";
           return 1;
@@ -161,69 +158,35 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT vref{vref_};
+        const ScalarT vuel{vuel_};
+        const ScalarT vs{vs_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vuel>())
+        if (ports_.in.template get<ScrxSignalInputs::vuel>().connected())
         {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vs>())
+        if (ports_.in.template get<ScrxSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<ScrxSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
+        const ScalarT ev = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
 
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(vuel) && std::isfinite(vs) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Scrx: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scrx: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT msrc = (ONE<RealT> - solid_) * ec + solid_;
-        const RealT efdp = efd / msrc;
-
-        ret = efdp >= Efdmin_ && efdp <= Efdmax_;
-        if (!ret)
-        {
-          Log::error() << "Scrx: initial exciter output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vll = efdp / K_;
-        const RealT ev  = vll;
-        const RealT xll = ev;
-
-        y[XLL]  = xll;
-        y[EFDP] = efdp;
+        y[XLL]  = ev;
+        y[EFDP] = std::clamp(static_cast<RealT>(K_ * ev), Efdmin_, Efdmax_);
         y[EV]   = ev;
-        y[VLL]  = vll;
-        y[MSRC] = msrc;
+        y[VLL]  = ev;
+        y[MSRC] = (ONE<RealT> - solid_) * ec + solid_;
+        y[EFD]  = efd_;
 
-        vref_set_ = ev + ec - vuel - vs - voel;
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<ScrxSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<ScrxSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<ScrxSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<ScrxSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -263,7 +226,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Scrx<scalar_type, index_type>::setSignalIndices()
@@ -273,23 +236,10 @@ namespace GridKit
         const auto VS   = static_cast<size_t>(ScrxExternalVariables::VS);
         const auto VOEL = static_cast<size_t>(ScrxExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<ScrxSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<ScrxSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<ScrxSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<ScrxSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -307,27 +257,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VS]   = vs_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ScrxSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<ScrxSignalInputs::vref>().readSignal();
+        ws[VUEL] = ports_.in.template get<ScrxSignalInputs::vuel>().readSignal();
+        ws[VS]   = ports_.in.template get<ScrxSignalInputs::vs>().readSignal();
+        ws[VOEL] = ports_.in.template get<ScrxSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -412,7 +345,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -421,9 +354,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Scrx<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Scrx");
+        const Model::InitialValueReader initial_values(data, "Scrx");
+        const Model::ParameterReader    reader(data, "Scrx");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Ta_      = reader.readNonNegative(Params::Ta).value_or(Ta_);
         Tb_      = reader.readNonNegative(Params::Tb).value_or(Tb_);

@@ -153,9 +153,10 @@ None.
 
 ```math
 \begin{aligned}
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  E_\mathrm{fd} &\leftarrow \text{machine field voltage or 0} \\
-  V_\mathrm{FE} &\leftarrow \text{exciter field-current signal or 0}
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  E_\mathrm{fd} &\leftarrow \text{state machine field voltage} \\
+  V_\mathrm{FE} &\leftarrow \text{state exciter field-current signal}
 \end{aligned}
 ```
 
@@ -165,21 +166,12 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  u_F &\leftarrow s_{\mathrm{in},0} I_\mathrm{fd} + s_{\mathrm{in},1} E_\mathrm{fd} + s_{\mathrm{in},2} V_\mathrm{FE} \\
   x_\mathrm{TF} &\leftarrow K_\mathrm{SCALE} u_F \\
   e_F &\leftarrow K_\mathrm{OEL}\left(I_\mathrm{TF}^{K_1} - x_\mathrm{TF}^{K_1}\right) \\
-  V_\mathrm{IOEL} &\leftarrow V_{\mathrm{OEL}1}^{\max} + 0.15 \\
-  V_\mathrm{oel} &\leftarrow \text{clamp}(V_I;\, V_{\mathrm{OEL}2}^{\min}, V_{\mathrm{OEL}2}^{\max})
+  V_\mathrm{IOEL} &\leftarrow V_{\mathrm{OEL}1}^{\max} + 0.15
 \end{aligned}
 ```
-
-The offset 0.15 closes the smooth limiter, so the integrator starts at rest
-beyond its upper limit.
-
-Initialization rejects a field signal at or above pickup, $e_F \le 0$.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

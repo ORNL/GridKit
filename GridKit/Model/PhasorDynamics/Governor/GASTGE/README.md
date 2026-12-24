@@ -99,12 +99,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -187,9 +187,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -199,32 +200,18 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{GV} &\leftarrow k_\mathrm{base} P_\mathrm{m} + D_\mathrm{turb}\omega \\
-  x_\mathrm{T} &\leftarrow N_\mathrm{GV}^{-1}(P_\mathrm{GV}) \\
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega;\, -f^\mathrm{sys}D_1, f^\mathrm{sys}D_1) \\
+  e_P &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \dfrac{\omega_\mathrm{db}}{R} \\
+  x_\mathrm{LL} &\leftarrow e_P \\
+  V_\mathrm{gov} &\leftarrow K_a\,x_\mathrm{LL} \\
+  V &\leftarrow \min\left(\max\left(\min\left(V_\mathrm{gov}, F_\mathrm{idle} + L^{\max}\right), V^{\min}\right), V^{\max}\right) \\
+  x_\mathrm{T} &\leftarrow V - F_\mathrm{idle} \\
   T_\mathrm{ex} &\leftarrow x_\mathrm{T} \\
-  V &\leftarrow x_\mathrm{T} + F_\mathrm{idle} \\
-  V^\mathrm{avg} &\leftarrow V \\
-  R_\mathrm{lim} &\leftarrow R^{\max} + (L_\mathrm{trat} - R^{\max})\,\text{above}(0;\, L_\mathrm{inc}) \\
-  V_\mathrm{LV} &\leftarrow V + T_1\,\text{min}^{-1}(0;\, R_\mathrm{lim}) \\
-  V_\mathrm{temp} &\leftarrow F_\mathrm{idle} + L^{\max} - K_T(T_\mathrm{ex} - L^{\max}) \\
-  x_\mathrm{LL} &\leftarrow \dfrac{1}{K_a}\text{min}^{-1}(V_\mathrm{LV};\, V_\mathrm{temp}) \\
-  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband1}(f^\mathrm{sys}\omega;\, -f^\mathrm{sys}D_1, f^\mathrm{sys}D_1)
+  V^\mathrm{avg} &\leftarrow V
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{GV}$ outside the gain curve, $V$ outside
-$[V^{\min}, V^{\max}]$, and an active temperature limit.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left(x_\mathrm{LL} + \dfrac{\omega_\mathrm{db}}{R}\right) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A valve outside its limits starts at the nearest limit.
 
 ## Monitors
 

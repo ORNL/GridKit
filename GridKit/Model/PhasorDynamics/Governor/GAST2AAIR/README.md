@@ -98,12 +98,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -191,9 +191,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -205,32 +206,18 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   w_{f2} &\leftarrow \dfrac{1}{B_{f2}}\left(\dfrac{k_\mathrm{base}P_\mathrm{m}}{1 + \omega} - A_{f2} + C_{f2}\omega\right) \\
   W_f &\leftarrow w_{f2} \\
+  f_1 &\leftarrow T_R - A_{f1}(1 - W_f) - B_{f1}\omega - \Delta T_\mathrm{air} \\
+  x_\mathrm{rs} &\leftarrow f_1 \\
+  T_\mathrm{ex} &\leftarrow K_4 f_1 + K_5 x_\mathrm{rs} \\
   x_V &\leftarrow W_f \\
   V_\mathrm{ce} &\leftarrow \dfrac{1}{K_3(1 + \omega)}\left[\left(\dfrac{C}{A} + K_F\right)W_f - K_6\right] \\
-  x_\mathrm{rs} &\leftarrow T_R - A_{f1}(1 - W_f) - B_{f1}\omega - \Delta T_\mathrm{air} \\
-  T_\mathrm{ex} &\leftarrow (K_4 + K_5)x_\mathrm{rs} \\
   x_T &\leftarrow V_\mathrm{ce} \\
-  V_\mathrm{temp} &\leftarrow x_T + \dfrac{T_5}{\tau_T}(T_C - T_\mathrm{ex}) \\
-  V_\mathrm{lim} &\leftarrow \text{min}^{-1}(V_\mathrm{ce};\, V_\mathrm{temp}) \\
-  V_\mathrm{gov} &\leftarrow \text{clamp}^{-1}(V_\mathrm{lim};\, V^{\min}, V^{\max}) \\
-  e &\leftarrow \dfrac{Z V_\mathrm{gov}}{W} \\
+  e &\leftarrow k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - \omega \\
+  V_\mathrm{lim} &\leftarrow V_\mathrm{ce} \\
+  V_\mathrm{gov} &\leftarrow V_\mathrm{lim} \\
   x_G &\leftarrow V_\mathrm{gov} - \dfrac{W X}{Y}e
 \end{aligned}
 ```
-
-Initialization rejects an active temperature control and $V_\mathrm{lim}$
-outside $(V^{\min}, V^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}(e + \omega) - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

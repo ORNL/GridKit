@@ -143,9 +143,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         /// Smooth anti-windup derivative between moving limits.
         static __attribute__((always_inline)) inline ScalarT awmoving(ScalarT x, ScalarT f, ScalarT lower, ScalarT upper);
 
@@ -161,6 +158,17 @@ namespace GridKit
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
 
+        RealT iqcmd_{ZERO<RealT>};
+        RealT ipcmd_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT pe_{ZERO<RealT>};
+        RealT qgen_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT qext_{ZERO<RealT>};
+        RealT pfaref_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
         bool  Vcmpflag_{false};
         bool  PfFlag_{false};
         bool  VFlag_{false};
@@ -258,17 +266,6 @@ namespace GridKit
         RealT Ieps_{ZERO<RealT>};
         RealT Vdiv_{ZERO<RealT>};
         RealT Vref_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT omega_set_{ZERO<RealT>};
-        ScalarT pe_set_{ZERO<RealT>};
-        ScalarT qgen_set_{ZERO<RealT>};
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
-        ScalarT paux_set_{ZERO<RealT>};
-        ScalarT qext_set_{ZERO<RealT>};
-        ScalarT pfaref_set_{ZERO<RealT>};
-        ScalarT pref_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

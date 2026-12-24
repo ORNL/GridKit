@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the EX2000 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -155,9 +152,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Ex2000<scalar_type, index_type>::initialize()
@@ -177,8 +174,7 @@ namespace GridKit
         const auto VFE  = static_cast<size_t>(Ex2000InternalVariables::VFE);
         const auto EFD  = static_cast<size_t>(Ex2000InternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Ex2000: cannot initialize with invalid configuration\n";
           return 1;
@@ -186,171 +182,69 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT efd{efd_};
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT freq{freq_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ifd>())
+        if (ports_.in.template get<Ex2000SignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ir>())
+        if (ports_.in.template get<Ex2000SignalInputs::voel>().connected())
         {
-          ir_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vfe  = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
+        const ScalarT iq   = (vti * ir - vtr * ii) / ec;
+        const ScalarT vsum = vref + vs + vuel_on_ * vuel - Krcc_ * iq;
+        const ScalarT vg   = vsum + vhz_on_ * (Math::min(vsum, Kvhz_ * freq) - vsum);
+        const ScalarT vrl  = Math::min(vg, Reflimp_);
+        const ScalarT ev   = vrl + voel_on_ * voel - ec;
+        const ScalarT va   = vfe / (Kp_ * ec);
 
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT ir   = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii   = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT freq = static_cast<RealT>(freq_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        const RealT ve  = rectifierSource(efd, Kc_ * ifd);
-        const RealT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-
-        ret = ve >= Vemin_ && vfe <= Vfemax_;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial alternator voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT vr = vfe;
-
-        ret = vr > -Kl_ * vfe;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial exciter field voltage is outside the limits\n";
-          return 1;
-        }
-
-        const RealT va = inverseMax(vr, -Kl_ * vfe, ONE<RealT>) / (Kp_ * ec);
-
-        ret = va > VaMin_ && va < VaMax_;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial amplifier output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ua              = inverseClamp(va, VaMin_, VaMax_);
-        RealT       amplifier_error = ZERO<RealT>;
+        ScalarT amplifier_error{ZERO<RealT>};
         if (Kia_ == ZERO<RealT>)
         {
-          amplifier_error = ua / Kpa_;
-        }
-        const RealT ea  = amplifier_error;
-        const RealT xa  = ua - Kpa_ * ea;
-        const RealT vpi = ea + KF1_ * efd + KF2_ * vfe;
-
-        ret = vpi > Vrmin_ && vpi < Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial voltage-regulator output is outside the limits\n";
-          return 1;
+          amplifier_error = va / Kpa_;
         }
 
-        const RealT upi           = inverseClamp(vpi, Vrmin_, Vrmax_);
-        RealT       voltage_error = ZERO<RealT>;
-        if (Kir_ == ZERO<RealT>)
-        {
-          voltage_error = upi / Kpr_;
-        }
-        const RealT ev  = voltage_error;
-        const RealT xr  = upi - Kpr_ * ev;
-        const RealT vc  = ec;
-        const RealT vrl = ev + vc - voel_on_ * voel;
+        const ScalarT vpi = amplifier_error + KF1_ * efd + KF2_ * vfe;
 
-        ret = vrl < Reflimp_;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: initial voltage reference is above its limit\n";
-          return 1;
-        }
-
-        const RealT vg = inverseMin(vrl, Reflimp_, ONE<RealT>);
-
-        ret = vhz_on_ == ZERO<RealT> || vg < Kvhz_ * freq;
-        if (!ret)
-        {
-          Log::error() << "Ex2000: volts-per-hertz gate is active at initialization\n";
-          return 1;
-        }
-
-        const RealT vsum = inverseMin(vg, Kvhz_ * freq, vhz_on_);
-        const RealT iq   = (vti * ir - vtr * ii) / ec;
-
-        y[VE]   = ve;
-        y[VC]   = vc;
-        y[XA]   = xa;
-        y[XR]   = xr;
+        y[VE]   = ve_;
+        y[VC]   = ec;
+        y[XA]   = va - Kpa_ * amplifier_error;
+        y[XR]   = vpi - Kpr_ * ev;
         y[IQ]   = iq;
         y[VSUM] = vsum;
         y[VRL]  = vrl;
         y[EV]   = ev;
         y[VPI]  = vpi;
-        y[EA]   = ea;
+        y[EA]   = amplifier_error;
         y[VA]   = va;
-        y[VR]   = vr;
+        y[VR]   = vfe;
         y[VFE]  = vfe;
+        y[EFD]  = efd_;
 
-        vref_set_ = vsum - vs - vuel_on_ * vuel + Krcc_ * iq;
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Ex2000SignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Ex2000SignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Ex2000SignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Ex2000SignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<Ex2000SignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Ex2000SignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Ex2000SignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Ex2000SignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -394,7 +288,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Ex2000<scalar_type, index_type>::setSignalIndices()
@@ -408,39 +302,14 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(Ex2000ExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(Ex2000ExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<Ex2000SignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[IR]   = ports_.in.template get<Ex2000SignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<Ex2000SignalInputs::ii>().signalVariableIndex();
+        ws_indices_[FREQ] = ports_.in.template get<Ex2000SignalInputs::freq>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<Ex2000SignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<Ex2000SignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<Ex2000SignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<Ex2000SignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -462,47 +331,14 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[FREQ] = freq_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Ex2000SignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<Ex2000SignalInputs::ifd>().readSignal();
+        ws[IR]   = ports_.in.template get<Ex2000SignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<Ex2000SignalInputs::ii>().readSignal();
+        ws[FREQ] = ports_.in.template get<Ex2000SignalInputs::freq>().readSignal();
+        ws[VREF] = ports_.in.template get<Ex2000SignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<Ex2000SignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<Ex2000SignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<Ex2000SignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -667,133 +503,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth ramp on its positive range
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Positive smooth-ramp output.
-       * @return Input whose smooth-ramp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::inverseRamp(RealT value) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + std::log(-std::expm1(-mu * value)) / mu;
-      }
-
-      /**
-       * @brief Invert the smooth high-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, above @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::inverseMax(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other + inverseRamp(value - other);
-      }
-
-      /**
-       * @brief Invert the smooth low-value gate
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Gate output, below @p other when the gate is on.
-       * @param[in] other Second gate input.
-       * @param[in] on Gate mask.
-       * @return First gate input.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Ex2000<scalar_type, index_type>::RealT Ex2000<scalar_type, index_type>::inverseMin(RealT value, RealT other, RealT on) const
-      {
-        if (on == ZERO<RealT>)
-        {
-          return value;
-        }
-        return other - inverseRamp(other - value);
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -802,9 +512,22 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Ex2000<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Ex2000");
+        const Model::InitialValueReader initial_values(data, "Ex2000");
+        const Model::ParameterReader    reader(data, "Ex2000");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ve_   = initial_values.readReal(InitialValue::ve).value_or(ve_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         FCL_      = reader.readBool(Params::FCL).value_or(FCL_);

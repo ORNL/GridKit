@@ -118,7 +118,7 @@ namespace GridKit
               {Tgov1SignalInputs::pref, "Optional governor reference on system base"},
           }},
           .outputs        = {{
-              {Tgov1SignalOutputs::pmech, "Mechanical-power signal seeded by the machine, system base"},
+              {Tgov1SignalOutputs::pmech, "Mechanical-power output, system base"},
           }},
           .monitors       = {},
           .initial_values = {{

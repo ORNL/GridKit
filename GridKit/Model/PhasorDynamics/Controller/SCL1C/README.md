@@ -188,8 +188,9 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component}
+  V_\mathrm{scl} &\leftarrow \text{state stator current limiter} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base}
 \end{aligned}
 ```
 
@@ -201,26 +202,21 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   I_Q &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
   I_T &\leftarrow \sqrt{k_\mathrm{base}^2\left(I_r^2 + I_i^2\right) + I_{\min}^2} \\
-  I_\mathrm{TINV} &\leftarrow I_T \\
+  I_\mathrm{TINV} &\leftarrow \sqrt{k_\mathrm{base}^2\left(I_r^2 + I_i^2\right) + I_{\min}^2} \\
   Q_\mathrm{TF} &\leftarrow k_\mathrm{base}(V_i I_r - V_r I_i) \\
+  I_\mathrm{SCLerr} &\leftarrow p(I_T) - I_\mathrm{SCL}^{\lim} \\
+  s_L &\leftarrow \text{above}\left((1 - s_\mathrm{inv})I_\mathrm{SCLerr} + s_\mathrm{inv}(I_\mathrm{TINV} - I_\mathrm{SCL}^{\lim});\, 0\right) \\
+  y_Q &\leftarrow p(I_Q) \\
   e_\mathrm{O} &\leftarrow (1 - s_Q)\,\text{min}(y_Q - I_\mathrm{Qmin}, I_\mathrm{SCLerr}) + s_Q s_L I_\mathrm{SCLerr}\,\text{above}(Q_\mathrm{TF};\, V_\mathrm{db}) \\
   e_\mathrm{U} &\leftarrow (1 - s_Q)\,\text{min}(-y_Q - I_\mathrm{Qmin}, I_\mathrm{SCLerr}) + s_Q s_L I_\mathrm{SCLerr}\,\text{above}(-Q_\mathrm{TF};\, V_\mathrm{db}) \\
   x_\mathrm{O} &\leftarrow \begin{cases} V_\mathrm{SCL}^{\min} - 0.01 - K_\mathrm{POEX} e_\mathrm{O} & K_\mathrm{IOEX} > 0 \text{ and } (s_Q = 0 \text{ or } e_\mathrm{O} < -10^{-5}) \\ 0 & \text{otherwise} \end{cases} \\
-  V_\mathrm{O} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{POEX} e_\mathrm{O} + x_\mathrm{O};\, 0, V_\mathrm{SCL}^{\max}) \\
+  u_\mathrm{O} &\leftarrow K_\mathrm{POEX} e_\mathrm{O} + x_\mathrm{O} \\
+  V_\mathrm{O} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{O};\, 0, V_\mathrm{SCL}^{\max}) \\
   x_\mathrm{U} &\leftarrow \begin{cases} V_\mathrm{SCL}^{\min} - 0.01 - K_\mathrm{PUEX} e_\mathrm{U} & K_\mathrm{IUEX} > 0 \text{ and } (s_Q = 0 \text{ or } e_\mathrm{U} < -10^{-5}) \\ 0 & \text{otherwise} \end{cases} \\
-  V_\mathrm{U} &\leftarrow \text{clamp}_\mathrm{n}(K_\mathrm{PUEX} e_\mathrm{U} + x_\mathrm{U};\, 0, V_\mathrm{SCL}^{\max}) \\
-  V_\mathrm{scl} &\leftarrow V_\mathrm{U} - V_\mathrm{O}
+  u_\mathrm{U} &\leftarrow K_\mathrm{PUEX} e_\mathrm{U} + x_\mathrm{U} \\
+  V_\mathrm{U} &\leftarrow \text{clamp}_\mathrm{n}(u_\mathrm{U};\, 0, V_\mathrm{SCL}^{\max})
 \end{aligned}
 ```
-
-The offset 0.01 closes the sharp limiter, so a state that pushes against a
-limit starts at rest just beyond it.
-
-Initialization rejects a branch that limits at the initial current.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

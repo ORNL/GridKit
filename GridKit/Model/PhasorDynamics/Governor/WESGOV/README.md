@@ -67,13 +67,13 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power; required
-`pref`  | Input  | Unknown | Speed-load reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power; required
+`pref`  | Input  | Known | Speed-load reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -150,10 +150,11 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state speed-load reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -163,24 +164,13 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{T} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
-  V &\leftarrow P_\mathrm{T} \\
-  x_\mathrm{I} &\leftarrow P_\mathrm{T} \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  u_\omega &\leftarrow \text{deadband2}(K_p\omega;\, K_p D_\mathrm{L}, K_p D_\mathrm{H})
+  P_\mathrm{T} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
+  u_p &\leftarrow K_p\left[k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - R P^\mathrm{meas}\right] - \text{deadband2}(K_p\omega;\, K_p D_\mathrm{L}, K_p D_\mathrm{H}) \\
+  x_\mathrm{I} &\leftarrow P_\mathrm{T} \\
+  V &\leftarrow u_p + x_\mathrm{I}
 \end{aligned}
 ```
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[R P^\mathrm{meas} + \dfrac{u_\omega}{K_p}\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -85,7 +85,11 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        using Params = PhasorDynamics::Exciter::Ieeet1Parameters;
+        using Params        = PhasorDynamics::Exciter::Ieeet1Parameters;
+        using InitialValues = PhasorDynamics::Exciter::Ieeet1InitialValues;
+
+        // Rounding of the 5 p.u. voltage error is multiplied by Ka / Ta
+        constexpr RealT rest_tol = 5.0 * 50.0 / 1.0e-3 * std::numeric_limits<RealT>::epsilon();
 
         auto data                    = makeTestData();
         data.parameters[Params::Tr]  = 0.0;
@@ -98,6 +102,10 @@ namespace GridKit
         data.parameters[Params::E2]  = 0.0;
         data.parameters[Params::Se1] = 0.0;
         data.parameters[Params::Se2] = 0.0;
+
+        // The regulator output rests at Vrmax / 10 = 0.1
+        data.initial_values[InitialValues::efd]  = 1.2;
+        data.initial_values[InitialValues::vref] = 5.0 + 0.1 / 50.0;
 
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
@@ -113,7 +121,6 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.tagDifferentiable();
 
@@ -140,7 +147,7 @@ namespace GridKit
         for (IdxT i = 0; i < exciter.getResidual().getSize(); ++i)
         {
           success *= std::isfinite(f[i]);
-          success *= isEqual(f[i], static_cast<ScalarT>(0.0), 100.0 * std::numeric_limits<RealT>::epsilon());
+          success *= isEqual(f[i], static_cast<ScalarT>(0.0), rest_tol);
         }
 
         y[2] = 4.0;
@@ -214,7 +221,14 @@ namespace GridKit
       {
         TestStatus success = true;
 
-        auto data = makeTestData();
+        using InitialValues = PhasorDynamics::Exciter::Ieeet1InitialValues;
+
+        // The voltage error is Ke Efd / Ka = -0.00144
+        auto data                                = makeTestData();
+        data.initial_values[InitialValues::efd]  = 1.2;
+        data.initial_values[InitialValues::vref] = 5.19856;
+        data.initial_values[InitialValues::vuel] = -0.4;
+        data.initial_values[InitialValues::voel] = 0.2;
 
         PhasorDynamics::Bus<ScalarT, IdxT>             bus(3.0, 4.0);
         PhasorDynamics::Exciter::Ieeet1<ScalarT, IdxT> exciter(data);
@@ -224,7 +238,7 @@ namespace GridKit
         PhasorDynamics::SignalNode<ScalarT, IdxT> vuel_node;
         PhasorDynamics::SignalNode<ScalarT, IdxT> voel_node;
         ScalarT                                   efd_value{0.0};
-        ScalarT                                   vref_value{0.0};
+        ScalarT                                   vref_value{5.19856};
         ScalarT                                   vuel_value{-0.4};
         ScalarT                                   voel_value{0.2};
         IdxT                                      efd_index  = INVALID_INDEX<IdxT>;
@@ -245,17 +259,15 @@ namespace GridKit
         exciter.allocate();
 
         bus.initialize();
-        efd_node.init(1.2);
         success *= (exciter.initialize() == 0);
         exciter.evaluateResidual();
 
         const auto* y = exciter.y().getData();
         const auto* f = exciter.getResidual().getData();
 
-        // vref absorbs both limiter inputs; later changes enter with unit gain.
-        success *= isEqual(vref_node.read(),
-                           y[0] + y[4] + y[5] - vuel_value - voel_value,
-                           kTol);
+        // The limiter inputs enter with unit gain.
+        success *= isEqual(y[4], static_cast<ScalarT>(-0.00144), kTol);
+        success *= isEqual(y[7], static_cast<ScalarT>(1.2), kTol);
         success *= isEqual(f[4], static_cast<ScalarT>(0.0), kTol);
 
         vuel_value = -0.3;
@@ -266,6 +278,40 @@ namespace GridKit
         voel_value = 0.3;
         exciter.evaluateResidual();
         success *= isEqual(f[4], static_cast<ScalarT>(0.1), kTol);
+
+        return success.report(__func__);
+      }
+
+      /// A regulator output outside its limits starts at the nearest limit, which
+      /// is not a steady state
+      TestOutcome regulatorLimits()
+      {
+        using namespace GridKit::PhasorDynamics::Exciter;
+
+        TestStatus success = true;
+
+        PhasorDynamics::Bus<ScalarT, IdxT> bus(3.0, 4.0);
+        bus.allocate();
+        bus.initialize();
+
+        // Saturation at Efd = 4 needs a regulator output above Vrmax = 1
+        auto data                                     = makeTestData();
+        data.initial_values[Ieeet1InitialValues::efd] = 4.0;
+
+        PhasorDynamics::SignalNode<ScalarT, IdxT> efd_node;
+        Ieeet1<ScalarT, IdxT>                     exciter(data);
+        exciter.getBusPorts().template get<Ieeet1Buses::bus>().connect(&bus);
+        exciter.getPorts().out.template get<Ieeet1SignalOutputs::efd>().connect(&efd_node);
+
+        exciter.allocate();
+        success *= (exciter.initialize() == 0);
+        exciter.evaluateResidual();
+
+        const auto* y  = exciter.y().getData();
+        const auto* f  = exciter.getResidual().getData();
+        success       *= isEqual(y[1], static_cast<ScalarT>(1.0), kTol);
+        success       *= isEqual(f[2], (1.0 - y[6] + 0.06 * 4.0) / 0.6, kTol);
+        success       *= (f[2] < static_cast<ScalarT>(-0.1));
 
         return success.report(__func__);
       }
@@ -394,6 +440,9 @@ namespace GridKit
         data.parameters[Params::Se1]     = 0.04;
         data.parameters[Params::Se2]     = 0.33;
         data.parameters[Params::Ispdlim] = 0.0;
+
+        // Zero field voltage at a terminal voltage of 5 p.u.
+        data.initial_values[PhasorDynamics::Exciter::Ieeet1InitialValues::vref] = 5.0;
 
         return data;
       }

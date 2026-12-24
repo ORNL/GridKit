@@ -68,15 +68,15 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`ifd`  | Input  | Known   | Machine field current
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`ifd`  | Input  | Known | Machine field current
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -168,11 +168,12 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal}
 \end{aligned}
 ```
 
@@ -182,27 +183,22 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_{E,i} &\leftarrow K_P V_i + K_I k_\mathrm{base} I_r \\
+  V_{E,r} &\leftarrow K_P V_r - K_I k_\mathrm{base} I_i \\
+  V_E &\leftarrow \sqrt{V_{E,r}^2 + V_{E,i}^2 + 1 - s_\mathrm{src}} \\
   V_B &\leftarrow s_\mathrm{src} V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) + 1 - s_\mathrm{src} \\
-  V_R &\leftarrow K_E E_\mathrm{fd} - V_B \\
-  e_V &\leftarrow \dfrac{V_R}{K_A} \\
+  V_{\mathrm{comp},i} &\leftarrow V_i + k_\mathrm{base}(R_C I_i + X_C I_r) \\
+  V_{\mathrm{comp},r} &\leftarrow V_r + k_\mathrm{base}(R_C I_r - X_C I_i) \\
+  V_\mathrm{comp} &\leftarrow \sqrt{V_{\mathrm{comp},r}^2 + V_{\mathrm{comp},i}^2} \\
+  V_C &\leftarrow V_\mathrm{comp} \\
   x_F &\leftarrow E_\mathrm{fd} \\
-  V_C &\leftarrow V_\mathrm{comp}
+  V_F &\leftarrow 0 \\
+  e_V &\leftarrow V_\mathrm{ref} + V_S - V_C - V_F \\
+  V_R &\leftarrow \min\left(\max\left(K_A e_V, V_R^{\min}\right), V_R^{\max}\right)
 \end{aligned}
 ```
 
-Initialization rejects nonpositive $V_E$ and $E_\mathrm{fd}$ or $V_R$ outside
-its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C - V_S
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

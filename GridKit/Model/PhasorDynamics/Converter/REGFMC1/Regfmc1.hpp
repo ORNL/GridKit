@@ -147,13 +147,6 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
-        /// Bisect a bracketed nondecreasing residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisect(RealT a, RealT b, FuncT residual);
-
-        /// Invert the smooth clamp strictly inside its limits.
-        RealT inverseClamp(RealT value, RealT lower, RealT upper) const;
-
         /// Smooth clamp between moving limits.
         static __attribute__((always_inline)) inline ScalarT clampMoving(ScalarT x, ScalarT lower, ScalarT upper);
 
@@ -170,6 +163,14 @@ namespace GridKit
 
         RealT ir_{ZERO<RealT>};
         RealT ii_{ZERO<RealT>};
+        RealT pbranch_{ZERO<RealT>};
+        RealT qbranch_{ZERO<RealT>};
+        RealT vterm_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT vref_{ZERO<RealT>};
+        RealT wref_{ZERO<RealT>};
+        RealT pcmdgfl_{ZERO<RealT>};
+        RealT qcmdgfl_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         bool  FFlag_{true};
         bool  Vflag_{true};
@@ -219,12 +220,6 @@ namespace GridKit
         RealT Kw_{ZERO<RealT>};
         RealT Kv_{ZERO<RealT>};
         RealT pprio_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT vref_set_{ZERO<RealT>};
-        ScalarT wref_set_{ZERO<RealT>};
-        ScalarT pcmdgfl_set_{ZERO<RealT>};
-        ScalarT qcmdgfl_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

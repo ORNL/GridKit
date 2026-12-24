@@ -72,22 +72,21 @@ warning. Every other condition is a configuration error.
 
 ```math
 \begin{aligned}
-  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
-  \epsilon_P &= 10^{-6}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Auxiliary voltage signal
-`qref`    | Input  | Unknown | Reactive-power reference
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Auxiliary voltage signal
+`qref`    | Input  | Known | Reactive-power reference
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -187,8 +186,11 @@ Functions: [`above`](../../../../CommonMath.md#above), [`antiwindup`](../../../.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{auxiliary voltage signal or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state auxiliary voltage signal} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base}
 \end{aligned}
 ```
 
@@ -198,33 +200,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
+  U^{\max} &\leftarrow V^{\max} \\
+  U^{\min} &\leftarrow V^{\min} \\
   I_q &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
-  V_\mathrm{int} &\leftarrow E_C + X_t I_q \\
   I_s &\leftarrow |I_q| \\
-  U^{\max} &\leftarrow \text{root of } \dot U^{\max} = 0 \\
-  U^{\min} &\leftarrow \text{root of } \dot U^{\min} = 0 \\
   x_1 &\leftarrow E_C + R I_q \\
-  x_2 &\leftarrow \text{clamp}^{-1}(V_\mathrm{int};\, U^{\min}, U^{\max}) \\
+  V_\mathrm{int} &\leftarrow E_C + X_t I_q \\
+  x_2 &\leftarrow V_\mathrm{int} \\
   x_6 &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$I_s$ at or above $I^{\max} - \Delta I$, $E_C$ at or below $V_\mathrm{th}$, and
-$V_\mathrm{int}$ outside $(U^{\min}, U^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow x_1 - V_S \\
-  Q^\mathrm{ref} &\leftarrow Q^\mathrm{br}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

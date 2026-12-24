@@ -104,18 +104,18 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ifd`  | Input  | Known   | Machine field current
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`freq` | Input  | Known   | Bus frequency, absolute per unit
-`vref` | Input  | Unknown | Voltage-control reference
-`vs`   | Input  | Known   | Stabilizer input signal
-`vuel` | Input  | Known   | Under-excitation limiter input
-`voel` | Input  | Known   | Over-excitation limiter input
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ifd`  | Input  | Known | Machine field current
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`freq` | Input  | Known | Bus frequency, absolute per unit
+`vref` | Input  | Known | Voltage-control reference
+`vs`   | Input  | Known | Stabilizer input signal
+`vuel` | Input  | Known | Under-excitation limiter input
+`voel` | Input  | Known | Over-excitation limiter input
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -223,14 +223,16 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_E &\leftarrow \text{state alternator voltage behind commutation} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input}
 \end{aligned}
 ```
 
@@ -240,39 +242,23 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_E &\leftarrow \text{root of } E_\mathrm{fd} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
   V_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
+  V_C &\leftarrow E_C \\
+  I_Q &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i) \\
+  V_\Sigma &\leftarrow V_\mathrm{ref} + V_S + s_\mathrm{uel} V_\mathrm{uel} - K_\mathrm{RCC} I_Q \\
+  V_G &\leftarrow V_\Sigma + s_\mathrm{vhz}\left[\text{min}(V_\Sigma, K_\mathrm{VHZ} f) - V_\Sigma\right] \\
+  V_\mathrm{RL} &\leftarrow \text{min}(V_G, V_\mathrm{RL}^{\max}) \\
+  e_V &\leftarrow V_\mathrm{RL} + s_\mathrm{oel} V_\mathrm{oel} - V_C \\
   V_R &\leftarrow V_\mathrm{FE} \\
-  V_A &\leftarrow \dfrac{1}{K_P E_C} \times \text{gate input giving } V_R \\
-  u_A &\leftarrow \text{clamp}^{-1}(V_A;\, V_A^{\min}, V_A^{\max}) \\
+  V_A &\leftarrow \dfrac{1}{K_P E_C} \times V_R \\
+  u_A &\leftarrow V_A \\
   e_A &\leftarrow \begin{cases} 0 & K_\mathrm{IA} \ne 0 \\ \dfrac{u_A}{K_\mathrm{PA}} & K_\mathrm{IA} = 0 \end{cases} \\
   x_A &\leftarrow u_A - K_\mathrm{PA} e_A \\
   V_\mathrm{PI} &\leftarrow e_A + K_\mathrm{F1} E_\mathrm{fd} + K_\mathrm{F2} V_\mathrm{FE} \\
-  u_\mathrm{PI} &\leftarrow \text{clamp}^{-1}(V_\mathrm{PI};\, V_\mathrm{PI}^{\min}, V_\mathrm{PI}^{\max}) \\
-  e_V &\leftarrow \begin{cases} 0 & K_\mathrm{IR} \ne 0 \\ \dfrac{u_\mathrm{PI}}{K_\mathrm{PR}} & K_\mathrm{IR} = 0 \end{cases} \\
-  x_R &\leftarrow u_\mathrm{PI} - K_\mathrm{PR} e_V \\
-  V_C &\leftarrow E_C \\
-  V_\mathrm{RL} &\leftarrow e_V + V_C - s_\mathrm{oel} V_\mathrm{oel} \\
-  V_G &\leftarrow \text{gate input giving } V_\mathrm{RL} \\
-  V_\Sigma &\leftarrow \text{gate input giving } V_G \\
-  I_Q &\leftarrow \dfrac{k_\mathrm{base}}{E_C}(V_i I_r - V_r I_i)
+  u_\mathrm{PI} &\leftarrow V_\mathrm{PI} \\
+  x_R &\leftarrow u_\mathrm{PI} - K_\mathrm{PR} e_V
 \end{aligned}
 ```
-
-Initialization rejects nonpositive $E_\mathrm{fd}$, negative $I_\mathrm{fd}$,
-$V_E$, $V_\mathrm{FE}$, $V_R$, $V_A$, $V_\mathrm{PI}$, or $V_\mathrm{RL}$
-outside its limits, and an active volts-per-hertz gate.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_\Sigma - V_S - s_\mathrm{uel} V_\mathrm{uel} + K_\mathrm{RCC} I_Q
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

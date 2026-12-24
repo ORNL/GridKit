@@ -104,22 +104,20 @@ warning. Every other condition is a configuration error.
 
 ```math
 \begin{aligned}
-  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
-  \epsilon_P &= 10^{-6} \\
-  \epsilon_R &= 10^{-6}
+  k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Auxiliary voltage signal
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Auxiliary voltage signal
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -223,8 +221,10 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`below`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  V_S &\leftarrow \text{auxiliary voltage signal or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state auxiliary voltage signal}
 \end{aligned}
 ```
 
@@ -234,35 +234,21 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  I_t &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
   x_1 &\leftarrow E_C \\
   V_M &\leftarrow x_1 \\
   I^\mathrm{lim} &\leftarrow I_1^{\max}\left[\text{linseg}(V_M;\, V_\mathrm{UV2}, V_\mathrm{UV1}, 1) - \text{linseg}(V_M;\, V_\mathrm{OV1}, V_\mathrm{OV2}, 1)\right] \\
-  x_2 &\leftarrow \text{clamp}^{-1}(I_t;\, -I^\mathrm{lim}, I^\mathrm{lim}) \\
-  I_\mathrm{ord} &\leftarrow I_t \\
-  x_5 &\leftarrow 0 \\
-  x_4 &\leftarrow 0 \\
+  I_t &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C} \\
   V_\mathrm{comp} &\leftarrow V_M + I_t\left\{X_\mathrm{C0} + s_\mathrm{NL}\left[X_\mathrm{C1} - X_\mathrm{C0} + (X_\mathrm{C2} - X_\mathrm{C1})\,\text{below}(V_M;\, V_1) + (X_\mathrm{C3} - X_\mathrm{C2})\,\text{below}(V_M;\, V_2)\right]\right\} \\
-  V_\mathrm{ref}^\mathrm{c} &\leftarrow \text{clamp}^{-1}(0;\, V_e^{\min}, V_e^{\max}) + V_\mathrm{comp} - V_S
+  x_2 &\leftarrow I_t \\
+  e_I &\leftarrow -\text{deadband2}(I_t;\, -I_\mathrm{dbd}, I_\mathrm{dbd}) \\
+  x_4 &\leftarrow 0 \\
+  V_\mathrm{ref}^\mathrm{c} &\leftarrow V_\mathrm{ref} + s_R\left[\text{clamp}\left(V_\mathrm{ref} + \text{clamp}(K_\mathrm{PR} e_I + x_4;\, V_R^{\min}, V_R^{\max});\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}\right) - V_\mathrm{ref}\right] \\
+  e_V &\leftarrow \text{clamp}(V_\mathrm{ref}^\mathrm{c} + V_S - V_\mathrm{comp};\, V_e^{\min}, V_e^{\max}) \\
+  x_5 &\leftarrow e_V \\
+  y_5 &\leftarrow x_5 \\
+  I_\mathrm{ord} &\leftarrow \text{clamp}(K_P y_5 + x_2;\, -I^\mathrm{lim}, I^\mathrm{lim})
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$|I_t|$ or $|x_2|$ above $I^\mathrm{lim}$, and with $s_R = 1$ a slow reset rate
-above $\epsilon_R$ or $V_\mathrm{ref}^\mathrm{c}$ outside
-$(V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow \begin{cases} V_\mathrm{ref}^\mathrm{c} & s_R = 0 \\ \text{clamp}^{-1}(V_\mathrm{ref}^\mathrm{c};\, V_\mathrm{ref}^{\min}, V_\mathrm{ref}^{\max}) - \text{clamp}(K_\mathrm{PR} e_I;\, V_R^{\min}, V_R^{\max}) & s_R = 1 \end{cases}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

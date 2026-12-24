@@ -68,12 +68,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -147,9 +147,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -159,27 +160,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P_\mathrm{GV} &\leftarrow \dfrac{k_\mathrm{base}}{F_\Sigma}P_\mathrm{m} \\
+  x_\mathrm{LL} &\leftarrow K_1\omega \\
+  P_\mathrm{GV} &\leftarrow \min\left(\max\left(k_\mathrm{base}(P^\mathrm{ref} + P^\mathrm{aux}) - x_\mathrm{LL}, P^{\min}\right), P^{\max}\right) \\
   y_3 &\leftarrow P_\mathrm{GV} \\
-  y_4 &\leftarrow P_\mathrm{GV} \\
-  y_5 &\leftarrow P_\mathrm{GV} \\
-  y_6 &\leftarrow P_\mathrm{GV} \\
-  x_\mathrm{LL} &\leftarrow K_1\omega
+  y_4 &\leftarrow y_3 \\
+  y_5 &\leftarrow y_4 \\
+  y_6 &\leftarrow y_5
 \end{aligned}
 ```
 
-Initialization rejects $P_\mathrm{GV}$ outside $[P^{\min}, P^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_\mathrm{GV} + x_\mathrm{LL} + T_3\,\text{clamp}^{-1}(0;\, \dot{P}^\mathrm{down}, \dot{P}^\mathrm{up})\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

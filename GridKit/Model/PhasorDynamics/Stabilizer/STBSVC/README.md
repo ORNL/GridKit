@@ -145,8 +145,9 @@ None.
 
 ```math
 \begin{aligned}
-  u_1 &\leftarrow \text{first stabilizer input} \\
-  u_2 &\leftarrow \text{second stabilizer input or 0}
+  V_\mathrm{ss} &\leftarrow \text{state limited stabilizer signal} \\
+  u_1 &\leftarrow \text{state first stabilizer input} \\
+  u_2 &\leftarrow \text{state second stabilizer input}
 \end{aligned}
 ```
 
@@ -160,14 +161,11 @@ All internal derivatives initialize to zero.
   x_2 &\leftarrow x_1 \\
   x_3 &\leftarrow K_\mathrm{S2} u_2 \\
   x_4 &\leftarrow x_3 \\
-  x_5 &\leftarrow x_2 + x_4 \\
-  V_\mathrm{ss} &\leftarrow \text{clamp}\left(K_\mathrm{S3} K_W(1 - s_W) x_5;\, -V_\mathrm{SCS}, V_\mathrm{SCS}\right)
+  v_1 &\leftarrow x_2 \\
+  v_2 &\leftarrow x_4 \\
+  x_5 &\leftarrow v_1 + v_2
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

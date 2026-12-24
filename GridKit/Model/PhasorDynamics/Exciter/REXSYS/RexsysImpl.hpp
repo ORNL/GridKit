@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the REXSYS configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -150,9 +147,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Rexsys<scalar_type, index_type>::initialize()
@@ -173,8 +170,7 @@ namespace GridKit
         const auto IFE  = static_cast<size_t>(RexsysInternalVariables::IFE);
         const auto EFD  = static_cast<size_t>(RexsysInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Rexsys: cannot initialize with invalid configuration\n";
           return 1;
@@ -182,136 +178,60 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<RexsysSignalInputs::ifd>())
+        if (ports_.in.template get<RexsysSignalInputs::vuel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vs>())
+        if (ports_.in.template get<RexsysSignalInputs::voel>().connected())
         {
-          vs_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
+        const ScalarT ife = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
 
-        if (auto port = ports_.in.template get<RexsysSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT ifd  = static_cast<RealT>(ifd_set_);
-        const RealT vs   = static_cast<RealT>(vs_set_);
-        const RealT vuel = static_cast<RealT>(vuel_set_);
-        const RealT voel = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = efd > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        const RealT ve   = rectifierSource(efd, Kc_ * ifd);
-        const RealT ife  = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-        const RealT flim = (ONE<RealT> + lim_on_ * (ec - ONE<RealT>) ) * (Ke_ + Kd_ + SB_ * Math::qramp(ve - SA_) / ve);
-
-        ret = flim > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial limit factor must be positive\n";
-          return 1;
-        }
-
-        const RealT vp = ife;
-
-        ret = vp > flim * VfMin_ && vp < flim * VfMax_;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial bridge output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xp            = inverseClamp(vp, flim * VfMin_, flim * VfMax_);
-        RealT       current_error = ZERO<RealT>;
+        ScalarT current_error{ZERO<RealT>};
         if (Kii_ == ZERO<RealT>)
         {
-          current_error = xp / Kip_;
-        }
-        const RealT ei = current_error;
-        const RealT xi = xp - Kip_ * ei;
-        const RealT vr = ei + Kh_ * ife;
-
-        ret = vr > flim * Vrmin_ && vr < flim * Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial voltage-regulator output is outside the limits\n";
-          return 1;
+          current_error = ife / Kip_;
         }
 
-        const RealT xa            = inverseClamp(vr, flim * Vrmin_, flim * Vrmax_);
-        const RealT x1            = xa;
-        const RealT x2            = xa;
-        RealT       voltage_error = ZERO<RealT>;
-        if (Kvi_ == ZERO<RealT>)
-        {
-          voltage_error = xa / Kvp_;
-        }
-        const RealT verr = voltage_error;
+        const ScalarT vr   = current_error + Kh_ * ife;
+        const ScalarT vfb  = fb0_ * vr + fb1_ * ife + fb2_ * efd;
+        const ScalarT verr = Math::clamp(vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec, -ViMax_, ViMax_);
+        const ScalarT xv   = vr - Kvp_ * verr;
+        const ScalarT upi  = Kvp_ * verr + xv;
 
-        ret = std::abs(verr) < ViMax_;
-        if (!ret)
-        {
-          Log::error() << "Rexsys: initial voltage error is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xv  = xa - Kvp_ * verr;
-        const RealT xf  = fb0_ * vr + fb1_ * ife + fb2_ * efd;
-        const RealT xfl = ZERO<RealT>;
-        const RealT vc  = ec;
-
-        y[VE]   = ve;
-        y[VC]   = vc;
-        y[XP]   = xp;
-        y[XI]   = xi;
-        y[XA]   = xa;
+        y[VE]   = ve_;
+        y[VC]   = ec;
+        y[XP]   = ife;
+        y[XI]   = ife - Kip_ * current_error;
+        y[XA]   = vr;
         y[XV]   = xv;
-        y[X1]   = x1;
-        y[X2]   = x2;
-        y[XF]   = xf;
-        y[XFL]  = xfl;
-        y[FLIM] = flim;
+        y[X1]   = upi;
+        y[X2]   = upi;
+        y[XF]   = vfb;
+        y[XFL]  = ZERO<RealT>;
+        y[FLIM] = (ONE<RealT> + lim_on_ * (ec - ONE<RealT>) ) * (Ke_ + Kd_ + SB_ * Math::qramp(ve - SA_) / ve);
         y[VR]   = vr;
-        y[VP]   = vp;
+        y[VP]   = ife;
         y[IFE]  = ife;
+        y[EFD]  = efd_;
 
-        vref_set_ = inverseClamp(verr, -ViMax_, ViMax_) + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<RexsysSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<RexsysSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<RexsysSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<RexsysSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<RexsysSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -367,7 +287,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Rexsys<scalar_type, index_type>::setSignalIndices()
@@ -378,27 +298,11 @@ namespace GridKit
         const auto VUEL = static_cast<size_t>(RexsysExternalVariables::VUEL);
         const auto VOEL = static_cast<size_t>(RexsysExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<RexsysSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[IFD]  = ports_.in.template get<RexsysSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<RexsysSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<RexsysSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL] = ports_.in.template get<RexsysSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL] = ports_.in.template get<RexsysSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -417,32 +321,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IFD]  = ifd_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-        ws[VUEL] = vuel_set_;
-        ws[VOEL] = voel_set_;
-
-        if (auto port = ports_.in.template get<RexsysSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<RexsysSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[IFD]  = ports_.in.template get<RexsysSignalInputs::ifd>().readSignal();
+        ws[VREF] = ports_.in.template get<RexsysSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<RexsysSignalInputs::vs>().readSignal();
+        ws[VUEL] = ports_.in.template get<RexsysSignalInputs::vuel>().readSignal();
+        ws[VOEL] = ports_.in.template get<RexsysSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -625,78 +508,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Rexsys<scalar_type, index_type>::RealT Rexsys<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Rexsys<scalar_type, index_type>::RealT Rexsys<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Rexsys<scalar_type, index_type>::RealT Rexsys<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -705,9 +517,19 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Rexsys<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Rexsys");
+        const Model::InitialValueReader initial_values(data, "Rexsys");
+        const Model::ParameterReader    reader(data, "Rexsys");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ve_   = initial_values.readReal(InitialValue::ve).value_or(ve_);
+        ifd_  = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_ = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Kvp_   = reader.readReal(Params::Kvp).value_or(Kvp_);

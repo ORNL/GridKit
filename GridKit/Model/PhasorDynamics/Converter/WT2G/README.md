@@ -18,10 +18,9 @@ resistance.
 - The rotor reactance $X_\mathrm{r}$ takes $(L_s - L_\ell)^2$; the GENWRI
   figure omits the square, which contradicts $T'_0 = X_\mathrm{r}/(\omega_0
   R)$.
-- `spdrot` sets the initial speed. The initial external resistance follows from
-  it and from the terminal power.
-- The shunt susceptance $B_\mathrm{sh}$ supplies the difference between the
-  initial and machine reactive power.
+- `spdrot` is not used. The state file gives the initial `speed` and `rext`.
+- The state file gives the shunt susceptance `bsh`. $B_\mathrm{sh}$ supplies
+  the difference between the initial and machine reactive power.
 - `Accel` tunes an iteration of the source program and is not a parameter here.
 
 ## Model Parameters
@@ -72,15 +71,15 @@ $S_1 = 0$ places $S_A$ at 1 with $S_B = 30\,S_{12}$.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`speed`   | Input  | Unknown | Generator speed deviation
-`rext`    | Input  | Unknown | External rotor resistance
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`speed`   | Input  | Known | Generator speed deviation
+`rext`    | Input  | Known | External rotor resistance
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -170,7 +169,12 @@ Functions: [`qramp`](../../../../CommonMath.md#quadratic-ramp).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  B_\mathrm{sh} &\leftarrow \text{state shunt susceptance on component base} \\
+  \omega &\leftarrow \text{state generator speed deviation} \\
+  R_\mathrm{ext} &\leftarrow \text{state external rotor resistance}
 \end{aligned}
 ```
 
@@ -180,37 +184,10 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  P &\leftarrow k_\mathrm{base}P^\mathrm{br} \\
-  \omega &\leftarrow \omega_\mathrm{rot} - 1 \\
-  E' &\leftarrow \text{largest root of } \left\lvert D\right\rvert E' = E_C \\
-  D &\leftarrow 1 + \dfrac{1}{\Delta L}(L'k_\mathrm{sat} - R_a\theta) - \dfrac{\mathrm{j}}{\Delta L}(L'\theta + R_a k_\mathrm{sat}) \\
-  \theta &\leftarrow \text{smaller root of } \theta - \dfrac{R_a}{\Delta L}(\theta^2 + k_\mathrm{sat}^2) = \dfrac{\Delta L P}{(E')^2} \\
-  E'_r &\leftarrow \text{Re}\,\dfrac{V_r + \mathrm{j}V_i}{D} \\
-  E'_i &\leftarrow \text{Im}\,\dfrac{V_r + \mathrm{j}V_i}{D} \\
-  B_\mathrm{sh} &\leftarrow \dfrac{1}{E_C^2}\left[k_\mathrm{base}Q^\mathrm{br} - (V_i I_{\mathrm{g},r} - V_r I_{\mathrm{g},i})\right] \\
-  R_\mathrm{ext} &\leftarrow X_\mathrm{r}\left(\dfrac{\omega}{\theta} - \dfrac{1}{\omega_0 T'_\mathrm{po}}\right)
+  E'_r &\leftarrow V_r + R_aI_{\mathrm{g},r} - L' I_{\mathrm{g},i} \\
+  E'_i &\leftarrow V_i + R_aI_{\mathrm{g},i} + L' I_{\mathrm{g},r}
 \end{aligned}
 ```
-
-The initial rotor time constant is $T'_0 = \theta/(\omega_0\omega)$.
-
-Initialization rejects $P \le 0$, $P$ above the pull-out power, and
-$R_\mathrm{ext} < 0$, which means that `spdrot` is below the speed of the
-short-circuited rotor.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  \omega &\leftarrow \omega_\mathrm{rot} - 1 \\
-  R_\mathrm{ext} &\leftarrow R_\mathrm{ext}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

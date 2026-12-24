@@ -38,7 +38,7 @@ namespace GridKit
       enum class GastPtiSignalInputs : size_t
       {
         speed, ///< \f$\omega\f$ Optional Known machine speed-deviation input [p.u.]
-        pref,  ///< \f$P^\mathrm{ref}\f$ Optional Unknown load-reference input on system base [p.u.]
+        pref,  ///< \f$P^\mathrm{ref}\f$ Optional Known load-reference input on system base [p.u.]
       };
 
       /// Signal outputs for the GASTPTI governor model.
@@ -112,7 +112,7 @@ namespace GridKit
           .buses          = {},
           .inputs         = {{
               {GastPtiSignalInputs::speed, "Optional machine speed deviation, defaults to zero"},
-              {GastPtiSignalInputs::pref, "Optional load reference on system base, held at its initialized value when unconnected"},
+              {GastPtiSignalInputs::pref, "Optional load reference on system base, constant at its initial value when unconnected"},
           }},
           .outputs        = {{
               {GastPtiSignalOutputs::pmech, "Required mechanical power output, system base"},

@@ -132,7 +132,7 @@ namespace GridKit
               {Ieeet1SignalInputs::voel, "Over-excitation limiter input"},
           }},
           .outputs        = {{
-              {Ieeet1SignalOutputs::efd, "Field-voltage output seeded by the machine"},
+              {Ieeet1SignalOutputs::efd, "Field-voltage output"},
           }},
           .monitors       = {{
               {Ieeet1MonitorableVariables::efd, "p.u.", "Field winding voltage"},

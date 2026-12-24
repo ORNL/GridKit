@@ -87,21 +87,20 @@ warning. Every other condition is a configuration error.
 \begin{aligned}
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{base}} \\
   s_\mathrm{vc} &= \begin{cases} 1 & V_1 > 0 \\
-  0 & \text{otherwise} \end{cases} \\
-  \epsilon_P &= 10^{-6}
+  0 & \text{otherwise} \end{cases}
 \end{aligned}
 ```
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|----------------------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage-control reference
-`ismf`    | Input  | Known   | Current of the monitored branch, not converted from system base
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|----------------------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage-control reference
+`ismf`    | Input  | Known | Current of the monitored branch, not converted from system base
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -212,8 +211,10 @@ Functions: [`below`](../../../../CommonMath.md#below), [`clamp`](../../../../Com
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  I_\mathrm{SMF} &\leftarrow \text{current of the monitored branch, not converted from system base or 0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  I_\mathrm{SMF} &\leftarrow \text{state current of the monitored branch, not converted from system base}
 \end{aligned}
 ```
 
@@ -223,36 +224,24 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
+  x_6 &\leftarrow I_\mathrm{SMF} \\
   B_\mathrm{svc} &\leftarrow \dfrac{k_\mathrm{base} Q^\mathrm{br}}{E_C^2} \\
-  x_3 &\leftarrow \text{clamp}^{-1}(B_\mathrm{svc};\, B^{\min}, B^{\max}) \\
+  V_\mathrm{in} &\leftarrow E_C - \dfrac{1}{k_\mathrm{base}} X_C E_C B_\mathrm{svc} \\
+  x_1 &\leftarrow V_\mathrm{in} \\
+  y_1 &\leftarrow x_1 \\
+  x_2 &\leftarrow y_1 \\
+  V_F &\leftarrow x_2 \\
+  x_3 &\leftarrow B_\mathrm{svc} \\
   x_4 &\leftarrow x_3 \\
   x_5 &\leftarrow 0 \\
-  x_1 &\leftarrow E_C - \dfrac{1}{k_\mathrm{base}} X_C E_C B_\mathrm{svc} \\
-  x_2 &\leftarrow x_1 \\
-  V_F &\leftarrow x_2 \\
-  x_6 &\leftarrow I_\mathrm{SMF} \\
   x_7 &\leftarrow 0 \\
   x_8 &\leftarrow 0 \\
+  y_6 &\leftarrow 0 \\
   x_9 &\leftarrow 0 \\
+  y_9 &\leftarrow 0 \\
   x_{10} &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects an active power above $\epsilon_P$ on component base,
-$B_\mathrm{svc}$ outside $(B^{\min}, B^{\max})$, and $x_3$ outside
-$(K_\mathrm{vc} B_f^{\min}, K_\mathrm{vc} B_f^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_F - s_M\,\text{clamp}(0;\, V_s^{\min}, V_s^{\max})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -6,8 +6,8 @@ with a grid-following current source. Both share one terminal-current limit.
 
 ## Notes
 
-- The grid-forming branch carries no power at the initial operating point. The
-  commands of the grid-following branch are the initial terminal power.
+- At rest the grid-forming branch carries no power and the commands of the
+  grid-following branch are the terminal power.
 - [REPCGFMC1](../../Controller/REPCGFMC1/README.md) supplies `vref`, `wref`,
   `pcmdgfl`, and `qcmdgfl`, and reads `vterm`.
 - $P_\mathrm{GFM}$ and $I_{Q\mathrm{GFM}}$ are those of the branch before the
@@ -116,19 +116,19 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|------------------------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`vref`    | Input  | Unknown | Voltage reference of the grid-forming branch
-`wref`    | Input  | Unknown | Frequency reference of the grid-forming branch, absolute per unit
-`pcmdgfl` | Input  | Unknown | Active-power command of the grid-following branch
-`qcmdgfl` | Input  | Unknown | Reactive-power command of the grid-following branch
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
-`vterm`   | Output | Known   | Terminal voltage magnitude
-`speed`   | Output | Known   | Internal frequency deviation
+Name      | Port   | Init  | Description
+----------|--------|-------|------------------------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`vref`    | Input  | Known | Voltage reference of the grid-forming branch
+`wref`    | Input  | Known | Frequency reference of the grid-forming branch, absolute per unit
+`pcmdgfl` | Input  | Known | Active-power command of the grid-following branch
+`qcmdgfl` | Input  | Known | Reactive-power command of the grid-following branch
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
+`vterm`   | Output | Known | Terminal voltage magnitude
+`speed`   | Output | Known | Internal frequency deviation
 
 ## Model Variables
 
@@ -257,7 +257,15 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  V_\mathrm{term} &\leftarrow \text{state terminal voltage magnitude} \\
+  \omega &\leftarrow \text{state internal frequency deviation} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage reference of the grid-forming branch} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state frequency reference of the grid-forming branch, absolute per unit} \\
+  P_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{state active-power command of the grid-following branch on system base} \\
+  Q_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \text{state reactive-power command of the grid-following branch on system base}
 \end{aligned}
 ```
 
@@ -267,50 +275,31 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
-  I_r^\mathrm{u}, I_i^\mathrm{u} &\leftarrow \text{root of the } I_r, I_i \text{ equations} \\
-  V_\mathrm{term} &\leftarrow E_C \\
   V_\mathrm{inv} &\leftarrow E_C \\
-  V_\mathrm{ref}^\mathrm{meas} &\leftarrow E_C \\
-  E &\leftarrow E_C \\
-  \delta &\leftarrow \text{atan2}(V_i, V_r) \\
-  P_\mathrm{inv} &\leftarrow 0 \\
-  I_{Q\mathrm{inv}} &\leftarrow 0 \\
-  \omega &\leftarrow 0 \\
-  x_D &\leftarrow 0 \\
-  \omega_m^\mathrm{meas} &\leftarrow 1 \\
-  x_E &\leftarrow \text{clamp}^{-1}(0;\, \Delta E^{\min}, \Delta E^{\max}) \\
-  I_{P\mathrm{GFL}} &\leftarrow \dfrac{1}{E_C}(V_r I_r^\mathrm{u} + V_i I_i^\mathrm{u}) \\
-  I_{Q\mathrm{GFL}} &\leftarrow \dfrac{1}{E_C}(V_i I_r^\mathrm{u} - V_r I_i^\mathrm{u}) \\
-  I_\mathrm{h} &\leftarrow \text{clamp}^{-1}(s_\mathrm{PQ}I_{P\mathrm{GFL}} + (1 - s_\mathrm{PQ})I_{Q\mathrm{GFL}};\, -K_f I_\mathrm{lim}, K_f I_\mathrm{lim}) \\
+  V_\mathrm{ref}^\mathrm{meas} &\leftarrow V_\mathrm{ref} \\
+  \omega_m^\mathrm{meas} &\leftarrow 1 + \omega \\
+  I_{P\mathrm{GFL}}^\mathrm{cmd} &\leftarrow \dfrac{1}{\text{max}(V_\mathrm{inv}, V^{\min})}\text{clamp}(k_\mathrm{base}P_\mathrm{GFL}^\mathrm{cmd};\, P_\mathrm{GFL}^{\min}, P_\mathrm{GFL}^{\max}) \\
+  I_{Q\mathrm{GFL}}^\mathrm{cmd} &\leftarrow \dfrac{1}{\text{max}(V_\mathrm{inv}, V^{\min})}\text{clamp}(k_\mathrm{base}Q_\mathrm{GFL}^\mathrm{cmd};\, Q_\mathrm{GFL}^{\min}, Q_\mathrm{GFL}^{\max}) + K_\mathrm{qv}\,\text{deadband2}(V_\mathrm{ref0} - V_\mathrm{inv};\, D_{V\mathrm{L}}, D_{V\mathrm{H}}) \\
+  I_\mathrm{h} &\leftarrow s_\mathrm{PQ}I_{P\mathrm{GFL}}^\mathrm{cmd} + (1 - s_\mathrm{PQ})I_{Q\mathrm{GFL}}^\mathrm{cmd} \\
   I_\mathrm{c} &\leftarrow \text{sqrtramp}\left((I_\mathrm{lim} - I_\mathrm{h})(I_\mathrm{lim} + I_\mathrm{h})\right) \\
   I_{P\mathrm{GFL}}^{\max} &\leftarrow s_\mathrm{PQ}K_f I_\mathrm{lim} + (1 - s_\mathrm{PQ})I_\mathrm{c} \\
+  I_{P\mathrm{GFL}} &\leftarrow \text{clamp}(I_{P\mathrm{GFL}}^\mathrm{cmd};\, -I_{P\mathrm{GFL}}^{\max}, I_{P\mathrm{GFL}}^{\max}) \\
   I_{Q\mathrm{GFL}}^{\max} &\leftarrow (1 - s_\mathrm{PQ})K_f I_\mathrm{lim} + s_\mathrm{PQ}I_\mathrm{c} \\
-  I_{P\mathrm{GFL}}^\mathrm{cmd} &\leftarrow \text{clamp}^{-1}(I_{P\mathrm{GFL}};\, -I_{P\mathrm{GFL}}^{\max}, I_{P\mathrm{GFL}}^{\max}) \\
-  I_{Q\mathrm{GFL}}^\mathrm{cmd} &\leftarrow \text{clamp}^{-1}(I_{Q\mathrm{GFL}};\, -I_{Q\mathrm{GFL}}^{\max}, I_{Q\mathrm{GFL}}^{\max}) \\
-  P_\mathrm{GFL} &\leftarrow \text{max}(V_\mathrm{inv}, V^{\min})I_{P\mathrm{GFL}}^\mathrm{cmd} \\
-  Q_\mathrm{GFL} &\leftarrow \text{max}(V_\mathrm{inv}, V^{\min})\left[I_{Q\mathrm{GFL}}^\mathrm{cmd} - K_\mathrm{qv}\,\text{deadband2}(V_\mathrm{ref0} - V_\mathrm{inv};\, D_{V\mathrm{L}}, D_{V\mathrm{H}})\right] \\
-  \omega_\mathrm{ref}^\mathrm{meas} &\leftarrow 1 + s_F m_p\,\text{clamp}^{-1}\left(\text{clamp}(0;\, \Delta P_D^{\min}, \Delta P_D^{\max});\, \Delta P_\mathrm{GFM}^{\min}, \Delta P_\mathrm{GFM}^{\max}\right)
+  I_{Q\mathrm{GFL}} &\leftarrow \text{clamp}(I_{Q\mathrm{GFL}}^\mathrm{cmd};\, -I_{Q\mathrm{GFL}}^{\max}, I_{Q\mathrm{GFL}}^{\max}) \\
+  \omega_\mathrm{ref}^\mathrm{meas} &\leftarrow \omega_\mathrm{ref} \\
+  I_{Q\mathrm{inv}} &\leftarrow 0 \\
+  e_Q &\leftarrow K_V(V_\mathrm{ref}^\mathrm{meas} - V_\mathrm{inv}) - I_{Q\mathrm{inv}} \\
+  x_E &\leftarrow 0 \\
+  E &\leftarrow V_\mathrm{ref}^\mathrm{meas} + \text{clamp}(K_\mathrm{pE}e_Q + x_E;\, \Delta E^{\min}, \Delta E^{\max}) \\
+  \delta &\leftarrow \text{atan2}(V_i, V_r) \\
+  \Delta E_i &\leftarrow E\sin\delta - V_i \\
+  \Delta E_r &\leftarrow E\cos\delta - V_r \\
+  I_{i\mathrm{GFM}} &\leftarrow B\,\Delta E_r + G\,\Delta E_i \\
+  I_{r\mathrm{GFM}} &\leftarrow G\,\Delta E_r - B\,\Delta E_i \\
+  P_\mathrm{inv} &\leftarrow V_r I_{r\mathrm{GFM}} + V_i I_{i\mathrm{GFM}} \\
+  x_D &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects a terminal current at or beyond its limits and a command
-of the grid-following branch outside its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_\mathrm{ref}^\mathrm{meas} \\
-  \omega_\mathrm{ref} &\leftarrow \omega_\mathrm{ref}^\mathrm{meas} \\
-  P_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \dfrac{1}{k_\mathrm{base}}\text{clamp}^{-1}(P_\mathrm{GFL};\, P_\mathrm{GFL}^{\min}, P_\mathrm{GFL}^{\max}) \\
-  Q_\mathrm{GFL}^\mathrm{cmd} &\leftarrow \dfrac{1}{k_\mathrm{base}}\text{clamp}^{-1}(Q_\mathrm{GFL};\, Q_\mathrm{GFL}^{\min}, Q_\mathrm{GFL}^{\max})
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -64,6 +64,8 @@ namespace GridKit
       ii,         ///< Initial imaginary terminal current into the bus on system base
       in_service, ///< Initial service status
       freq,       ///< Bus frequency, absolute per unit
+      speed,      ///< Speed deviation
+      bsh,        ///< Shunt susceptance on component base
     };
 
     /**
@@ -131,6 +133,8 @@ namespace GridKit
             {Indmot3paInitialValues::ii, "p.u.", "Initial imaginary terminal current into the bus on system base"},
             {Indmot3paInitialValues::in_service, "boolean", "Initial service status"},
             {Indmot3paInitialValues::freq, "p.u.", "Bus frequency, absolute per unit"},
+            {Indmot3paInitialValues::speed, "p.u.", "Speed deviation"},
+            {Indmot3paInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
         }},
     };
 

@@ -163,21 +163,21 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|---------------------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`speed`   | Input  | Known   | Machine speed deviation
-`ifd`     | Input  | Known   | Machine field current
-`ir`      | Input  | Known   | Machine terminal current, real component
-`ii`      | Input  | Known   | Machine terminal current, imaginary component
-`vref`    | Input  | Unknown | Voltage-control reference
-`vs`      | Input  | Known   | Stabilizer input signal
-`vuel`    | Input  | Known   | Under-excitation limiter input
-`voel`    | Input  | Known   | Over-excitation limiter input
-`vscl`    | Input  | Known   | Stator-current limiter summation input
-`vscluel` | Input  | Known   | Stator-current limiter under-excitation gate input
-`vscloel` | Input  | Known   | Stator-current limiter over-excitation gate input
-`efd`     | Output | Known   | Field-voltage output; required
+Name      | Port   | Init  | Description
+----------|--------|-------|---------------------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`speed`   | Input  | Known | Machine speed deviation
+`ifd`     | Input  | Known | Machine field current
+`ir`      | Input  | Known | Machine terminal current, real component
+`ii`      | Input  | Known | Machine terminal current, imaginary component
+`vref`    | Input  | Known | Voltage-control reference
+`vs`      | Input  | Known | Stabilizer input signal
+`vuel`    | Input  | Known | Under-excitation limiter input
+`voel`    | Input  | Known | Over-excitation limiter input
+`vscl`    | Input  | Known | Stator-current limiter summation input
+`vscluel` | Input  | Known | Stator-current limiter under-excitation gate input
+`vscloel` | Input  | Known | Stator-current limiter over-excitation gate input
+`efd`     | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -341,17 +341,19 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  I_\mathrm{fd} &\leftarrow \text{machine field current or 0} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0} \\
-  V_S &\leftarrow \text{stabilizer input signal or 0} \\
-  V_\mathrm{uel} &\leftarrow \text{under-excitation limiter input} \\
-  V_\mathrm{oel} &\leftarrow \text{over-excitation limiter input} \\
-  V_\mathrm{scl} &\leftarrow \text{stator-current limiter summation input or 0} \\
-  V_\mathrm{sclu} &\leftarrow \text{stator-current limiter under-excitation gate input} \\
-  V_\mathrm{sclo} &\leftarrow \text{stator-current limiter over-excitation gate input}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  V_E &\leftarrow \text{state alternator voltage behind commutation} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  I_\mathrm{fd} &\leftarrow \text{state machine field current} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  V_S &\leftarrow \text{state stabilizer input signal} \\
+  V_\mathrm{uel} &\leftarrow \text{state under-excitation limiter input} \\
+  V_\mathrm{oel} &\leftarrow \text{state over-excitation limiter input} \\
+  V_\mathrm{scl} &\leftarrow \text{state stator-current limiter summation input} \\
+  V_\mathrm{sclu} &\leftarrow \text{state stator-current limiter under-excitation gate input} \\
+  V_\mathrm{sclo} &\leftarrow \text{state stator-current limiter over-excitation gate input}
 \end{aligned}
 ```
 
@@ -361,52 +363,51 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  V_\mathrm{rect} &\leftarrow \dfrac{E_\mathrm{fd}}{1 + s_\mathrm{spd}\omega} \\
-  V_E &\leftarrow \text{root of } V_\mathrm{rect} = V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
+  V_\mathrm{rect} &\leftarrow V_E f\!\left(\dfrac{K_C I_\mathrm{fd}}{V_E}\right) \\
   V_\mathrm{FE} &\leftarrow K_E V_E + S_B\,\text{qramp}(V_E - S_A) + K_D I_\mathrm{fd} \\
-  E_\mathrm{FE} &\leftarrow V_\mathrm{FE} \\
+  V_{\mathrm{E1},i} &\leftarrow K_{P,r} V_i + K_{P,i} V_r + k_\mathrm{base}(K_{I,r} I_r - K_{I,i} I_i) \\
+  V_{\mathrm{E1},r} &\leftarrow K_{P,r} V_r - K_{P,i} V_i - k_\mathrm{base}(K_{I,r} I_i + K_{I,i} I_r) + K_{P,0} \\
+  V_\mathrm{E1} &\leftarrow \sqrt{V_{\mathrm{E1},r}^2 + V_{\mathrm{E1},i}^2} \\
   V_\mathrm{B1} &\leftarrow \text{min}\left(V_\mathrm{E1} f\!\left(\dfrac{K_\mathrm{C1} V_\mathrm{FE}}{V_\mathrm{E1}}\right), V_\mathrm{B1}^{\max}\right) \\
+  V_I &\leftarrow \sqrt{K_\mathrm{I2}^2 k_\mathrm{base}^2(I_r^2 + I_i^2) + (V_I^{\min})^2} \\
   V_\mathrm{B2} &\leftarrow \text{min}\left(V_I f\!\left(\dfrac{K_\mathrm{C2} V_\mathrm{FE}}{V_I}\right), V_\mathrm{B2}^{\max}\right) \\
-  V_\mathrm{R2} &\leftarrow \dfrac{E_\mathrm{FE} - V_\mathrm{B2}}{V_\mathrm{B1}} \\
   x_\mathrm{EXC} &\leftarrow K_\mathrm{EXC}\left[s_\mathrm{exc} E_\mathrm{fd} + (1 - s_\mathrm{exc}) V_\mathrm{FE}\right] \\
   x_\mathrm{FE} &\leftarrow V_\mathrm{FE} \\
-  V_\mathrm{CR} &\leftarrow \text{gate input giving } V_\mathrm{R2} \\
-  V_\mathrm{R1} &\leftarrow \begin{cases} \text{clamp}^{-1}\left(x_\mathrm{EXC} + \dfrac{1}{K_\mathrm{CR}} \text{clamp}^{-1}(V_\mathrm{CR})\right) & K_\mathrm{CR} > 0 \\ V_\mathrm{CR} & K_\mathrm{CR} = 0 \end{cases} \\
-  x_\mathrm{CR} &\leftarrow K_\mathrm{CR}\left[\text{clamp}(V_\mathrm{R1};\, V_R^{\min}, V_R^{\max}) - x_\mathrm{EXC}\right] \\
+  V_C &\leftarrow E_C \\
+  e_K &\leftarrow K_R(V_\mathrm{ref} + s_{\mathrm{uel},1} V_\mathrm{uel} + s_{\mathrm{oel},1} V_\mathrm{oel} + s_{\mathrm{scl},1} V_\mathrm{scl} - V_C) \\
+  V_\mathrm{HG1} &\leftarrow e_K + s_\mathrm{uel} s_{\mathrm{uel},2}\left[\text{max}(e_K, K_R V_\mathrm{uel}) - e_K\right] \\
+  V_\mathrm{HV1} &\leftarrow V_\mathrm{HG1} + s_\mathrm{sclu} s_{\mathrm{scl},2}\left[\text{max}(V_\mathrm{HG1}, K_R V_\mathrm{sclu}) - V_\mathrm{HG1}\right] \\
+  E_\mathrm{FE} &\leftarrow V_\mathrm{FE} \\
+  V_\mathrm{R2} &\leftarrow \dfrac{E_\mathrm{FE} - V_\mathrm{B2}}{V_\mathrm{B1}} \\
+  V_\mathrm{CR} &\leftarrow V_\mathrm{R2} \\
+  V_\mathrm{R1} &\leftarrow \begin{cases} \left(x_\mathrm{EXC} + \dfrac{1}{K_\mathrm{CR}} V_\mathrm{CR}\right) & K_\mathrm{CR} > 0 \\ V_\mathrm{CR} & K_\mathrm{CR} = 0 \end{cases} \\
+  e_\mathrm{CR} &\leftarrow K_\mathrm{CR}\left[\text{clamp}(V_\mathrm{R1};\, V_R^{\min}, V_R^{\max}) - x_\mathrm{EXC}\right] \\
+  x_\mathrm{CR} &\leftarrow \min\left(\max\left(e_\mathrm{CR}, V_R^{\min}\right), V_R^{\max}\right) \\
   x_{P2} &\leftarrow K_R s_{\mathrm{vos},3} V_S \\
   x_{P1} &\leftarrow \text{clamp}(x_{P2};\, -V_P^{\max}, V_P^{\max}) \\
-  V_\mathrm{HV2} &\leftarrow \text{gate input giving } V_\mathrm{R1} - \text{clamp}(x_{P1};\, V_\mathrm{RS}^{\min}, V_\mathrm{RS}^{\max}) \\
-  V_R &\leftarrow \text{gate input giving } V_\mathrm{HV2} \\
-  x_{N1} &\leftarrow \text{clamp}^{-1}(V_R;\, V_R^{\min}, V_R^{\max}) \\
-  e_R &\leftarrow \text{clamp}^{-1}(x_{N1};\, -V_N^{\max}, V_N^{\max}) \\
-  x_{N2}, x_{U2}, x_{O2} &\leftarrow e_R \\
-  V_{N2} &\leftarrow x_{N1} \\
-  x_{U1} &\leftarrow \text{clamp}(x_{U2};\, -V_U^{\max}, V_U^{\max}) \\
-  V_{U2} &\leftarrow x_{U1} \\
-  x_{O1} &\leftarrow \text{clamp}(x_{O2};\, -V_O^{\max}, V_O^{\max}) \\
-  V_{O2} &\leftarrow x_{O1} \\
-  V_\mathrm{HV1} &\leftarrow \text{gate input giving } e_R - K_R s_{\mathrm{vos},1} V_S \\
-  e_K &\leftarrow \text{gate input giving } V_\mathrm{HV1} \\
+  V_\mathrm{HV2} &\leftarrow V_\mathrm{R1} - \text{clamp}(x_{P1};\, V_\mathrm{RS}^{\min}, V_\mathrm{RS}^{\max}) \\
+  V_R &\leftarrow V_\mathrm{HV2} \\
+  s_O &\leftarrow s_\mathrm{oel} s_{\mathrm{oel},2}\,\sigma(V_\mathrm{HV1} - K_R V_\mathrm{oel}) \\
+  s_{O3} &\leftarrow s_\mathrm{oel} s_{\mathrm{oel},3}\,\sigma(V_\mathrm{HV2} - V_\mathrm{oel}) \\
+  s_U &\leftarrow s_\mathrm{uel} s_{\mathrm{uel},2}\,\sigma(K_R V_\mathrm{uel} - e_K) \\
+  s_{U3} &\leftarrow s_\mathrm{uel} s_{\mathrm{uel},3}\,\sigma(V_\mathrm{uel} - V_R) \\
   s_L &\leftarrow 1 - (1 - s_U - s_{U3})(1 - s_O - s_{O3}) \\
-  V_C &\leftarrow E_C
+  V_\mathrm{LG1} &\leftarrow V_\mathrm{HV1} + s_\mathrm{oel} s_{\mathrm{oel},2}\left[\text{min}(V_\mathrm{HV1}, K_R V_\mathrm{oel}) - V_\mathrm{HV1}\right] \\
+  V_\mathrm{LV1} &\leftarrow V_\mathrm{LG1} + s_\mathrm{sclo} s_{\mathrm{scl},2}\left[\text{min}(V_\mathrm{LG1}, K_R V_\mathrm{sclo}) - V_\mathrm{LG1}\right] \\
+  e_R &\leftarrow V_\mathrm{LV1} + K_R\left[s_{\mathrm{vos},1} + s_{\mathrm{vos},2}(1 - s_L)\right] V_S \\
+  x_{N2} &\leftarrow \min\left(\max\left(e_R, -V_N^{\max}\right), V_N^{\max}\right) \\
+  V_{N2} &\leftarrow \text{clamp}\left(\text{leadlag}(e_R, x_{N2}; T_{C2}, T_{B2});\, -V_N^{\max}, V_N^{\max}\right) \\
+  x_{N1} &\leftarrow \min\left(\max\left(V_{N2}, V_R^{\min}\right), V_R^{\max}\right) \\
+  x_{U2} &\leftarrow \min\left(\max\left(e_R, -V_U^{\max}\right), V_U^{\max}\right) \\
+  x_{O2} &\leftarrow \min\left(\max\left(e_R, -V_O^{\max}\right), V_O^{\max}\right) \\
+  V_{U2} &\leftarrow \text{clamp}\left(\text{leadlag}(e_R, x_{U2}; T_{UC2}, T_{UB2});\, -V_U^{\max}, V_U^{\max}\right) \\
+  x_{U1} &\leftarrow \min\left(\max\left(V_{U2}, V_R^{\min}\right), V_R^{\max}\right) \\
+  V_{O2} &\leftarrow \text{clamp}\left(\text{leadlag}(e_R, x_{O2}; T_{OC2}, T_{OB2});\, -V_O^{\max}, V_O^{\max}\right) \\
+  x_{O1} &\leftarrow \min\left(\max\left(V_{O2}, V_R^{\min}\right), V_R^{\max}\right)
 \end{aligned}
 ```
 
-Initialization rejects nonpositive $V_\mathrm{rect}$ or $V_\mathrm{B1}$,
-negative $I_\mathrm{fd}$, $V_E$, $V_\mathrm{FE}$, $V_R$, $V_\mathrm{CR}$, or
-$V_\mathrm{R2}$ outside its limits, a nonzero $V_S$ at location 2, and an
-active limiter gate.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow \dfrac{1}{K_R} e_K + V_C - s_{\mathrm{uel},1} V_\mathrm{uel} - s_{\mathrm{oel},1} V_\mathrm{oel} - s_{\mathrm{scl},1} V_\mathrm{scl}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
+A limited state starts within its limits.
 
 ## Monitors
 

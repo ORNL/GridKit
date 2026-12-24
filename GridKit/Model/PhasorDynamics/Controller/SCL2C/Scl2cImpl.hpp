@@ -114,8 +114,6 @@ namespace GridKit
       /**
        * @brief Validate the SCL2C configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -161,9 +159,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Scl2c<scalar_type, index_type>::initialize()
@@ -195,8 +193,7 @@ namespace GridKit
         const auto VSCLUEL = static_cast<size_t>(Scl2cInternalVariables::VSCLUEL);
         const auto VSCLOEL = static_cast<size_t>(Scl2cInternalVariables::VSCLOEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Scl2c: cannot initialize with invalid configuration\n";
           return 1;
@@ -204,159 +201,94 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
 
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ipo = (vtr * ir + vti * ii) / ec;
+        const ScalarT iqo = (vti * ir - vtr * ii) / ec;
+        const ScalarT ipx = (vtr * ir + vti * ii) / ec;
+        const ScalarT iqu = (vti * ir - vtr * ii) / ec;
+        const ScalarT ipu = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
 
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii);
-        if (!ret)
-        {
-          Log::error() << "Scl2c: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ipo    = (vtr * ir + vti * ii) / ec;
-        const RealT iqo    = (vti * ir - vtr * ii) / ec;
-        const RealT ipx    = ipo;
-        const RealT iqu    = iqo;
-        const RealT vtf    = ec;
-        const RealT ipu    = std::sqrt(ir * ir + ii * ii + Imin_ * Imin_);
         // Distance beyond a limit at which the sharp limiter is closed to rounding
-        const RealT closed = static_cast<RealT>(0.01);
+        const ScalarT closed{static_cast<RealT>(0.01)};
 
-        ret = ipu < ITFpu_;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: initial current is at or above the pickup level\n";
-          return 1;
-        }
-
-        const RealT rpu  = ipu / ITFpu_;
-        const RealT inv2 = Math::clamp(K2_ * static_cast<RealT>(overload(static_cast<ScalarT>(rpu), c2_)), VINVmin_, VINVmax_);
-        const RealT wt   = Fixedru_ + Math::above(ipu, ITFpu_) * (Fixedrd_ - Fixedru_) + inv2;
+        const ScalarT rpu  = ipu / ITFpu_;
+        const ScalarT inv2 = Math::clamp(K2_ * overload(rpu, c2_), VINVmin_, VINVmax_);
+        const ScalarT over = Math::above(ipu, ITFpu_);
+        const ScalarT wt   = Fixedru_ + over * (Fixedrd_ - Fixedru_) + inv2;
 
         // The timer rests at its lower limit, or where its feedback balances its input
-        RealT timer = Tmin_ - closed;
+        ScalarT tlim = Tmin_ - closed;
         if (KFB_ > ZERO<RealT>)
         {
-          timer = Math::max(timer, wt / KFB_);
+          tlim = std::max(static_cast<RealT>(tlim), static_cast<RealT>(wt / KFB_));
         }
 
-        // Remainder of a smooth comparison that counts as zero
-        const RealT residue = static_cast<RealT>(1.0e-5);
+        const ScalarT iramp = Iinst_ + closed;
+        const ScalarT ipr   = KPref_ * ipo;
+        const ScalarT irefo = reactiveReference(iramp, ipr);
+        const ScalarT acto  = std::sqrt(KIPoel_ * KIPoel_ * ipo * ipo + KIQoel_ * KIQoel_ * iqo * iqo + Imin_ * Imin_);
+        const ScalarT eo    = Math::max(Math::max(IQminOEL_ - KIQoel_ * iqo, VTmin_ - ec), irefo - acto);
+        const ScalarT actu  = std::sqrt(KIPuel_ * KIPuel_ * ipx * ipx + KIQuel_ * KIQuel_ * iqu * iqu + Imin_ * Imin_);
+        const ScalarT eu    = Math::min(IQmaxUEL_ - KIQuel_ * iqu, actu - Math::min(IinstUEL_, irefo));
 
-        ret = KFB_ > ZERO<RealT> || wt <= residue;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: timer is not at rest at the initial current\n";
-          return 1;
-        }
-
-        ret = TSCL_ - timer > KZRU_ * TSCL_;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: timer is above its release threshold at the initial current\n";
-          return 1;
-        }
-
-        const RealT tlim  = timer;
-        const RealT iramp = Iinst_ + closed;
-        const RealT irefo = static_cast<RealT>(reactiveReference(static_cast<ScalarT>(iramp), static_cast<ScalarT>(KPref_ * ipo)));
-        const RealT acto  = std::sqrt(KIPoel_ * KIPoel_ * ipo * ipo + KIQoel_ * KIQoel_ * iqo * iqo + Imin_ * Imin_);
-        const RealT actu  = std::sqrt(KIPuel_ * KIPuel_ * ipx * ipx + KIQuel_ * KIQuel_ * iqu * iqu + Imin_ * Imin_);
-        const RealT eo    = Math::max(Math::max(IQminOEL_ - KIQoel_ * iqo, VTmin_ - vtf), irefo - acto);
-        const RealT eu    = Math::min(IQmaxUEL_ - KIQuel_ * iqu, actu - Math::min(IinstUEL_, irefo));
-
-        ret = KIoel_ == ZERO<RealT> || eo > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: initial current is beyond the overexcited limit\n";
-          return 1;
-        }
-
-        ret = KIuel_ == ZERO<RealT> || eu < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Scl2c: initial current is beyond the underexcited limit\n";
-          return 1;
-        }
-
-        const RealT xdo       = eo;
-        RealT       integralo = ZERO<RealT>;
+        ScalarT integralo{ZERO<RealT>};
         if (KIoel_ > ZERO<RealT>)
         {
           integralo = VOELmax3_ + closed - KPoel_ * eo;
         }
-        const RealT xio       = integralo;
-        const RealT vpo       = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPoel_ * eo + xio), VOELmin3_, VOELmax3_));
-        const RealT x2o       = restingState(vpo, TB2oel_, VOELmin2_, VOELmax2_);
-        const RealT ul2o      = Math::leadlag(vpo, x2o, TC2oel_, TB2oel_);
-        const RealT vlo       = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul2o), VOELmin2_, VOELmax2_));
-        const RealT x1o       = restingState(vlo, TB1oel_, VOELmin1_, VOELmax1_);
-        const RealT ul1o      = Math::leadlag(vlo, x1o, TC1oel_, TB1oel_);
-        const RealT vscloel   = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul1o), VOELmin1_, VOELmax1_));
-        const RealT xdu       = eu;
-        RealT       integralu = ZERO<RealT>;
+
+        const ScalarT upido = KPoel_ * eo + integralo;
+        const ScalarT vpo   = sharpClamp(upido, VOELmin3_, VOELmax3_);
+        const ScalarT x2o{restingState(static_cast<RealT>(vpo), TB2oel_, VOELmin2_, VOELmax2_)};
+        const ScalarT ul2o = Math::leadlag(vpo, x2o, TC2oel_, TB2oel_);
+        const ScalarT vlo  = sharpClamp(ul2o, VOELmin2_, VOELmax2_);
+
+        ScalarT integralu{ZERO<RealT>};
         if (KIuel_ > ZERO<RealT>)
         {
           integralu = VUELmin3_ - closed - KPuel_ * eu;
         }
-        const RealT xiu     = integralu;
-        const RealT vpu     = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(KPuel_ * eu + xiu), VUELmin3_, VUELmax3_));
-        const RealT x2u     = restingState(vpu, TB2uel_, VUELmin2_, VUELmax2_);
-        const RealT ul2u    = Math::leadlag(vpu, x2u, TC2uel_, TB2uel_);
-        const RealT vlu     = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul2u), VUELmin2_, VUELmax2_));
-        const RealT x1u     = restingState(vlu, TB1uel_, VUELmin1_, VUELmax1_);
-        const RealT ul1u    = Math::leadlag(vlu, x1u, TC1uel_, TB1uel_);
-        const RealT vscluel = static_cast<RealT>(sharpClamp(static_cast<ScalarT>(ul1u), VUELmin1_, VUELmax1_));
-        const RealT vscl    = vscloel + vscluel;
+
+        const ScalarT upidu = KPuel_ * eu + integralu;
+        const ScalarT vpu   = sharpClamp(upidu, VUELmin3_, VUELmax3_);
+        const ScalarT x2u{restingState(static_cast<RealT>(vpu), TB2uel_, VUELmin2_, VUELmax2_)};
+        const ScalarT ul2u = Math::leadlag(vpu, x2u, TC2uel_, TB2uel_);
+        const ScalarT vlu  = sharpClamp(ul2u, VUELmin2_, VUELmax2_);
 
         y[IPX]     = ipx;
         y[IQU]     = iqu;
         y[IPO]     = ipo;
         y[IQO]     = iqo;
-        y[VTF]     = vtf;
+        y[VTF]     = ec;
         y[IREFO]   = irefo;
         y[IPU]     = ipu;
         y[TLIM]    = tlim;
         y[IRAMP]   = iramp;
-        y[XIO]     = xio;
-        y[XDO]     = xdo;
+        y[XIO]     = integralo;
+        y[XDO]     = eo;
         y[X2O]     = x2o;
-        y[X1O]     = x1o;
-        y[XIU]     = xiu;
-        y[XDU]     = xdu;
+        y[X1O]     = restingState(static_cast<RealT>(vlo), TB1oel_, VOELmin1_, VOELmax1_);
+        y[XIU]     = integralu;
+        y[XDU]     = eu;
         y[X2U]     = x2u;
-        y[X1U]     = x1u;
+        y[X1U]     = restingState(static_cast<RealT>(vlu), TB1uel_, VUELmin1_, VUELmax1_);
         y[EO]      = eo;
         y[EU]      = eu;
         y[VPO]     = vpo;
         y[VLO]     = vlo;
         y[VPU]     = vpu;
         y[VLU]     = vlu;
-        y[VSCL]    = vscl;
-        y[VSCLUEL] = vscluel;
-        y[VSCLOEL] = vscloel;
+        y[VSCL]    = vscl_;
+        y[VSCLUEL] = vscluel_;
+        y[VSCLOEL] = vscloel_;
+
+        ports_.in.template get<Scl2cSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Scl2cSignalInputs::ii>().writeValue(ScalarT{ii_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -426,7 +358,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Scl2c<scalar_type, index_type>::setSignalIndices()
@@ -434,15 +366,8 @@ namespace GridKit
         const auto IR = static_cast<size_t>(Scl2cExternalVariables::IR);
         const auto II = static_cast<size_t>(Scl2cExternalVariables::II);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
+        ws_indices_[IR] = ports_.in.template get<Scl2cSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<Scl2cSignalInputs::ii>().signalVariableIndex();
 
         return 0;
       }
@@ -458,17 +383,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Scl2cSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
+        ws[IR] = ports_.in.template get<Scl2cSignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<Scl2cSignalInputs::ii>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -743,7 +659,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -752,9 +668,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Scl2c<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Scl2c");
+        const Model::InitialValueReader initial_values(data, "Scl2c");
+        const Model::ParameterReader    reader(data, "Scl2c");
+
+        vscl_    = initial_values.readReal(InitialValue::vscl).value_or(vscl_);
+        vscluel_ = initial_values.readReal(InitialValue::vscluel).value_or(vscluel_);
+        vscloel_ = initial_values.readReal(InitialValue::vscloel).value_or(vscloel_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
 
         mva_      = reader.readReal(Params::mva).value_or(mva_);
         TB1oel_   = reader.readNonNegative(Params::TB1oel).value_or(TB1oel_);

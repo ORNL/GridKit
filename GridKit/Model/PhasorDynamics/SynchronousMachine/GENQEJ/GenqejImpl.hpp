@@ -126,8 +126,6 @@ namespace GridKit
     /**
      * @brief Validate the GENQEJ configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -161,9 +159,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Genqej<scalar_type, index_type>::initialize()
@@ -185,8 +183,7 @@ namespace GridKit
       const auto IFD    = static_cast<size_t>(GenqejInternalVariables::IFD);
       const auto PE     = static_cast<size_t>(GenqejInternalVariables::PE);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Genqej: cannot initialize with invalid configuration\n";
         return 1;
@@ -194,86 +191,53 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "Genqej: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = vr * vr + vi * vi > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genqej: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT irm   = this->toComponentBase(ir);
-      const RealT iim   = this->toComponentBase(ii);
-      const RealT vagr  = vr + Ra_ * irm - Xl_ * iim;
-      const RealT vagi  = vi + Ra_ * iim + Xl_ * irm;
-      const RealT psiag = std::sqrt(vagr * vagr + vagi * vagi);
-
-      ret = psiag > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Genqej: initial air-gap flux must be nonzero\n";
-        return 1;
-      }
-
-      const RealT psisat = psiag + Kis_ * std::sqrt(irm * irm + iim * iim + std::numeric_limits<RealT>::epsilon());
-      const RealT ksat   = SE_ * std::exp(nsat_ * std::log(psisat)) + (SB_ + SC_ / psisat) * Math::qramp(psisat - SA_);
-      const RealT satd   = ONE<RealT> + ksat;
-      const RealT xds    = Xl_ + (Xdppm_ - Xl_) / satd;
-      const RealT xqs    = Xl_ + (Xqppm_ - Xl_) / satd;
-      const RealT xqss   = Xl_ + (Xq_ - Xl_) / satd;
-      const RealT delta  = std::atan2(vi + Ra_ * iim + xqss * irm, vr + Ra_ * irm - xqss * iim);
-      const RealT omega  = ZERO<RealT>;
-      const RealT id     = irm * std::sin(delta) - iim * std::cos(delta);
-      const RealT iq     = irm * std::cos(delta) + iim * std::sin(delta);
-      const RealT vqt    = vr * std::cos(delta) + vi * std::sin(delta);
-      const RealT psidpp = vqt + Ra_ * iq + xds * id;
-      const RealT psiqpp = -(Xq_ - Xqppm_) * iq / satd;
-      const RealT psidp  = psidpp - (Xdppm_ - Xl_) * id / satd;
-      const RealT eqp    = psidp + Xd2_ * id / satd;
-      const RealT edp    = Xq1_ * iq / satd;
-      const RealT psiqp  = edp + Xq2_ * iq / satd;
-      const RealT te     = (psidpp - xds * id) * iq - (psiqpp - xqs * iq) * id;
-      const RealT ifd    = satd * eqp + Xd1_ * id;
-      const RealT pe     = vr * ir + vi * ii;
+      const ScalarT iim    = this->toComponentBase(ii);
+      const ScalarT irm    = this->toComponentBase(ir);
+      const ScalarT vagi   = vi + Ra_ * iim + Xl_ * irm;
+      const ScalarT vagr   = vr + Ra_ * irm - Xl_ * iim;
+      const ScalarT psiag  = std::sqrt(vagr * vagr + vagi * vagi);
+      const ScalarT psisat = psiag + Kis_ * std::sqrt(irm * irm + iim * iim + std::numeric_limits<RealT>::epsilon());
+      const ScalarT ksat   = SE_ * std::exp(nsat_ * std::log(psisat)) + (SB_ + SC_ / psisat) * Math::qramp(psisat - SA_);
+      const ScalarT satd   = ONE<RealT> + ksat;
+      const ScalarT xqss   = Xl_ + (Xq_ - Xl_) / satd;
+      const ScalarT delta  = std::atan2(vi + Ra_ * iim + xqss * irm, vr + Ra_ * irm - xqss * iim);
+      const ScalarT cosd   = std::cos(delta);
+      const ScalarT sind   = std::sin(delta);
+      const ScalarT id     = this->toComponentBase(ir * sind - ii * cosd);
+      const ScalarT iq     = this->toComponentBase(ir * cosd + ii * sind);
+      const ScalarT vqt    = vr * cosd + vi * sind;
+      const ScalarT xds    = Xl_ + (Xdppm_ - Xl_) / satd;
+      const ScalarT psidpp = vqt + Ra_ * iq + xds * id;
+      const ScalarT edp    = Xq1_ * iq / satd;
+      const ScalarT psiqp  = edp + Xq2_ * iq / satd;
+      const ScalarT psiqpp = -Xq5_ * edp - Xq4_ * psiqp;
+      const ScalarT xqs    = Xl_ + (Xqppm_ - Xl_) / satd;
+      const ScalarT psidp  = psidpp - (Xdppm_ - Xl_) * id / satd;
 
       y[DELTA]  = delta;
-      y[OMEGA]  = omega;
-      y[EQP]    = eqp;
+      y[OMEGA]  = speed_;
+      y[EQP]    = psidp + Xd2_ * id / satd;
       y[PSIDP]  = psidp;
       y[EDP]    = edp;
       y[PSIQP]  = psiqp;
       y[PSIDPP] = psidpp;
       y[PSIQPP] = psiqpp;
       y[KSAT]   = ksat;
-      y[TE]     = te;
+      y[TE]     = (psidpp - xds * id) * iq - (psiqpp - xqs * iq) * id;
       y[ID]     = id;
       y[IQ]     = iq;
-      y[IR]     = ir;
-      y[II]     = ii;
-      y[IFD]    = ifd;
-      y[PE]     = pe;
+      y[IR]     = ir_;
+      y[II]     = ii_;
+      y[IFD]    = ifd_;
+      y[PE]     = pelec_;
 
-      pmech_set_ = this->toSystemBase(te);
-      if (auto port = ports_.in.template get<GenqejSignalInputs::pmech>())
-      {
-        port.writeValue(pmech_set_);
-      }
-      efd_set_ = ifd;
-      if (auto port = ports_.in.template get<GenqejSignalInputs::efd>())
-      {
-        port.writeValue(efd_set_);
-      }
+      ports_.in.template get<GenqejSignalInputs::pmech>().writeValue(ScalarT{pmech_});
+      ports_.in.template get<GenqejSignalInputs::efd>().writeValue(ScalarT{efd_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -321,7 +285,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Genqej<scalar_type, index_type>::setSignalIndices()
@@ -329,15 +293,8 @@ namespace GridKit
       const auto PMECH = static_cast<size_t>(GenqejExternalVariables::PMECH);
       const auto EFD   = static_cast<size_t>(GenqejExternalVariables::EFD);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<GenqejSignalInputs::pmech>())
-      {
-        ws_indices_[PMECH] = port.signalVariableIndex();
-      }
-      if (auto port = ports_.in.template get<GenqejSignalInputs::efd>())
-      {
-        ws_indices_[EFD] = port.signalVariableIndex();
-      }
+      ws_indices_[PMECH] = ports_.in.template get<GenqejSignalInputs::pmech>().signalVariableIndex();
+      ws_indices_[EFD]   = ports_.in.template get<GenqejSignalInputs::efd>().signalVariableIndex();
 
       return 0;
     }
@@ -353,17 +310,8 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[PMECH] = pmech_set_;
-      ws[EFD]   = efd_set_;
-
-      if (auto port = ports_.in.template get<GenqejSignalInputs::pmech>())
-      {
-        ws[PMECH] = port.readSignal();
-      }
-      if (auto port = ports_.in.template get<GenqejSignalInputs::efd>())
-      {
-        ws[EFD] = port.readSignal();
-      }
+      ws[PMECH] = ports_.in.template get<GenqejSignalInputs::pmech>().readSignal();
+      ws[EFD]   = ports_.in.template get<GenqejSignalInputs::efd>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -526,7 +474,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -541,8 +489,14 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Genqej");
       const Model::ParameterReader    reader(data, "Genqej");
 
-      ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+      pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+      pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+
       H_       = reader.readReal(Params::H).value_or(H_);
       D_       = reader.readReal(Params::D).value_or(D_);
       Ra_      = reader.readNonNegative(Params::Ra).value_or(Ra_);

@@ -177,14 +177,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-----------------------------------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`pelec` | Input  | Known   | Machine electrical power
-`pref`  | Input  | Unknown | Load reference
-`wref`  | Input  | Unknown | Governor speed reference, deviation from synchronous speed
-`paux`  | Input  | Known   | Auxiliary load reference
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`pelec` | Input  | Known | Machine electrical power
+`pref`  | Input  | Known | Load reference
+`wref`  | Input  | Known | Governor speed reference, deviation from synchronous speed
+`paux`  | Input  | Known | Auxiliary load reference
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -314,10 +314,13 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power or 0} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary load reference or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  V &\leftarrow \text{state valve position} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state load reference on system base} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state governor speed reference, deviation from synchronous speed} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary load reference on system base}
 \end{aligned}
 ```
 
@@ -327,50 +330,33 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  P^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  x_1 &\leftarrow 0 \\
+  x_5 &\leftarrow 0 \\
+  x_6 &\leftarrow 0 \\
+  x_1, x_5, x_6 &\leftarrow 0 \\
+  y_k &\leftarrow s_k\,\text{clamp}(0;\, y_k^{\min}, y_k^{\max}) \qquad \forall k \in \{1, 5, 6\} \\
+  x_\mathrm{G} &\leftarrow \begin{cases} V & K_\mathrm{Igov} > 0 \\ 0 & K_\mathrm{Igov} = 0 \end{cases} \\
+  V^\mathrm{bias} &\leftarrow V - y_6 \\
   P_\mathrm{RH} &\leftarrow k_\mathrm{base}P_\mathrm{m} \\
   p &\leftarrow \text{linear interpolation of } (0, p_0),\ (h_1, p_1),\ (h_2, p_2) \text{ at } P_\mathrm{RH} \\
-  p^\mathrm{ref} &\leftarrow p \\
-  m &\leftarrow \dfrac{P_\mathrm{RH}}{p} \\
   r_p &\leftarrow \text{sqrtramp}(p) \\
-  A &\leftarrow \dfrac{m}{r_p} \\
-  V &\leftarrow \text{valve position with flow area } A \\
-  p_\mathrm{D} &\leftarrow p + K_\mathrm{P}m^2 \\
+  m &\leftarrow \left[m_1 V + (m_2 - m_1)\,\text{ramp}(V - G_\mathrm{v1})\right]r_p \\
   x_\mathrm{F} &\leftarrow m \\
   x_\mathrm{W} &\leftarrow m \\
-  P^\mathrm{meas} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
-  x_\mathrm{PLM} &\leftarrow K_\mathrm{PLM}(1 - P_\mathrm{lmref})p^\mathrm{ref} \\
-  x_k &\leftarrow 0 \qquad \forall k \in \{1, \dots, 6\} \\
-  y_k &\leftarrow s_k\left[\text{clamp}(0;\, y_k^{\min}, y_k^{\max}) - T_y\,\text{clamp}^{-1}(0;\, R_k^{\min}, R_k^{\max})\right] \qquad \forall k \in \{1, \dots, 6\} \\
-  y_\mathrm{F} &\leftarrow m + T_y\,\text{clamp}^{-1}(0;\, R_4^{\min}, R_4^{\max}) \\
+  p^\mathrm{ref} &\leftarrow p \\
+  x_\mathrm{PLM} &\leftarrow K_\mathrm{PLM}(p - P_\mathrm{lmref}p^\mathrm{ref}) \\
+  x_4 &\leftarrow \begin{cases} m & K_\mathrm{I4} > 0 \\ 0 & K_\mathrm{I4} = 0 \end{cases} \\
+  m_\mathrm{dem} &\leftarrow \begin{cases} m & K_\mathrm{I4} > 0 \\ m + \dfrac{m}{K_\mathrm{P4}} & K_\mathrm{I4} = 0 \end{cases} \\
+  m^\mathrm{bias} &\leftarrow \begin{cases} m - \dfrac{1}{K_\mathrm{P7}}(m_\mathrm{dem} - y_2 - y_3) & K_\mathrm{P7} > 0 \\ m & K_\mathrm{P7} = 0 \end{cases} \\
+  y_3 &\leftarrow \begin{cases} m_\mathrm{dem} - y_2 - y_7 & K_\mathrm{P7} = 0,\ K_\mathrm{I3} > 0 \\ s_3\,\text{clamp}(0;\, y_3^{\min}, y_3^{\max}) & \text{otherwise} \end{cases} \\
+  y_2 &\leftarrow \begin{cases} m_\mathrm{dem} - y_3 - y_7 & K_\mathrm{P7} = 0,\ K_\mathrm{I3} = 0 \\ s_2\,\text{clamp}(0;\, y_2^{\min}, y_2^{\max}) & \text{otherwise} \end{cases} \\
+  x_k &\leftarrow \begin{cases} y_k & k \text{ carries } m_\mathrm{dem} \\ 0 & \text{otherwise} \end{cases} \qquad \forall k \in \{2, 3\} \\
   y_4 &\leftarrow m \\
-  x_4 &\leftarrow \begin{cases} \text{clamp}^{-1}(y_\mathrm{F};\, y_4^{\min}, y_4^{\max}) & K_\mathrm{I4} > 0 \\ 0 & K_\mathrm{I4} = 0 \end{cases} \\
-  m_\mathrm{dem} &\leftarrow \begin{cases} m & K_\mathrm{I4} > 0 \\ m + \dfrac{1}{K_\mathrm{P4}}\text{clamp}^{-1}(y_\mathrm{F};\, y_4^{\min}, y_4^{\max}) & K_\mathrm{I4} = 0 \end{cases} \\
-  m^\mathrm{bias} &\leftarrow \begin{cases} m - \dfrac{1}{K_\mathrm{P7}}\text{clamp}^{-1}(m_\mathrm{dem} - y_2 - y_3;\, y_7^{\min}, y_7^{\max}) & K_\mathrm{P7} > 0 \\ m & K_\mathrm{P7} = 0 \end{cases} \\
-  y_3 &\leftarrow m_\mathrm{dem} - y_2 - y_7 \qquad \text{if } K_\mathrm{P7} = 0,\ K_\mathrm{I3} > 0 \\
-  y_2 &\leftarrow m_\mathrm{dem} - y_3 - y_7 \qquad \text{if } K_\mathrm{P7} = 0,\ K_\mathrm{I3} = 0 \\
-  x_k &\leftarrow \text{clamp}^{-1}\left(y_k + T_y\,\text{clamp}^{-1}(0;\, R_k^{\min}, R_k^{\max});\, y_k^{\min}, y_k^{\max}\right) \qquad \text{for the supplying controller } k \\
   x_7 &\leftarrow m - m^\mathrm{bias} \\
-  V^\mathrm{bias} &\leftarrow V - y_6 \\
-  x_\mathrm{G} &\leftarrow \begin{cases} \text{clamp}^{-1}(V;\, V^{\min}, V^{\max}) & K_\mathrm{Igov} > 0 \\ 0 & K_\mathrm{Igov} = 0 \end{cases} \\
-  e_\mathrm{G} &\leftarrow \begin{cases} 0 & K_\mathrm{Igov} > 0 \\ \dfrac{1}{K_\mathrm{Pgov}}\text{clamp}^{-1}(V;\, V^{\min}, V^{\max}) & K_\mathrm{Igov} = 0 \end{cases}
+  p_\mathrm{D} &\leftarrow p + K_\mathrm{P}m^2
 \end{aligned}
 ```
-
-Initialization rejects $P_\mathrm{m} \le 0$, $p \le 0.01$, $V$ outside
-$(V^{\min}, V^{\max})$, $y_\mathrm{F}$ outside $(y_4^{\min}, y_4^{\max})$, and
-a fuel demand that the supplying controller cannot give within its limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow P_\mathrm{m} - P^\mathrm{aux} - \dfrac{1}{k_\mathrm{base}}\left[K_\mathrm{B}\,\text{deadband2}(-\omega;\, -d_\mathrm{bd}, d_\mathrm{bd}) + y_6\right] \\
-  \omega_\mathrm{ref} &\leftarrow e_\mathrm{G} + \omega + R_\mathrm{valve}V + R_\mathrm{pelec}P^\mathrm{meas} + y_1 - y_5 - \text{clamp}(x_\mathrm{PLM};\, -1, 0)
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

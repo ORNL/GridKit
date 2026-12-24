@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <numbers>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -106,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the EXAC3A configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -149,9 +146,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Exac3a<scalar_type, index_type>::initialize()
@@ -168,8 +165,7 @@ namespace GridKit
         const auto VRECT  = static_cast<size_t>(Exac3aInternalVariables::VRECT);
         const auto EFD    = static_cast<size_t>(Exac3aInternalVariables::EFD);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Exac3a: cannot initialize with invalid configuration\n";
           return 1;
@@ -177,113 +173,47 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT ec  = static_cast<RealT>(std::sqrt(Vr() * Vr() + Vi() * Vi()));
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT efd{efd_};
+        const ScalarT ve{ve_};
+        const ScalarT ifd{ifd_};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
+        const ScalarT vuel{vuel_};
+        const ScalarT voel{voel_};
 
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::speed>())
+        if (ports_.in.template get<Exac3aSignalInputs::vuel>().connected())
         {
-          omega_set_ = static_cast<RealT>(port.readSignal());
+          vuel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::ifd>())
+        if (ports_.in.template get<Exac3aSignalInputs::voel>().connected())
         {
-          ifd_set_ = static_cast<RealT>(port.readSignal());
+          voel_on_ = ONE<RealT>;
         }
 
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ev = vref + vs + vuel_on_ * vuel + voel_on_ * voel - ec;
+        const ScalarT vn = Kf_ * efd + (Kn_ - Kf_) * Math::ramp(efd - Efdn_);
+        const ScalarT va{std::clamp(static_cast<RealT>(Ka_ * ev), VaMin_, VaMax_)};
 
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vuel>())
-        {
-          vuel_set_ = static_cast<RealT>(port.readSignal());
-          vuel_on_  = ONE<RealT>;
-        }
-
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::voel>())
-        {
-          voel_set_ = static_cast<RealT>(port.readSignal());
-          voel_on_  = ONE<RealT>;
-        }
-
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT ifd   = static_cast<RealT>(ifd_set_);
-        const RealT vs    = static_cast<RealT>(vs_set_);
-        const RealT vuel  = static_cast<RealT>(vuel_set_);
-        const RealT voel  = static_cast<RealT>(voel_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ec) && std::isfinite(omega) && std::isfinite(ifd) && std::isfinite(vs) && std::isfinite(vuel) && std::isfinite(voel);
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT vrect = efd / (ONE<RealT> + omega);
-
-        ret = vrect > ZERO<RealT> && ifd >= ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial field voltage must be positive and field current nonnegative\n";
-          return 1;
-        }
-
-        ret = vrect >= Vlv_;
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial rectifier output is below the minimum field voltage\n";
-          return 1;
-        }
-
-        const RealT ve  = rectifierSource(vrect, Kc_ * ifd);
-        const RealT vfe = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
-        const RealT vr  = vfe;
-        const RealT va  = vr / (Kr_ * efd);
-
-        ret = va >= VaMin_ && va <= VaMax_;
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ev     = va / Ka_;
-        const RealT xll    = ev;
-        const RealT xf     = Kf_ * efd + (Kn_ - Kf_) * Math::ramp(efd - Efdn_);
-        const RealT vc     = ec;
-        const RealT vfemax = (Kl1_ * vc + ev - vuel_on_ * vuel - voel_on_ * voel) / (Kfa_ * Kl1_);
-
-        ret = vfe <= vfemax;
-        if (!ret)
-        {
-          Log::error() << "Exac3a: initial exciter field current is outside the limit\n";
-          return 1;
-        }
-
-        y[VE]     = ve;
-        y[VC]     = vc;
+        y[VE]     = ve_;
+        y[VC]     = ec;
         y[VA]     = va;
-        y[XLL]    = xll;
-        y[XF]     = xf;
+        y[XLL]    = ev;
+        y[XF]     = vn;
         y[EV]     = ev;
-        y[VR]     = vr;
-        y[VFE]    = vfe;
-        y[VFEMAX] = vfemax;
-        y[VRECT]  = vrect;
+        y[VR]     = Kr_ * efd * va;
+        y[VFE]    = Ke_ * ve + SB_ * Math::qramp(ve - SA_) + Kd_ * ifd;
+        y[VFEMAX] = (Kl1_ * ec + vs + vref - ec) / (Kfa_ * Kl1_);
+        y[VRECT]  = ve * rectifier(Kc_ * ifd / ve);
+        y[EFD]    = efd_;
 
-        vref_set_ = ev + vc - vs - vuel_on_ * vuel - voel_on_ * voel;
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<Exac3aSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<Exac3aSignalInputs::ifd>().writeValue(ScalarT{ifd_});
+        ports_.in.template get<Exac3aSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<Exac3aSignalInputs::vs>().writeValue(ScalarT{vs_});
+        ports_.in.template get<Exac3aSignalInputs::vuel>().writeValue(ScalarT{vuel_});
+        ports_.in.template get<Exac3aSignalInputs::voel>().writeValue(ScalarT{voel_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -329,7 +259,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Exac3a<scalar_type, index_type>::setSignalIndices()
@@ -341,31 +271,12 @@ namespace GridKit
         const auto VUEL  = static_cast<size_t>(Exac3aExternalVariables::VUEL);
         const auto VOEL  = static_cast<size_t>(Exac3aExternalVariables::VOEL);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::ifd>())
-        {
-          ws_indices_[IFD] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vuel>())
-        {
-          ws_indices_[VUEL] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::voel>())
-        {
-          ws_indices_[VOEL] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<Exac3aSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[IFD]   = ports_.in.template get<Exac3aSignalInputs::ifd>().signalVariableIndex();
+        ws_indices_[VREF]  = ports_.in.template get<Exac3aSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]    = ports_.in.template get<Exac3aSignalInputs::vs>().signalVariableIndex();
+        ws_indices_[VUEL]  = ports_.in.template get<Exac3aSignalInputs::vuel>().signalVariableIndex();
+        ws_indices_[VOEL]  = ports_.in.template get<Exac3aSignalInputs::voel>().signalVariableIndex();
 
         return 0;
       }
@@ -385,37 +296,12 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[IFD]   = ifd_set_;
-        ws[VREF]  = vref_set_;
-        ws[VS]    = vs_set_;
-        ws[VUEL]  = vuel_set_;
-        ws[VOEL]  = voel_set_;
-
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::ifd>())
-        {
-          ws[IFD] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::vuel>())
-        {
-          ws[VUEL] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Exac3aSignalInputs::voel>())
-        {
-          ws[VOEL] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<Exac3aSignalInputs::speed>().readSignal();
+        ws[IFD]   = ports_.in.template get<Exac3aSignalInputs::ifd>().readSignal();
+        ws[VREF]  = ports_.in.template get<Exac3aSignalInputs::vref>().readSignal();
+        ws[VS]    = ports_.in.template get<Exac3aSignalInputs::vs>().readSignal();
+        ws[VUEL]  = ports_.in.template get<Exac3aSignalInputs::vuel>().readSignal();
+        ws[VOEL]  = ports_.in.template get<Exac3aSignalInputs::voel>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -565,61 +451,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Bisect a bracketed nondecreasing residual to machine rounding
-       *
-       * Used only by initialize().
-       *
-       * @param[in] a Lower endpoint.
-       * @param[in] b Upper endpoint.
-       * @param[in] residual Residual callable.
-       * @return The endpoint with the smaller residual magnitude.
-       */
-      template <typename scalar_type, typename index_type>
-      template <typename FuncT>
-      typename Exac3a<scalar_type, index_type>::RealT Exac3a<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-      {
-        while (true)
-        {
-          const RealT mid = std::midpoint(a, b);
-          if (mid <= a || b <= mid)
-          {
-            break;
-          }
-          if (residual(mid) <= ZERO<RealT>)
-          {
-            a = mid;
-          }
-          else
-          {
-            b = mid;
-          }
-        }
-        if (std::abs(residual(a)) <= std::abs(residual(b)))
-        {
-          return a;
-        }
-        return b;
-      }
-
-      /**
-       * @brief Solve the source voltage behind a loaded rectifier
-       *
-       * Used only by initialize(). Finds the voltage @f$V@f$ with @f$V F_\mathrm{ex}(D/V)@f$ equal to the target.
-       *
-       * @param[in] target Positive rectifier output voltage.
-       * @param[in] drop Nonnegative commutation drop @f$D = K_C I_\mathrm{fd}@f$.
-       * @return Source voltage.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Exac3a<scalar_type, index_type>::RealT Exac3a<scalar_type, index_type>::rectifierSource(RealT target, RealT drop) const
-      {
-        const RealT upper = std::max(static_cast<RealT>(3.0) * target, static_cast<RealT>(1.5) * drop);
-        return bisect(std::max(target, drop), upper, [target, drop](RealT v)
-                      { return v * static_cast<RealT>(rectifier(static_cast<ScalarT>(drop / v))) - target; });
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -628,9 +460,20 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Exac3a<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Exac3a");
+        const Model::InitialValueReader initial_values(data, "Exac3a");
+        const Model::ParameterReader    reader(data, "Exac3a");
+
+        efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ve_    = initial_values.readReal(InitialValue::ve).value_or(ve_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+        vref_  = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_    = initial_values.readReal(InitialValue::vs).value_or(vs_);
+        vuel_  = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        voel_  = initial_values.readReal(InitialValue::voel).value_or(voel_);
 
         Tr_    = reader.readNonNegative(Params::Tr).value_or(Tr_);
         Tb_    = reader.readNonNegative(Params::Tb).value_or(Tb_);

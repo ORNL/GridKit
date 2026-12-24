@@ -53,14 +53,14 @@ namespace GridKit
         IPCMD,  ///< \f$I_p^\mathrm{cmd}\f$ Algebraic active-current command output on system base [p.u.]
       };
 
-      /// External signal variables read or initialized by a `Reecb`.
+      /// External signal variables read by a `Reecb`.
       enum class ReecbExternalVariables : size_t
       {
         PE,     ///< \f$P_e\f$ Optional Known active-power feedback input on system base [p.u.]
         QGEN,   ///< \f$Q^\mathrm{gen}\f$ Optional Known reactive-power feedback input on system base [p.u.]
-        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Unknown Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
-        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Unknown power-factor angle-reference input [rad]
-        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Unknown active-power reference input on system base [p.u.]
+        QEXT,   ///< \f$Q^\mathrm{ext}\f$ Optional Known Volt/VAr reference input: system-base reactive power [p.u.], or the terminal-voltage reference [p.u.] when \f$s_Q=1\f$ and \f$s_V=0\f$
+        PFAREF, ///< \f$\phi^\mathrm{ref}\f$ Optional Known power-factor angle-reference input [rad]
+        PREF,   ///< \f$P^\mathrm{ref}\f$ Optional Known active-power reference input on system base [p.u.]
       };
 
       /**
@@ -107,10 +107,6 @@ namespace GridKit
         using ExternalVariablesT = ReecbExternalVariables;
 
       public:
-        /// Initialization reconstruction tolerance.
-        static constexpr RealT INITIALIZATION_TOLERANCE =
-            static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
-
         explicit Reecb(const ModelDataT& data);
 
         BusPorts<ScalarT, IdxT, ModelDataT>& getBusPorts()
@@ -151,12 +147,10 @@ namespace GridKit
             ScalarT*       f);
 
       private:
-        /// Hinge width chosen so closed-circle leakage stays below the
-        /// initialization tolerance [p.u. current squared].
+        /// Hinge width chosen so closed-circle leakage stays near round-off
+        /// [p.u. current squared].
         static constexpr RealT CURRENT_CIRCLE_KNEE =
-            INITIALIZATION_TOLERANCE / Math::MU<RealT>;
-
-        struct InitialPoint;
+            static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon() / Math::MU<RealT>;
 
         /// Smooth asymmetric slew-rate limiter.
         [[gnu::always_inline]] static inline ScalarT aslew(ScalarT rate, RealT lower, RealT upper);
@@ -172,16 +166,10 @@ namespace GridKit
         template <typename ValueT>
         [[gnu::always_inline]] static inline ValueT circleSquare(RealT limit, ValueT high);
 
-        bool buildInitialPoint(InitialPoint& point);
-        void commitInitialPoint(const InitialPoint& point);
-
         bool floorTimeConstant(RealT& value);
         void initializeParameters(const ModelDataT& data);
         void initializeMonitor();
         void setDerivedParameters();
-
-        static RealT logOneMinusExp(RealT x);
-        bool         iclamp(RealT output, RealT lower, RealT upper, RealT& input) const;
 
         ScalarT& Vr();
         ScalarT& Vi();
@@ -226,6 +214,15 @@ namespace GridKit
 
         bool Vref0_given_{false};
 
+        // Initial values, with power and current on system base
+        RealT iqcmd_{0};
+        RealT ipcmd_{0};
+        RealT pe_{0};
+        RealT qgen_{0};
+        RealT qext_{0};
+        RealT pfaref_{0};
+        RealT pref_{0};
+
         // Derived parameters
         RealT pf_on_{0};
         RealT pf_off_{1};
@@ -236,13 +233,6 @@ namespace GridKit
         RealT q_ref_on_{1};
         RealT pq_on_{0};
         RealT pq_off_{1};
-
-        // Unattached signal setpoints
-        ScalarT pe_set_{0};
-        ScalarT qgen_set_{0};
-        ScalarT qext_set_{0};
-        ScalarT pfaref_set_{0};
-        ScalarT pref_set_{0};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

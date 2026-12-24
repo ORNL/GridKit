@@ -111,6 +111,10 @@ namespace GridKit
         /// Smooth anti-windup derivative with a narrow transition.
         static __attribute__((always_inline)) inline ScalarT sharpAntiwindup(ScalarT x, ScalarT f, RealT lower, RealT upper);
 
+        RealT voel_{ZERO<RealT>};
+        RealT vhard_{ZERO<RealT>};
+        RealT ifd_{ZERO<RealT>};
+        RealT efd_{ZERO<RealT>};
         IdxT  Vfdflag_{0};
         RealT Ifdset_{static_cast<RealT>(2.9)};
         RealT Ifdmax_{static_cast<RealT>(3.6)};
@@ -132,10 +136,6 @@ namespace GridKit
         RealT Ihard_{ZERO<RealT>};
         RealT Vopen_{ZERO<RealT>};
         RealT Thard_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ifd_set_{ZERO<RealT>};
-        ScalarT efd_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

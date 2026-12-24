@@ -121,18 +121,18 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|---------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`freq`    | Input  | Known   | Bus frequency, absolute per unit
-`freqref` | Input  | Known   | Frequency reference, absolute per unit
-`pref`    | Input  | Unknown | Active-power reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`pfaref`  | Input  | Unknown | Power-factor angle reference
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|---------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`freq`    | Input  | Known | Bus frequency, absolute per unit
+`freqref` | Input  | Known | Frequency reference, absolute per unit
+`pref`    | Input  | Known | Active-power reference
+`qref`    | Input  | Known | Reactive-power reference
+`pfaref`  | Input  | Known | Power-factor angle reference
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -257,9 +257,14 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  f_\mathrm{ref} &\leftarrow \text{frequency reference, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  f_\mathrm{ref} &\leftarrow \text{state frequency reference, absolute per unit} \\
+  P_\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  Q_\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base} \\
+  \phi_\mathrm{ref} &\leftarrow \text{state power-factor angle reference}
 \end{aligned}
 ```
 
@@ -269,51 +274,28 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   V_\mathrm{meas} &\leftarrow E_C \\
   f_\mathrm{meas} &\leftarrow f \\
+  F_V &\leftarrow \text{linseg}(V_\mathrm{meas};\, V_{l0}, V_{l1}, 1)\left[1 - \text{linseg}(V_\mathrm{meas};\, V_{h1}, V_{h0}, 1)\right] \\
   M &\leftarrow 1 + s_\mathrm{trip}(F_V - 1) \\
   I_{p\mathrm{t}} &\leftarrow \dfrac{k_\mathrm{base}P^\mathrm{br}}{E_C} \\
+  I_p &\leftarrow I_{p\mathrm{t}} \\
   I_{q\mathrm{t}} &\leftarrow \dfrac{k_\mathrm{base}Q^\mathrm{br}}{E_C} \\
-  I_{p\mathrm{t}}^{\max} &\leftarrow s_\mathrm{PQ}I^{\max} + (1 - s_\mathrm{PQ})\text{sqrtramp}\left((I^{\max} - I_{q\mathrm{t}})(I^{\max} + I_{q\mathrm{t}})\right) \\
-  I_{q\mathrm{t}}^{\max} &\leftarrow (1 - s_\mathrm{PQ})I^{\max} + s_\mathrm{PQ}\text{sqrtramp}\left((I^{\max} - I_{p\mathrm{t}})(I^{\max} + I_{p\mathrm{t}})\right) \\
-  I_p &\leftarrow \text{clamp}^{-1}(I_{p\mathrm{t}};\, -I_{p\mathrm{t}}^{\max}, I_{p\mathrm{t}}^{\max}) \\
-  I_q &\leftarrow \text{clamp}^{-1}(I_{q\mathrm{t}};\, -I_{q\mathrm{t}}^{\max}, I_{q\mathrm{t}}^{\max}) \\
+  I_q &\leftarrow I_{q\mathrm{t}} \\
   I_p^\mathrm{cmd} &\leftarrow \dfrac{I_p}{M} \\
   I_q^\mathrm{cmd} &\leftarrow \dfrac{I_q}{M} \\
-  I_\mathrm{h} &\leftarrow s_\mathrm{PQ}I_p^\mathrm{cmd} + (1 - s_\mathrm{PQ})I_q^\mathrm{cmd} \\
-  I_\mathrm{c} &\leftarrow \text{sqrtramp}\left((I^{\max} - I_\mathrm{h})(I^{\max} + I_\mathrm{h})\right) \\
-  I_p^{\max} &\leftarrow s_\mathrm{PQ}I^{\max} + (1 - s_\mathrm{PQ})I_\mathrm{c} \\
-  I_q^{\max} &\leftarrow (1 - s_\mathrm{PQ})I^{\max} + s_\mathrm{PQ}I_\mathrm{c} \\
-  P_\mathrm{ord} &\leftarrow V_D\,\text{clamp}^{-1}(I_p^\mathrm{cmd};\, -s_\mathrm{st}I_p^{\max}, I_p^{\max}) \\
-  Q_V &\leftarrow \text{clamp}^{-1}(I_q^\mathrm{cmd};\, -I_q^{\max}, I_q^{\max}) - I_{qv} \\
+  V_D &\leftarrow \text{max}(V_\mathrm{meas}, V_D^{\min}) \\
+  P_\mathrm{ord} &\leftarrow V_D\,I_p^\mathrm{cmd} \\
   P_\mathrm{meas} &\leftarrow P_\mathrm{ord} \\
+  Q_V &\leftarrow \dfrac{1}{V_D}\left(s_\mathrm{PF}P_\mathrm{meas}\tan\phi_\mathrm{ref} + (1 - s_\mathrm{PF})k_\mathrm{base}Q_\mathrm{ref}\right) \\
   P_\mathrm{rl} &\leftarrow P_\mathrm{ord} \\
-  P_\mathrm{c} &\leftarrow P_\mathrm{rl} + T_\mathrm{rl}\,\text{clamp}^{-1}(0;\, R_P^{\min}, R_P^{\max}) \\
-  x_\mathrm{PI} &\leftarrow \begin{cases} \text{clamp}^{-1}(P_\mathrm{c};\, P^{\min}, P^{\max}) & s_\mathrm{freq} = 1 \\ P_\mathrm{c} & s_\mathrm{freq} = 0 \end{cases} \\
-  P^\mathrm{PI} &\leftarrow \text{clamp}(x_\mathrm{PI};\, P^{\min}, P^{\max}) \\
-  P_\mathrm{drp} &\leftarrow \dfrac{1}{\omega_0}\text{droop}\left(\text{deadband2}\left(\omega_0(f_\mathrm{ref} - f_\mathrm{meas});\, \omega_0 D_\mathrm{bd1}^f, \omega_0 D_\mathrm{bd2}^f\right);\, D_\mathrm{dn}, D_\mathrm{up}\right)
+  P_\mathrm{c} &\leftarrow P_\mathrm{rl} \\
+  x_\mathrm{PI} &\leftarrow \begin{cases} P_\mathrm{c} & s_\mathrm{freq} = 1 \\ P_\mathrm{c} & s_\mathrm{freq} = 0 \end{cases} \\
+  P_\mathrm{drp} &\leftarrow \dfrac{1}{\omega_0}\text{droop}\left(\text{deadband2}\left(\omega_0(f_\mathrm{ref} - f_\mathrm{meas});\, \omega_0 D_\mathrm{bd1}^f, \omega_0 D_\mathrm{bd2}^f\right);\, D_\mathrm{dn}, D_\mathrm{up}\right) \\
+  e_P^\mathrm{lim} &\leftarrow \text{clamp}(k_\mathrm{base}P_\mathrm{ref} - P_\mathrm{meas} + P_\mathrm{drp};\, e_P^{\min}, e_P^{\max}) \\
+  P^\mathrm{PI} &\leftarrow \text{clamp}(K_\mathrm{pg}e_P^\mathrm{lim} + x_\mathrm{PI};\, P^{\min}, P^{\max})
 \end{aligned}
 ```
-
-Initialization rejects a terminal current or a current command at or beyond its
-limits, a zero $M$, $P_\mathrm{ord}$ outside its limits, or at them with
-$s_\mathrm{freq} = 1$, and zero $P_\mathrm{ord}$ with $s_\mathrm{PF} = 1$ and
-nonzero $Q_V$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\begin{cases} P_\mathrm{meas} - P_\mathrm{drp} + \text{clamp}^{-1}(0;\, e_P^{\min}, e_P^{\max}) & s_\mathrm{freq} = 1 \\ P_\mathrm{c} & s_\mathrm{freq} = 0 \end{cases} \\
-  Q_\mathrm{ref} &\leftarrow \dfrac{V_D Q_V}{k_\mathrm{base}} \\
-  \phi_\mathrm{ref} &\leftarrow \arctan\dfrac{V_D Q_V}{P_\mathrm{meas}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

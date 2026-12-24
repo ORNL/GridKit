@@ -80,14 +80,14 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|-----------------------------------
-`speed` | Input  | Known   | Machine speed deviation
-`freq`  | Input  | Known   | Bus frequency, absolute per unit
-`pelec` | Input  | Known   | Machine electrical power; required
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pmech` | Output | Known   | Mechanical power output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|-----------------------------------
+`speed` | Input  | Known | Machine speed deviation
+`freq`  | Input  | Known | Bus frequency, absolute per unit
+`pelec` | Input  | Known | Machine electrical power; required
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pmech` | Output | Known | Mechanical power output; required
 
 ## Model Variables
 
@@ -175,11 +175,12 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{m} &\leftarrow \text{mechanical power} \\
-  \omega &\leftarrow \text{machine speed deviation or 0} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0} \\
-  P_\mathrm{e} &\leftarrow \text{machine electrical power} \\
-  P^\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{m} &\leftarrow \text{state mechanical power} \\
+  \omega &\leftarrow \text{state machine speed deviation} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit} \\
+  P_\mathrm{e} &\leftarrow \text{state machine electrical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P^\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -189,32 +190,17 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  P^\mathrm{meas} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
   G &\leftarrow K_M k_\mathrm{base} P_\mathrm{m} \\
   x_\mathrm{HP} &\leftarrow G \\
+  x_R &\leftarrow x_\mathrm{HP} \\
   x_W &\leftarrow G \\
-  x_R &\leftarrow G \\
   P_\mathrm{stat} &\leftarrow \text{deadband2}(K_\mathrm{stat}\omega;\, -K_\mathrm{stat}S_\mathrm{dead}, K_\mathrm{stat}S_\mathrm{dead}) \\
-  x_\mathrm{EHP} &\leftarrow G + P_\mathrm{stat} + T_V\,\text{clamp}^{-1}(0;\, V^{\min}, V^{\max}) \\
-  N_T &\leftarrow \begin{cases} x_\mathrm{EHP} & T_I > 0 \\ 0 & T_I = 0 \end{cases} \\
+  x_\mathrm{EHP} &\leftarrow G + P_\mathrm{stat} \\
   e_P &\leftarrow \begin{cases} 0 & T_I > 0 \\ \dfrac{x_\mathrm{EHP}}{K_P} & T_I = 0 \end{cases} \\
-  P^\mathrm{meas} &\leftarrow k_\mathrm{base} P_\mathrm{e} \\
-  P_f &\leftarrow \text{clamp}\left(\text{deadband2}\left(K_\mathrm{kor}(f - 1);\, -K_\mathrm{kor}f_\mathrm{dead}, K_\mathrm{kor}f_\mathrm{dead}\right);\, K_\mathrm{kor}f^{\min}, K_\mathrm{kor}f^{\max}\right)
+  N_T &\leftarrow \begin{cases} x_\mathrm{EHP} & T_I > 0 \\ 0 & T_I = 0 \end{cases}
 \end{aligned}
 ```
-
-Initialization rejects $G$ outside $[G^{\min}, G^{\max}]$ and, with $T_I > 0$,
-$N_T$ outside $[N_T^{\min}, N_T^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[e_P + P_f + K_M P^\mathrm{meas}\right] - P^\mathrm{aux}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

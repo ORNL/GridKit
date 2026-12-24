@@ -123,6 +123,9 @@ namespace GridKit
         RealT Vcu_{0};
         RealT Tdelay_{0};
 
+        // Initial value
+        RealT input_{0};
+
         RealT a0_{1};
         RealT a1_{0};
         RealT a2_{0};

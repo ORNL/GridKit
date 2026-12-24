@@ -105,8 +105,6 @@ namespace GridKit
       /**
        * @brief Validate the WTGTRQA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -139,9 +137,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Wtgtrqa<scalar_type, index_type>::initialize()
@@ -153,8 +151,7 @@ namespace GridKit
         const auto TE   = static_cast<size_t>(WtgtrqaInternalVariables::TE);
         const auto PREF = static_cast<size_t>(WtgtrqaInternalVariables::PREF);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Wtgtrqa: cannot initialize with invalid configuration\n";
           return 1;
@@ -162,72 +159,26 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pref = static_cast<RealT>(y[PREF]);
+        const ScalarT pref{pref_};
+        const ScalarT wref{wref_};
+        const ScalarT pelec{this->toComponentBase(pelec_)};
+        const ScalarT omegag{speedg_};
+        const ScalarT pref0{this->toComponentBase(pref0_)};
 
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pelec>())
-        {
-          pelec_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT err = power_on_ * (pref0 - pelec) / omegag + (ONE<RealT> - power_on_) * (omegag - wref);
+        const ScalarT te  = this->toComponentBase(pref) / omegag;
 
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::speedg>())
-        {
-          omegag_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::sdip>())
-        {
-          sdip_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT pelec  = this->toComponentBase(static_cast<RealT>(pelec_set_));
-        const RealT omegag = static_cast<RealT>(omegag_set_);
-        const RealT sdip   = static_cast<RealT>(sdip_set_);
-
-        ret = std::isfinite(pref) && std::isfinite(pelec) && std::isfinite(omegag) && std::isfinite(sdip);
-        if (!ret)
-        {
-          Log::error() << "Wtgtrqa: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = omegag > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Wtgtrqa: initial generator speed must be positive\n";
-          return 1;
-        }
-
-        const RealT pf   = pelec;
-        const RealT wref = static_cast<RealT>(speedCurve(static_cast<ScalarT>(pf)));
-        const RealT err  = (ONE<RealT> - power_on_) * (omegag - wref);
-        ret              = std::abs(err) <= static_cast<RealT>(1.0e-5);
-        if (!ret)
-        {
-          Log::error() << "Wtgtrqa: initial generator speed must equal the speed reference " << wref << "\n";
-          return 1;
-        }
-        const RealT te = this->toComponentBase(pref) / omegag;
-
-        ret = te >= Temin_ && te <= Temax_;
-        if (!ret)
-        {
-          Log::error() << "Wtgtrqa: initial torque is outside the limits\n";
-          return 1;
-        }
-
-        const RealT xt = limiterInput(te, Temin_, Temax_) - Kpp_ * err;
-
-        y[WREF] = wref;
-        y[PF]   = pf;
-        y[XT]   = xt;
+        y[WREF] = wref_;
+        y[PF]   = pelec;
+        y[XT]   = restingIntegral(static_cast<RealT>(te), Temin_, Temax_) - Kpp_ * err;
         y[ERR]  = err;
         y[TE]   = te;
+        y[PREF] = pref_;
 
-        pref0_set_ = this->toSystemBase(power_on_ * pf + (ONE<RealT> - power_on_) * this->toComponentBase(pref));
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pref0>())
-        {
-          port.writeValue(pref0_set_);
-        }
+        ports_.in.template get<WtgtrqaSignalInputs::pelec>().writeValue(ScalarT{pelec_});
+        ports_.in.template get<WtgtrqaSignalInputs::speedg>().writeValue(ScalarT{speedg_});
+        ports_.in.template get<WtgtrqaSignalInputs::pref0>().writeValue(ScalarT{pref0_});
+        ports_.in.template get<WtgtrqaSignalInputs::sdip>().writeValue(ScalarT{sdip_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -269,7 +220,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Wtgtrqa<scalar_type, index_type>::setSignalIndices()
@@ -279,23 +230,10 @@ namespace GridKit
         const auto PREF0  = static_cast<size_t>(WtgtrqaExternalVariables::PREF0);
         const auto SDIP   = static_cast<size_t>(WtgtrqaExternalVariables::SDIP);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pelec>())
-        {
-          ws_indices_[PELEC] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::speedg>())
-        {
-          ws_indices_[OMEGAG] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pref0>())
-        {
-          ws_indices_[PREF0] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::sdip>())
-        {
-          ws_indices_[SDIP] = port.signalVariableIndex();
-        }
+        ws_indices_[PELEC]  = ports_.in.template get<WtgtrqaSignalInputs::pelec>().signalVariableIndex();
+        ws_indices_[OMEGAG] = ports_.in.template get<WtgtrqaSignalInputs::speedg>().signalVariableIndex();
+        ws_indices_[PREF0]  = ports_.in.template get<WtgtrqaSignalInputs::pref0>().signalVariableIndex();
+        ws_indices_[SDIP]   = ports_.in.template get<WtgtrqaSignalInputs::sdip>().signalVariableIndex();
 
         return 0;
       }
@@ -313,27 +251,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[PELEC]  = pelec_set_;
-        ws[OMEGAG] = omegag_set_;
-        ws[PREF0]  = pref0_set_;
-        ws[SDIP]   = sdip_set_;
-
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pelec>())
-        {
-          ws[PELEC] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::speedg>())
-        {
-          ws[OMEGAG] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::pref0>())
-        {
-          ws[PREF0] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<WtgtrqaSignalInputs::sdip>())
-        {
-          ws[SDIP] = port.readSignal();
-        }
+        ws[PELEC]  = ports_.in.template get<WtgtrqaSignalInputs::pelec>().readSignal();
+        ws[OMEGAG] = ports_.in.template get<WtgtrqaSignalInputs::speedg>().readSignal();
+        ws[PREF0]  = ports_.in.template get<WtgtrqaSignalInputs::pref0>().readSignal();
+        ws[SDIP]   = ports_.in.template get<WtgtrqaSignalInputs::sdip>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -415,26 +336,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp on its closed range
-       *
-       * Used only by initialize(). A value at a limit is inverted a margin inside it.
-       *
-       * @param[in] value Smooth-clamp output on or between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value within the margin.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Wtgtrqa<scalar_type, index_type>::RealT Wtgtrqa<scalar_type, index_type>::limiterInput(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu     = Math::MU<RealT>;
-        const RealT margin = static_cast<RealT>(1.0e-12);
-        const RealT above  = std::max(value - lower, margin);
-        const RealT below  = std::max(upper - value, margin);
-        return value + (std::log(-std::expm1(-mu * above)) - std::log(-std::expm1(-mu * below))) / mu;
-      }
-
-      /**
        * @brief Speed reference of the power lookup table
        *
        * @param[in] power Electrical power on component base.
@@ -449,7 +350,32 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Resting state of a limited integral
+       *
+       * An integral at a limit rests just beyond it, where the smooth limiter is closed to rounding.
+       *
+       * @param[in] value Limited value of the integral.
+       * @param[in] lower Lower limit.
+       * @param[in] upper Upper limit.
+       * @return State whose limited value equals @p value.
+       */
+      template <typename scalar_type, typename index_type>
+      typename Wtgtrqa<scalar_type, index_type>::RealT Wtgtrqa<scalar_type, index_type>::restingIntegral(RealT value, RealT lower, RealT upper) const
+      {
+        const RealT closed = static_cast<RealT>(36.0) / Math::MU<RealT>;
+        if (value <= lower)
+        {
+          return lower - closed;
+        }
+        if (value >= upper)
+        {
+          return upper + closed;
+        }
+        return value;
+      }
+
+      /**
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -458,9 +384,18 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Wtgtrqa<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Wtgtrqa");
+        const Model::InitialValueReader initial_values(data, "Wtgtrqa");
+        const Model::ParameterReader    reader(data, "Wtgtrqa");
+
+        pref_   = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        wref_   = initial_values.readReal(InitialValue::wref).value_or(wref_);
+        pelec_  = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+        speedg_ = initial_values.readReal(InitialValue::speedg).value_or(speedg_);
+        pref0_  = initial_values.readReal(InitialValue::pref0).value_or(pref0_);
+        sdip_   = initial_values.readReal(InitialValue::sdip).value_or(sdip_);
 
         Flag_    = reader.readInteger(Params::Flag).value_or(Flag_);
         Kip_     = reader.readNonNegative(Params::Kip).value_or(Kip_);

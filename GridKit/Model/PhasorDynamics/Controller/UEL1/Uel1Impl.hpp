@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the UEL1 configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -140,9 +138,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the input signals
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Uel1<scalar_type, index_type>::initialize()
@@ -154,8 +152,7 @@ namespace GridKit
         const auto VUI  = static_cast<size_t>(Uel1InternalVariables::VUI);
         const auto VUEL = static_cast<size_t>(Uel1InternalVariables::VUEL);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Uel1: cannot initialize with invalid configuration\n";
           return 1;
@@ -163,75 +160,40 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
-        const RealT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT ec  = std::sqrt(vtr * vtr + vti * vti);
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vf{vf_};
 
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<Uel1SignalInputs::vf>())
-        {
-          vf_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vf = static_cast<RealT>(vf_set_);
-
-        ret = std::isfinite(ec) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vf);
-        if (!ret)
-        {
-          Log::error() << "Uel1: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Uel1: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        const RealT ucr = Kuc_ * vtr + ii;
-        const RealT uci = Kuc_ * vti - ir;
-        const RealT vuc = Math::min(std::sqrt(ucr * ucr + uci * uci), Vucmax_);
-        const RealT vur = Math::min(Kur_ * ec, Vurmax_);
-        const RealT eu  = vuc - vur - Kuf_ * vf;
-
-        ret = Kui_ == ZERO<RealT> || eu < ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Uel1: operating point is outside the permitted region of the limiter\n";
-          return 1;
-        }
+        const ScalarT uci = Kuc_ * vti - ir;
+        const ScalarT ucr = Kuc_ * vtr + ii;
+        const ScalarT vuc = Math::min(std::sqrt(ucr * ucr + uci * uci), Vucmax_);
+        const ScalarT vur = Math::min(Kur_ * ec, Vurmax_);
+        const ScalarT eu  = vuc - vur - Kuf_ * vf;
 
         // Distance below a limit at which the smooth limiter is closed to rounding
-        const RealT closed   = static_cast<RealT>(36.0) / Math::MU<RealT>;
-        RealT       integral = ZERO<RealT>;
+        const ScalarT closed{static_cast<RealT>(36.0) / Math::MU<RealT>};
+        ScalarT       integral{ZERO<RealT>};
         if (Kui_ > ZERO<RealT>)
         {
-          integral = std::min(Vuimin_, Vuimin_ - closed - Kul_ * eu);
+          integral = std::min(Vuimin_, static_cast<RealT>(Vuimin_ - closed - Kul_ * eu));
         }
-        const RealT xui  = integral;
-        const RealT vui  = Math::clamp(Kul_ * eu + xui, Vuimin_, Vuimax_);
-        const RealT x1   = vui;
-        const RealT x2   = vui;
-        const RealT vuel = Math::clamp(vui, Vulmin_, Vulmax_);
 
-        y[XUI]  = xui;
-        y[X1]   = x1;
-        y[X2]   = x2;
+        const ScalarT upi = Kul_ * eu + integral;
+        const ScalarT vui = Math::clamp(upi, Vuimin_, Vuimax_);
+
+        y[XUI]  = integral;
+        y[X1]   = vui;
+        y[X2]   = vui;
         y[EU]   = eu;
         y[VUI]  = vui;
-        y[VUEL] = vuel;
+        y[VUEL] = vuel_;
+
+        ports_.in.template get<Uel1SignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<Uel1SignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<Uel1SignalInputs::vf>().writeValue(ScalarT{vf_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -273,7 +235,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Uel1<scalar_type, index_type>::setSignalIndices()
@@ -282,19 +244,9 @@ namespace GridKit
         const auto II = static_cast<size_t>(Uel1ExternalVariables::II);
         const auto VF = static_cast<size_t>(Uel1ExternalVariables::VF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<Uel1SignalInputs::vf>())
-        {
-          ws_indices_[VF] = port.signalVariableIndex();
-        }
+        ws_indices_[IR] = ports_.in.template get<Uel1SignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II] = ports_.in.template get<Uel1SignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VF] = ports_.in.template get<Uel1SignalInputs::vf>().signalVariableIndex();
 
         return 0;
       }
@@ -311,22 +263,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR] = ir_set_;
-        ws[II] = ii_set_;
-        ws[VF] = vf_set_;
-
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Uel1SignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<Uel1SignalInputs::vf>())
-        {
-          ws[VF] = port.readSignal();
-        }
+        ws[IR] = ports_.in.template get<Uel1SignalInputs::ir>().readSignal();
+        ws[II] = ports_.in.template get<Uel1SignalInputs::ii>().readSignal();
+        ws[VF] = ports_.in.template get<Uel1SignalInputs::vf>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -419,7 +358,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -428,9 +367,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Uel1<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Uel1");
+        const Model::InitialValueReader initial_values(data, "Uel1");
+        const Model::ParameterReader    reader(data, "Uel1");
+
+        vuel_ = initial_values.readReal(InitialValue::vuel).value_or(vuel_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vf_   = initial_values.readReal(InitialValue::vf).value_or(vf_);
 
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Kur_    = reader.readNonNegative(Params::Kur).value_or(Kur_);

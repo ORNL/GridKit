@@ -110,10 +110,6 @@ namespace GridKit
       void initializeMonitor();
       void setDerivedParameters();
 
-      /// Bisect a bracketed nondecreasing residual to machine rounding.
-      template <typename FuncT>
-      static RealT bisect(RealT a, RealT b, FuncT residual);
-
       ScalarT& Vr();
       ScalarT& Vi();
       ScalarT& Ir();
@@ -121,6 +117,8 @@ namespace GridKit
 
       RealT ir_{ZERO<RealT>};
       RealT ii_{ZERO<RealT>};
+      RealT speed_{ZERO<RealT>};
+      RealT bsh_{ZERO<RealT>};
       RealT Lfm_{static_cast<RealT>(0.75)};
       RealT Ra_{static_cast<RealT>(0.03)};
       RealT Ls_{static_cast<RealT>(1.8)};
@@ -139,7 +137,6 @@ namespace GridKit
       RealT Tk_{ZERO<RealT>};
       RealT dXp_{ZERO<RealT>};
       RealT Tload_{ZERO<RealT>};
-      RealT Bsh_{ZERO<RealT>};
 
       BusPortsT                 bus_ports_;
       std::unique_ptr<MonitorT> monitor_;

@@ -65,7 +65,6 @@ warning. Every other condition is a configuration error.
   k_\mathrm{base} &= \dfrac{S^\mathrm{sys}}{S^\mathrm{rate}} \\
   T_1 &= \dfrac{P_{\mathrm{wgo}2} - P_{\mathrm{wgo}1}}{r_{\mathrm{pw}1}} \\
   T_2 &= T_1 + T_\mathrm{hold} \\
-  P_\mathrm{end} &= P_{\mathrm{wgo}2} + 10 \\
   T_\mathrm{end} &= T_2 + \dfrac{10}{r_{\mathrm{pw}2}} \\
   T_\mathrm{rest} &= T_\mathrm{end} + 0.2 \\
   \tau &= 5 \times 10^{-3} \\
@@ -75,11 +74,11 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|--------------------------------------------------
-`bus`   | Bus    | Known   | Terminal bus voltage
-`pref0` | Input  | Unknown | Active-power reference of the plant
-`pref`  | Output | Known   | Active-power reference of the converter; required
+Name    | Port   | Init  | Description
+--------|--------|-------|--------------------------------------------------
+`bus`   | Bus    | Known | Terminal bus voltage
+`pref0` | Input  | Known | Active-power reference of the plant
+`pref`  | Output | Known | Active-power reference of the converter; required
 
 ## Model Variables
 
@@ -157,7 +156,8 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  P_\mathrm{ref} &\leftarrow \text{active-power reference}
+  P_\mathrm{ref} &\leftarrow \text{state active-power reference of the converter} \\
+  P_\mathrm{ref0} &\leftarrow \text{state active-power reference of the plant on system base}
 \end{aligned}
 ```
 
@@ -168,24 +168,12 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_\mathrm{tfilt} &\leftarrow E_C \\
+  s_\mathrm{rec} &\leftarrow \sigma\left(k_\mathrm{n}(V_\mathrm{tfilt} - V_\mathrm{wgo} - \epsilon)\right) \\
   x_T &\leftarrow T_\mathrm{rest} + \tau s_\mathrm{rec} \\
-  P_\mathrm{wgo} &\leftarrow P_\mathrm{end}
+  s_\mathrm{low} &\leftarrow \sigma\left(k_\mathrm{n}(V_\mathrm{wgo} - V_\mathrm{tfilt})\right) \\
+  P_\mathrm{wgo} &\leftarrow P_{\mathrm{wgo}1} + (1 - s_\mathrm{low})\left\{r_{\mathrm{pw}1}\left[\text{ramp}(x_T) - \text{ramp}(x_T - T_1)\right] + r_{\mathrm{pw}2}\left[\text{ramp}(x_T - T_2) - \text{ramp}(x_T - T_\mathrm{end})\right]\right\}
 \end{aligned}
 ```
-
-Initialization rejects an initial voltage at or below $V_\mathrm{wgo}$ and a
-reference above $P_{\mathrm{wgo}2} + 5$ on the component base.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{ref0} &\leftarrow P_\mathrm{ref}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

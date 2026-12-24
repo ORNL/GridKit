@@ -116,8 +116,6 @@ namespace GridKit
       /**
        * @brief Validate the CHSVCT configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -149,9 +147,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Chsvct<scalar_type, index_type>::initialize()
@@ -172,8 +170,7 @@ namespace GridKit
         const auto II   = static_cast<size_t>(ChsvctInternalVariables::II);
         const auto QBR  = static_cast<size_t>(ChsvctInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Chsvct: cannot initialize with invalid configuration\n";
           return 1;
@@ -181,92 +178,31 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT qbr{qbranch_};
+        const ScalarT ismf{ismf_};
 
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::ismf>())
-        {
-          ismf_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT bsvc = this->toComponentBase(qbr) / (ec * ec);
+        const ScalarT vin  = ec - Xc_ * ec * this->toSystemBase(bsvc);
 
-        const RealT ismf = static_cast<RealT>(ismf_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(ismf);
-        if (!ret)
-        {
-          Log::error() << "Chsvct: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Chsvct: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        ret = std::abs(this->toComponentBase(vr * ir + vi * ii)) <= Ptol_;
-        if (!ret)
-        {
-          Log::error() << "Chsvct: initial active power must be zero\n";
-          return 1;
-        }
-
-        const RealT qbr  = vi * ir - vr * ii;
-        const RealT bsvc = this->toComponentBase(qbr) / (ec * ec);
-
-        ret = bsvc > Bmin_ && bsvc < Bmax_;
-        if (!ret)
-        {
-          Log::error() << "Chsvct: initial susceptance is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x3  = inverseClamp(bsvc, Bmin_, Bmax_);
-        const RealT kvc = ONE<RealT> - clamp_on_ * Math::below(ec, V1_);
-
-        ret = (kvc * Bfmin_ - x3) / TIME_CONSTANT_MINIMUM < -ONE<RealT> && (kvc * Bfmax_ - x3) / TIME_CONSTANT_MINIMUM > ONE<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Chsvct: initial regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT x4  = x3;
-        const RealT x5  = ZERO<RealT>;
-        const RealT x1  = ec - Xc_ * ec * this->toSystemBase(bsvc);
-        const RealT x2  = x1;
-        const RealT vf  = x2;
-        const RealT x6  = ismf;
-        const RealT x7  = ZERO<RealT>;
-        const RealT x8  = ZERO<RealT>;
-        const RealT x9  = ZERO<RealT>;
-        const RealT x10 = ZERO<RealT>;
-
-        y[X1]   = x1;
-        y[X2]   = x2;
-        y[X3]   = x3;
-        y[X4]   = x4;
-        y[X5]   = x5;
-        y[X6]   = x6;
-        y[X7]   = x7;
-        y[X8]   = x8;
-        y[X9]   = x9;
-        y[X10]  = x10;
+        y[X1]   = vin;
+        y[X2]   = vin;
+        y[X3]   = bsvc;
+        y[X4]   = bsvc;
+        y[X5]   = ZERO<RealT>;
+        y[X6]   = ismf;
+        y[X7]   = ZERO<RealT>;
+        y[X8]   = ZERO<RealT>;
+        y[X9]   = ZERO<RealT>;
+        y[X10]  = ZERO<RealT>;
         y[BSVC] = bsvc;
-        y[VF]   = vf;
-        y[IR]   = ir;
-        y[II]   = ii;
-        y[QBR]  = qbr;
+        y[VF]   = vin;
+        y[IR]   = ir_;
+        y[II]   = ii_;
+        y[QBR]  = qbranch_;
 
-        vref_set_ = vf - mod_on_ * Math::clamp(ZERO<RealT>, Vsmin_, Vsmax_);
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<ChsvctSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<ChsvctSignalInputs::ismf>().writeValue(ScalarT{ismf_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -322,7 +258,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Chsvct<scalar_type, index_type>::setSignalIndices()
@@ -330,15 +266,8 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(ChsvctExternalVariables::VREF);
         const auto ISMF = static_cast<size_t>(ChsvctExternalVariables::ISMF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::ismf>())
-        {
-          ws_indices_[ISMF] = port.signalVariableIndex();
-        }
+        ws_indices_[VREF] = ports_.in.template get<ChsvctSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[ISMF] = ports_.in.template get<ChsvctSignalInputs::ismf>().signalVariableIndex();
 
         return 0;
       }
@@ -354,17 +283,8 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[VREF] = vref_set_;
-        ws[ISMF] = ismf_set_;
-
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<ChsvctSignalInputs::ismf>())
-        {
-          ws[ISMF] = port.readSignal();
-        }
+        ws[VREF] = ports_.in.template get<ChsvctSignalInputs::vref>().readSignal();
+        ws[ISMF] = ports_.in.template get<ChsvctSignalInputs::ismf>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -524,24 +444,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Chsvct<scalar_type, index_type>::RealT Chsvct<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -556,8 +459,12 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Chsvct");
         const Model::ParameterReader    reader(data, "Chsvct");
 
-        ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        vref_    = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        ismf_    = initial_values.readReal(InitialValue::ismf).value_or(ismf_);
+
         mva_    = reader.readReal(Params::mva).value_or(mva_);
         Switch_ = reader.readBool(Params::Switch).value_or(Switch_);
         Xc_     = reader.readReal(Params::Xc).value_or(Xc_);
@@ -647,7 +554,6 @@ namespace GridKit
         pade0_    = static_cast<RealT>(12.0);
         pade1_    = static_cast<RealT>(6.0);
         clamp_on_ = static_cast<RealT>(V1_ > ZERO<RealT>);
-        Ptol_     = static_cast<RealT>(1.0e-6);
       }
 
       template <typename scalar_type, typename index_type>

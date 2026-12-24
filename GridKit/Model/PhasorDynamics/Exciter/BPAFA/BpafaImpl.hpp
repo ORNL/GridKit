@@ -104,8 +104,6 @@ namespace GridKit
       /**
        * @brief Validate the BPAFA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -143,9 +141,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpafa<scalar_type, index_type>::initialize()
@@ -158,8 +156,7 @@ namespace GridKit
         const auto EV  = static_cast<size_t>(BpafaInternalVariables::EV);
         const auto VFE = static_cast<size_t>(BpafaInternalVariables::VFE);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpafa: cannot initialize with invalid configuration\n";
           return 1;
@@ -167,66 +164,31 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT efd = static_cast<RealT>(y[EFD]);
-        const RealT vtr = static_cast<RealT>(Vr());
-        const RealT vti = static_cast<RealT>(Vi());
+        const ScalarT vtr = Vr();
+        const ScalarT vti = Vi();
+        const ScalarT efd{efd_};
+        const ScalarT ir{this->toComponentBase(ir_)};
+        const ScalarT ii{this->toComponentBase(ii_)};
+        const ScalarT vref{vref_};
+        const ScalarT vs{vs_};
 
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ir>())
-        {
-          ir_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT vcmpi = vti + Rc_ * ii + Xc_ * ir;
+        const ScalarT vcmpr = vtr + Rc_ * ir - Xc_ * ii;
+        const ScalarT vcmp  = std::sqrt(vcmpr * vcmpr + vcmpi * vcmpi);
+        const ScalarT ev    = vref + vs - vcmp;
 
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ii>())
-        {
-          ii_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vs>())
-        {
-          vs_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT ir = this->toComponentBase(static_cast<RealT>(ir_set_));
-        const RealT ii = this->toComponentBase(static_cast<RealT>(ii_set_));
-        const RealT vs = static_cast<RealT>(vs_set_);
-
-        ret = std::isfinite(efd) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(vs);
-        if (!ret)
-        {
-          Log::error() << "Bpafa: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT vfe = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
-        const RealT vr  = vfe;
-
-        ret = vr >= Vrmin_ && vr <= Vrmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpafa: initial voltage-regulator output is outside the limits\n";
-          return 1;
-        }
-
-        const RealT ev    = vr / Ka_;
-        const RealT xll   = ev;
-        const RealT xf    = efd;
-        const RealT vcmpr = vtr + Rc_ * ir - Xc_ * ii;
-        const RealT vcmpi = vti + Rc_ * ii + Xc_ * ir;
-        const RealT vcmp  = std::sqrt(vcmpr * vcmpr + vcmpi * vcmpi);
-        const RealT vc    = vcmp;
-
-        y[VC]  = vc;
-        y[XLL] = xll;
-        y[VR]  = vr;
-        y[XF]  = xf;
+        y[EFD] = efd_;
+        y[VC]  = vcmp;
+        y[XLL] = ev;
+        y[VR]  = std::clamp(static_cast<RealT>(Ka_ * ev), Vrmin_, Vrmax_);
+        y[XF]  = efd;
         y[EV]  = ev;
-        y[VFE] = vfe;
+        y[VFE] = Ke_ * efd + SB_ * Math::qramp(efd - SA_);
 
-        vref_set_ = ev + vc - vs;
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vref>())
-        {
-          port.writeValue(vref_set_);
-        }
+        ports_.in.template get<BpafaSignalInputs::ir>().writeValue(ScalarT{ir_});
+        ports_.in.template get<BpafaSignalInputs::ii>().writeValue(ScalarT{ii_});
+        ports_.in.template get<BpafaSignalInputs::vref>().writeValue(ScalarT{vref_});
+        ports_.in.template get<BpafaSignalInputs::vs>().writeValue(ScalarT{vs_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -272,7 +234,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpafa<scalar_type, index_type>::setSignalIndices()
@@ -282,23 +244,10 @@ namespace GridKit
         const auto VREF = static_cast<size_t>(BpafaExternalVariables::VREF);
         const auto VS   = static_cast<size_t>(BpafaExternalVariables::VS);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ir>())
-        {
-          ws_indices_[IR] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ii>())
-        {
-          ws_indices_[II] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vref>())
-        {
-          ws_indices_[VREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vs>())
-        {
-          ws_indices_[VS] = port.signalVariableIndex();
-        }
+        ws_indices_[IR]   = ports_.in.template get<BpafaSignalInputs::ir>().signalVariableIndex();
+        ws_indices_[II]   = ports_.in.template get<BpafaSignalInputs::ii>().signalVariableIndex();
+        ws_indices_[VREF] = ports_.in.template get<BpafaSignalInputs::vref>().signalVariableIndex();
+        ws_indices_[VS]   = ports_.in.template get<BpafaSignalInputs::vs>().signalVariableIndex();
 
         return 0;
       }
@@ -316,27 +265,10 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[IR]   = ir_set_;
-        ws[II]   = ii_set_;
-        ws[VREF] = vref_set_;
-        ws[VS]   = vs_set_;
-
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ir>())
-        {
-          ws[IR] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::ii>())
-        {
-          ws[II] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vref>())
-        {
-          ws[VREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpafaSignalInputs::vs>())
-        {
-          ws[VS] = port.readSignal();
-        }
+        ws[IR]   = ports_.in.template get<BpafaSignalInputs::ir>().readSignal();
+        ws[II]   = ports_.in.template get<BpafaSignalInputs::ii>().readSignal();
+        ws[VREF] = ports_.in.template get<BpafaSignalInputs::vref>().readSignal();
+        ws[VS]   = ports_.in.template get<BpafaSignalInputs::vs>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -433,7 +365,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -442,9 +374,17 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpafa<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpafa");
+        const Model::InitialValueReader initial_values(data, "Bpafa");
+        const Model::ParameterReader    reader(data, "Bpafa");
+
+        efd_  = initial_values.readReal(InitialValue::efd).value_or(efd_);
+        ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        vref_ = initial_values.readReal(InitialValue::vref).value_or(vref_);
+        vs_   = initial_values.readReal(InitialValue::vs).value_or(vs_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         Rc_    = reader.readReal(Params::Rc).value_or(Rc_);

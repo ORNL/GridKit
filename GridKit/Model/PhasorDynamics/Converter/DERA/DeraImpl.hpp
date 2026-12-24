@@ -122,8 +122,6 @@ namespace GridKit
       /**
        * @brief Validate the DERA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -164,9 +162,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the terminal current
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::initialize()
@@ -189,8 +187,7 @@ namespace GridKit
         const auto PBR   = static_cast<size_t>(DeraInternalVariables::PBR);
         const auto QBR   = static_cast<size_t>(DeraInternalVariables::QBR);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Dera: cannot initialize with invalid configuration\n";
           return 1;
@@ -198,172 +195,49 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT vr = static_cast<RealT>(Vr());
-        const RealT vi = static_cast<RealT>(Vi());
-        const RealT ec = std::sqrt(vr * vr + vi * vi);
-        const RealT ir = ir_;
-        const RealT ii = ii_;
+        const ScalarT ec = std::sqrt(Vr() * Vr() + Vi() * Vi());
+        const ScalarT pbr{pbranch_};
+        const ScalarT qbr{qbranch_};
+        const ScalarT freq{freq_};
+        const ScalarT freqref{freqref_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT qref{this->toComponentBase(qref_)};
+        const ScalarT pfaref{pfaref_};
 
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
-        {
-          freq_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT ftrip = Math::linseg(ec, Vl0_, Vl1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(ec, Vh1_, Vh0_, ONE<RealT>));
+        const ScalarT mult  = ONE<RealT> + trip_on_ * (ftrip - ONE<RealT>);
+        W0_                 = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
+        const ScalarT ipt   = this->toComponentBase(pbr / ec);
+        const ScalarT iqt   = this->toComponentBase(qbr / ec);
+        const ScalarT ipcmd = ipt / mult;
+        const ScalarT vdiv  = Math::max(ec, Vdmin_);
+        const ScalarT pord  = vdiv * ipcmd;
+        const ScalarT pdrp  = droop(Math::deadband2(W0_ * (freqref - freq), W0_ * fdbd1_, W0_ * fdbd2_), Ddn_, Dup_) / W0_;
+        const ScalarT epl   = Math::clamp(pref - pord + pdrp, femin_, femax_);
 
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          freqref_set_ = static_cast<RealT>(port.readSignal());
-        }
-
-        const RealT freq    = static_cast<RealT>(freq_set_);
-        const RealT freqref = static_cast<RealT>(freqref_set_);
-
-        ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq) && std::isfinite(freqref);
-        if (!ret)
-        {
-          Log::error() << "Dera: initial values must be finite\n";
-          return 1;
-        }
-
-        ret = ec > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial bus voltage must be nonzero\n";
-          return 1;
-        }
-
-        W0_               = TWO<RealT> * std::numbers::pi_v<RealT> * static_cast<RealT>(freq_system_base_);
-        const RealT pbr   = vr * ir + vi * ii;
-        const RealT qbr   = vi * ir - vr * ii;
-        const RealT vmeas = ec;
-        const RealT fmeas = freq;
-        const RealT vdiv  = Math::max(vmeas, Vdmin_);
-        const RealT iqv   = Math::clamp(Kqv_ * Math::deadband2(Vref0_ - vmeas, dbd1_, dbd2_), Iql1_, Iqh1_);
-        const RealT ftrip = Math::linseg(vmeas, Vl0_, Vl1_, ONE<RealT>) * (ONE<RealT> - Math::linseg(vmeas, Vh1_, Vh0_, ONE<RealT>));
-        const RealT mult  = ONE<RealT> + trip_on_ * (ftrip - ONE<RealT>);
-
-        ret = mult > ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: all generation is cut out at the initial voltage\n";
-          return 1;
-        }
-
-        const RealT ipt = this->toComponentBase(pbr / ec);
-        const RealT iqt = this->toComponentBase(qbr / ec);
-
-        ret = ipt * ipt + iqt * iqt < Imax_ * Imax_;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT iptm = pprio_ * Imax_ + (ONE<RealT> - pprio_) * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - iqt) * (Imax_ + iqt))));
-        const RealT iqtm = (ONE<RealT> - pprio_) * Imax_ + pprio_ * static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ipt) * (Imax_ + ipt))));
-
-        ret = std::abs(ipt) < iptm && std::abs(iqt) < iqtm;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial terminal current exceeds Imax\n";
-          return 1;
-        }
-
-        const RealT ip     = inverseClamp(ipt, -iptm, iptm);
-        const RealT iq     = inverseClamp(iqt, -iqtm, iqtm);
-        const RealT ipcmd  = ip / mult;
-        const RealT iqcmd  = iq / mult;
-        const RealT ih     = pprio_ * ipcmd + (ONE<RealT> - pprio_) * iqcmd;
-        const RealT circle = static_cast<RealT>(sqrtramp(static_cast<ScalarT>((Imax_ - ih) * (Imax_ + ih))));
-        const RealT ipmax  = pprio_ * Imax_ + (ONE<RealT> - pprio_) * circle;
-        const RealT iqmax  = (ONE<RealT> - pprio_) * Imax_ + pprio_ * circle;
-
-        ret = ipcmd > -store_on_ * ipmax && ipcmd < ipmax && std::abs(iqcmd) < iqmax;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial current command is outside its limits\n";
-          return 1;
-        }
-
-        const RealT pord = vdiv * inverseClamp(ipcmd, -store_on_ * ipmax, ipmax);
-        const RealT qv   = inverseClamp(iqcmd, -iqmax, iqmax) - iqv;
-
-        ret = pord >= Pmin_ && pord <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Dera: initial active-power order is outside Pmin and Pmax\n";
-          return 1;
-        }
-
-        const RealT pmeas   = pord;
-        const RealT dpord   = pord;
-        const RealT command = dpord + Trl_ * inverseClamp(ZERO<RealT>, dPmin_, dPmax_);
-
-        ret = !FreqFlag_ || (command > Pmin_ && command < Pmax_);
-        if (!ret)
-        {
-          Log::error() << "Dera: initial active-power order is at Pmin or Pmax with FreqFlag\n";
-          return 1;
-        }
-
-        RealT xpi = command;
-        if (FreqFlag_)
-        {
-          xpi = inverseClamp(command, Pmin_, Pmax_);
-        }
-        const RealT ppi = Math::clamp(xpi, Pmin_, Pmax_);
-
-        ret = !PfFlag_ || pmeas != ZERO<RealT> || qv == ZERO<RealT>;
-        if (!ret)
-        {
-          Log::error() << "Dera: power-factor control needs nonzero initial active power\n";
-          return 1;
-        }
-
-        const RealT pdrp      = static_cast<RealT>(droop(static_cast<ScalarT>(Math::deadband2(W0_ * (freqref - fmeas), W0_ * fdbd1_, W0_ * fdbd2_)), Ddn_, Dup_) / W0_);
-        RealT       reference = command;
-        if (FreqFlag_)
-        {
-          reference = pmeas - pdrp + inverseClamp(ZERO<RealT>, femin_, femax_);
-        }
-        RealT angle = ZERO<RealT>;
-        if (pmeas != ZERO<RealT>)
-        {
-          angle = std::atan(vdiv * qv / pmeas);
-        }
-
-        y[VMEAS] = vmeas;
-        y[PMEAS] = pmeas;
-        y[QV]    = qv;
-        y[IQ]    = iq;
+        y[VMEAS] = ec;
+        y[PMEAS] = pord;
+        y[QV]    = (pf_on_ * pord * std::tan(pfaref) + (ONE<RealT> - pf_on_) * qref) / vdiv;
+        y[IQ]    = iqt;
         y[MULT]  = mult;
-        y[FMEAS] = fmeas;
-        y[XPI]   = xpi;
-        y[DPORD] = dpord;
+        y[FMEAS] = freq;
+        y[XPI]   = pord;
+        y[DPORD] = pord;
         y[PORD]  = pord;
-        y[IP]    = ip;
-        y[PPI]   = ppi;
+        y[IP]    = ipt;
+        y[PPI]   = Math::clamp(Kpg_ * epl + pord, Pmin_, Pmax_);
         y[IPCMD] = ipcmd;
-        y[IQCMD] = iqcmd;
-        y[IR]    = ir;
-        y[II]    = ii;
-        y[PBR]   = pbr;
-        y[QBR]   = qbr;
+        y[IQCMD] = iqt / mult;
+        y[IR]    = ir_;
+        y[II]    = ii_;
+        y[PBR]   = pbranch_;
+        y[QBR]   = qbranch_;
 
-        pref_set_ = this->toSystemBase(reference);
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
-        qref_set_ = this->toSystemBase(vdiv * qv);
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          port.writeValue(qref_set_);
-        }
-        pfaref_set_ = angle;
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          port.writeValue(pfaref_set_);
-        }
+        ports_.in.template get<DeraSignalInputs::freq>().writeValue(ScalarT{freq_});
+        ports_.in.template get<DeraSignalInputs::freqref>().writeValue(ScalarT{freqref_});
+        ports_.in.template get<DeraSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<DeraSignalInputs::qref>().writeValue(ScalarT{qref_});
+        ports_.in.template get<DeraSignalInputs::pfaref>().writeValue(ScalarT{pfaref_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -419,7 +293,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Dera<scalar_type, index_type>::setSignalIndices()
@@ -430,27 +304,11 @@ namespace GridKit
         const auto QREF    = static_cast<size_t>(DeraExternalVariables::QREF);
         const auto PFAREF  = static_cast<size_t>(DeraExternalVariables::PFAREF);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
-        {
-          ws_indices_[FREQ] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          ws_indices_[FREQREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          ws_indices_[QREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          ws_indices_[PFAREF] = port.signalVariableIndex();
-        }
+        ws_indices_[FREQ]    = ports_.in.template get<DeraSignalInputs::freq>().signalVariableIndex();
+        ws_indices_[FREQREF] = ports_.in.template get<DeraSignalInputs::freqref>().signalVariableIndex();
+        ws_indices_[PREF]    = ports_.in.template get<DeraSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[QREF]    = ports_.in.template get<DeraSignalInputs::qref>().signalVariableIndex();
+        ws_indices_[PFAREF]  = ports_.in.template get<DeraSignalInputs::pfaref>().signalVariableIndex();
 
         return 0;
       }
@@ -469,32 +327,11 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[FREQ]    = freq_set_;
-        ws[FREQREF] = freqref_set_;
-        ws[PREF]    = pref_set_;
-        ws[QREF]    = qref_set_;
-        ws[PFAREF]  = pfaref_set_;
-
-        if (auto port = ports_.in.template get<DeraSignalInputs::freq>())
-        {
-          ws[FREQ] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::freqref>())
-        {
-          ws[FREQREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::qref>())
-        {
-          ws[QREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<DeraSignalInputs::pfaref>())
-        {
-          ws[PFAREF] = port.readSignal();
-        }
+        ws[FREQ]    = ports_.in.template get<DeraSignalInputs::freq>().readSignal();
+        ws[FREQREF] = ports_.in.template get<DeraSignalInputs::freqref>().readSignal();
+        ws[PREF]    = ports_.in.template get<DeraSignalInputs::pref>().readSignal();
+        ws[QREF]    = ports_.in.template get<DeraSignalInputs::qref>().readSignal();
+        ws[PFAREF]  = ports_.in.template get<DeraSignalInputs::pfaref>().readSignal();
 
         auto* wb = wb_.getData();
         wb[0]    = Vr();
@@ -673,23 +510,6 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Dera<scalar_type, index_type>::RealT Dera<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
        * @brief Smooth clamp between moving limits
        *
        * Math::clamp asserts the order of the limits, which solver iterates can violate at zero current.
@@ -755,7 +575,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -770,8 +590,16 @@ namespace GridKit
         const Model::InitialValueReader initial_values(data, "Dera");
         const Model::ParameterReader    reader(data, "Dera");
 
-        ir_        = initial_values.readReal(InitialValue::ir).value_or(ir_);
-        ii_        = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        ir_      = initial_values.readReal(InitialValue::ir).value_or(ir_);
+        ii_      = initial_values.readReal(InitialValue::ii).value_or(ii_);
+        pbranch_ = initial_values.readReal(InitialValue::pbranch).value_or(pbranch_);
+        qbranch_ = initial_values.readReal(InitialValue::qbranch).value_or(qbranch_);
+        freq_    = initial_values.readReal(InitialValue::freq).value_or(freq_);
+        freqref_ = initial_values.readReal(InitialValue::freqref).value_or(freqref_);
+        pref_    = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        qref_    = initial_values.readReal(InitialValue::qref).value_or(qref_);
+        pfaref_  = initial_values.readReal(InitialValue::pfaref).value_or(pfaref_);
+
         mva_       = reader.readReal(Params::mva).value_or(mva_);
         PfFlag_    = reader.readBool(Params::PfFlag).value_or(PfFlag_);
         FreqFlag_  = reader.readBool(Params::FreqFlag).value_or(FreqFlag_);

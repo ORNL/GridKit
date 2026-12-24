@@ -150,6 +150,10 @@ namespace GridKit
       RealT ir_{0.0};
       RealT ii_{0.0};
 
+      /* Initial inputs, with power on system base */
+      RealT pmech_{0.0};
+      RealT efd_{0.0};
+
       /* Input parameters */
       RealT H_{3.0};
       RealT D_{0.0};
@@ -160,10 +164,6 @@ namespace GridKit
       /* Derived parameters */
       RealT G_;
       RealT B_;
-
-      /* Setpoints for control variables (determined at initialization) */
-      ScalarT pmech_set_{0.0};
-      ScalarT efd_set_{0.0};
 
       /// Variable monitor
       std::unique_ptr<MonitorT> monitor_;

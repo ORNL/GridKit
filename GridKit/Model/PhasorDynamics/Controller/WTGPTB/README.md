@@ -157,11 +157,11 @@ None.
 
 ```math
 \begin{aligned}
-  \theta &\leftarrow \text{blade pitch angle} \\
-  \omega_t &\leftarrow \text{turbine speed, absolute per unit or 1.0} \\
-  \omega_\mathrm{ref} &\leftarrow \text{speed reference, absolute per unit or 1.0} \\
-  P_\mathrm{ord} &\leftarrow \text{active-power order or 0} \\
-  P_\mathrm{ref} &\leftarrow \text{active-power reference or 0}
+  \theta &\leftarrow \text{state blade pitch angle} \\
+  \omega_t &\leftarrow \text{state turbine speed, absolute per unit} \\
+  \omega_\mathrm{ref} &\leftarrow \text{state speed reference, absolute per unit} \\
+  P_\mathrm{ord} &\leftarrow \text{state active-power order on system base} \\
+  P_\mathrm{ref} &\leftarrow \text{state active-power reference on system base}
 \end{aligned}
 ```
 
@@ -173,24 +173,15 @@ All internal derivatives initialize to zero.
 \begin{aligned}
   e_P &\leftarrow k_\mathrm{base}(P_\mathrm{ord} - P_\mathrm{ref}) \\
   e_\omega &\leftarrow \omega_t - \omega_\mathrm{ref} + K_\mathrm{cc}e_P \\
-  \theta_\mathrm{ref} &\leftarrow \theta + T_\theta\,\text{clamp}^{-1}(0;\, R_\theta^{\min}, R_\theta^{\max}) \\
   \theta_c &\leftarrow \min(\max(0, \theta_c^{\min}), \theta_c^{\max}) \\
-  \theta_\omega &\leftarrow \theta_\mathrm{ref} - \theta_c \\
-  x_\omega &\leftarrow \text{clamp}^{-1}(\theta_\omega;\, \theta_\omega^{\min}, \theta_\omega^{\max}) - K_\mathrm{pw}e_\omega \\
-  x_c &\leftarrow \text{clamp}^{-1}(\theta_c;\, \theta_c^{\min}, \theta_c^{\max}) - K_\mathrm{pc}e_P
+  x_c &\leftarrow \theta_c - K_\mathrm{pc}e_P \\
+  x_\omega &\leftarrow \theta - \theta_c - K_\mathrm{pw}e_\omega \\
+  \theta_\mathrm{ref} &\leftarrow \text{clamp}(x_\omega + K_\mathrm{pw}e_\omega;\, \theta_\omega^{\min}, \theta_\omega^{\max}) + \text{clamp}(x_c + K_\mathrm{pc}e_P;\, \theta_c^{\min}, \theta_c^{\max})
 \end{aligned}
 ```
 
-A controller output at a limit is inverted $10^{-12}$ inside it.
-
-Initialization rejects $\theta$ outside $[\theta^{\min}, \theta^{\max}]$,
-$\theta_\omega$ outside $[\theta_\omega^{\min}, \theta_\omega^{\max}]$, $|e_P|
-> 10^{-5}$ with nonzero $K_\mathrm{ic}$, and $|e_\omega| > 10^{-5}$ with
-nonzero $K_\mathrm{iw}$.
-
-### Output Initialization
-
-None.
+An integral at a limit starts $0.15$ beyond it, where the smooth limiter is
+closed.
 
 ## Monitors
 

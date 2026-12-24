@@ -124,7 +124,7 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup).
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base}
 \end{aligned}
 ```
 
@@ -141,10 +141,6 @@ All internal derivatives initialize to zero.
   m_Q &\leftarrow 1
 \end{aligned}
 ```
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

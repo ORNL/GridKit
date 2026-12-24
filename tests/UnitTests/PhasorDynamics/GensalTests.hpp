@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iostream>
 #include <sstream>
 
@@ -53,6 +54,13 @@ namespace GridKit
         // Terminal current of 1 + j0.05013 p.u. at a 1 + j0 bus
         data.initial_values[InitialValue::ir] = RealT{1.0};
         data.initial_values[InitialValue::ii] = RealT{-0.05013};
+
+        // At rest, E = V + j Xq I = 1.025065 + j0.5 and Efd = |E| + (Xd - Xq) Id
+        const RealT e  = std::hypot(RealT{1.025065}, RealT{0.5});
+        const RealT id = (RealT{0.5} + RealT{0.05013} * RealT{1.025065}) / e;
+
+        data.initial_values[InitialValue::pmech] = RealT{1.0};
+        data.initial_values[InitialValue::efd]   = e + RealT{1.6} * id;
 
         return data;
       }
@@ -131,9 +139,20 @@ namespace GridKit
         data.parameters[Parameter::S10] = RealT{0.0};
         data.parameters[Parameter::S12] = RealT{0.0};
 
-        // Terminal current of 0.8 + j0.2 p.u. at the bus with voltage 1 + j0.1
-        data.initial_values[InitialValue::ir] = RealT{0.82} / RealT{1.01};
-        data.initial_values[InitialValue::ii] = RealT{-0.12} / RealT{1.01};
+        // Terminal power of 0.8 + j0.2 p.u. at the bus with voltage 1 + j0.1
+        const RealT ir = RealT{0.82} / RealT{1.01};
+        const RealT ii = RealT{-0.12} / RealT{1.01};
+
+        // At rest, E = V + (Ra + j Xq) I and Efd = |E| + (Xd - Xq) Id
+        const RealT er = RealT{1.0} + RealT{0.05} * ir - RealT{0.5} * ii;
+        const RealT ei = RealT{0.1} + RealT{0.05} * ii + RealT{0.5} * ir;
+        const RealT e  = std::hypot(er, ei);
+        const RealT id = (ir * ei - ii * er) / e;
+
+        data.initial_values[InitialValue::ir]    = ir;
+        data.initial_values[InitialValue::ii]    = ii;
+        data.initial_values[InitialValue::pmech] = RealT{0.8} + RealT{0.05} * (ir * ir + ii * ii);
+        data.initial_values[InitialValue::efd]   = e + RealT{1.6} * id;
 
         PhasorDynamics::Bus<ScalarT, IdxT>    bus(1.0, 0.1);
         PhasorDynamics::Gensal<ScalarT, IdxT> gen(data);

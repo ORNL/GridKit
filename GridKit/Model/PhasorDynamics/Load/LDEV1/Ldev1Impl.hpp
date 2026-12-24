@@ -95,8 +95,6 @@ namespace GridKit
     /**
      * @brief Validate the LDEV1 configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -124,9 +122,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ldev1<scalar_type, index_type>::initialize()
@@ -148,8 +146,7 @@ namespace GridKit
       const auto IR    = static_cast<size_t>(Ldev1InternalVariables::IR);
       const auto II    = static_cast<size_t>(Ldev1InternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ldev1: cannot initialize with invalid configuration\n";
         return 1;
@@ -157,96 +154,63 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
+      const ScalarT p = -(vr * ir + vi * ii);
+
+      if (p <= ZERO<RealT>)
       {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
-
-      const RealT freq = static_cast<RealT>(freq_set_);
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial values must be finite\n";
+        Log::error() << "Ldev1: the load base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(p * va_system_base_ / Lf_));
+      Vinit_ = static_cast<RealT>(ec);
 
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-      const RealT q = -(vi * ir - vr * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      this->setComponentBase(p * va_system_base_ / Lf_);
-      Vinit_            = ec;
-      const RealT ipset = Lf_ / ec;
-      const RealT iqset = this->toComponentBase(q) / ec;
-
-      ret = Ipmin_ < ipset && ipset < Ipmax_;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial active current is outside the limits\n";
-        return 1;
-      }
-
-      ret = Iqmin_ < iqset && iqset < Iqmax_;
-      if (!ret)
-      {
-        Log::error() << "Ldev1: initial reactive current is outside the limits\n";
-        return 1;
-      }
-
-      const RealT wf    = freq - ONE<RealT>;
-      const RealT vf    = ec;
-      const RealT dp    = ec;
-      const RealT dq    = ec;
-      const RealT vd    = Math::max(vf, Vmin_);
-      const RealT pctrl = vd * inverseClamp(ipset, Ipmin_, Ipmax_);
-      const RealT qctrl = vd * inverseClamp(iqset, Iqmin_, Iqmax_);
-      Pinit_            = pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_;
-      Qinit_            = qctrl;
-      const RealT ipa   = ipset;
-      const RealT ipb   = ipset;
-      const RealT ipc   = ipset;
-      const RealT ipd   = ipset;
-      const RealT iqa   = iqset;
-      const RealT iqb   = iqset;
-      const RealT iqc   = iqset;
-      const RealT iqd   = iqset;
+      const ScalarT wf    = freq - ONE<RealT>;
+      const ScalarT vd    = Math::max(ec, Vmin_);
+      const ScalarT pctrl = vd * Lf_ / ec;
+      const ScalarT q     = -(vi * ir - vr * ii);
+      const ScalarT qctrl = vd * this->toComponentBase(q) / ec;
+      const ScalarT logv  = std::log(vd / Vinit_);
+      Pinit_              = static_cast<RealT>(pctrl - Kdroop_ * Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_);
+      const ScalarT wdb   = Math::deadband2(freq_system_base_ * wf, freq_system_base_ * -Dbd_, freq_system_base_ * Dbd_) / freq_system_base_;
+      const ScalarT pin   = Pinit_ + Kdroop_ * wdb;
+      const ScalarT pctl  = Math::leadlag(pin, pctrl, Tap1_, Tb_);
+      const ScalarT ipva  = Math::clamp(pctl * std::exp(nPA_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvb  = Math::clamp(pctl * std::exp(nPB_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvc  = Math::clamp(pctl * std::exp(nPC_ * logv) / vd, Ipmin_, Ipmax_);
+      const ScalarT ipvd  = Math::clamp(pctl * std::exp(nPD_ * logv) / vd, Ipmin_, Ipmax_);
+      Qinit_              = static_cast<RealT>(qctrl);
+      const ScalarT qin{Qinit_};
+      const ScalarT qctl = Math::leadlag(qin, qctrl, Tap1_, Tb_);
+      const ScalarT iqva = Math::clamp(qctl * std::exp(nQA_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvb = Math::clamp(qctl * std::exp(nQB_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvc = Math::clamp(qctl * std::exp(nQC_ * logv) / vd, Iqmin_, Iqmax_);
+      const ScalarT iqvd = Math::clamp(qctl * std::exp(nQD_ * logv) / vd, Iqmin_, Iqmax_);
 
       y[PCTRL] = pctrl;
       y[QCTRL] = qctrl;
-      y[DP]    = dp;
-      y[DQ]    = dq;
+      y[DP]    = ec;
+      y[DQ]    = ec;
       y[WF]    = wf;
-      y[VF]    = vf;
-      y[IPA]   = ipa;
-      y[IQA]   = iqa;
-      y[IPB]   = ipb;
-      y[IQB]   = iqb;
-      y[IPC]   = ipc;
-      y[IQC]   = iqc;
-      y[IPD]   = ipd;
-      y[IQD]   = iqd;
-      y[IR]    = ir;
-      y[II]    = ii;
+      y[VF]    = ec;
+      y[IPA]   = ipva;
+      y[IQA]   = iqva;
+      y[IPB]   = ipvb;
+      y[IQB]   = iqvb;
+      y[IPC]   = ipvc;
+      y[IQC]   = iqvc;
+      y[IPD]   = ipvd;
+      y[IQD]   = iqvd;
+      y[IR]    = ir_;
+      y[II]    = ii_;
+
+      ports_.in.template get<Ldev1SignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -310,18 +274,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Ldev1<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(Ldev1ExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<Ldev1SignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -336,12 +296,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<Ldev1SignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<Ldev1SignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -515,24 +470,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Invert the smooth clamp strictly inside its limits
-     *
-     * Used only by initialize().
-     *
-     * @param[in] value Smooth-clamp output strictly between the limits.
-     * @param[in] lower Lower limit.
-     * @param[in] upper Upper limit.
-     * @return Input whose smooth-clamp output equals @p value.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Ldev1<scalar_type, index_type>::RealT Ldev1<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-    {
-      const RealT mu = Math::MU<RealT>;
-      return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -547,8 +485,10 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Ldev1");
       const Model::ParameterReader    reader(data, "Ldev1");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       Lfm_    = reader.readNonNegative(Params::Lfm).value_or(Lfm_);
       Tfltr_  = reader.readNonNegative(Params::Tfltr).value_or(Tfltr_);
       Dbd_    = reader.readNonNegative(Params::Dbd).value_or(Dbd_);

@@ -107,13 +107,12 @@ namespace GridKit
         void initializeMonitor();
         void setDerivedParameters();
 
+        RealT pmech_{ZERO<RealT>};
+        RealT theta_{ZERO<RealT>};
+        RealT pm0_{ZERO<RealT>};
         RealT Ka_{static_cast<RealT>(0.007)};
         RealT Theta_{ZERO<RealT>};
         RealT MVABase_{static_cast<RealT>(100.0)};
-
-        /// Values of unattached signal inputs
-        ScalarT theta_set_{ZERO<RealT>};
-        ScalarT pm0_set_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

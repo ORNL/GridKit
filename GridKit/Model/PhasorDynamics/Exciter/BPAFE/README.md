@@ -84,13 +84,13 @@ A zero saturation value at one point places $S_A$ at that point.
 
 ## Model Ports
 
-Name   | Port   | Init    | Description
--------|--------|---------|----------------------------------------------
-`bus`  | Bus    | Known   | Terminal bus voltage
-`ir`   | Input  | Known   | Machine terminal current, real component
-`ii`   | Input  | Known   | Machine terminal current, imaginary component
-`vref` | Input  | Unknown | Voltage-control reference
-`efd`  | Output | Known   | Field-voltage output; required
+Name   | Port   | Init  | Description
+-------|--------|-------|----------------------------------------------
+`bus`  | Bus    | Known | Terminal bus voltage
+`ir`   | Input  | Known | Machine terminal current, real component
+`ii`   | Input  | Known | Machine terminal current, imaginary component
+`vref` | Input  | Known | Voltage-control reference
+`efd`  | Output | Known | Field-voltage output; required
 
 ## Model Variables
 
@@ -174,9 +174,10 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  E_\mathrm{fd} &\leftarrow \text{field voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component or 0} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component or 0}
+  E_\mathrm{fd} &\leftarrow \text{state field-voltage} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference}
 \end{aligned}
 ```
 
@@ -186,27 +187,16 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
+  V_{\mathrm{comp},i} &\leftarrow V_i + k_\mathrm{base}(R_C I_i + X_C I_r) \\
+  V_{\mathrm{comp},r} &\leftarrow V_r + k_\mathrm{base}(R_C I_r - X_C I_i) \\
+  V_\mathrm{comp} &\leftarrow \sqrt{V_{\mathrm{comp},r}^2 + V_{\mathrm{comp},i}^2} \\
+  V_C &\leftarrow V_\mathrm{comp} \\
   V_R &\leftarrow K_E E_\mathrm{fd} + S_B\,\text{qramp}(E_\mathrm{fd} - S_A) \\
   s_\mathrm{R}, s_\mathrm{L} &\leftarrow \text{above}(0;\, K_V) \\
   V_L &\leftarrow \dfrac{V_R - s_\mathrm{R} V_R^{\max}}{1 - s_\mathrm{R}} \\
-  V_\mathrm{RH} &\leftarrow \dfrac{V_L - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{L}} \\
-  e_V &\leftarrow 0 \\
-  V_C &\leftarrow V_\mathrm{comp}
+  V_\mathrm{RH} &\leftarrow \dfrac{V_L - s_\mathrm{L} V_R^{\min}}{1 - s_\mathrm{L}}
 \end{aligned}
 ```
-
-Initialization rejects $V_\mathrm{RH}$ outside $[V_R^{\min}, V_R^{\max}]$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow e_V + V_C
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

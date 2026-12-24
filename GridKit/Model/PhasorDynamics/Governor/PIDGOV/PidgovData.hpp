@@ -77,6 +77,7 @@ namespace GridKit
         pelec, ///< Machine electrical power
         paux,  ///< Auxiliary power input
         pref,  ///< Active-power reference
+        gate,  ///< Gate position
       };
 
       /**
@@ -155,6 +156,7 @@ namespace GridKit
               {PidgovInitialValues::pelec, "p.u.", "Machine electrical power"},
               {PidgovInitialValues::paux, "p.u.", "Auxiliary power input"},
               {PidgovInitialValues::pref, "p.u.", "Active-power reference"},
+              {PidgovInitialValues::gate, "p.u.", "Gate position"},
           }},
       };
 

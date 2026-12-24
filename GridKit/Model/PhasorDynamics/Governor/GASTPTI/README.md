@@ -63,7 +63,12 @@ $\epsilon_T$ are raised to that floor in place:
   S^{\mathrm{base}}
     &\leftarrow 10^6 T^\mathrm{rate} \\
   k_{\mathrm{base}}
-    &= \dfrac{S^{\mathrm{sys}}}{S^{\mathrm{base}}}
+    &= \dfrac{S^{\mathrm{sys}}}{S^{\mathrm{base}}} \\
+  s^{\mathrm{valve}}
+    &= \begin{cases}
+      0 & V^{\min}=V^{\max} \\
+      1 & V^{\min}<V^{\max}
+    \end{cases}
 \end{aligned}
 ```
 
@@ -75,7 +80,7 @@ base. $S^{\mathrm{sys}}$ and $S^{\mathrm{base}}$ are stored in VA.
 Name    | Port   | Init    | Description
 --------|--------|---------|------------
 `speed` | Input  | Known   | Optional machine speed deviation; defaults to zero
-`pref`  | Input  | Unknown | Optional active-power/load reference; latches its initialized value when unattached
+`pref`  | Input  | Known   | Optional active-power/load reference; constant at its initial value when unattached
 `pmech` | Output | Known   | Required mechanical power output
 
 ## Model Variables
@@ -120,9 +125,6 @@ Smooth functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`min`](
 
 #### Differential
 
-The initialized constant $s^{\mathrm{valve}}$ is defined under
-[Internal Initialization](#internal-initialization).
-
 ```math
 \begin{aligned}
   0 &=
@@ -162,72 +164,33 @@ None.
 
 ```math
 \begin{aligned}
-  \omega &\leftarrow \text{machine speed deviation} \\
-  P_\mathrm{m} &\leftarrow \text{machine mechanical power}
+  \omega &\leftarrow \text{state speed deviation} \\
+  P_\mathrm{m} &\leftarrow \text{state mechanical power on system base} \\
+  P^\mathrm{ref} &\leftarrow \text{state load reference on system base}
 \end{aligned}
 ```
 
 ### Internal Initialization
 
+All internal derivatives initialize to zero.
+
 ```math
 \begin{aligned}
   x_F
-    &\leftarrow k_{\mathrm{base}}P_\mathrm{m}
-       +D^\mathrm{turb}\omega \\
+    &\leftarrow \min\!\left(\max\!\left(k_{\mathrm{base}}P_\mathrm{m}
+       +D^\mathrm{turb}\omega,\,V^{\min}\right),\,V^{\max}\right) \\
   x_V,x_T
     &\leftarrow x_F \\
+  V_D
+    &\leftarrow k_{\mathrm{base}}P^\mathrm{ref}-\dfrac{\omega}{R} \\
   V_T
     &\leftarrow A_T+K_T(A_T-x_F) \\
-  m_T
-    &\leftarrow V_T-x_F
+  V
+    &\leftarrow \text{min}\!(V_D,V_T)
 \end{aligned}
 ```
 
-```math
-s^{\mathrm{valve}}
-  \leftarrow
-  \begin{cases}
-    1 & V^{\min}\lt V^{\max} \\
-    0 & V^{\min}=V^{\max}
-  \end{cases}
-```
-
-```math
-(V_{D},V)
-  \leftarrow
-  \begin{cases}
-    (
-      V_T-\text{iramp}\!(m_T),
-      x_F
-    )
-      & s^{\mathrm{valve}}=1 \\
-    (
-      x_F,
-      \text{min}\!(x_F,V_T)
-    )
-      & s^{\mathrm{valve}}=0
-  \end{cases}
-```
-
-When $s^{\mathrm{valve}}=1$, initialization requires a finite positive
-$m_T$ so `iramp` is defined. All candidates are validated before state,
-derivatives, or signals are changed; failed initialization is atomic.
-
-A fuel flow outside $[V^{\min},V^{\max}]$ is rejected. The limits are not
-changed. PowerWorld's default `Modify Limits and Run` would widen them instead.
-
-### Output Initialization
-
-```math
-P^\mathrm{ref}
-  \leftarrow
-  \dfrac{1}{k_{\mathrm{base}}}
-  \left(V_D+\dfrac{\omega}{R}\right)
-```
-
-Initialization preserves the machine-seeded system-base $P_\mathrm{m}$. An
-attached `pref` signal receives the initialized reference; an unattached port
-latches that value for subsequent residual evaluations.
+A fuel flow outside its limits starts at the nearest limit.
 
 ## Monitors
 
@@ -239,15 +202,3 @@ Monitor  | Units  | Description                        | Note
 `xtemp`  | [p.u.] | Exhaust-temperature feedback state | $x_T$; component base
 `vload`  | [p.u.] | Speed/load fuel demand             | $V_D$; component base
 `vtemp`  | [p.u.] | Temperature-limit fuel demand      | $V_T$; component base
-
-## Appendix A: `iramp`
-
-For a positive smooth-ramp output $v>0$ and CommonMath smoothing parameter
-$\mu$,
-
-```math
-\text{iramp}(v) = v+\dfrac{1}{\mu}\log(1-\exp(-\mu v))
-```
-
-This is the positive-range inverse of GridKit's smooth
-[`ramp`](../../../../CommonMath.md#ramp).

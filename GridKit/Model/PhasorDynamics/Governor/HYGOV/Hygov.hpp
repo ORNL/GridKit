@@ -131,26 +131,8 @@ namespace GridKit
         /// smooth linear segments.
         __attribute__((always_inline)) inline ScalarT gatePower(ScalarT gate) const;
 
-        /// Steady component-base mechanical power at a gate and dam head.
-        RealT initialMechanicalPower(RealT gate, RealT Hdam) const;
-
-        /// Bisect a bracketed initialization residual to machine rounding.
-        template <typename FuncT>
-        static RealT bisectInitialRoot(RealT a,
-                                       RealT b,
-                                       RealT fa,
-                                       RealT fb,
-                                       FuncT residual);
-
-        /// Solve the gate at the configured dam head.
-        RealT solveInitialGate(RealT pmech) const;
-
         static constexpr RealT TIME_CONSTANT_MINIMUM = static_cast<RealT>(1.0e-3);
         static void            logTimeConstantWarning();
-
-        /// Accepted seed distance beyond the achievable-power range edge.
-        static constexpr RealT INITIALIZATION_TOLERANCE =
-            static_cast<RealT>(100.0) * std::numeric_limits<RealT>::epsilon();
 
         RealT                Rperm_{static_cast<RealT>(0.04)};
         RealT                Rtemp_{static_cast<RealT>(0.3)};
@@ -172,8 +154,11 @@ namespace GridKit
         std::array<RealT, 6> Gv_{};
         std::array<RealT, 6> Pgv_{};
 
-        ScalarT pref_set_{0};
-        ScalarT paux_set_{0};
+        // Initial values, with power on system base
+        RealT pmech_{ZERO<RealT>};
+        RealT speed_{ZERO<RealT>};
+        RealT paux_{ZERO<RealT>};
+        RealT pref_{ZERO<RealT>};
 
         SignalPortsT              ports_;
         std::unique_ptr<MonitorT> monitor_;

@@ -11,7 +11,6 @@
 #include <cmath>
 #include <format>
 #include <limits>
-#include <numeric>
 
 #include <GridKit/Model/ConfigurationChecks.hpp>
 #include <GridKit/Model/DataReader.hpp>
@@ -97,8 +96,6 @@ namespace GridKit
     /**
      * @brief Validate the LD1PAC configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -116,6 +113,7 @@ namespace GridKit
       checks.check(Vc1on_ == Vc1off_ && Vc2on_ == Vc2off_, "Vc1on and Vc2on must equal Vc1off and Vc2off; contactor hysteresis is not modeled");
       checks.check(Tth_ > ZERO<RealT>, "Tth must be positive");
       checks.check(ZERO<RealT> < Th1t_ && Th1t_ < Th2t_, "Th1t must be positive and less than Th2t");
+      checks.check(ZERO<RealT> < Vbk_ && Vbk_ < ONE<RealT>, "the breakdown voltage adjusted by LFadj must be between 0 and 1");
       checks.check(fuvr_ == ZERO<RealT>, "fuvr must be 0; undervoltage relays are not modeled");
 
       auto check_attached_signal = [&]<Ld1pacSignalInputs variable>(const char* name)
@@ -132,9 +130,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int Ld1pac<scalar_type, index_type>::initialize()
@@ -145,8 +143,7 @@ namespace GridKit
       const auto IR   = static_cast<size_t>(Ld1pacInternalVariables::IR);
       const auto II   = static_cast<size_t>(Ld1pacInternalVariables::II);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "Ld1pac: cannot initialize with invalid configuration\n";
         return 1;
@@ -154,44 +151,16 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ec = std::sqrt(vr * vr + vi * vi);
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ec = std::sqrt(vr * vr + vi * vi);
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
+      const ScalarT freq{freq_};
 
-      if (auto port = ports_.in.template get<Ld1pacSignalInputs::freq>())
-      {
-        freq_set_ = static_cast<RealT>(port.readSignal());
-      }
-
-      const RealT freq = static_cast<RealT>(freq_set_);
-
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii) && std::isfinite(freq);
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = ec > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT p = -(vr * ir + vi * ii);
-
-      ret = p > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: initial active power must be drawn from the bus\n";
-        return 1;
-      }
-
-      RealT loading = ONE<RealT>;
-      RealT mbase   = MBase_ * static_cast<RealT>(1.0e6);
+      const ScalarT p = -(vr * ir + vi * ii);
+      ScalarT       loading{ONE<RealT>};
+      ScalarT       mbase{MBase_ * static_cast<RealT>(1.0e6)};
       if (MBase_ < ZERO<RealT>)
       {
         loading = -MBase_;
@@ -200,77 +169,36 @@ namespace GridKit
       {
         mbase = p * va_system_base_ / loading;
       }
-      this->setComponentBase(mbase);
-      Vbk_             = Vbrk_ * (ONE<RealT> + LFadj_ * (loading - ONE<RealT>) );
-      const RealT load = this->toComponentBase(p);
-
-      ret = ZERO<RealT> < Vbk_ && Vbk_ < ONE<RealT>;
-      if (!ret)
+      if (mbase <= ZERO<RealT>)
       {
-        Log::error() << "Ld1pac: adjusted breakdown voltage must be between 0 and 1\n";
+        Log::error() << "Ld1pac: the motor base needs active power drawn from the bus\n";
         return 1;
       }
+      this->setComponentBase(static_cast<RealT>(mbase));
 
-      ret = ec > Vbk_ && ec > Vc1off_;
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: initial voltage must be above the breakdown voltage and Vc1off\n";
-        return 1;
-      }
+      const ScalarT ff   = freq - ONE<RealT>;
+      const ScalarT load = this->toComponentBase(p);
+      Qo_                = static_cast<RealT>(load * std::sqrt(ONE<RealT> - CompPF_ * CompPF_) / CompPF_ - KQ1_ * std::pow(ONE<RealT> - Vbk_, NQ1_));
+      const ScalarT dn   = Math::ramp(Vbk_ - ec);
+      const ScalarT up   = Math::ramp(ec - Vbk_);
+      const ScalarT qr   = (Qo_ + KQ1_ * std::exp(NQ1_ * std::log(up + std::numeric_limits<RealT>::epsilon())) + KQ2_ * std::exp(NQ2_ * std::log(dn + std::numeric_limits<RealT>::epsilon()))) * (ONE<RealT> + CmpKqf_ * ff);
+      Po_                = static_cast<RealT>(load / (ONE<RealT> + CmpKpf_ * ff) - KP1_ * std::exp(NP1_ * std::log(up + std::numeric_limits<RealT>::epsilon())) - KP2_ * std::exp(NP2_ * std::log(dn + std::numeric_limits<RealT>::epsilon())));
+      const ScalarT pr   = (Po_ + KP1_ * std::exp(NP1_ * std::log(up + std::numeric_limits<RealT>::epsilon())) + KP2_ * std::exp(NP2_ * std::log(dn + std::numeric_limits<RealT>::epsilon()))) * (ONE<RealT> + CmpKpf_ * ff);
+      const ScalarT sst  = Math::above(pr, Gst_ * ec * ec);
+      const ScalarT bm   = qr / (ec * ec) + sst * (Bst_ - qr / (ec * ec));
+      const ScalarT gm   = pr / (ec * ec) + sst * (Gst_ - pr / (ec * ec));
+      const ScalarT kcon = Math::linseg(ec, Vc2off_, Vc1off_, ONE<RealT>);
+      const ScalarT temp = Rstall_ * kcon * kcon * ec * ec * (gm * gm + bm * bm);
+      const ScalarT kon  = kcon * (ONE<RealT> - Math::linseg(temp, Th1t_, Th2t_, ONE<RealT>));
+      Bsh_               = static_cast<RealT>(-this->toComponentBase(vi * ir - vr * ii) / (ec * ec) - kon * bm);
 
-      const RealT   vf    = ec;
-      const RealT   ff    = freq - ONE<RealT>;
-      // Running curves behind the contactor and the thermal relay; the masks differ from one by rounding only
-      const RealT   kf    = ONE<RealT> + CmpKpf_ * ff;
-      const RealT   kq    = ONE<RealT> + CmpKqf_ * ff;
-      const RealT   v2    = ec * ec;
-      const RealT   up    = std::log(Math::ramp(ec - Vbk_) + std::numeric_limits<RealT>::epsilon());
-      const RealT   dn    = std::log(Math::ramp(Vbk_ - ec) + std::numeric_limits<RealT>::epsilon());
-      const RealT   shape = KP1_ * std::exp(NP1_ * up) + KP2_ * std::exp(NP2_ * dn);
-      const RealT   kcon  = Math::linseg(ec, Vc2off_, Vc1off_, ONE<RealT>);
-      RealT         pm{load};
-      RealT         qm{ZERO<RealT>};
-      RealT         kth{ONE<RealT>};
-      RealT         sst{ZERO<RealT>};
-      RealT         temp{ZERO<RealT>};
-      constexpr int iterations = 50;
-      for (int k = 0; k < iterations; ++k)
-      {
-        pm  = load / (kcon * kth);
-        Po_ = (pm - sst * Gst_ * v2) / ((ONE<RealT> - sst) * kf) - shape;
-        Qo_ = pm * std::sqrt(ONE<RealT> - CompPF_ * CompPF_) / CompPF_ - KQ1_ * std::pow(ONE<RealT> - Vbk_, NQ1_);
-        if (Gst_ * Vbk_ * Vbk_ <= Po_)
-        {
-          break;
-        }
-        Vsb_ = stallBreak(Po_, KP2_, NP2_, Vbk_, Gst_);
-        sst  = Math::below(ec, Vsb_);
-        qm   = (ONE<RealT> - sst) * (Qo_ + KQ1_ * std::exp(NQ1_ * up) + KQ2_ * std::exp(NQ2_ * dn)) * kq + sst * Bst_ * v2;
-        temp = Rstall_ * kcon * kcon * (pm * pm + qm * qm) / v2;
-        kth  = ONE<RealT> - Math::linseg(temp, Th1t_, Th2t_, ONE<RealT>);
-      }
-
-      ret = Gst_ * Vbk_ * Vbk_ > Po_;
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: the stall curve does not meet the running curve\n";
-        return 1;
-      }
-
-      ret = temp < Th1t_;
-      if (!ret)
-      {
-        Log::error() << "Ld1pac: initial temperature must be below Th1t\n";
-        return 1;
-      }
-
-      Bsh_ = -this->toComponentBase(vi * ir - vr * ii) / v2 - kcon * kth * qm / v2;
-
-      y[VF]   = vf;
+      y[VF]   = ec;
       y[FF]   = ff;
       y[TEMP] = temp;
-      y[IR]   = ir;
-      y[II]   = ii;
+      y[IR]   = ir_;
+      y[II]   = ii_;
+
+      ports_.in.template get<Ld1pacSignalInputs::freq>().writeValue(ScalarT{freq_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -312,18 +240,14 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int Ld1pac<scalar_type, index_type>::setSignalIndices()
     {
       const auto FREQ = static_cast<size_t>(Ld1pacExternalVariables::FREQ);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<Ld1pacSignalInputs::freq>())
-      {
-        ws_indices_[FREQ] = port.signalVariableIndex();
-      }
+      ws_indices_[FREQ] = ports_.in.template get<Ld1pacSignalInputs::freq>().signalVariableIndex();
 
       return 0;
     }
@@ -338,12 +262,7 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[FREQ] = freq_set_;
-
-      if (auto port = ports_.in.template get<Ld1pacSignalInputs::freq>())
-      {
-        ws[FREQ] = port.readSignal();
-      }
+      ws[FREQ] = ports_.in.template get<Ld1pacSignalInputs::freq>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -421,7 +340,7 @@ namespace GridKit
       const ScalarT dn   = Math::ramp(Vbk_ - vf);
       const ScalarT pr   = (Po_ + KP1_ * std::exp(NP1_ * std::log(up + std::numeric_limits<RealT>::epsilon())) + KP2_ * std::exp(NP2_ * std::log(dn + std::numeric_limits<RealT>::epsilon()))) * (ONE<RealT> + CmpKpf_ * ff);
       const ScalarT qr   = (Qo_ + KQ1_ * std::exp(NQ1_ * std::log(up + std::numeric_limits<RealT>::epsilon())) + KQ2_ * std::exp(NQ2_ * std::log(dn + std::numeric_limits<RealT>::epsilon()))) * (ONE<RealT> + CmpKqf_ * ff);
-      const ScalarT sst  = Math::below(vf, Vsb_);
+      const ScalarT sst  = Math::above(pr, Gst_ * vf * vf);
       const ScalarT gm   = pr / (vf * vf) + sst * (Gst_ - pr / (vf * vf));
       const ScalarT bm   = qr / (vf * vf) + sst * (Bst_ - qr / (vf * vf));
       const ScalarT kcon = Math::linseg(vf, Vc2off_, Vc1off_, ONE<RealT>);
@@ -467,63 +386,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Bisect a bracketed nondecreasing residual to machine rounding
-     *
-     * Used only by initialize().
-     *
-     * @param[in] a Lower endpoint.
-     * @param[in] b Upper endpoint.
-     * @param[in] residual Residual callable.
-     * @return The endpoint with the smaller residual magnitude.
-     */
-    template <typename scalar_type, typename index_type>
-    template <typename FuncT>
-    typename Ld1pac<scalar_type, index_type>::RealT Ld1pac<scalar_type, index_type>::bisect(RealT a, RealT b, FuncT residual)
-    {
-      while (true)
-      {
-        const RealT mid = std::midpoint(a, b);
-        if (mid <= a || b <= mid)
-        {
-          break;
-        }
-        if (residual(mid) <= ZERO<RealT>)
-        {
-          a = mid;
-        }
-        else
-        {
-          b = mid;
-        }
-      }
-      if (std::abs(residual(a)) <= std::abs(residual(b)))
-      {
-        return a;
-      }
-      return b;
-    }
-
-    /**
-     * @brief Voltage where the running curve below breakdown meets the stall curve
-     *
-     * Used only by initialize().
-     *
-     * @param[in] po Running power at the breakdown voltage.
-     * @param[in] kp2 Power coefficient below breakdown.
-     * @param[in] np2 Power exponent below breakdown.
-     * @param[in] vbrk Breakdown voltage.
-     * @param[in] gstall Stall conductance.
-     * @return Voltage of the intersection.
-     */
-    template <typename scalar_type, typename index_type>
-    typename Ld1pac<scalar_type, index_type>::RealT Ld1pac<scalar_type, index_type>::stallBreak(RealT po, RealT kp2, RealT np2, RealT vbrk, RealT gstall)
-    {
-      return bisect(ZERO<RealT>, vbrk, [=](RealT v)
-                    { return gstall * v * v - po - kp2 * std::pow(vbrk - v, np2); });
-    }
-
-    /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -538,8 +401,10 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "Ld1pac");
       const Model::ParameterReader    reader(data, "Ld1pac");
 
-      ir_     = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_     = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_   = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_   = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      freq_ = initial_values.readReal(InitialValue::freq).value_or(freq_);
+
       TV_     = reader.readNonNegative(Params::TV).value_or(TV_);
       Tf_     = reader.readNonNegative(Params::Tf).value_or(Tf_);
       CompPF_ = reader.readReal(Params::CompPF).value_or(CompPF_);
@@ -622,6 +487,11 @@ namespace GridKit
 
       Gst_ = Rstall_ / (Rstall_ * Rstall_ + Xstall_ * Xstall_);
       Bst_ = Xstall_ / (Rstall_ * Rstall_ + Xstall_ * Xstall_);
+      Vbk_ = Vbrk_;
+      if (MBase_ < ZERO<RealT>)
+      {
+        Vbk_ = Vbrk_ * (ONE<RealT> - LFadj_ * (ONE<RealT> + MBase_));
+      }
     }
 
     template <typename scalar_type, typename index_type>

@@ -6,9 +6,9 @@ droop, reactive-power and voltage droop, and a terminal-current limit.
 
 ## Notes
 
-- `QVflag` selects the initial reactive-power reference only: zero when set,
-  the initial reactive power otherwise. Both `vref` and `qref` act in either
-  mode.
+- `QVflag` is not used. In PowerWorld it only selects the initial `qref`: zero
+  when set, the initial reactive power otherwise. Both `vref` and `qref` act in
+  either mode.
 - The power-limit integrators rest at zero while the power is inside its
   limits. They approach that bound through a 1 ms lag.
 
@@ -89,17 +89,17 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name      | Port   | Init    | Description
-----------|--------|---------|--------------------------------------
-`bus`     | Bus    | Known   | Terminal bus voltage
-`pref`    | Input  | Unknown | Active-power reference
-`vref`    | Input  | Unknown | Voltage-control reference
-`qref`    | Input  | Unknown | Reactive-power reference
-`speed`   | Output | Known   | Frequency deviation
-`ir`      | Output | Known   | Terminal current, real component
-`ii`      | Output | Known   | Terminal current, imaginary component
-`pbranch` | Output | Known   | Active power into the bus
-`qbranch` | Output | Known   | Reactive power into the bus
+Name      | Port   | Init  | Description
+----------|--------|-------|--------------------------------------
+`bus`     | Bus    | Known | Terminal bus voltage
+`pref`    | Input  | Known | Active-power reference
+`vref`    | Input  | Known | Voltage-control reference
+`qref`    | Input  | Known | Reactive-power reference
+`speed`   | Output | Known | Frequency deviation
+`ir`      | Output | Known | Terminal current, real component
+`ii`      | Output | Known | Terminal current, imaginary component
+`pbranch` | Output | Known | Active power into the bus
+`qbranch` | Output | Known | Reactive power into the bus
 
 ## Model Variables
 
@@ -213,7 +213,13 @@ Functions: [`antiwindup`](../../../../CommonMath.md#antiwindup), [`clamp`](../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  \omega &\leftarrow \text{state frequency deviation} \\
+  P^\mathrm{br} &\leftarrow \text{state active power into the bus} \\
+  Q^\mathrm{br} &\leftarrow \text{state reactive power into the bus} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state voltage-control reference} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base}
 \end{aligned}
 ```
 
@@ -223,41 +229,22 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  P^\mathrm{br} &\leftarrow V_r I_r + V_i I_i \\
-  Q^\mathrm{br} &\leftarrow V_i I_r - V_r I_i \\
   P_M &\leftarrow k_\mathrm{base} P^\mathrm{br} \\
   Q_M &\leftarrow k_\mathrm{base} Q^\mathrm{br} \\
   V_M &\leftarrow E_C \\
-  I_r^\mathrm{u}, I_i^\mathrm{u} &\leftarrow \text{root of the } I_r, I_i \text{ equations} \\
-  E_r &\leftarrow V_r + R_e I_r^\mathrm{u} - X_e I_i^\mathrm{u} \\
+  I_i^\mathrm{u} &\leftarrow k_\mathrm{base}I_i \\
+  I_r^\mathrm{u} &\leftarrow k_\mathrm{base}I_r \\
   E_i &\leftarrow V_i + X_e I_r^\mathrm{u} + R_e I_i^\mathrm{u} \\
+  E_r &\leftarrow V_r + R_e I_r^\mathrm{u} - X_e I_i^\mathrm{u} \\
   \delta &\leftarrow \text{atan2}(E_i, E_r) \\
   E &\leftarrow \sqrt{E_r^2 + E_i^2} \\
-  x_E &\leftarrow \text{clamp}^{-1}(E;\, E^{\min}, E^{\max}) \\
-  V_\mathrm{cmd} &\leftarrow x_E + s_V(V_M - x_E) \\
-  x_6 &\leftarrow \text{root of } \dot x_6 = 0 \\
-  x_7 &\leftarrow \text{root of } \dot x_7 = 0 \\
-  x_8 &\leftarrow \text{root of } \dot x_8 = 0 \\
-  x_9 &\leftarrow \text{root of } \dot x_9 = 0 \\
-  \omega &\leftarrow 0
+  x_E &\leftarrow E \\
+  x_6 &\leftarrow 0 \\
+  x_7 &\leftarrow 0 \\
+  x_8 &\leftarrow 0 \\
+  x_9 &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects $P_M$, $Q_M$, $E$, or the terminal current outside its
-limits.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}}\left[P_M - \dfrac{1}{m_p}(u_P^{\max} + u_P^{\min})\right] \\
-  Q^\mathrm{ref} &\leftarrow \dfrac{1 - s_\mathrm{QV}}{k_\mathrm{base}} Q_M \\
-  V_\mathrm{ref} &\leftarrow V_\mathrm{cmd} - m_q(k_\mathrm{base} Q^\mathrm{ref} - Q_M) - u_Q^{\max} - u_Q^{\min}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

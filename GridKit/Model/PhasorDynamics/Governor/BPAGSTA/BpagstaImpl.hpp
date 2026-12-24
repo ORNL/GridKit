@@ -100,8 +100,6 @@ namespace GridKit
       /**
        * @brief Validate the BPAGSTA configuration
        *
-       * Operating-point feasibility is checked by initialize().
-       *
        * @return The configuration checks; passed() when valid.
        */
       template <typename scalar_type, typename index_type>
@@ -130,9 +128,9 @@ namespace GridKit
       }
 
       /**
-       * @brief Initialize the steady state from the seeded output
+       * @brief Initialize from the values of the state file
        *
-       * @return Zero on success; nonzero when the configuration or operating point is rejected.
+       * @return Zero on success; nonzero when the configuration is invalid.
        */
       template <typename scalar_type, typename index_type>
       int Bpagsta<scalar_type, index_type>::initialize()
@@ -142,8 +140,7 @@ namespace GridKit
         const auto Y1    = static_cast<size_t>(BpagstaInternalVariables::Y1);
         const auto PMECH = static_cast<size_t>(BpagstaInternalVariables::PMECH);
 
-        bool ret = this->verifyAndLog();
-        if (!ret)
+        if (!this->verifyAndLog())
         {
           Log::error() << "Bpagsta: cannot initialize with invalid configuration\n";
           return 1;
@@ -151,49 +148,21 @@ namespace GridKit
 
         auto* y = y_.getData();
 
-        const RealT pmech = static_cast<RealT>(y[PMECH]);
+        const ScalarT omega{speed_};
+        const ScalarT pref{this->toComponentBase(pref_)};
+        const ScalarT paux{this->toComponentBase(paux_)};
 
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::speed>())
-        {
-          omega_set_ = static_cast<RealT>(port.readSignal());
-        }
+        const ScalarT xll = K1_ * omega;
+        const ScalarT pgv{std::clamp(static_cast<RealT>(pref + paux - xll), Pmin_, Pmax_)};
 
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::paux>())
-        {
-          paux_set_ = static_cast<RealT>(port.readSignal());
-        }
+        y[PGV]   = pgv;
+        y[XLL]   = xll;
+        y[Y1]    = pgv;
+        y[PMECH] = pmech_;
 
-        const RealT omega = static_cast<RealT>(omega_set_);
-        const RealT paux  = this->toComponentBase(static_cast<RealT>(paux_set_));
-
-        ret = std::isfinite(pmech) && std::isfinite(omega) && std::isfinite(paux);
-        if (!ret)
-        {
-          Log::error() << "Bpagsta: initial values must be finite\n";
-          return 1;
-        }
-
-        const RealT pgv = this->toComponentBase(pmech);
-
-        ret = pgv >= Pmin_ && pgv <= Pmax_;
-        if (!ret)
-        {
-          Log::error() << "Bpagsta: initial valve power is outside the limits\n";
-          return 1;
-        }
-
-        const RealT y1  = pgv;
-        const RealT xll = K1_ * omega;
-
-        y[PGV] = pgv;
-        y[XLL] = xll;
-        y[Y1]  = y1;
-
-        pref_set_ = this->toSystemBase(pgv + xll + T3_ * inverseClamp(ZERO<RealT>, Pdown_, Pup_) - paux);
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::pref>())
-        {
-          port.writeValue(pref_set_);
-        }
+        ports_.in.template get<BpagstaSignalInputs::speed>().writeValue(ScalarT{speed_});
+        ports_.in.template get<BpagstaSignalInputs::pref>().writeValue(ScalarT{pref_});
+        ports_.in.template get<BpagstaSignalInputs::paux>().writeValue(ScalarT{paux_});
 
         y_.setDataUpdated();
         yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -235,7 +204,7 @@ namespace GridKit
       }
 
       /**
-       * @brief Set the system variable indices of the connected signal inputs
+       * @brief Set the system variable indices of the signal inputs
        */
       template <typename scalar_type, typename index_type>
       int Bpagsta<scalar_type, index_type>::setSignalIndices()
@@ -244,19 +213,9 @@ namespace GridKit
         const auto PREF  = static_cast<size_t>(BpagstaExternalVariables::PREF);
         const auto PAUX  = static_cast<size_t>(BpagstaExternalVariables::PAUX);
 
-        std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::speed>())
-        {
-          ws_indices_[OMEGA] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::pref>())
-        {
-          ws_indices_[PREF] = port.signalVariableIndex();
-        }
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::paux>())
-        {
-          ws_indices_[PAUX] = port.signalVariableIndex();
-        }
+        ws_indices_[OMEGA] = ports_.in.template get<BpagstaSignalInputs::speed>().signalVariableIndex();
+        ws_indices_[PREF]  = ports_.in.template get<BpagstaSignalInputs::pref>().signalVariableIndex();
+        ws_indices_[PAUX]  = ports_.in.template get<BpagstaSignalInputs::paux>().signalVariableIndex();
 
         return 0;
       }
@@ -273,22 +232,9 @@ namespace GridKit
 
         auto* ws = ws_.getData();
 
-        ws[OMEGA] = omega_set_;
-        ws[PREF]  = pref_set_;
-        ws[PAUX]  = paux_set_;
-
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::speed>())
-        {
-          ws[OMEGA] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::pref>())
-        {
-          ws[PREF] = port.readSignal();
-        }
-        if (auto port = ports_.in.template get<BpagstaSignalInputs::paux>())
-        {
-          ws[PAUX] = port.readSignal();
-        }
+        ws[OMEGA] = ports_.in.template get<BpagstaSignalInputs::speed>().readSignal();
+        ws[PREF]  = ports_.in.template get<BpagstaSignalInputs::pref>().readSignal();
+        ws[PAUX]  = ports_.in.template get<BpagstaSignalInputs::paux>().readSignal();
 
         const auto* y  = y_.getData();
         const auto* yp = yp_.getData();
@@ -360,24 +306,7 @@ namespace GridKit
       //
 
       /**
-       * @brief Invert the smooth clamp strictly inside its limits
-       *
-       * Used only by initialize().
-       *
-       * @param[in] value Smooth-clamp output strictly between the limits.
-       * @param[in] lower Lower limit.
-       * @param[in] upper Upper limit.
-       * @return Input whose smooth-clamp output equals @p value.
-       */
-      template <typename scalar_type, typename index_type>
-      typename Bpagsta<scalar_type, index_type>::RealT Bpagsta<scalar_type, index_type>::inverseClamp(RealT value, RealT lower, RealT upper) const
-      {
-        const RealT mu = Math::MU<RealT>;
-        return value + (std::log(-std::expm1(-mu * (value - lower))) - std::log(-std::expm1(-mu * (upper - value)))) / mu;
-      }
-
-      /**
-       * @brief Read the parameters out of the model data
+       * @brief Read the parameters and initial values out of the model data
        *
        * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
        *
@@ -386,9 +315,16 @@ namespace GridKit
       template <typename scalar_type, typename index_type>
       void Bpagsta<scalar_type, index_type>::initializeParameters(const ModelDataT& data)
       {
-        using Params = typename ModelDataT::Parameters;
+        using Params       = typename ModelDataT::Parameters;
+        using InitialValue = typename ModelDataT::InitialValues;
 
-        const Model::ParameterReader reader(data, "Bpagsta");
+        const Model::InitialValueReader initial_values(data, "Bpagsta");
+        const Model::ParameterReader    reader(data, "Bpagsta");
+
+        pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+        speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+        pref_  = initial_values.readReal(InitialValue::pref).value_or(pref_);
+        paux_  = initial_values.readReal(InitialValue::paux).value_or(paux_);
 
         mva_   = reader.readReal(Params::mva).value_or(mva_);
         K1_    = reader.readNonNegative(Params::K1).value_or(K1_);

@@ -94,17 +94,17 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`pelec`  | Input  | Known   | Electrical power; required
-`qelec`  | Input  | Known   | Reactive power of the converter; required
-`vref`   | Input  | Unknown | Plant voltage reference
-`qref`   | Input  | Unknown | Reactive-power reference
-`pfaref` | Input  | Unknown | Power-factor angle reference
-`pref`   | Input  | Unknown | Active-power reference
-`iqcmd`  | Output | Known   | Reactive-current command output; required
-`ipcmd`  | Output | Known   | Active-current command output; required
+Name     | Port   | Init  | Description
+---------|--------|-------|------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`pelec`  | Input  | Known | Electrical power; required
+`qelec`  | Input  | Known | Reactive power of the converter; required
+`vref`   | Input  | Known | Plant voltage reference
+`qref`   | Input  | Known | Reactive-power reference
+`pfaref` | Input  | Known | Power-factor angle reference
+`pref`   | Input  | Known | Active-power reference
+`iqcmd`  | Output | Known | Reactive-current command output; required
+`ipcmd`  | Output | Known | Active-current command output; required
 
 ## Model Variables
 
@@ -216,10 +216,14 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_q^\mathrm{cmd} &\leftarrow \text{reactive-current command} \\
-  I_p^\mathrm{cmd} &\leftarrow \text{active-current command} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  Q_\mathrm{e} &\leftarrow \text{reactive power of the converter}
+  I_q^\mathrm{cmd} &\leftarrow \text{state reactive-current command} \\
+  I_p^\mathrm{cmd} &\leftarrow \text{state active-current command} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  Q_\mathrm{e} &\leftarrow \text{state reactive power of the converter on system base} \\
+  V_\mathrm{ref} &\leftarrow \text{state plant voltage reference} \\
+  Q_\mathrm{ref} &\leftarrow \text{state reactive-power reference on system base} \\
+  \phi_\mathrm{ref} &\leftarrow \text{state power-factor angle reference} \\
+  P^\mathrm{ref} &\leftarrow \text{state active-power reference on system base}
 \end{aligned}
 ```
 
@@ -230,44 +234,28 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   V_M &\leftarrow E_C \\
-  x_\mathrm{PV} &\leftarrow 0 \\
-  P_M, P_F &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  e_V &\leftarrow V_\mathrm{ref} - V_M \\
+  x_\mathrm{PV} &\leftarrow K_\mathrm{PV}e_V \\
+  P_M &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
+  P_F &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   Q_\mathrm{cmd} &\leftarrow k_\mathrm{base}Q_\mathrm{e} \\
-  Q_\mathrm{sel} &\leftarrow \text{clamp}^{-1}(Q_\mathrm{cmd};\, Q^{\min}, Q^{\max}) \\
-  x_\mathrm{IV} &\leftarrow \begin{cases} \text{clamp}^{-1}(Q_\mathrm{sel};\, Q^{\min}, Q^{\max}) & s_\mathrm{var} = 1 \\ Q_\mathrm{cmd} & s_\mathrm{var} = 0 \end{cases} \\
-  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
+  Q_\mathrm{sel} &\leftarrow Q_\mathrm{cmd} \\
+  x_\mathrm{IV} &\leftarrow \begin{cases} Q_\mathrm{sel} & s_\mathrm{var} = 1 \\ Q_\mathrm{cmd} & s_\mathrm{var} = 0 \end{cases} \\
+  Q_\mathrm{ord} &\leftarrow \text{clamp}(x_\mathrm{PV} + x_\mathrm{IV};\, Q^{\min}, Q^{\max}) \\
   I_q &\leftarrow k_\mathrm{base}I_q^\mathrm{cmd} \\
   I_\mathrm{h} &\leftarrow s_\mathrm{pq}k_\mathrm{base}I_p^\mathrm{cmd} + (1 - s_\mathrm{pq})I_q \\
   I_\mathrm{circ} &\leftarrow \text{sqrtramp}\left((I_\mathrm{TD}^{\max} - I_\mathrm{h})(I_\mathrm{TD}^{\max} + I_\mathrm{h})\right) \\
+  I_q^V &\leftarrow I_{q0}^V + \text{linseg}(E_C;\, 0, 1, Q^{\max} - I_{q0}^V) \\
   I_q^{\max} &\leftarrow \text{min}\left(\text{min}\left(s_\mathrm{pq}I_\mathrm{circ} + (1 - s_\mathrm{pq})I_\mathrm{TD}^{\max}, I_q^\mathrm{hl}\right), I_q^V\right) \\
   I_p^{\max} &\leftarrow \text{min}\left(s_\mathrm{pq}I_\mathrm{TD}^{\max} + (1 - s_\mathrm{pq})I_\mathrm{circ}, I_p^\mathrm{fix}\right) \\
-  V_Q^\mathrm{lim} &\leftarrow \text{root of } \dot I_q = 0 \\
-  V_Q &\leftarrow \text{clamp}^{-1}(V_Q^\mathrm{lim};\, V^{\min}, V^{\max}) \\
-  P_\mathrm{ord} &\leftarrow \text{max}(E_C, V_\mathrm{div})\,\text{min}^{-1}(k_\mathrm{base}I_p^\mathrm{cmd}, I_p^{\max}) \\
+  V_Q^\mathrm{lim} &\leftarrow E_C \\
+  V_Q &\leftarrow V_Q^\mathrm{lim} \\
+  P_\mathrm{ord} &\leftarrow \text{max}(E_C, V_\mathrm{div})\,k_\mathrm{base}I_p^\mathrm{cmd} \\
   \Delta P &\leftarrow P_F - P_\mathrm{ord} \\
-  x_{\Delta P} &\leftarrow \text{clamp}^{-1}(\Delta P;\, \Delta P^{\min}, \Delta P^{\max}) \\
-  x_F &\leftarrow \Delta P
+  x_F &\leftarrow \Delta P \\
+  x_{\Delta P} &\leftarrow \Delta P
 \end{aligned}
 ```
-
-Initialization rejects $Q_\mathrm{cmd}$ outside $(Q^{\min}, Q^{\max})$, a
-current command at or above its limit, $V_Q^\mathrm{lim}$ outside $(V^{\min},
-V^{\max})$, $\Delta P$ outside $(\Delta P^{\min}, \Delta P^{\max})$, and
-nonpositive $P_\mathrm{e}$ with $s_1 = 1$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V_\mathrm{ref} &\leftarrow V_M \\
-  Q_\mathrm{ref} &\leftarrow \dfrac{Q_\mathrm{sel}}{k_\mathrm{base}} \\
-  \phi_\mathrm{ref} &\leftarrow \arctan\dfrac{Q_\mathrm{sel}}{P_M} \\
-  P^\mathrm{ref} &\leftarrow \dfrac{P_F}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

@@ -226,8 +226,8 @@ Functions: [`clamp`](../../../../CommonMath.md#clamp), [`deadband2`](../../../..
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -238,36 +238,41 @@ All internal derivatives initialize to zero.
 ```math
 \begin{aligned}
   P_\mathrm{tot} &\leftarrow -(V_r I_r + V_i I_i) \\
-  Q_\mathrm{tot} &\leftarrow -(V_i I_r - V_r I_i) \\
   k_\mathrm{base} &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{P_\mathrm{tot}} \\
   V_\mathrm{init} &\leftarrow E_C \\
-  I_{pv} &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{V_\mathrm{init}} \\
-  I_{qv} &\leftarrow \dfrac{k_\mathrm{base}}{V_\mathrm{init}} Q_\mathrm{tot} \\
   \omega_\mathrm{f} &\leftarrow f - 1 \\
   V_\mathrm{f} &\leftarrow E_C \\
   x_P &\leftarrow E_C \\
   x_Q &\leftarrow E_C \\
-  x_1 &\leftarrow \text{common root of the } I_{pvA} \text{ to } I_{pvD} \text{ equations} \\
-  x_2 &\leftarrow \text{common root of the } I_{qvA} \text{ to } I_{qvD} \text{ equations} \\
+  V_D &\leftarrow \text{max}(V_\mathrm{f}, V^{\min}) \\
+  x_1 &\leftarrow \dfrac{L_\mathrm{fm}^\ast}{V_\mathrm{init}}V_D \\
+  Q_\mathrm{tot} &\leftarrow -(V_i I_r - V_r I_i) \\
+  x_2 &\leftarrow \dfrac{k_\mathrm{base}Q_\mathrm{tot}}{V_\mathrm{init}}V_D \\
+  \omega_\mathrm{db} &\leftarrow \dfrac{1}{f^\mathrm{sys}}\text{deadband2}(f^\mathrm{sys}\omega_\mathrm{f};\, -f^\mathrm{sys}d_\mathrm{bd}, f^\mathrm{sys}d_\mathrm{bd}) \\
+  P_\mathrm{in} &\leftarrow P_\mathrm{init} + K_\mathrm{droop}\omega_\mathrm{db} + G_{vp}(E_C - x_P) \\
+  P_\mathrm{ctrl} &\leftarrow \text{leadlag}(P_\mathrm{in}, x_1;\, T_a^\ast, T_b) \\
+  I_{pvA} &\leftarrow \text{clamp}\left(\dfrac{P_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{PA}};\, I_p^{\min}, I_p^{\max}\right) \\
+  I_{pA} &\leftarrow I_{pvA} \\
+  I_{pvB} &\leftarrow \text{clamp}\left(\dfrac{P_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{PB}};\, I_p^{\min}, I_p^{\max}\right) \\
+  I_{pB} &\leftarrow I_{pvB} \\
+  I_{pvC} &\leftarrow \text{clamp}\left(\dfrac{P_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{PC}};\, I_p^{\min}, I_p^{\max}\right) \\
+  I_{pC} &\leftarrow I_{pvC} \\
+  I_{pvD} &\leftarrow \text{clamp}\left(\dfrac{P_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{PD}};\, I_p^{\min}, I_p^{\max}\right) \\
+  I_{pD} &\leftarrow I_{pvD} \\
   P_\mathrm{init} &\leftarrow x_1 - K_\mathrm{droop}\omega_\mathrm{db} \\
   Q_\mathrm{init} &\leftarrow x_2 \\
-  I_{pA} &\leftarrow I_{pv} \\
-  I_{pB} &\leftarrow I_{pv} \\
-  I_{pC} &\leftarrow I_{pv} \\
-  I_{pD} &\leftarrow I_{pv} \\
-  I_{qA} &\leftarrow I_{qv} \\
-  I_{qB} &\leftarrow I_{qv} \\
-  I_{qC} &\leftarrow I_{qv} \\
-  I_{qD} &\leftarrow I_{qv}
+  Q_\mathrm{in} &\leftarrow Q_\mathrm{init} + G_{vq}(E_C - x_Q) \\
+  Q_\mathrm{ctrl} &\leftarrow \text{leadlag}(Q_\mathrm{in}, x_2;\, T_a^\ast, T_b) \\
+  I_{qvA} &\leftarrow \text{clamp}\left(\dfrac{Q_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{QA}};\, I_q^{\min}, I_q^{\max}\right) \\
+  I_{qA} &\leftarrow I_{qvA} \\
+  I_{qvB} &\leftarrow \text{clamp}\left(\dfrac{Q_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{QB}};\, I_q^{\min}, I_q^{\max}\right) \\
+  I_{qB} &\leftarrow I_{qvB} \\
+  I_{qvC} &\leftarrow \text{clamp}\left(\dfrac{Q_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{QC}};\, I_q^{\min}, I_q^{\max}\right) \\
+  I_{qC} &\leftarrow I_{qvC} \\
+  I_{qvD} &\leftarrow \text{clamp}\left(\dfrac{Q_\mathrm{ctrl}}{V_D}\left(\dfrac{V_D}{V_\mathrm{init}}\right)^{n_{QD}};\, I_q^{\min}, I_q^{\max}\right) \\
+  I_{qD} &\leftarrow I_{qvD}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive $P_\mathrm{tot}$ and initial currents
-$I_{pv}$ and $I_{qv}$ outside their limits.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

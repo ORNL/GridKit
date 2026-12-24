@@ -5,9 +5,9 @@ supplementary signal of its voltage regulator.
 
 ## Notes
 
-- The parameter `Ref` is replaced by the signals `qref` and `pfref`, which
-  initialize to the machine reactive power and power factor. `J` selects the
-  one in use.
+- The parameter `Ref` is replaced by the signals `qref` and `pfref`, which are
+  the machine reactive power and power factor at rest. `J` selects the one in
+  use.
 - Fig. 1 adds signal and reference. The model takes the difference, reference
   less signal, so that positive gains regulate.
 - The power factor is signed, positive for an overexcited and negative for an
@@ -61,14 +61,14 @@ Omitted parameters default to the typical value.
 
 ## Model Ports
 
-Name     | Port   | Init    | Description
----------|--------|---------|--------------------------------------------------------
-`bus`    | Bus    | Known   | Terminal bus voltage
-`ir`     | Input  | Known   | Machine terminal current, real component; required
-`ii`     | Input  | Known   | Machine terminal current, imaginary component; required
-`qref`   | Input  | Unknown | Reactive power reference
-`pfref`  | Input  | Unknown | Signed power factor reference
-`output` | Output | Known   | Limited supplementary signal
+Name     | Port   | Init  | Description
+---------|--------|-------|--------------------------------------------------------
+`bus`    | Bus    | Known | Terminal bus voltage
+`ir`     | Input  | Known | Machine terminal current, real component; required
+`ii`     | Input  | Known | Machine terminal current, imaginary component; required
+`qref`   | Input  | Known | Reactive power reference
+`pfref`  | Input  | Known | Signed power factor reference
+`output` | Output | Known | Limited supplementary signal
 
 ## Model Variables
 
@@ -144,8 +144,11 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r &\leftarrow \text{machine terminal current, real component} \\
-  I_i &\leftarrow \text{machine terminal current, imaginary component}
+  V_\mathrm{ss} &\leftarrow \text{state limited supplementary signal} \\
+  I_r &\leftarrow \text{state machine terminal current, real component on system base} \\
+  I_i &\leftarrow \text{state machine terminal current, imaginary component on system base} \\
+  Q^\mathrm{ref} &\leftarrow \text{state reactive power reference on system base} \\
+  F^\mathrm{ref} &\leftarrow \text{state signed power factor reference}
 \end{aligned}
 ```
 
@@ -155,23 +158,9 @@ All internal derivatives initialize to zero.
 
 ```math
 \begin{aligned}
-  x_I, V_\mathrm{ss} &\leftarrow 0
+  x_I &\leftarrow 0
 \end{aligned}
 ```
-
-Initialization rejects a power factor below 0.2 with $J = 0$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  Q^\mathrm{ref} &\leftarrow \dfrac{1}{k_\mathrm{base}} Q_T \\
-  F^\mathrm{ref} &\leftarrow \text{sgn}(d_T) - d_T
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

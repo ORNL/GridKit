@@ -69,6 +69,7 @@ namespace GridKit
         qbranch,    ///< Reactive power into the bus
         speed,      ///< Generator speed deviation
         rext,       ///< External rotor resistance
+        bsh,        ///< Shunt susceptance on component base
       };
 
       /**
@@ -140,6 +141,7 @@ namespace GridKit
               {Wt2gInitialValues::qbranch, "p.u.", "Reactive power into the bus"},
               {Wt2gInitialValues::speed, "p.u.", "Generator speed deviation"},
               {Wt2gInitialValues::rext, "p.u.", "External rotor resistance"},
+              {Wt2gInitialValues::bsh, "p.u.", "Shunt susceptance on component base"},
           }},
       };
 

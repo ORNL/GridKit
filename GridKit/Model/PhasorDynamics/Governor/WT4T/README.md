@@ -12,7 +12,7 @@ electrical power.
 - The rate feedback acts on the regulator output, as in WT4E1. Fig. 1 takes it
   behind the second sum, which gives positive feedback.
 - A positive `paux` lowers the power order, as drawn.
-- `pord` is set by the electrical controller, which must initialize first.
+- The electrical controller reads `pord`.
 - The rating `MWCap` is not inherited from the converter.
 
 ## Block Diagram
@@ -62,12 +62,12 @@ warning. Every other condition is a configuration error.
 
 ## Model Ports
 
-Name    | Port   | Init    | Description
---------|--------|---------|------------------------------------
-`pelec` | Input  | Known   | Electrical power; required
-`pref`  | Input  | Unknown | Active-power reference
-`paux`  | Input  | Known   | Auxiliary power input
-`pord`  | Output | Known   | Active-power order output; required
+Name    | Port   | Init  | Description
+--------|--------|-------|------------------------------------
+`pelec` | Input  | Known | Electrical power; required
+`pref`  | Input  | Known | Active-power reference
+`paux`  | Input  | Known | Auxiliary power input
+`pord`  | Output | Known | Active-power order output; required
 
 ## Model Variables
 
@@ -144,9 +144,10 @@ None.
 
 ```math
 \begin{aligned}
-  P_\mathrm{ord} &\leftarrow \text{active-power order} \\
-  P_\mathrm{e} &\leftarrow \text{electrical power} \\
-  P_\mathrm{aux} &\leftarrow \text{auxiliary power input or 0}
+  P_\mathrm{ord} &\leftarrow \text{state active-power order} \\
+  P_\mathrm{e} &\leftarrow \text{state electrical power on system base} \\
+  P_\mathrm{ref} &\leftarrow \text{state active-power reference on system base} \\
+  P_\mathrm{aux} &\leftarrow \text{state auxiliary power input on system base}
 \end{aligned}
 ```
 
@@ -159,23 +160,10 @@ All internal derivatives initialize to zero.
   P_\mathrm{f} &\leftarrow k_\mathrm{base}P_\mathrm{e} \\
   P_r &\leftarrow P_\mathrm{f} + k_\mathrm{base}P_\mathrm{aux} \\
   \Delta P &\leftarrow P_r - k_\mathrm{base}P_\mathrm{ord} \\
-  x_I &\leftarrow \text{clamp}^{-1}(\Delta P;\, \Delta P^{\min}, \Delta P^{\max}) \\
-  x_f &\leftarrow \Delta P
+  x_f &\leftarrow \Delta P \\
+  x_I &\leftarrow \Delta P
 \end{aligned}
 ```
-
-Initialization rejects $\Delta P$ outside $(\Delta P^{\min}, \Delta P^{\max})$.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  P_\mathrm{ref} &\leftarrow \dfrac{P_r}{k_\mathrm{base}}
-\end{aligned}
-```
-
-The resolved values are written to attached signals and stay constant when
-unattached.
 
 ## Monitors
 

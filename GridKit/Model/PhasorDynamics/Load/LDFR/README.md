@@ -118,8 +118,8 @@ None.
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{terminal bus voltage} \\
-  I_r, I_i &\leftarrow \text{terminal current of the state file} \\
-  f &\leftarrow \text{bus frequency, absolute per unit or 1.0}
+  I_r, I_i &\leftarrow \text{state terminal current on system base} \\
+  f &\leftarrow \text{state bus frequency, absolute per unit}
 \end{aligned}
 ```
 
@@ -137,12 +137,6 @@ All internal derivatives initialize to zero.
   I_\mathrm{qo} &\leftarrow \dfrac{\alpha_I}{V} Q f^{-s}
 \end{aligned}
 ```
-
-Initialization rejects a nonpositive frequency.
-
-### Output Initialization
-
-None.
 
 ## Monitors
 

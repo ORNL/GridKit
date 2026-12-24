@@ -129,6 +129,9 @@ namespace GridKit
         ScalarT& Vr();
         ScalarT& Vi();
 
+        RealT voel_{ZERO<RealT>};
+        RealT ir_{ZERO<RealT>};
+        RealT ii_{ZERO<RealT>};
         RealT mva_{static_cast<RealT>(100.0)};
         RealT Qref_{static_cast<RealT>(0.75)};
         RealT TDelay_{ZERO<RealT>};
@@ -138,10 +141,6 @@ namespace GridKit
 
         /// Derived from the parameters and the initial operating point
         RealT Tq_{ZERO<RealT>};
-
-        /// Values of unattached signal inputs
-        ScalarT ir_set_{ZERO<RealT>};
-        ScalarT ii_set_{ZERO<RealT>};
 
         BusPortsT                 bus_ports_;
         SignalPortsT              ports_;

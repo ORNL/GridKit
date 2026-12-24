@@ -125,8 +125,6 @@ namespace GridKit
     /**
      * @brief Validate the GENPWFluxDecay configuration
      *
-     * Operating-point feasibility is checked by initialize().
-     *
      * @return The configuration checks; passed() when valid.
      */
     template <typename scalar_type, typename index_type>
@@ -157,9 +155,9 @@ namespace GridKit
     }
 
     /**
-     * @brief Initialize the steady state from the terminal current
+     * @brief Initialize from the values of the state file
      *
-     * @return Zero on success; nonzero when the configuration or operating point is rejected.
+     * @return Zero on success; nonzero when the configuration is invalid.
      */
     template <typename scalar_type, typename index_type>
     int GenPwFluxDecay<scalar_type, index_type>::initialize()
@@ -176,8 +174,7 @@ namespace GridKit
       const auto IFD   = static_cast<size_t>(GenPwFluxDecayInternalVariables::IFD);
       const auto PE    = static_cast<size_t>(GenPwFluxDecayInternalVariables::PE);
 
-      bool ret = this->verifyAndLog();
-      if (!ret)
+      if (!this->verifyAndLog())
       {
         Log::error() << "GenPwFluxDecay: cannot initialize with invalid configuration\n";
         return 1;
@@ -185,60 +182,35 @@ namespace GridKit
 
       auto* y = y_.getData();
 
-      const RealT vr = static_cast<RealT>(Vr());
-      const RealT vi = static_cast<RealT>(Vi());
-      const RealT ir = ir_;
-      const RealT ii = ii_;
+      const ScalarT vr = Vr();
+      const ScalarT vi = Vi();
+      const ScalarT ir{ir_};
+      const ScalarT ii{ii_};
 
-      ret = std::isfinite(vr) && std::isfinite(vi) && std::isfinite(ir) && std::isfinite(ii);
-      if (!ret)
-      {
-        Log::error() << "GenPwFluxDecay: initial values must be finite\n";
-        return 1;
-      }
-
-      ret = vr * vr + vi * vi > ZERO<RealT>;
-      if (!ret)
-      {
-        Log::error() << "GenPwFluxDecay: initial bus voltage must be nonzero\n";
-        return 1;
-      }
-
-      const RealT irm   = this->toComponentBase(ir);
-      const RealT iim   = this->toComponentBase(ii);
-      const RealT delta = std::atan2(vi + Ra_ * iim + Xq_ * irm, vr + Ra_ * irm - Xq_ * iim);
-      const RealT omega = ZERO<RealT>;
-      const RealT id    = irm * std::sin(delta) - iim * std::cos(delta);
-      const RealT iq    = irm * std::cos(delta) + iim * std::sin(delta);
-      const RealT vqt   = vr * std::cos(delta) + vi * std::sin(delta);
-      const RealT eqp   = vqt + Ra_ * iq + Xdp_ * id;
-      const RealT ksat  = SB_ * Math::qramp(eqp - SA_);
-      const RealT te    = (eqp - Xdp_ * id) * iq + Xq_ * iq * id;
-      const RealT ifd   = (ONE<RealT> + ksat) * eqp + (Xd_ - Xdp_) * id;
-      const RealT pe    = vr * ir + vi * ii;
+      const ScalarT iim   = this->toComponentBase(ii);
+      const ScalarT irm   = this->toComponentBase(ir);
+      const ScalarT delta = std::atan2(vi + Ra_ * iim + Xq_ * irm, vr + Ra_ * irm - Xq_ * iim);
+      const ScalarT cosd  = std::cos(delta);
+      const ScalarT sind  = std::sin(delta);
+      const ScalarT id    = this->toComponentBase(ir * sind - ii * cosd);
+      const ScalarT iq    = this->toComponentBase(ir * cosd + ii * sind);
+      const ScalarT vqt   = vr * cosd + vi * sind;
+      const ScalarT eqp   = vqt + Ra_ * iq + Xdp_ * id;
 
       y[DELTA] = delta;
-      y[OMEGA] = omega;
+      y[OMEGA] = speed_;
       y[EQP]   = eqp;
-      y[KSAT]  = ksat;
-      y[TE]    = te;
+      y[KSAT]  = SB_ * Math::qramp(eqp - SA_);
+      y[TE]    = (eqp - Xdp_ * id) * iq + Xq_ * iq * id;
       y[ID]    = id;
       y[IQ]    = iq;
-      y[IR]    = ir;
-      y[II]    = ii;
-      y[IFD]   = ifd;
-      y[PE]    = pe;
+      y[IR]    = ir_;
+      y[II]    = ii_;
+      y[IFD]   = ifd_;
+      y[PE]    = pelec_;
 
-      pmech_set_ = this->toSystemBase(te);
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>())
-      {
-        port.writeValue(pmech_set_);
-      }
-      efd_set_ = ifd;
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::efd>())
-      {
-        port.writeValue(efd_set_);
-      }
+      ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>().writeValue(ScalarT{pmech_});
+      ports_.in.template get<GenPwFluxDecaySignalInputs::efd>().writeValue(ScalarT{efd_});
 
       y_.setDataUpdated();
       yp_.setToConst(static_cast<ScalarT>(ZERO<RealT>));
@@ -280,7 +252,7 @@ namespace GridKit
     }
 
     /**
-     * @brief Set the system variable indices of the connected signal inputs
+     * @brief Set the system variable indices of the signal inputs
      */
     template <typename scalar_type, typename index_type>
     int GenPwFluxDecay<scalar_type, index_type>::setSignalIndices()
@@ -288,15 +260,8 @@ namespace GridKit
       const auto PMECH = static_cast<size_t>(GenPwFluxDecayExternalVariables::PMECH);
       const auto EFD   = static_cast<size_t>(GenPwFluxDecayExternalVariables::EFD);
 
-      std::fill(ws_indices_.begin(), ws_indices_.end(), INVALID_INDEX<IdxT>);
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>())
-      {
-        ws_indices_[PMECH] = port.signalVariableIndex();
-      }
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::efd>())
-      {
-        ws_indices_[EFD] = port.signalVariableIndex();
-      }
+      ws_indices_[PMECH] = ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>().signalVariableIndex();
+      ws_indices_[EFD]   = ports_.in.template get<GenPwFluxDecaySignalInputs::efd>().signalVariableIndex();
 
       return 0;
     }
@@ -312,17 +277,8 @@ namespace GridKit
 
       auto* ws = ws_.getData();
 
-      ws[PMECH] = pmech_set_;
-      ws[EFD]   = efd_set_;
-
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>())
-      {
-        ws[PMECH] = port.readSignal();
-      }
-      if (auto port = ports_.in.template get<GenPwFluxDecaySignalInputs::efd>())
-      {
-        ws[EFD] = port.readSignal();
-      }
+      ws[PMECH] = ports_.in.template get<GenPwFluxDecaySignalInputs::pmech>().readSignal();
+      ws[EFD]   = ports_.in.template get<GenPwFluxDecaySignalInputs::efd>().readSignal();
 
       auto* wb = wb_.getData();
       wb[0]    = Vr();
@@ -458,7 +414,7 @@ namespace GridKit
     //
 
     /**
-     * @brief Read the parameters out of the model data
+     * @brief Read the parameters and initial values out of the model data
      *
      * Omitted parameters keep their defaults. Invalid values throw std::invalid_argument.
      *
@@ -473,8 +429,14 @@ namespace GridKit
       const Model::InitialValueReader initial_values(data, "GenPwFluxDecay");
       const Model::ParameterReader    reader(data, "GenPwFluxDecay");
 
-      ir_                       = initial_values.readReal(InitialValue::ir).value_or(ir_);
-      ii_                       = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      ir_    = initial_values.readReal(InitialValue::ir).value_or(ir_);
+      ii_    = initial_values.readReal(InitialValue::ii).value_or(ii_);
+      speed_ = initial_values.readReal(InitialValue::speed).value_or(speed_);
+      ifd_   = initial_values.readReal(InitialValue::ifd).value_or(ifd_);
+      pelec_ = initial_values.readReal(InitialValue::pelec).value_or(pelec_);
+      pmech_ = initial_values.readReal(InitialValue::pmech).value_or(pmech_);
+      efd_   = initial_values.readReal(InitialValue::efd).value_or(efd_);
+
       H_                        = reader.readReal(Params::H).value_or(H_);
       D_                        = reader.readReal(Params::D).value_or(D_);
       Ra_                       = reader.readNonNegative(Params::Ra).value_or(Ra_);

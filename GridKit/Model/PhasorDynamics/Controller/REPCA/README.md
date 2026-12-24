@@ -114,16 +114,16 @@ Name        | Port   | Init    | Description
 `p`         | Input  | Known   | Branch active power on system base
 `q`         | Input  | Known   | Branch reactive power on system base
 `freq`      | Input  | Known   | Optional absolute frequency; defaults to 1.0 p.u.[^frequency-measurement]
-`vref`      | Input  | Unknown | Voltage-control reference
-`pref`      | Input  | Unknown | Plant active-power reference on system base
-`qref`      | Input  | Unknown | Reactive-power reference on system base
-`freqref`   | Input  | Unknown | Absolute per-unit frequency reference
+`vref`      | Input  | Known   | Voltage-control reference
+`pref`      | Input  | Known   | Plant active-power reference on system base
+`qref`      | Input  | Known   | Reactive-power reference on system base
+`freqref`   | Input  | Known   | Absolute per-unit frequency reference
 `qext`      | Output | Known   | Reactive-power command on system base
 `pext`      | Output | Known   | Active-power command on system base
 
 The bus and measurement inputs are required; attached inputs must be linked.
-Optional references are published when attached and latched otherwise. The
-`qext` and `pext` assignments are optional; both remain monitorable.
+An unattached reference keeps its initial value; `freqref` defaults to 1.0 p.u.
+The `qext` and `pext` assignments are optional; both remain monitorable.
 Initialization preserves `qext` and preserves `pext` only when
 $s_\mathrm{freq}=1$; otherwise `pext` becomes zero.
 
@@ -251,24 +251,15 @@ REPCA reconstructs a steady operating point; arbitrary-state restart is unsuppor
 ```math
 \begin{aligned}
   V_r, V_i &\leftarrow \text{regulated-bus voltage} \\
-  I_r, I_i &\leftarrow \text{branch current} \\
-  P, Q &\leftarrow \text{branch power} \\
-  f &\leftarrow \text{frequency input} \\
-  Q^\mathrm{ext} &\leftarrow \text{known reactive-power command on system base} \\
-  P^\mathrm{ext} &\leftarrow \text{known active-power command on system base}, \quad s_\mathrm{freq}=1
+  I_r, I_i &\leftarrow \text{state branch current on system base} \\
+  P, Q &\leftarrow \text{state branch power on system base} \\
+  f &\leftarrow \text{state frequency} \\
+  Q^\mathrm{ext},P^\mathrm{ext} &\leftarrow \text{state power commands on system base} \\
+  V^\mathrm{ref},Q^\mathrm{ref},P_\mathrm{plant}^\mathrm{ref},f^\mathrm{ref} &\leftarrow \text{state references}
 \end{aligned}
 ```
 
 ### Internal Initialization
-
-`iclamp` and `ideadband2` denote the initialization helpers `invertClamp` and
-`invertDeadband`, which recover inputs for the smooth CommonMath
-[clamp](../../../../CommonMath.md#clamp) and
-[Type II deadband](../../../../CommonMath.md#type-ii-deadband) functions.
-Within $10^{-12}$ of a clamp bound, REPCA uses that
-bound moved outward by $0.1$; intervals of width at most $10^{-12}$ return
-$\ell$. Deadband outputs within $10^{-12}$ of zero use the midpoint; other
-values are inverted by bisection.
 
 ```math
 \begin{aligned}
@@ -280,46 +271,23 @@ values are inverted by bisection.
   Q^\mathrm{meas} &\leftarrow k_\mathrm{base}Q \\
   P^\mathrm{meas} &\leftarrow k_\mathrm{base}P \\
   s_\mathrm{frz} &\leftarrow \text{above}(V;\,V^\mathrm{frz}) \\
-  e_\mathrm{RQ}^\mathrm{db} &\leftarrow \text{iclamp}(0;\,e^{\min},e^{\max}) \\
-  e_\mathrm{RQ} &\leftarrow \text{ideadband2}(e_\mathrm{RQ}^\mathrm{db};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
-  e_\mathrm{RQ}^\mathrm{lim} &\leftarrow 0 \\
+  e_\mathrm{RQ} &\leftarrow s_\mathrm{ref}(V^\mathrm{ref}-V^\mathrm{meas}) + s_\mathrm{ref}^\mathrm{off}(k_\mathrm{base}Q^\mathrm{ref}-Q^\mathrm{meas}) \\
+  e_\mathrm{RQ}^\mathrm{db} &\leftarrow \text{deadband2}(e_\mathrm{RQ};\,D_\mathrm{bd1},D_\mathrm{bd2}) \\
+  e_\mathrm{RQ}^\mathrm{lim} &\leftarrow \text{clamp}(e_\mathrm{RQ}^\mathrm{db};\,e^{\min},e^{\max}) \\
   Q^\mathrm{PI} &\leftarrow k_\mathrm{base}Q^\mathrm{ext} \\
   x_Q^\mathrm{lag} &\leftarrow Q^\mathrm{PI} \\
-  u_Q^\mathrm{PI} &\leftarrow \text{iclamp}(Q^\mathrm{PI};\,Q^{\min},Q^{\max}) \\
-  x_Q^\mathrm{PI} &\leftarrow u_Q^\mathrm{PI} - K_\mathrm{p}e_\mathrm{RQ}^\mathrm{lim} \\
-  e_f &\leftarrow 0 \\
-  P^\mathrm{freq} &\leftarrow \text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up}) \\
-  e_P &\leftarrow \text{iclamp}(0;\,e_P^{\min},e_P^{\max}) \\
-  e_P^\mathrm{lim} &\leftarrow 0 \\
+  x_Q^\mathrm{PI} &\leftarrow Q^\mathrm{PI}-K_pe_\mathrm{RQ}^\mathrm{lim} \\
+  e_f &\leftarrow \text{deadband2}(f^\mathrm{ref}-f;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f}) \\
+  e_P &\leftarrow s_\mathrm{freq}\big(k_\mathrm{base}P_\mathrm{plant}^\mathrm{ref}-P^\mathrm{meas}+\text{droop}(e_f;D_\mathrm{dn},D_\mathrm{up})\big) \\
+  e_P^\mathrm{lim} &\leftarrow \text{clamp}(e_P;\,e_P^{\min},e_P^{\max}) \\
   P^\mathrm{ref} &\leftarrow \begin{cases}
     k_\mathrm{base}P^\mathrm{ext} & s_\mathrm{freq}=1 \\
     P^\mathrm{meas} & s_\mathrm{freq}=0
   \end{cases} \\
   P^\mathrm{PI} &\leftarrow P^\mathrm{ref} \\
-  u_P^\mathrm{PI} &\leftarrow \text{iclamp}(P^\mathrm{PI};\,P^{\min},P^{\max}) \\
-  x_P^\mathrm{PI} &\leftarrow u_P^\mathrm{PI} - K_\mathrm{pg}e_P^\mathrm{lim} \\
+  x_P^\mathrm{PI} &\leftarrow P^\mathrm{PI}-K_\mathrm{pg}e_P^\mathrm{lim} \\
   P^\mathrm{ext} &\leftarrow \dfrac{s_\mathrm{freq}}{k_\mathrm{base}}P^\mathrm{ref} \\
   \dot{V}^\mathrm{meas},\dot{Q}^\mathrm{meas}, \dot{x}_Q^\mathrm{PI},\dot{x}_Q^\mathrm{lag}, \dot{P}^\mathrm{meas},\dot{x}_P^\mathrm{PI},\dot{P}^\mathrm{ref} &\leftarrow 0
-\end{aligned}
-```
-
-An initial PI output outside its configured limits is rejected. The limits are
-not changed. PowerWorld's default `Modify Limits and Run` would widen them
-instead.
-
-Initialization rejects an operating point if a required input or derived value
-is not finite.
-
-Initialization is atomic; candidates are validated before state or signal writes.
-
-### Output Initialization
-
-```math
-\begin{aligned}
-  V^\mathrm{ref} &\leftarrow V^\mathrm{meas} + s_\mathrm{ref}e_\mathrm{RQ} \\
-  Q^\mathrm{ref} &\leftarrow Q + \dfrac{s_\mathrm{ref}^\mathrm{off}e_\mathrm{RQ}}{k_\mathrm{base}} \\
-  P_\mathrm{plant}^\mathrm{ref} &\leftarrow P + \dfrac{e_P-P^\mathrm{freq}}{k_\mathrm{base}} \\
-  f^\mathrm{ref} &\leftarrow f + \text{ideadband2}(0;\,D_\mathrm{bd1}^{f},D_\mathrm{bd2}^{f})
 \end{aligned}
 ```
 
